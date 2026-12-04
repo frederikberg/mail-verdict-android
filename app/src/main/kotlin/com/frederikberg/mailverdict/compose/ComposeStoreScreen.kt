@@ -90,6 +90,17 @@ fun ComposeStoreScreen(
                     address: String,
                 ) = store.removeRecipient(field, address)
 
+                override fun onMove(
+                    from: RecipientField,
+                    to: RecipientField,
+                    address: String,
+                ) = store.moveRecipient(from, to, address)
+
+                override fun onEdit(
+                    field: RecipientField,
+                    address: String,
+                ) = store.editRecipient(field, address)
+
                 override fun onShowCcBcc() = store.showCcBcc()
 
                 override fun onSelectFrom(key: String) = store.selectFrom(key)

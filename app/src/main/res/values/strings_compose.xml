@@ -12,6 +12,13 @@
     <string name="compose_body">Message</string>
     <string name="compose_cc_bcc">Cc/Bcc</string>
     <string name="compose_remove">Remove %1$s</string>
+    <string name="compose_chip_copy">Copy address</string>
+    <string name="compose_chip_cut">Cut</string>
+    <string name="compose_chip_edit">Edit</string>
+    <string name="compose_chip_move">Move to %1$s</string>
+    <string name="compose_chip_remove">Remove</string>
+    <string name="compose_recent">Not in contacts</string>
+    <string name="compose_recent_since">Not in contacts · last mail %1$s</string>
     <string name="compose_show_quote">Show quoted text</string>
     <string name="compose_hide_quote">Hide quoted text</string>
     <string name="compose_sending">Sending…</string>

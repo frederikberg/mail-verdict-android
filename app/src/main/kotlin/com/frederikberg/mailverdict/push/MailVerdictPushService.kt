@@ -43,7 +43,8 @@ class MailVerdictPushService : PushService() {
         // Content that did not decrypt is not the expected JSON: show it as a bare notification.
         val payload = if (message.decrypted) PushPayload.parse(message.content) else PushPayload()
         Timber.i("push message received, decrypted=%s", message.decrypted)
-        PushNotifier(this).show(payload)
+        val notifier = PushNotifier(this)
+        payload.deliverTo(notifier, notifier::show)
     }
 
     override fun onRegistrationFailed(

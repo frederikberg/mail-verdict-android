@@ -329,4 +329,33 @@ class ComposerStoreTest {
             store.load()
             assertEquals(ComposerPhase.LoadFailed("The cancelled message could not be found."), store.state.value.phase)
         }
+
+    @Test
+    fun aChipMovesToAnotherFieldAndShowsCcBccIfItWasHidden() =
+        runTest {
+            val store = store(ComposeIntent.Kind.New())
+            store.load()
+            store.addRecipient(RecipientField.To, "ada@example.com")
+
+            store.moveRecipient(RecipientField.To, RecipientField.Bcc, "ada@example.com")
+
+            val state = store.state.value
+            assertEquals(emptyList<String>(), state.recipients(RecipientField.To))
+            assertEquals(listOf("ada@example.com"), state.recipients(RecipientField.Bcc))
+            assertTrue(state.showsCcBcc)
+        }
+
+    @Test
+    fun editingAChipTurnsItBackIntoTextAfterWhatWasTyped() =
+        runTest {
+            val store = store(ComposeIntent.Kind.New())
+            store.load()
+            store.addRecipient(RecipientField.To, "ada@example.com")
+            store.type(RecipientField.To, "bob@example.com")
+
+            store.editRecipient(RecipientField.To, "ada@example.com")
+
+            assertEquals(listOf("bob@example.com"), store.state.value.recipients(RecipientField.To))
+            assertEquals("ada@example.com", store.recipientText(RecipientField.To))
+        }
 }

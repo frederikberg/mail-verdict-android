@@ -47,6 +47,8 @@ data class PushSubscriptionCreate(
     val endpoint: String,
     val keys: PushSubscriptionKeys,
     val label: String? = null,
+    /** True from an app that handles the silent `read-sync` message; the server sends it to no other Web Push device. */
+    @SerialName("read_sync") val readSync: Boolean = false,
 )
 
 @Serializable

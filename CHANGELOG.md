@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A notification of mail read elsewhere is withdrawn when the app comes to the front and when the
   stream reports a dismissal or a resync, not only when Google's push service asks for it. A phone on
   the helper-app path gets this while the app is open and not in the background.
+- Recipient suggestions also offer people you have exchanged mail with who are not in your contacts,
+  marked "Not in contacts" with the date of the last mail. A long press on a recipient opens Copy,
+  Cut, Edit, Move to To, Cc or Bcc, and Remove.
+- Mail read elsewhere is withdrawn on the helper-app path when the server says so: the app registers
+  for the silent `read-sync` message and removes the notifications it names without showing one.
 - Writing mail: a new message from any list's Compose button, Reply, Reply all and Forward under each
   message of a conversation and in the reader's menu, and `mailto:` links in a message. Recipients,
   subject, threading headers and the quote follow the web app's rules, including a message sent from

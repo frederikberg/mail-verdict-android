@@ -6,14 +6,22 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import java.net.URI
 
-/** What the server sends with every Web Push: the notification's text, where tapping it leads, and the alert id as its tag. */
+/**
+ * What the server sends with every Web Push: the notification's text, where tapping it leads, and the
+ * alert id as its tag. A `read-sync` message has no text: its [type] says so and [resolved] names the
+ * alerts whose notifications to withdraw.
+ */
 @Serializable
 data class PushPayload(
     val title: String? = null,
     val body: String? = null,
     val url: String? = null,
     val tag: String? = null,
+    val type: String? = null,
+    val resolved: List<String> = emptyList(),
 ) {
+    val isReadSync: Boolean get() = type == TYPE_READ_SYNC
+
     /** The message a mail alert's link names (`/?message=<id>`); null for any other alert. */
     val messageId: String? get() = messageIdOf(url)
 
@@ -22,7 +30,17 @@ data class PushPayload(
 
     val target: PushTarget get() = messageId?.let { PushTarget.Message(it) } ?: PushTarget.Alerts
 
+    /** A read-sync withdraws what it names and raises nothing; any other message is shown. */
+    fun deliverTo(
+        shown: ShownNotifications,
+        show: (PushPayload) -> Unit,
+    ) {
+        if (isReadSync) resolved.forEach(shown::cancel) else show(this)
+    }
+
     companion object {
+        const val TYPE_READ_SYNC = "read-sync"
+
         /** Anything that is not the expected JSON still shows as a notification, as a bare title. */
         fun parse(content: ByteArray): PushPayload =
             try {

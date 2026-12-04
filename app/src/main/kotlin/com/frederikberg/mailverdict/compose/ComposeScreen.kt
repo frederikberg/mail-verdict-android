@@ -1,6 +1,9 @@
 package com.frederikberg.mailverdict.compose
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -53,8 +56,14 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -64,11 +73,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
+import com.frederikberg.mailverdict.contract.ContactSource
 import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerState
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.format.MailFormat
+import kotlinx.coroutines.withTimeout
 
 object ComposeTags {
     const val CLOSE = "compose-close"
@@ -87,6 +98,12 @@ object ComposeTags {
     const val RESTORE = "compose-restore"
     const val RETRY = "compose-retry"
     const val ERROR = "compose-error"
+    const val CHIP_COPY = "compose-chip-copy"
+    const val CHIP_CUT = "compose-chip-cut"
+    const val CHIP_EDIT = "compose-chip-edit"
+    const val CHIP_REMOVE = "compose-chip-remove"
+
+    fun chipMove(target: RecipientField) = "compose-chip-move:${target.name}"
 
     fun field(field: RecipientField) = "compose-field:${field.name}"
 
@@ -131,6 +148,17 @@ interface ComposeEditing {
     )
 
     fun onRemove(
+        field: RecipientField,
+        address: String,
+    )
+
+    fun onMove(
+        from: RecipientField,
+        to: RecipientField,
+        address: String,
+    )
+
+    fun onEdit(
         field: RecipientField,
         address: String,
     )
@@ -454,21 +482,7 @@ private fun RecipientRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            state.recipients(field).forEach { address ->
-                InputChip(
-                    selected = false,
-                    onClick = {},
-                    label = { Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                    trailingIcon = {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = stringResource(R.string.compose_remove, address),
-                            modifier = Modifier.size(18.dp).clickable { editing.onRemove(field, address) },
-                        )
-                    },
-                    modifier = Modifier.widthIn(max = 280.dp).testTag(ComposeTags.chip(field, address)),
-                )
-            }
+            state.recipients(field).forEach { address -> RecipientChip(field, address, editing) }
             BasicTextField(
                 value = value,
                 onValueChange = {
@@ -499,6 +513,76 @@ private fun RecipientRow(
     }
 }
 
+/** A recipient: a long press opens Copy, Cut, Edit, Move to the other fields and Remove, as the web's right-click menu does. */
+@Composable
+private fun RecipientChip(
+    field: RecipientField,
+    address: String,
+    editing: ComposeEditing,
+) {
+    var open by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    Box(Modifier.pointerInput(Unit) { detectLongPress { open = true } }) {
+        InputChip(
+            selected = false,
+            onClick = {},
+            label = { Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            trailingIcon = {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = stringResource(R.string.compose_remove, address),
+                    modifier = Modifier.size(18.dp).clickable { editing.onRemove(field, address) },
+                )
+            },
+            modifier = Modifier.widthIn(max = 280.dp).testTag(ComposeTags.chip(field, address)),
+        )
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            @Composable
+            fun item(
+                tag: String,
+                label: String,
+                action: () -> Unit,
+            ) = DropdownMenuItem(
+                text = { Text(label) },
+                onClick = {
+                    open = false
+                    action()
+                },
+                modifier = Modifier.testTag(tag),
+            )
+            item(ComposeTags.CHIP_COPY, stringResource(R.string.compose_chip_copy)) {
+                clipboard.setText(AnnotatedString(address))
+            }
+            item(ComposeTags.CHIP_CUT, stringResource(R.string.compose_chip_cut)) {
+                clipboard.setText(AnnotatedString(address))
+                editing.onRemove(field, address)
+            }
+            item(ComposeTags.CHIP_EDIT, stringResource(R.string.compose_chip_edit)) { editing.onEdit(field, address) }
+            RecipientField.entries.filter { it != field }.forEach { target ->
+                item(ComposeTags.chipMove(target), stringResource(R.string.compose_chip_move, target.label)) {
+                    editing.onMove(field, target, address)
+                }
+            }
+            item(
+                ComposeTags.CHIP_REMOVE,
+                stringResource(R.string.compose_chip_remove),
+            ) { editing.onRemove(field, address) }
+        }
+    }
+}
+
+/** Calls [onLongPress] when a finger stays down; it watches without consuming, so the chip's own taps still work. */
+private suspend fun PointerInputScope.detectLongPress(onLongPress: () -> Unit) {
+    awaitEachGesture {
+        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        try {
+            withTimeout(viewConfiguration.longPressTimeoutMillis) { waitForUpOrCancellation(PointerEventPass.Initial) }
+        } catch (_: PointerEventTimeoutCancellationException) {
+            onLongPress()
+        }
+    }
+}
+
 @Composable
 private fun Suggestions(
     hits: List<ContactSearchHitOut>,
@@ -518,6 +602,20 @@ private fun Suggestions(
                     if (hit.name.isNotBlank()) {
                         Text(
                             hit.email,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    if (hit.source == ContactSource.Recent) {
+                        Text(
+                            hit.lastExchangedAt?.let {
+                                stringResource(
+                                    R.string.compose_recent_since,
+                                    MailFormat.listDate(it),
+                                )
+                            }
+                                ?: stringResource(R.string.compose_recent),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
