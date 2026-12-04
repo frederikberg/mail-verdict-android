@@ -91,7 +91,8 @@ object Fixtures {
             "GET /api/contacts/search" to
                 """
                 [{"contact_id":"00000000-0000-4000-8000-0000000005a1","name":"Ada Lovelace","email":"ada@example.com","source":"contact"},
-                 {"contact_id":"00000000-0000-4000-8000-0000000005a2","name":"Grace Hopper","email":"grace@example.com","source":"recent"}]
+                 {"contact_id":null,"name":"Grace Hopper","email":"grace@example.com","source":"recent",
+                  "last_exchanged_at":"2026-11-14T09:00:00+00:00"}]
                 """.trimIndent(),
             // Accepted at once, as a server without an undo window answers.
             "POST /api/outbox" to

@@ -45,4 +45,36 @@ class PushPayloadTest {
         assertEquals(PushTarget.Alerts, parse("""{"title":[1]}""").target)
         assertEquals("T", parse("""{"title":"T","extra":1}""").title)
     }
+
+    private class RecordingShown : ShownNotifications {
+        val cancelled = mutableListOf<String>()
+
+        override fun shownTags(): List<String> = emptyList()
+
+        override fun cancel(alertId: String) {
+            cancelled += alertId
+        }
+    }
+
+    @Test
+    fun aReadSyncWithdrawsWhatItNamesAndShowsNothing() {
+        val shown = RecordingShown()
+        val raised = mutableListOf<PushPayload>()
+
+        parse("""{"type":"read-sync","resolved":["alert-1","alert-2"]}""").deliverTo(shown, raised::add)
+
+        assertEquals(listOf("alert-1", "alert-2"), shown.cancelled)
+        assertEquals(emptyList<PushPayload>(), raised)
+    }
+
+    @Test
+    fun anOrdinaryMessageIsShownAndWithdrawsNothing() {
+        val shown = RecordingShown()
+        val raised = mutableListOf<PushPayload>()
+
+        parse("""{"title":"Ada","tag":"alert-1"}""").deliverTo(shown, raised::add)
+
+        assertEquals(listOf("Ada"), raised.map { it.title })
+        assertEquals(emptyList<String>(), shown.cancelled)
+    }
 }

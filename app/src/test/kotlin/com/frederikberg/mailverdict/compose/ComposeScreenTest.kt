@@ -8,10 +8,12 @@ import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.contract.PendingSendResponse
 import com.frederikberg.mailverdict.kit.auth.AuthMode
@@ -217,6 +219,42 @@ class ComposeScreenTest {
         compose.onNodeWithTag(ComposeTags.suggestion("ada@example.com")).performClick()
         compose.onNodeWithTag(ComposeTags.chip(RecipientField.To, "ada@example.com")).assertExists()
         assertTrue(server.requests.contains("GET /api/contacts/search"))
+    }
+
+    @Test
+    fun aRecentAddressIsOfferedAsNotInContactsWithItsLastMail() {
+        open(ComposeIntent.Kind.New(Fixtures.PRIVATE_ACCOUNT))
+        compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performClick()
+        compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performTextInput("gr")
+        compose.waitFor("Not in contacts · last mail", substring = true)
+        assertTrue(server.requests.contains("GET /api/contacts/search"))
+    }
+
+    @Test
+    fun aLongPressOnAChipOffersTheMenuAndMoveToCcMovesIt() {
+        open(ComposeIntent.Kind.New(Fixtures.PRIVATE_ACCOUNT))
+        compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performTextInput("ada@example.com,")
+        val chip = ComposeTags.chip(RecipientField.To, "ada@example.com")
+
+        compose.onNodeWithTag(chip).performTouchInput { longClick() }
+        for (tag in listOf(
+            ComposeTags.CHIP_COPY,
+            ComposeTags.CHIP_CUT,
+            ComposeTags.CHIP_EDIT,
+            ComposeTags.CHIP_REMOVE,
+        )) {
+            compose.onNodeWithTag(tag).assertExists()
+        }
+        compose.onNodeWithTag(ComposeTags.chipMove(RecipientField.Cc)).performClick()
+
+        compose.waitUntil(10_000) {
+            compose
+                .onAllNodes(
+                    hasTestTag(ComposeTags.chip(RecipientField.Cc, "ada@example.com")),
+                ).fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        compose.onNodeWithTag(chip).assertDoesNotExist()
     }
 
     @Test

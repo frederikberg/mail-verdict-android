@@ -119,6 +119,7 @@ class PushRegistrar(
             endpoint = endpoint.url,
             keys = PushSubscriptionKeys(auth = endpoint.auth, p256dh = endpoint.pubKey),
             label = label,
+            readSync = true,
         )
     }
 }

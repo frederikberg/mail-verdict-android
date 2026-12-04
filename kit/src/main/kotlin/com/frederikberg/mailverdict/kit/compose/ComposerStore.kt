@@ -428,6 +428,37 @@ class ComposerStore(
         address: String,
     ) = update { recipients[field] = recipients(field).filter { it != address } }
 
+    /** The chip goes to another field; a Cc or Bcc target is shown if it was hidden. */
+    fun moveRecipient(
+        from: RecipientField,
+        to: RecipientField,
+        address: String,
+    ) = update {
+        if (from == to) return@update
+        recipients[from] = recipients(from).filter { it != address }
+        if (recipients(to).none { it.equals(address, ignoreCase = true) }) recipients[to] = recipients(to) + address
+        if (to != RecipientField.To) showsCcBcc = true
+        if (to == RecipientField.To) sendHint = null
+        recipientRevision++
+    }
+
+    /**
+     * The chip goes back to being text in the field, after whatever was typed there, which becomes
+     * chips first.
+     */
+    fun editRecipient(
+        field: RecipientField,
+        address: String,
+    ) {
+        commitRecipientText(field)
+        update {
+            recipients[field] = recipients(field).filter { it != address }
+            recipientText[field] =
+                listOf(recipientText[field].orEmpty(), address).filter { it.isNotEmpty() }.joinToString(", ")
+            recipientRevision++
+        }
+    }
+
     fun addAttachments(added: List<ComposeAttachment>) = update { attachments = attachments + added }
 
     fun removeAttachment(id: String) = update { attachments = attachments.filter { it.id != id } }

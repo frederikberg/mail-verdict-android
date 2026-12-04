@@ -154,6 +154,7 @@ sealed interface LiveInvalidation {
                 SseEventName.PipelineDocumentChanged,
                 SseEventName.PipelineNotify,
                 SseEventName.PipelineRunFinished,
+                SseEventName.AccessKeyChanged,
                 -> Ignored(name)
                 else -> Unknown(record.name)
             }

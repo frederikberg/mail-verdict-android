@@ -11,9 +11,19 @@ data class MeResponse(
     @SerialName("display_name") val displayName: String,
     val role: UserRole,
     val disabled: Boolean,
+    val access: AccessResponse? = null,
 ) {
     val isAdmin: Boolean get() = role == UserRole.Admin
 }
+
+/** What the caller's own sign-in may do: everything its user may, or exactly [scopes] (writes confined to the listed calendars and address books when a limit is set). */
+@Serializable
+data class AccessResponse(
+    val mode: String,
+    val scopes: List<String>,
+    @SerialName("calendar_write_ids") val calendarWriteIds: List<String>? = null,
+    @SerialName("addressbook_write_ids") val addressbookWriteIds: List<String>? = null,
+)
 
 /**
  * `GET /auth/config`, answered without a token: what a native app needs to start its sign-in.

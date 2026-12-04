@@ -107,7 +107,8 @@ class PushControllerTest {
                 .jsonPrimitive.content,
         )
         assertEquals("Android · Pixel 6", body.getValue("label").jsonPrimitive.content)
-        assertEquals(setOf("endpoint", "keys", "label"), body.keys)
+        assertEquals("true", body.getValue("read_sync").jsonPrimitive.content)
+        assertEquals(setOf("endpoint", "keys", "label", "read_sync"), body.keys)
         assertEquals("s1", records.read()?.subscriptionId)
     }
 

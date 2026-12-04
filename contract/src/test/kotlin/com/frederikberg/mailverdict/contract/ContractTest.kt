@@ -80,6 +80,7 @@ class ContractTest {
             "NotificationResponse" to NotificationResponse.serializer(),
             "SignInResponse" to SignInResponse.serializer(),
             "ContactSearchHitOut" to ContactSearchHitOut.serializer(),
+            "AccessResponse" to AccessResponse.serializer(),
             "AccountCreateRequest" to AccountCreateRequest.serializer(),
             "AccountUpdateRequest" to AccountUpdateRequest.serializer(),
             "EmojiUpdate" to EmojiUpdate.serializer(),
@@ -327,6 +328,19 @@ class ContractTest {
             "object" -> JsonObject(emptyMap())
             else -> JsonNull
         }
+    }
+
+    @Test
+    fun aRecentContactHasNoContactId() {
+        val hit =
+            ContractJson.decodeFromString(
+                ContactSearchHitOut.serializer(),
+                """{"contact_id":null,"name":"","email":"bob@example.com","source":"recent","last_exchanged_at":"2026-12-01T09:00:00+00:00"}""",
+            )
+
+        assertEquals(null, hit.contactId)
+        assertEquals(ContactSource.Recent, hit.source)
+        assertEquals("2026-12-01T09:00:00+00:00", hit.lastExchangedAt)
     }
 
     private fun schema(name: String): JsonObject =

@@ -40,6 +40,7 @@ value class SseEventName(
         val PipelineNotify = SseEventName("pipeline.notify")
         val PipelineRunFinished = SseEventName("pipeline.run_finished")
         val OrderUpdated = SseEventName("order.updated")
+        val AccessKeyChanged = SseEventName("access_key.changed")
 
         /** Every name the server publishes, in the order of the list above. */
         val all: List<SseEventName> =
@@ -69,6 +70,7 @@ value class SseEventName(
                 PipelineNotify,
                 PipelineRunFinished,
                 OrderUpdated,
+                AccessKeyChanged,
             )
         val known: Set<String> = all.map { it.raw }.toSet()
     }
