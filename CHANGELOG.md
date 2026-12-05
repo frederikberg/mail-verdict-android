@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-05
+
+### Changed
+
+- Dependency updates: Compose BOM 2026.11.01 (Compose 1.13, compiled against API 37.2), lifecycle
+  2.11.1, the UnifiedPush connector 3.3.6 (releases its push service after five seconds), AGP 9.5.3
+  and Gradle 9.9.3.
+
 ## [0.4.0] - 2026-12-05
 
 ### Added
