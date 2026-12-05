@@ -45,7 +45,7 @@ jobs:
       HAS_FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON != '' }}
       HAS_PLAY_SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON != '' }}
       # renovate: datasource=npm depName=firebase-tools
-      FIREBASE_TOOLS_VERSION: 15.36.0
+      FIREBASE_TOOLS_VERSION: 15.37.0
     steps:
       - uses: actions/checkout@v7
 
