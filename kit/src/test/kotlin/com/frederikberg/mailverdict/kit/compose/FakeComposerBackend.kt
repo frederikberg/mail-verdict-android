@@ -38,7 +38,16 @@ class FakeComposerBackend : ComposerBackend {
 
     override suspend fun message(id: String) = messages[id] ?: throw ApiError.Http(404, "no message $id")
 
-    override suspend fun quote(id: String) = quotes[id] ?: "<p>${messages[id]?.bodyText}</p>"
+    /** Quote reads that asked to keep the message's own inline images, by message id. */
+    val quotesKeepingImages = mutableListOf<String>()
+
+    override suspend fun quote(
+        id: String,
+        keepInlineImages: Boolean,
+    ): String {
+        if (keepInlineImages) quotesKeepingImages += id
+        return quotes[id] ?: "<p>${messages[id]?.bodyText}</p>"
+    }
 
     override suspend fun attachment(
         messageId: String,

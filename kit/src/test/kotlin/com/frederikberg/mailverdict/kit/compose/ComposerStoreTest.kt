@@ -204,6 +204,35 @@ class ComposerStoreTest {
         }
 
     @Test
+    fun aReopenedDraftKeepsTheImagesItsBodyShowsInTheBodyAndEveryOtherFileAsAnAttachment() =
+        runTest {
+            backend.messages["d1"] =
+                FakeComposerBackend.message(
+                    "d1",
+                    draft = true,
+                    attachments =
+                        listOf(
+                            AttachmentSummary("f1", "plan.pdf", "application/pdf", 3),
+                            AttachmentSummary("f2", "logo.png", "image/png", 3, contentId = "logo@x"),
+                        ),
+                )
+            backend.quotes["d1"] = "<p>See <img src=\"cid:logo@x\"></p>"
+            backend.files["f1"] = "PDF".toByteArray()
+            backend.files["f2"] = "PNG".toByteArray()
+            val store = store(ComposeIntent.Kind.Draft("d1"))
+            store.load()
+
+            assertEquals(listOf("d1"), backend.quotesKeepingImages)
+            assertEquals(listOf("plan.pdf"), store.state.value.attachments.map { it.filename })
+            store.setSubject("Changed")
+            store.submit(draft = true)
+            val (request, uploads) = backend.submitted.single()
+            assertEquals(listOf("plan.pdf", "logo.png"), uploads.map { it.filename })
+            assertEquals(listOf(null, "logo@x"), request.inlineAttachmentContentIds)
+            assertTrue(request.bodyHtml!!.contains("cid:logo@x"))
+        }
+
+    @Test
     fun anEditedDraftBodyIsWrittenAgainFromItsDocument() =
         runTest {
             backend.messages["d1"] = FakeComposerBackend.message("d1", draft = true)

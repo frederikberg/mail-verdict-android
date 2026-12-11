@@ -799,16 +799,23 @@ class MailListStore(
             selectLoaded()
             return
         }
-        val (expected, filter) =
+        val (expected, filter, grouped) =
             synchronized(lock) {
                 selecting = true
-                generation to if (unreadOnly) BulkScopeFilter.Unread else BulkScopeFilter.All
+                Triple(generation, if (unreadOnly) BulkScopeFilter.Unread else BulkScopeFilter.All, threaded)
             }
         publish()
         try {
             val snapshot = backend.mintSelection(folder.accountId, folder.folderId, filter)
             val predicate =
-                SelectionPredicate(folder.accountId, folder.folderId, filter, snapshot.snapshotAt, snapshot.count)
+                SelectionPredicate(
+                    folder.accountId,
+                    folder.folderId,
+                    filter,
+                    snapshot.snapshotAt,
+                    snapshot.count,
+                    threaded = grouped,
+                )
             synchronized(lock) {
                 // A different list since the request (a toggle, a retry) or a selection ended meanwhile: nothing of this one applies.
                 if (generation != expected || !selecting) return

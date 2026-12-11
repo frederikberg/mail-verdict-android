@@ -120,8 +120,19 @@ suspend fun ApiClient.getThread(
             ),
     )
 
-suspend fun ApiClient.getQuote(messageId: String): MessageQuoteResponse =
-    send(MessageQuoteResponse.serializer(), "/messages/$messageId/quote")
+/**
+ * The body as a composer quotes it. `cid:` images are dropped unless [keepInlineImages], which keeps those
+ * naming one of the message's own attachments: what a reopened draft needs.
+ */
+suspend fun ApiClient.getQuote(
+    messageId: String,
+    keepInlineImages: Boolean = false,
+): MessageQuoteResponse =
+    send(
+        MessageQuoteResponse.serializer(),
+        "/messages/$messageId/quote",
+        query = query("keep_inline_images" to keepInlineImages.takeIf { it }),
+    )
 
 suspend fun ApiClient.getAttachment(
     messageId: String,

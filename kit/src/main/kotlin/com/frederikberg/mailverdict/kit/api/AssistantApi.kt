@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.AssistantItem
+import com.frederikberg.mailverdict.contract.AttachmentInfo
 import com.frederikberg.mailverdict.contract.AssistantNotes
 import com.frederikberg.mailverdict.contract.AssistantNotesUpdate
 import com.frederikberg.mailverdict.contract.AssistantState
@@ -19,6 +20,10 @@ import com.frederikberg.mailverdict.contract.MessageAccepted
 import com.frederikberg.mailverdict.contract.MessageCreateRequest
 import com.frederikberg.mailverdict.contract.SecretSetRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
+import com.frederikberg.mailverdict.kit.net.FormFile
+import com.frederikberg.mailverdict.kit.net.MultipartForm
+import com.frederikberg.mailverdict.kit.net.RawBody
+import com.frederikberg.mailverdict.kit.net.sendForm
 import java.net.URLEncoder
 
 /** Whether the assistant can answer the caller, their allowance, and how many chats wait for them. */
@@ -83,6 +88,25 @@ suspend fun ApiClient.sendAssistantMessage(
         body = encode(MessageCreateRequest.serializer(), request),
     )
 
+/** Uploads an image or a PDF for a later message of the chat to name in its `attachment_ids`. */
+suspend fun ApiClient.uploadAssistantAttachment(
+    chatId: String,
+    filename: String,
+    contentType: String,
+    data: ByteArray,
+): AttachmentInfo =
+    sendForm(
+        AttachmentInfo.serializer(),
+        "/assistant/chats/$chatId/attachments",
+        MultipartForm.build(fields = emptyList(), files = listOf(FormFile("file", filename, contentType, data))),
+    )
+
+/** The bytes of a file a message of the chat carries. */
+suspend fun ApiClient.getAssistantAttachment(
+    chatId: String,
+    attachmentId: String,
+): RawBody = sendRaw("/assistant/chats/$chatId/attachments/$attachmentId")
+
 /** Ends the run; what was changed stays, as receipts. */
 suspend fun ApiClient.stopAssistantChat(chatId: String): ChatSummary =
     send(ChatSummary.serializer(), "/assistant/chats/$chatId/stop", method = "POST")
@@ -138,12 +162,16 @@ suspend fun ApiClient.setAssistantSecret(
 
 suspend fun ApiClient.getAssistantNotes(): AssistantNotes = send(AssistantNotes.serializer(), "/assistant/notes")
 
-suspend fun ApiClient.updateAssistantNotes(body: String): AssistantNotes =
+/** Replaces the person's own notes, and the assistant's part too unless [assistantBody] is null. */
+suspend fun ApiClient.updateAssistantNotes(
+    body: String,
+    assistantBody: String? = null,
+): AssistantNotes =
     send(
         AssistantNotes.serializer(),
         "/assistant/notes",
         method = "PUT",
-        body = encode(AssistantNotesUpdate.serializer(), AssistantNotesUpdate(body)),
+        body = encode(AssistantNotesUpdate.serializer(), AssistantNotesUpdate(body, assistantBody)),
     )
 
 /** One contact, for the read-only sheet a contact chip opens. */

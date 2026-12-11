@@ -93,7 +93,8 @@ class MailListSelectAllTest {
             store.performOnWholeSelection(UiAction.Delete)
             val request = backend.bulkActions.single()
             assertEquals(BulkActionKind.Trash, request.action)
-            assertEquals(listOf(id(200)), request.scope!!.excludeIds)
+            // The list groups by conversation, so the unticked row leaves out its conversation.
+            assertEquals(listOf("t200"), request.scope!!.excludeThreadIds)
             assertEquals(199, request.confirmMessageCount)
             assertNull("nothing is sent as ids when nothing was ticked outside", request.ids)
             assertTrue("the list is read from the newest edge again", backend.calls.size > reads)

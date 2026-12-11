@@ -273,18 +273,24 @@ class ComposerStore(
     /**
      * A draft's body is read from the quote endpoint rather than `body_html`, whose copy is shaped for
      * display. Its quote is split back out into the card, and its files come along so saving it again
-     * keeps them.
+     * keeps them: an image the body shows goes back into the body as an inline image, every other file
+     * becomes an attachment again.
      */
     private suspend fun loadDraft(
         messageId: String,
         identities: List<IdentityResponse>,
         every: List<FromAddress>,
     ) {
-        val (message, quoteHtml) = messageAndQuote(messageId)
+        val (message, quoteHtml) = messageAndQuote(messageId, keepInlineImages = true)
         val (authored, splitQuote) = ComposeHtml.split(quoteHtml)
-        val (carried, missing) = download(message.id, message.attachments)
+        val shown = ComposeHtmlParser.parse(authored).document.referencedContentIds.toSet()
+        val (inline, files) = message.attachments.partition { it.contentId != null && it.contentId in shown }
+        val (carried, missingFiles) = download(message.id, files)
+        val (images, missingImages) = downloadInline(message.id, inline)
+        val missing = missingFiles + missingImages
         val own = identities.filter { it.accountId == message.accountId }
         update {
+            images.forEach { inlineImages[it.contentId] = it }
             loadBody(authored)
             quote = splitQuote
             quotedText = splitQuote?.let { ComposeReply.draftQuotedText(message.bodyText, it.attribution) }.orEmpty()
@@ -329,12 +335,34 @@ class ComposerStore(
         }
     }
 
-    private suspend fun messageAndQuote(messageId: String) =
-        coroutineScope {
-            val message = async { backend.message(messageId) }
-            val quote = async { backend.quote(messageId) }
-            message.await() to quote.await()
+    private suspend fun messageAndQuote(
+        messageId: String,
+        keepInlineImages: Boolean = false,
+    ) = coroutineScope {
+        val message = async { backend.message(messageId) }
+        val quote = async { backend.quote(messageId, keepInlineImages) }
+        message.await() to quote.await()
+    }
+
+    /** The bytes of the images a reopened draft's body shows, under the content ids the body names them by. */
+    private suspend fun downloadInline(
+        messageId: String,
+        summaries: List<com.frederikberg.mailverdict.contract.AttachmentSummary>,
+    ): Pair<List<ComposeInlineImage>, List<String>> {
+        val images = mutableListOf<ComposeInlineImage>()
+        val missing = mutableListOf<String>()
+        for (summary in summaries) {
+            val contentId = summary.contentId ?: continue
+            val name = summary.filename ?: "image"
+            try {
+                val raw = backend.attachment(messageId, summary.id)
+                images += ComposeInlineImage(contentId, name, summary.contentType ?: raw.contentType, raw.data)
+            } catch (_: ApiError) {
+                missing += name
+            }
         }
+        return images to missing
+    }
 
     private suspend fun download(
         messageId: String,

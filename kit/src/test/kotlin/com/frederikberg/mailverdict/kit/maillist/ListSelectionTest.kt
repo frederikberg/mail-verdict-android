@@ -88,6 +88,20 @@ class ListSelectionTest {
     }
 
     @Test
+    fun untickingAConversationRowLeavesOutTheWholeConversationNotOnlyTheMessageItShows() {
+        val conversation = message(4, thread = "t-long").copy(threadCount = 3)
+        val selection = ListSelection.all(predicate(count = 10).copy(threaded = true)).toggled(conversation)
+
+        assertFalse(selection.isSelected(conversation))
+        assertEquals(7, selection.count)
+        val request = selection.bulkRequest(TriageAction.Move, "f9", confirmCount = true, confirmGlacier = false)!!
+        assertEquals(listOf("t-long"), request.scope!!.excludeThreadIds)
+        assertEquals(emptyList<String>(), request.scope!!.excludeIds)
+        assertEquals(7, request.confirmMessageCount)
+        assertEquals(10, selection.toggled(conversation).count)
+    }
+
+    @Test
     fun everyActionTheMenusOfferIsAKindTheServerKnows() {
         for (action in TriageAction.entries) assertTrue(action.raw, BulkActionKind(action.raw).isKnown)
     }

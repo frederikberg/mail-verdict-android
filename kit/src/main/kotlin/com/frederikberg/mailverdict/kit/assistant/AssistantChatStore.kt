@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.assistant
 
 import com.frederikberg.mailverdict.contract.AssistantItem
+import com.frederikberg.mailverdict.contract.AssistantState
 import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatDetail
 import com.frederikberg.mailverdict.contract.ChatStarter
@@ -16,6 +17,7 @@ import com.frederikberg.mailverdict.kit.api.cancelPendingSend
 import com.frederikberg.mailverdict.kit.api.compactAssistantChat
 import com.frederikberg.mailverdict.kit.api.createAssistantChat
 import com.frederikberg.mailverdict.kit.api.deleteAssistantChat
+import com.frederikberg.mailverdict.kit.api.getAssistantAttachment
 import com.frederikberg.mailverdict.kit.api.getAssistantChat
 import com.frederikberg.mailverdict.kit.api.getAssistantItemDetails
 import com.frederikberg.mailverdict.kit.api.listAssistantItems
@@ -24,10 +26,13 @@ import com.frederikberg.mailverdict.kit.api.sendAssistantMessage
 import com.frederikberg.mailverdict.kit.api.setAssistantSecret
 import com.frederikberg.mailverdict.kit.api.stopAssistantChat
 import com.frederikberg.mailverdict.kit.api.undoAssistantReceipt
+import com.frederikberg.mailverdict.kit.api.uploadAssistantAttachment
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.net.RawBody
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
+import com.frederikberg.mailverdict.kit.orders.OrderUploadFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -39,6 +44,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.ZoneId
+import java.util.UUID
+
+/** A file picked for the next message: its bytes until the server holds it, then also its [attachmentId]. */
+class AssistantComposerFile(
+    val filename: String,
+    val contentType: String,
+    val data: ByteArray,
+    val attachmentId: String? = null,
+    val id: String = UUID.randomUUID().toString(),
+)
 
 /** One chat as its screen reads it. */
 data class AssistantChatState(
@@ -56,6 +71,8 @@ data class AssistantChatState(
     /** Items with an answer or undo on its way, so their buttons wait for it. */
     val busyItems: Set<String> = emptySet(),
     val isSending: Boolean = false,
+    /** Files picked for the next message, in the order picked; sent with it, kept when it is refused. */
+    val files: List<AssistantComposerFile> = emptyList(),
     /** The chat was deleted, here or on another device. */
     val isDeleted: Boolean = false,
 ) {
@@ -168,9 +185,49 @@ class AssistantChatStore(
     }
 
     /**
-     * Says [text]. A new chat is created by it, with the starter and [initialSecrets]. [clientId] is the
-     * same for every retry of one message, so a repeat after a lost answer is not stored twice. The
-     * caller empties its field only on [WriteOutcome.Done]: a refused message is not stored.
+     * Holds [file] for the next message, or answers why it cannot go with one: the kinds and the size
+     * [limits] names (the assistant's state, null while unread), and [MAX_FILES] per message.
+     */
+    fun attach(
+        file: OrderUploadFile,
+        limits: AssistantState?,
+    ): String? {
+        val name = file.filename
+        val refusal =
+            when {
+                _state.value.files.size >= MAX_FILES -> "At most $MAX_FILES files can go with one message."
+                limits != null && limits.attachmentContentTypes.isNotEmpty() &&
+                    file.contentType !in limits.attachmentContentTypes ->
+                    "$name cannot be attached: only images and PDFs can."
+                limits != null && file.data.size > limits.maxAttachmentBytes -> {
+                    val megabytes = maxOf(1, Math.round(limits.maxAttachmentBytes / 1_000_000.0))
+                    "$name is too large to attach (at most $megabytes MB)."
+                }
+                else -> null
+            }
+        if (refusal == null) {
+            _state.update { it.copy(files = it.files + AssistantComposerFile(name, file.contentType, file.data)) }
+        }
+        return refusal
+    }
+
+    /** Takes a picked file off the next message. */
+    fun removeFile(id: String) = _state.update { state -> state.copy(files = state.files.filterNot { it.id == id }) }
+
+    /** The bytes of a file a message of this chat carries. */
+    suspend fun attachment(attachmentId: String): RawBody {
+        val id = chatId ?: throw ApiError.Http(404, "no chat")
+        return api.getAssistantAttachment(id, attachmentId)
+    }
+
+    /**
+     * Says [text], with the files picked for it. A new chat is created by it, with the starter and
+     * [initialSecrets]. [clientId] is the same for every retry of one message, so a repeat after a lost
+     * answer is not stored twice. The caller empties its field only on [WriteOutcome.Done]: a refused
+     * message is not stored, and its files stay picked.
+     *
+     * Files are uploaded into the chat before the message names them, so a new chat with files is
+     * created first without the text; the screen moves to it only once the message is in.
      */
     suspend fun send(
         text: String,
@@ -181,7 +238,12 @@ class AssistantChatStore(
         val timezone = zone().id
         val outcome =
             AssistantRefusal.outcome {
-                val id = chatId
+                val files = _state.value.files
+                var id = chatId
+                if (id == null && files.isNotEmpty()) {
+                    id = api.createAssistantChat(ChatCreateRequest(starter = starter, timezone = timezone)).id
+                    chatId = id
+                }
                 if (id == null) {
                     val chat =
                         api.createAssistantChat(
@@ -197,22 +259,38 @@ class AssistantChatStore(
                     _state.update { it.copy(chat = chat, hasLoaded = false) }
                     load()
                 } else {
+                    val attachmentIds = files.map { upload(id, it) }
                     val accepted =
                         api.sendAssistantMessage(
                             id,
-                            MessageCreateRequest(text, timezone = timezone, clientId = clientId),
+                            MessageCreateRequest(text, attachmentIds, timezone = timezone, clientId = clientId),
                         )
-                    _state.update {
-                        it.copy(
-                            chat = it.chat?.withRow(accepted.chat),
-                            transcript = it.transcript.merge(accepted.item),
-                            version = maxOf(it.version, accepted.chat.version),
+                    _state.update { state ->
+                        state.copy(
+                            chat = state.chat?.withRow(accepted.chat),
+                            transcript = state.transcript.merge(accepted.item),
+                            version = maxOf(state.version, accepted.chat.version),
+                            files = state.files.filterNot { file -> files.any { it.id == file.id } },
                         )
                     }
+                    if (_state.value.chat == null) load()
                 }
             }
         _state.update { it.copy(isSending = false) }
         return outcome
+    }
+
+    /** The file's id in the chat, uploading it first unless an earlier attempt already did. */
+    private suspend fun upload(
+        chatId: String,
+        file: AssistantComposerFile,
+    ): String {
+        file.attachmentId?.let { return it }
+        val info = api.uploadAssistantAttachment(chatId, file.filename, file.contentType, file.data)
+        val attachmentId = info.id ?: throw ApiError.Decoding("the upload answered no attachment id")
+        val held = AssistantComposerFile(file.filename, file.contentType, file.data, attachmentId, file.id)
+        _state.update { state -> state.copy(files = state.files.map { if (it.id == file.id) held else it }) }
+        return attachmentId
     }
 
     suspend fun stop(): WriteOutcome =
@@ -371,6 +449,9 @@ class AssistantChatStore(
 
     companion object {
         const val PAGE = 100
+
+        /** Files one message may carry. */
+        const val MAX_FILES = 10
     }
 }
 
