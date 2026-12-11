@@ -28,6 +28,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +73,7 @@ import com.frederikberg.mailverdict.contract.RuleProposalItem
 import com.frederikberg.mailverdict.contract.RuleProposalState
 import com.frederikberg.mailverdict.contract.SecretRequestItem
 import com.frederikberg.mailverdict.contract.SecretRequestState
+import com.frederikberg.mailverdict.contract.SendIdentity
 import com.frederikberg.mailverdict.contract.SendPreviewItem
 import com.frederikberg.mailverdict.contract.SendPreviewState
 import com.frederikberg.mailverdict.contract.SendRecipient
@@ -80,6 +82,9 @@ import com.frederikberg.mailverdict.contract.UnknownItem
 import com.frederikberg.mailverdict.contract.UserMessageItem
 import com.frederikberg.mailverdict.contract.WaitingItem
 import com.frederikberg.mailverdict.kit.format.MailFormat
+import kotlinx.coroutines.delay
+import java.time.Duration
+import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -89,6 +94,7 @@ class ItemCallbacks(
     val onAnswer: (item: WaitingItem, decision: String, rowIds: List<String>?, fromIdentityId: String?) -> Unit,
     val onUndo: (itemId: String, rowIds: List<String>?) -> Unit,
     val onSaveSecret: (name: String, value: String) -> Unit,
+    val onUndoSend: (SendPreviewItem) -> Unit = {},
     val onDetails: ((itemId: String) -> Unit)? = null,
 )
 
@@ -103,6 +109,8 @@ object AssistantItemTags {
     fun row(id: String) = "assistant-row:$id"
 
     fun tick(rowId: String) = "assistant-tick:$rowId"
+
+    fun undoSend(itemId: String) = "assistant-undo-send:$itemId"
 
     fun undo(rowId: String) = "assistant-undo:$rowId"
 
@@ -581,9 +589,10 @@ private fun SendPreview(
     callbacks: ItemCallbacks,
 ) {
     val open = item.state == SendPreviewState.Open
-    var fromId by rememberSaveable(item.id) { mutableStateOf(item.fromIdentity.identityId) }
+    // An identity is keyed by its id, or by its address for the account's own address, which has none.
+    var fromKey by rememberSaveable(item.id) { mutableStateOf(item.fromIdentity.key) }
     var fromMenu by remember { mutableStateOf(false) }
-    val from = item.fromOptions.firstOrNull { it.identityId == fromId } ?: item.fromIdentity
+    val from = item.fromOptions.firstOrNull { it.key == fromKey } ?: item.fromIdentity
     Card {
         Warnings(item.warnings)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -606,7 +615,7 @@ private fun SendPreview(
                             DropdownMenuItem(
                                 text = { Text(option.address) },
                                 onClick = {
-                                    fromId = option.identityId
+                                    fromKey = option.key
                                     fromMenu = false
                                 },
                             )
@@ -641,9 +650,10 @@ private fun SendPreview(
             )
         }
         Actions(item, busy) { action ->
-            val chosen = fromId.takeIf { action.id == SEND && it != item.fromIdentity.identityId }
+            val chosen = from.identityId.takeIf { action.id == SEND && from.key != item.fromIdentity.key }
             callbacks.onAnswer(item, action.id, null, chosen)
         }
+        UndoSend(item, busy, callbacks)
         AnswerLine(
             when (item.state) {
                 SendPreviewState.Open -> null
@@ -652,10 +662,37 @@ private fun SendPreview(
                 SendPreviewState.Editing -> stringResource(R.string.assistant_state_editing)
                 SendPreviewState.Declined -> stringResource(R.string.assistant_state_declined)
                 SendPreviewState.Expired -> stringResource(R.string.assistant_state_expired)
+                SendPreviewState.Cancelled -> stringResource(R.string.assistant_state_cancelled)
                 else -> stringResource(R.string.assistant_state_answered)
             },
             item.answer,
         )
+    }
+}
+
+private val SendIdentity.key: String get() = identityId ?: address
+
+/** The ordinary undo-send, offered while the sent mail's window is open and gone once it closes. */
+@Composable
+private fun UndoSend(
+    item: SendPreviewItem,
+    busy: Boolean,
+    callbacks: ItemCallbacks,
+) {
+    val until = MailFormat.parseInstant(item.undoSendUntil) ?: return
+    if (item.state != SendPreviewState.Sent || item.outboxId == null) return
+    var open by remember(until) { mutableStateOf(Instant.now().isBefore(until)) }
+    LaunchedEffect(until) {
+        val left = Duration.between(Instant.now(), until).toMillis()
+        if (left > 0) delay(left)
+        open = false
+    }
+    if (open) {
+        TextButton(
+            onClick = { callbacks.onUndoSend(item) },
+            enabled = !busy,
+            modifier = Modifier.testTag(AssistantItemTags.undoSend(item.id)),
+        ) { Text(stringResource(R.string.assistant_undo_send)) }
     }
 }
 

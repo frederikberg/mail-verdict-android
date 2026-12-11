@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -40,7 +39,6 @@ import java.util.Locale
 object AssistantSheetTags {
     const val SHEET = "assistant-sheet"
     const val LINK_OPEN = "assistant-link-open"
-    const val RULES_OPEN = "assistant-rules-open"
 }
 
 /** What a sheet over the chat shows; the chat stays where it was underneath. */
@@ -56,10 +54,6 @@ sealed interface AssistantSheet {
         val error: String? = null,
     ) : AssistantSheet
 
-    data class Rule(
-        val sentence: String?,
-    ) : AssistantSheet
-
     data class Details(
         val itemId: String,
         val details: ItemDetails? = null,
@@ -72,7 +66,6 @@ sealed interface AssistantSheet {
 fun AssistantSheetView(
     sheet: AssistantSheet,
     onDismiss: () -> Unit,
-    onOpenRules: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss, modifier = Modifier.testTag(AssistantSheetTags.SHEET)) {
         Column(
@@ -82,12 +75,6 @@ fun AssistantSheetView(
             when (sheet) {
                 is AssistantSheet.Event -> EventSheet(sheet.chip)
                 is AssistantSheet.Contact -> ContactSheet(sheet)
-                is AssistantSheet.Rule -> {
-                    Text(sheet.sentence.orEmpty(), style = MaterialTheme.typography.bodyLarge)
-                    Button(onClick = onOpenRules, modifier = Modifier.testTag(AssistantSheetTags.RULES_OPEN)) {
-                        Text(stringResource(R.string.assistant_rule_sheet_open))
-                    }
-                }
                 is AssistantSheet.Details -> DetailsSheet(sheet)
             }
         }

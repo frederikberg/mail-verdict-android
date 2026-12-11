@@ -76,6 +76,7 @@ fun AssistantSetupRoute(
     var clientId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    val setUp = stringResource(R.string.assistant_setup_message, email.trim())
     AssistantSetupScreen(
         email = email,
         password = password,
@@ -100,7 +101,8 @@ fun AssistantSetupRoute(
                     store.open(
                         ChatCreateRequest(
                             starter = ChatStarter(ChatStarterKind.SetupMail, email = email.trim()),
-                            text = note.trim().ifEmpty { null },
+                            // The person's own first message; the server adds its instruction apart from it.
+                            text = listOf(setUp, note.trim()).filter { it.isNotEmpty() }.joinToString("\n\n"),
                             secrets = listOf(SecretInput(PASSWORD_SECRET, password)),
                             timezone = ZoneId.systemDefault().id,
                             clientId = clientId,

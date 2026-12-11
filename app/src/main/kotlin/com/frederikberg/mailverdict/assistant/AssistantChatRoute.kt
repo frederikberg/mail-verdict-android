@@ -90,7 +90,7 @@ fun AssistantChatRoute(
                         is ChipTarget.Account -> navigation.onOpenAccount(target.accountId)
                         is ChipTarget.Order -> navigation.onOpenOrder?.invoke(target.orderId)
                         is ChipTarget.Link -> link = target.url
-                        is ChipTarget.Rule -> sheet = AssistantSheet.Rule(target.sentence)
+                        is ChipTarget.Rule -> navigation.onOpenRules()
                         is ChipTarget.Event -> sheet = AssistantSheet.Event(target.chip)
                         is ChipTarget.Contact -> {
                             sheet = AssistantSheet.Contact(target.contactId)
@@ -130,6 +130,7 @@ fun AssistantChatRoute(
             },
             onUndo = { itemId, rowIds -> scope.launch { report(store.undo(itemId, rowIds)) } },
             onSaveSecret = { name, value -> scope.launch { report(store.setSecret(name, value)) } },
+            onUndoSend = { item -> scope.launch { report(store.undoSend(item)) } },
             onDetails =
                 if (settingsState.showTechnicalDetails) {
                     { itemId ->
@@ -196,16 +197,7 @@ fun AssistantChatRoute(
             ),
     )
 
-    sheet?.let {
-        AssistantSheetView(
-            it,
-            onDismiss = { sheet = null },
-            onOpenRules = {
-                sheet = null
-                navigation.onOpenRules()
-            },
-        )
-    }
+    sheet?.let { AssistantSheetView(it, onDismiss = { sheet = null }) }
     link?.let { url ->
         LinkConfirmDialog(
             url,

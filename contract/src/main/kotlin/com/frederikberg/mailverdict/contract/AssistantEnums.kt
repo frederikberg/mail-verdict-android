@@ -543,7 +543,9 @@ value class SendPreviewState(
         val Editing = SendPreviewState("editing")
         val Declined = SendPreviewState("declined")
         val Expired = SendPreviewState("expired")
-        val known: Set<String> = setOf(Open, Sent, KeptAsDraft, Editing, Declined, Expired).map { it.raw }.toSet()
+        val Cancelled = SendPreviewState("cancelled")
+        val known: Set<String> =
+            setOf(Open, Sent, KeptAsDraft, Editing, Declined, Expired, Cancelled).map { it.raw }.toSet()
     }
 }
 
