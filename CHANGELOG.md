@@ -24,7 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- After Select All in a list grouped by conversation, unticking a row leaves out its whole conversation.
+- After Select All in a list grouped by conversation, unticking a row leaves out its whole conversation;
+  the request names the unticked row too, so a conversation the server merges into another meanwhile
+  stays out.
+- Saving the assistant's notes sends only the part you edited, so a change to the other part made on
+  another device is not overwritten.
 
 ## [0.6.0] - 2026-12-11
 

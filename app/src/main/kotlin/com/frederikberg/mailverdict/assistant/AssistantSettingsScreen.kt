@@ -116,8 +116,8 @@ fun AssistantSettingsScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onSet: (String, Boolean) -> Unit,
-    /** The person's notes, and the assistant's part only when it was edited here (null keeps the server's). */
-    onSaveNotes: (String, String?) -> Unit,
+    /** Each part of the notes only when it was edited here (null keeps the server's). */
+    onSaveNotes: (String?, String?) -> Unit,
 ) {
     // Each field is the person's while they edit; a change from elsewhere replaces it only when nothing in it is unsaved.
     var notes by rememberSaveable { mutableStateOf<String?>(null) }
@@ -204,9 +204,10 @@ fun AssistantSettingsScreen(
                 Button(
                     onClick = {
                         val assistantPart = noted.takeIf { notedEdited }
+                        val personPart = current.takeIf { edited }
                         edited = false
                         notedEdited = false
-                        onSaveNotes(current, assistantPart)
+                        onSaveNotes(personPart, assistantPart)
                     },
                     enabled = edited || notedEdited,
                     modifier = Modifier.align(Alignment.End).testTag(AssistantSettingsTags.NOTES_SAVE),

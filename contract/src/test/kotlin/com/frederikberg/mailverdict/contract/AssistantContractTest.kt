@@ -269,13 +269,20 @@ class AssistantContractTest {
     }
 
     @Test
-    fun notesSavedWithoutTheAssistantsPartLeaveItOutSoTheServerKeepsIt() {
+    fun aPartOfTheNotesLeftNullIsLeftOutSoTheServerKeepsIt() {
         val kept = ContractJson.encodeToString(AssistantNotesUpdate.serializer(), AssistantNotesUpdate("Mine"))
         val cleared =
             ContractJson.encodeToString(AssistantNotesUpdate.serializer(), AssistantNotesUpdate("Mine", ""))
 
+        val theirs =
+            ContractJson.encodeToString(
+                AssistantNotesUpdate.serializer(),
+                AssistantNotesUpdate(assistantBody = "Dentist"),
+            )
+
         assertEquals("""{"body":"Mine"}""", kept)
         assertEquals("""{"body":"Mine","assistant_body":""}""", cleared)
+        assertEquals("""{"assistant_body":"Dentist"}""", theirs)
     }
 
     @Test

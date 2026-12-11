@@ -96,7 +96,7 @@ class ListSelectionTest {
         assertEquals(7, selection.count)
         val request = selection.bulkRequest(TriageAction.Move, "f9", confirmCount = true, confirmGlacier = false)!!
         assertEquals(listOf("t-long"), request.scope!!.excludeThreadIds)
-        assertEquals(emptyList<String>(), request.scope!!.excludeIds)
+        assertEquals("the unticked row's id goes beside its conversation", listOf(id(4)), request.scope!!.excludeIds)
         assertEquals(7, request.confirmMessageCount)
         assertEquals(10, selection.toggled(conversation).count)
     }
