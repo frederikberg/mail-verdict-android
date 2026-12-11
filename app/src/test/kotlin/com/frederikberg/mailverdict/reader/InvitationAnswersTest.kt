@@ -13,13 +13,15 @@ import com.frederikberg.mailverdict.kit.calendar.InvitationCard.Section
 import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.ceil
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,7 +53,7 @@ class InvitationAnswersTest {
                 ),
         )
 
-    /** The label of every answer button is laid out whole on one line, at the narrow width of a small phone. */
+    /** Every answer label is laid out whole on one line at the narrow width of a small phone. */
     @Test
     fun theThreeAnswerLabelsAreNotClippedAtANarrowWidth() {
         compose.setContent {
@@ -65,11 +67,11 @@ class InvitationAnswersTest {
             val label = compose.onNodeWithText(reply.label, useUnmergedTree = true).fetchSemanticsNode()
             label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
             val layout = results.single()
-            assertFalse(
-                "${reply.label} is cut off (${layout.size}, ${layout.multiParagraph.maxIntrinsicWidth})",
-                layout.hasVisualOverflow,
+            assertEquals("${reply.label} wraps", 1, layout.lineCount)
+            assertTrue(
+                "${reply.label} needs ${layout.multiParagraph.maxIntrinsicWidth} px of ${layout.size.width}",
+                ceil(layout.multiParagraph.maxIntrinsicWidth) <= layout.size.width,
             )
-            assertFalse("${reply.label} wraps", results.single().lineCount > 1)
         }
     }
 }
