@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -109,6 +110,9 @@ class InvitationCallbacks(
 private val danger: Color
     @Composable get() = MaterialTheme.colorScheme.error
 private val amber = Color(0xFFB45309)
+
+/** Three answers share the card's width, so each keeps less padding than a button on its own gets. */
+private val ANSWER_PADDING = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
 
 /** A message's calendar invitation, with a bar in its calendar's colour; drawn natively, so it needs no script in the page. */
 @Composable
@@ -230,7 +234,14 @@ private fun Answers(
                     Reply.Tentative -> null
                     Reply.Declined -> Icons.Default.Close
                 }
-            CardAction(button, icon, InvitationTags.answer(reply), { on.onAnswer(reply) }, Modifier.weight(1f))
+            CardAction(
+                button,
+                icon,
+                InvitationTags.answer(reply),
+                { on.onAnswer(reply) },
+                Modifier.weight(1f),
+                contentPadding = ANSWER_PADDING,
+            )
         }
     }
     section.notes.forEach { Secondary(it) }
@@ -302,6 +313,7 @@ private fun CardAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
 ) {
     val content: @Composable () -> Unit = {
         when {
@@ -316,6 +328,7 @@ private fun CardAction(
             onClick = onClick,
             enabled = button.enabled,
             modifier = modifier.testTag(tag),
+            contentPadding = contentPadding,
             colors =
                 if (destructive) {
                     ButtonDefaults.buttonColors(
@@ -326,7 +339,12 @@ private fun CardAction(
                 },
         ) { content() }
     } else {
-        FilledTonalButton(onClick = onClick, enabled = button.enabled, modifier = modifier.testTag(tag)) { content() }
+        FilledTonalButton(
+            onClick = onClick,
+            enabled = button.enabled,
+            modifier = modifier.testTag(tag),
+            contentPadding = contentPadding,
+        ) { content() }
     }
 }
 

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The reader no longer shows a dark or white block over the subject and sender of an HTML message after the app starts cold; the web view is clipped to its own bounds.
+- Find in an HTML message scrolls the reader to the current match, also when stepping to the next one.
+- The answer buttons on an invitation card show Accept, Tentative and Decline whole on phone widths.
+
 ## [0.5.0] - 2026-12-11
 
 ### Added
