@@ -11,7 +11,10 @@ import android.webkit.WebViewClient
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.viewinterop.AndroidView
+import com.frederikberg.mailverdict.kit.reader.HtmlFindLocator
+import com.frederikberg.mailverdict.kit.reader.MatchBounds
 import com.frederikberg.mailverdict.kit.reader.ReaderNavigation
 import com.frederikberg.mailverdict.kit.reader.ReaderPage
 import com.frederikberg.mailverdict.kit.reader.ReaderRequest
@@ -33,8 +36,12 @@ class MessageWebContext(
  * [ReaderRequestPolicy]: inline attachments are fetched by the app with its credential, remote
  * content is answered empty unless the person asked for images (and then only images), and a tapped
  * link leaves through [MessageWebContext.onNavigate] instead of navigating the page. [find] highlights
- * a search in the page with the web view's own find, which needs no page script; the number of matches
- * comes back through [onFindCount].
+ * a search in the page with the web view's own find; the number of matches comes back through [onFindCount]
+ * and the active match's box, in pixels from the top of the view, through [onMatch]. The view is as tall as its
+ * page, so only the column around it can scroll to a match.
+ *
+ * Page script stays off for everything the message carries. Locating a match is the one exception: script
+ * is switched on for the single read-only lookup of [HtmlFindLocator] and off again when it answers.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -45,15 +52,19 @@ fun MessageWebView(
     modifier: Modifier = Modifier,
     find: FindQuery? = null,
     onFindCount: (Int) -> Unit = {},
+    onMatch: (top: Float, height: Float) -> Unit = { _, _ -> },
 ) {
     val client = remember { MessageWebViewClient() }
     client.context = context
     client.remoteImages = remoteImages
     val search = remember { FindState() }
     search.onCount = onFindCount
+    search.onMatch = onMatch
     client.onPageFinished = search::pageFinished
     AndroidView(
-        modifier = modifier,
+        // The web view paints its page canvas across whatever clip it is drawn under, which here is the
+        // whole scrolling column unless the view is clipped to its own bounds.
+        modifier = modifier.clipToBounds(),
         factory = { android ->
             WebView(android).apply {
                 layoutParams =
@@ -72,7 +83,7 @@ fun MessageWebView(
                     cacheMode = WebSettings.LOAD_NO_CACHE
                 }
                 webViewClient = client
-                setFindListener { _, count, done -> if (done) search.onCount(count) }
+                setFindListener { active, count, done -> if (done) search.result(this, active, count) }
             }
         },
         update = { view ->
@@ -94,6 +105,7 @@ private class FindState {
     var query: String? = null
     var index = 0
     var onCount: (Int) -> Unit = {}
+    var onMatch: (top: Float, height: Float) -> Unit = { _, _ -> }
 
     /** A page being loaded has nothing to search yet; the search runs once it has finished. */
     var loading = false
@@ -102,6 +114,24 @@ private class FindState {
         loading = false
         query?.let(view::findAllAsync)
         index = 0
+    }
+
+    /** The web view finished a find: report the count and where the active match lies. */
+    fun result(
+        view: WebView,
+        active: Int,
+        count: Int,
+    ) {
+        onCount(count)
+        val needle = query
+        if (count == 0 || needle == null) return
+        view.settings.javaScriptEnabled = true
+        view.evaluateJavascript(HtmlFindLocator.script(needle, active)) { result ->
+            view.settings.javaScriptEnabled = false
+            val box: MatchBounds = HtmlFindLocator.parse(result) ?: return@evaluateJavascript
+            val density = view.resources.displayMetrics.density
+            onMatch(box.top * density, box.height * density)
+        }
     }
 
     fun apply(
