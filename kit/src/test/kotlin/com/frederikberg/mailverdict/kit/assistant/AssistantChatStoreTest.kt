@@ -1,12 +1,16 @@
 package com.frederikberg.mailverdict.kit.assistant
 
+import com.frederikberg.mailverdict.contract.AssistantItem
 import com.frederikberg.mailverdict.contract.AssistantTextItem
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.ChatStatus
 import com.frederikberg.mailverdict.contract.ConfirmationItem
 import com.frederikberg.mailverdict.contract.ConfirmationState
+import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.SecretInput
+import com.frederikberg.mailverdict.contract.SendPreviewItem
+import com.frederikberg.mailverdict.contract.SendPreviewState
 import com.frederikberg.mailverdict.contract.SseEventName
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.auth.AuthMode
@@ -325,5 +329,28 @@ class AssistantChatStoreTest {
                 store.state.value.busyItems
                     .isEmpty(),
             )
+        }
+
+    @Test
+    fun undoSendCancelsThePendingSendAndReadsTheItemBack() =
+        runBlocking {
+            val store = loaded()
+            fun preview(
+                state: String,
+                version: Int,
+            ) =
+                """{"id":"p","chat_id":"$chat","seq":3,"version":$version,"created_at":"2026-12-10T09:00:00+00:00",
+                |"updated_at":"2026-12-10T09:00:00+00:00","fallback_text":"f","kind":"send_preview","state":"$state",
+                |"account_id":"a","from_identity":{"identity_id":null,"account_id":"a","address":"a@example.com"},
+                |"to":[],"subject":"s","body_text":"b","outbox_id":"o1","undo_send_until":"2026-12-10T09:00:10+00:00"}
+                """.trimMargin()
+            val sent = ContractJson.decodeFromString(AssistantItem.serializer(), preview("sent", 3)) as SendPreviewItem
+            server.script("/api/outbox/pending/o1/cancel", TestServer.status(204))
+            server.script("$base/items", TestServer.json(page(4, preview("cancelled", 4))))
+
+            assertEquals(WriteOutcome.Done, store.undoSend(sent))
+
+            assertEquals("POST", server.requestsTo("/api/outbox/pending/o1/cancel").single().method)
+            assertEquals(SendPreviewState.Cancelled, (store.state.value.transcript["p"] as SendPreviewItem).state)
         }
 }

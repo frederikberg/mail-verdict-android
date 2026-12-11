@@ -151,10 +151,10 @@ data class RuleProposalTest(
     @SerialName("catches_origin") val catchesOrigin: Boolean? = null,
 )
 
-/** An address mail can be sent from. */
+/** An address mail can be sent from; [identityId] is null for the account's own address. */
 @Serializable
 data class SendIdentity(
-    @SerialName("identity_id") val identityId: String,
+    @SerialName("identity_id") val identityId: String? = null,
     @SerialName("account_id") val accountId: String,
     val address: String,
     val name: String? = null,

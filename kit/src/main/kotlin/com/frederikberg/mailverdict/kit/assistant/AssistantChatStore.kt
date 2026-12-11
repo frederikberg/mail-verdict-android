@@ -10,7 +10,9 @@ import com.frederikberg.mailverdict.contract.ItemDetails
 import com.frederikberg.mailverdict.contract.ItemUndoRequest
 import com.frederikberg.mailverdict.contract.MessageCreateRequest
 import com.frederikberg.mailverdict.contract.SecretInput
+import com.frederikberg.mailverdict.contract.SendPreviewItem
 import com.frederikberg.mailverdict.kit.api.answerAssistantItem
+import com.frederikberg.mailverdict.kit.api.cancelPendingSend
 import com.frederikberg.mailverdict.kit.api.compactAssistantChat
 import com.frederikberg.mailverdict.kit.api.createAssistantChat
 import com.frederikberg.mailverdict.kit.api.deleteAssistantChat
@@ -255,6 +257,21 @@ class AssistantChatStore(
             api.answerAssistantItem(id, itemId, ItemAnswerRequest(decision, rowIds, fromIdentityId))
         }
 
+    /**
+     * Takes back a mail the assistant sent, through the ordinary undo-send while its window is open. The
+     * item turns `cancelled` on the server and is read again.
+     */
+    suspend fun undoSend(item: SendPreviewItem): WriteOutcome {
+        val outboxId = item.outboxId ?: return WriteOutcome.Done
+        val outcome =
+            onItem(item.id) {
+                api.cancelPendingSend(outboxId)
+                null
+            }
+        if (outcome.isDone) catchUp()
+        return outcome
+    }
+
     /** Takes back [rowIds] of a receipt, or every row that can be when null. */
     suspend fun undo(
         itemId: String,
@@ -330,15 +347,16 @@ class AssistantChatStore(
         if (stale && _state.value.hasLoaded && !_state.value.isDeleted) catchUp()
     }
 
+    /** Runs [call] for one item, its buttons waiting meanwhile; an item the call answers with replaces the one held. */
     private suspend fun onItem(
         itemId: String,
-        call: suspend (chatId: String) -> AssistantItem,
+        call: suspend (chatId: String) -> AssistantItem?,
     ): WriteOutcome {
         val id = chatId ?: return WriteOutcome.Done
         _state.update { it.copy(busyItems = it.busyItems + itemId) }
         val outcome =
             AssistantRefusal.outcome {
-                val item = call(id)
+                val item = call(id) ?: return@outcome
                 _state.update {
                     it.copy(
                         transcript = it.transcript.merge(item),
