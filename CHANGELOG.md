@@ -71,6 +71,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   on it is applied by the server after the count is confirmed (moves, delete and junk ask first, and
   none of them can be undone). "Select messages" in the More menu enters selection with nothing ticked.
   A unified view's button stays "Select loaded".
+- The assistant: a row on Mailboxes (its badge counts chats waiting for you) opens your chats with the
+  server's assistant. A chat shows what the assistant looked at, its answers with chips for the mails,
+  events and contacts it means, a receipt for every change with Undo where possible, and asks before what
+  needs a yes (a batch with tick boxes, a mail to send shown whole, a rule proposal with its test and
+  warnings). Passwords go into key fields the assistant never sees. Ask before changes is one switch
+  under the title; Stop ends a run. It stays current with every other device.
+- Describe a rule on the Rules page, and Add a mail account in the assistant's menu, each open a chat
+  for it; Assistant settings hold Show technical details, the month's allowance and the notes the
+  assistant keeps about you.
 
 ### Changed
 

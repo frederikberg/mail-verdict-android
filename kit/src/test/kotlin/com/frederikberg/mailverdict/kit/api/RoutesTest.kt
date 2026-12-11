@@ -5,12 +5,18 @@ import com.frederikberg.mailverdict.contract.AccountUpdateRequest
 import com.frederikberg.mailverdict.contract.BulkActionKind
 import com.frederikberg.mailverdict.contract.BulkActionRequest
 import com.frederikberg.mailverdict.contract.BulkScopeFilter
+import com.frederikberg.mailverdict.contract.ChatCreateRequest
+import com.frederikberg.mailverdict.contract.ChatStarter
+import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.FolderCreateRequest
 import com.frederikberg.mailverdict.contract.IdentityCreate
 import com.frederikberg.mailverdict.contract.IdentityUpdate
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
+import com.frederikberg.mailverdict.contract.ItemAnswerRequest
+import com.frederikberg.mailverdict.contract.ItemUndoRequest
 import com.frederikberg.mailverdict.contract.MessageActionKind
 import com.frederikberg.mailverdict.contract.MessageActionRequest
+import com.frederikberg.mailverdict.contract.MessageCreateRequest
 import com.frederikberg.mailverdict.contract.NativeSubscriptionCreate
 import com.frederikberg.mailverdict.contract.OrderCatchUpRequest
 import com.frederikberg.mailverdict.contract.OrderCodeOut
@@ -256,6 +262,27 @@ class RoutesTest {
         call { api.getOrderCodeImage(OrderCodeOut("QR", null, "/api/orders/$id/codes/$id.png")) }
         call { api.getContactPhotoIndex(id) }
         call { api.getContactPhoto(id) }
+        call { api.getAssistantState() }
+        call { api.listAssistantChats(cursor = "c", limit = 50) }
+        call {
+            api.createAssistantChat(
+                ChatCreateRequest(ChatStarter(ChatStarterKind.SetupMail, email = "a@example.com"), "Hi"),
+            )
+        }
+        call { api.getAssistantChat(id) }
+        call { api.renameAssistantChat(id, "Loose ends") }
+        call { api.deleteAssistantChat(id) }
+        call { api.listAssistantItems(id, sinceVersion = 3, beforeSeq = 9, limit = 100) }
+        call { api.sendAssistantMessage(id, MessageCreateRequest("Hi", timezone = "Europe/Berlin", clientId = "k")) }
+        call { api.stopAssistantChat(id) }
+        call { api.compactAssistantChat(id) }
+        call { api.answerAssistantItem(id, id, ItemAnswerRequest("approve_selected", rowIds = listOf(id))) }
+        call { api.undoAssistantReceipt(id, id, ItemUndoRequest(listOf(id))) }
+        call { api.getAssistantItemDetails(id, id) }
+        call { api.setAssistantSecret(id, "password", "x") }
+        call { api.getAssistantNotes() }
+        call { api.updateAssistantNotes("notes") }
+        call { api.getContact(id) }
 
         assertTrue("the client sent ${sent.size} requests", sent.size >= 30)
         for (request in sent) {

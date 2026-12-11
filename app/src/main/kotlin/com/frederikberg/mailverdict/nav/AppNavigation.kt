@@ -189,9 +189,11 @@ fun AppNavigation(
     }
 
     // Each area adds its own row to the overview here, one line per area.
+    val assistantEntry = assistantMailboxesEntry(graph, connection) { navController.navigate(AssistantRoutes.Chats) }
     val ordersLabel = stringResource(R.string.orders_title)
     val mailboxesEntries =
         buildList<MailboxesEntry> {
+            add(assistantEntry)
             add(
                 MailboxesEntry(
                     "orders",
@@ -240,6 +242,7 @@ fun AppNavigation(
             }
             accountDestinations(graph, connection, navController, onSignOut)
             ordersDestinations(graph, connection, navController)
+            assistantDestinations(graph, connection, navController, openMessageById, openComposer)
             composable<Route.Search> { entry ->
                 val route = entry.toRoute<Route.Search>()
                 SearchRoute(

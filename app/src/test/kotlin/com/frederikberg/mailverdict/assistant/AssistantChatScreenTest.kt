@@ -1,0 +1,232 @@
+package com.frederikberg.mailverdict.assistant
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import com.frederikberg.mailverdict.contract.ChatDetail
+import com.frederikberg.mailverdict.contract.Chip
+import com.frederikberg.mailverdict.contract.ChipKind
+import com.frederikberg.mailverdict.contract.ContractJson
+import com.frederikberg.mailverdict.contract.ItemsPage
+import com.frederikberg.mailverdict.kit.assistant.AssistantChatState
+import com.frederikberg.mailverdict.kit.assistant.AssistantTranscript
+import com.frederikberg.mailverdict.kit.assistant.ChipTarget
+import com.frederikberg.mailverdict.kit.fixtures.AssistantFixtures
+import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+class AssistantChatScreenTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val events = mutableListOf<String>()
+
+    private val page = ContractJson.decodeFromString(ItemsPage.serializer(), AssistantFixtures.itemsPage)
+    private val chat =
+        ContractJson.decodeFromString(
+            ChatDetail.serializer(),
+            AssistantFixtures.routes.getValue("GET /api/assistant/chats/${AssistantFixtures.CHAT}"),
+        )
+
+    private fun id(n: Int) = "00000000-0000-4000-8000-00000000$n"
+
+    private fun show(
+        state: AssistantChatState =
+            AssistantChatState(chat = chat, transcript = AssistantTranscript().merge(page.items), hasLoaded = true),
+        text: String = "",
+        details: Boolean = false,
+    ) {
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                AssistantChatScreen(
+                    state = state,
+                    title = state.chat?.title ?: "New chat",
+                    text = text,
+                    askBeforeChanges = false,
+                    snackbar = SnackbarHostState(),
+                    chipActions =
+                        ChipActions(
+                            canOpen = { it !is ChipTarget.Order },
+                            onOpen = { events += "open:${it::class.simpleName}" },
+                        ),
+                    itemCallbacks =
+                        ItemCallbacks(
+                            onAnswer = { item, decision, rows, from ->
+                                events +=
+                                    "answer:${item.id}:$decision:$rows:$from"
+                            },
+                            onUndo = { item, rows -> events += "undo:$item:$rows" },
+                            onSaveSecret = { name, value -> events += "secret:$name:$value" },
+                            onDetails = if (details) ({ events += "details:$it" }) else null,
+                        ),
+                    callbacks =
+                        AssistantChatCallbacks(
+                            onBack = {},
+                            onText = { events += "text:$it" },
+                            onSend = { events += "send" },
+                            onStop = { events += "stop" },
+                            onLoadOlder = { events += "older" },
+                            onAskBeforeChanges = { events += "ask:$it" },
+                            onRename = {},
+                            onCompact = {},
+                            onDelete = {},
+                            onKey = { _, _ -> },
+                        ),
+                )
+            }
+        }
+    }
+
+    private fun scrollTo(tag: String) {
+        compose.onNodeWithTag(AssistantChatTags.LIST).performScrollToNode(hasTestTag(tag))
+    }
+
+    @Test
+    fun everyKindIsDrawnAndAnUnknownOneShowsItsFallbackLine() {
+        show()
+        page.items.forEach { scrollTo(AssistantItemTags.item(it.id)) }
+        scrollTo(AssistantItemTags.item(id(1011)))
+        compose.onNodeWithText("A card this app does not know yet, shown as its fallback line").assertIsDisplayed()
+
+        scrollTo(AssistantItemTags.item(id(1001)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_top.png")
+        scrollTo(AssistantItemTags.item(id(1005)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_confirmation.png")
+        scrollTo(AssistantItemTags.item(id(1007)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_rule.png")
+        scrollTo(AssistantItemTags.item(id(1012)))
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_end.png")
+    }
+
+    @Test
+    fun aBatchSendsOnlyTheTickedRowsAndNoneTickedCannotBeApproved() {
+        show()
+        val item = id(1005)
+        val approveSelected = AssistantItemTags.action(item, "approve_selected")
+        scrollTo(approveSelected)
+        compose.onNodeWithTag(AssistantItemTags.tick(id(1052))).performClick()
+        compose.onNodeWithTag(approveSelected).performClick()
+        assertEquals("answer:$item:approve_selected:[${id(1051)}, ${id(1053)}]:null", events.last())
+
+        compose.onNodeWithTag(AssistantItemTags.tick(id(1051))).performClick()
+        compose.onNodeWithTag(AssistantItemTags.tick(id(1053))).performClick()
+        compose.onNodeWithTag(approveSelected).assertIsNotEnabled()
+    }
+
+    @Test
+    fun aSendCarriesTheChosenSender() {
+        show()
+        val item = id(1006)
+        scrollTo(AssistantItemTags.from(item))
+        compose.onNodeWithTag(AssistantItemTags.from(item)).performClick()
+        compose.onNodeWithText("alex@team.example.com").performClick()
+        scrollTo(AssistantItemTags.action(item, "send"))
+        compose.onNodeWithTag(AssistantItemTags.action(item, "send")).performClick()
+
+        assertEquals("answer:$item:send:null:00000000-0000-4000-8000-0000000004a2", events.last())
+    }
+
+    @Test
+    fun aSecretIsTypedIntoAMaskedFieldAndSavedUnderItsName() {
+        show()
+        val item = id(1008)
+        scrollTo(AssistantItemTags.secretField(item))
+        compose
+            .onNodeWithTag(AssistantItemTags.secretField(item))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
+        compose.onNodeWithTag(AssistantItemTags.secretSave(item)).assertIsNotEnabled()
+        compose.onNodeWithTag(AssistantItemTags.secretField(item)).performTextInput("abcd efgh")
+        compose.onNodeWithTag(AssistantItemTags.secretSave(item)).performClick()
+
+        assertEquals("secret:password:abcd efgh", events.last())
+    }
+
+    @Test
+    fun undoTakesBackOneRowAndAFailedRowOffersNone() {
+        show()
+        scrollTo(AssistantItemTags.undo(id(1042)))
+        compose.onNodeWithTag(AssistantItemTags.undo(id(1042))).performClick()
+        assertEquals("undo:${id(1004)}:[${id(1042)}]", events.last())
+        compose.onNodeWithTag(AssistantItemTags.undo(id(1043))).assertDoesNotExist()
+    }
+
+    @Test
+    fun aChipOpensItsTargetAndOneTheAppCannotOpenIsNotPressable() {
+        show()
+        scrollTo(AssistantItemTags.item(id(1004)))
+        compose
+            .onNodeWithTag(
+                AssistantChipTags.chip("event", AssistantFixtures.EVENT),
+                useUnmergedTree = true,
+            ).performClick()
+        assertEquals("open:Event", events.last())
+    }
+
+    @Test
+    fun aChipOfAnUnknownOrUnopenableKindIsALabelOnly() {
+        val actions = ChipActions(canOpen = { it !is ChipTarget.Order }, onOpen = { events += "open" })
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    ChipView(Chip(ChipKind("bicycle"), "b1", "Blue bike"), actions)
+                    ChipView(Chip(ChipKind.Order, "o1", "Rail ticket"), actions)
+                    ChipView(Chip(ChipKind.Mail, "m1", "Gone", missing = true), actions)
+                }
+            }
+        }
+        listOf("bicycle" to "b1", "order" to "o1", "mail" to "m1").forEach { (kind, chipId) ->
+            compose
+                .onNodeWithTag(AssistantChipTags.chip(kind, chipId))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
+        }
+        compose.onNodeWithText("Blue bike", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun askBeforeChangesIsOneTapAndWaitingSaysAMessageDeclinesIt() {
+        show()
+        compose.onNodeWithTag(AssistantChatTags.ASK).performClick()
+        assertEquals("ask:true", events.last())
+        compose.onNodeWithTag(AssistantChatTags.DECLINES).assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewChatOffersExamplesAndSendsNothingEmpty() {
+        show(AssistantChatState(hasLoaded = true))
+        compose.onNodeWithTag(AssistantChatTags.SEND).assertIsNotEnabled()
+        compose.onNodeWithTag(AssistantChatTags.example(0)).performClick()
+        assertEquals("text:What still needs an answer from me?", events.last())
+        compose.onNodeWithTag(AssistantChatTags.KEY).assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_new_chat.png")
+    }
+
+    @Test
+    fun technicalDetailsAreOfferedOnlyWhenSwitchedOn() {
+        show(details = true)
+        scrollTo(AssistantItemTags.details(id(1002)))
+        compose.onNodeWithTag(AssistantItemTags.details(id(1002))).performClick()
+        assertEquals("details:${id(1002)}", events.last())
+    }
+}

@@ -71,6 +71,7 @@ object RulesTags {
     const val CONFIRM_DELETE = "rules-confirm-delete"
     const val CONFIRM_RESTORE = "rules-confirm-restore"
     const val ERROR = "rules-error"
+    const val DESCRIBE = "rules-describe"
     const val EMPTY = "rules-empty"
     const val NO_MATCH = "rules-no-match"
     const val HISTORY = "rules-history"
@@ -109,12 +110,15 @@ class RulesCallbacks(
     val onRestore: (Int) -> Unit,
     val onSetSpam: (accountId: String, Boolean) -> Unit,
     val onSetOrders: (accountId: String, Boolean) -> Unit,
+    /** Opens a chat with the assistant about a new rule; null where the assistant is not wired in. */
+    val onDescribeRule: (() -> Unit)? = null,
 )
 
 /**
  * The person's rules as sentences, grouped by what they do, each with a switch and a menu, above the
- * per-account spam and orders switches they are the visible face of. Writing a rule is on the web;
- * here a rule is switched, moved, removed, and the whole list paused or restored from its history.
+ * per-account spam and orders switches they are the visible face of. A new rule is described to the
+ * assistant or written on the web; here a rule is switched, moved, removed, and the whole list paused or
+ * restored from its history.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -301,6 +305,11 @@ private fun RulesList(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
             )
+            callbacks.onDescribeRule?.let {
+                TextButton(onClick = it, modifier = Modifier.padding(horizontal = 8.dp).testTag(RulesTags.DESCRIBE)) {
+                    Text(stringResource(R.string.rules_describe))
+                }
+            }
         }
         if (view.paused) {
             item(key = "paused") {

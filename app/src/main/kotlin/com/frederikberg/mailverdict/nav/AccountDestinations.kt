@@ -12,6 +12,7 @@ import com.frederikberg.mailverdict.accounts.AddAccountRoute
 import com.frederikberg.mailverdict.accounts.EditAccountRoute
 import com.frederikberg.mailverdict.accounts.accountsStore
 import com.frederikberg.mailverdict.accounts.identitiesStore
+import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.signins.SignInsStore
 import com.frederikberg.mailverdict.rules.RulesRoute
@@ -58,7 +59,12 @@ fun NavGraphBuilder.accountDestinations(
         )
     }
     composable<Route.Rules> {
-        RulesRoute(store = graph.rulesStore(connection), accounts = graph.accountsStore(connection), onBack = back)
+        RulesRoute(
+            store = graph.rulesStore(connection),
+            accounts = graph.accountsStore(connection),
+            onBack = back,
+            onDescribeRule = { navController.navigate(AssistantRoutes.newChat(ChatStarterKind.Rule)) },
+        )
     }
     composable<Route.MailSettings> { UserSettingsRoute(store = graph.userSettingsStore(connection), onBack = back) }
     composable<Route.SignIns> {
