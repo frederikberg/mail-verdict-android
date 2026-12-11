@@ -224,6 +224,7 @@ fun AppNavigation(
                 )
             }
             accountDestinations(graph, connection, navController, onSignOut)
+            ordersDestinations(graph, connection, navController)
             composable<Route.Search> { entry ->
                 val route = entry.toRoute<Route.Search>()
                 SearchRoute(
