@@ -6,9 +6,11 @@
 
 Native Android client for [MailVerdict](https://github.com/frederikberg/mail-verdict), a
 self-hosted mail client with an AI spam layer. Your mail, folders and the spam verdicts of your own
-server in a phone-sized app: a message list that holds still while mail arrives, a reader, swipes
-and a selection for triage, a composer for new mail, replies, forwards and drafts, notifications
-with or without Google services, and the screens for accounts, rules, settings and signed-in devices.
+server in a phone-sized app: a message list with sender avatars that holds still while mail arrives,
+a reader that pages from message to message and answers calendar invitations, swipes and a selection
+for triage, a composer with formatting and inline images for new mail, replies, forwards and drafts,
+a wallet of orders and tickets with codes that open offline, notifications with or without Google
+services, and the screens for accounts, rules, settings and signed-in devices.
 
 <p align="center"><img src="docs/images/maillist.png" alt="An inbox of mixed mail: a conversation with an attachment, a flagged newsletter, a message marked as spam, one with no subject" width="40%"></p>
 
@@ -89,12 +91,15 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
 ## Known limitations
 
 - Folders can be created and deleted on the server, never renamed or re-nested; the app follows.
-- The composer writes plain text: a draft written with formatting elsewhere keeps it while its text
-  is left as it is, and loses it once edited here. Pasted images and inline pictures are not
-  offered; a draft's inline pictures come back as ordinary attachments.
-- No calendar or contacts screens, no orders screens, no widgets, no share sheet.
-- Moving a message into a glacier is not offered; moves across accounts in one selection are not
-  supported.
+- A reopened draft's inline images come back as attachments, not in the body: the server does not
+  return them inline.
+- The reader pages through the list it was opened from, also when opened from a notification. A message
+  opened from search or from an order is read on its own.
+- No calendar or contacts screens: a calendar invitation inside a message is answered and added to a
+  calendar from its card. No widgets, no share sheet.
+- Select All covers a whole folder; in a unified view it selects the loaded messages only. Moves across
+  accounts in one selection are not supported.
+- Orders & Tickets cannot move a mail to another order or merge two orders.
 - A phone using a UnifiedPush helper app keeps a notification of mail read elsewhere until the app is
   opened: the server withdraws those through Google's push service only.
 - The app is not in Google Play.

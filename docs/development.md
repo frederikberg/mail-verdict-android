@@ -105,6 +105,12 @@ return from the reader restores the place by row identity. A reader resting at t
 list that starts at the newest message sees new mail arrive there; anyone further down is told how
 many rows landed above.
 
+The reader pages through the list it was opened from (`ReaderListSource`, `ReaderPagingStore`): a swipe
+or the top bar's arrows settle on the neighbouring message, the list loads further pages as the reader
+nears its end, and only the message settled on is marked read. A message opened from search or from an
+order has no list behind it and is read on its own. A calendar invitation in a message is a card
+(`kit/calendar`) that answers through the invitation routes of the server.
+
 A reader page loads under one rule (`ReaderRequestPolicy`): inline attachments of the server are
 fetched by the app with its credential, remote content is blocked until the person asks for
 images, and then only images pass. Page script is off.
@@ -126,11 +132,15 @@ nothing.
 The composer's logic is `:kit`'s `compose/`, its screens `:app`'s `compose/`. `ComposeReply` derives
 recipients, subject, threading headers and the quote of a reply, reply all or forward with the rules
 of the server's web app (`ui/src/lib/reply.ts`), and its tests are that file's tests case for case.
-The body is plain text, sent the way the web composer sends one: `body_text` is the text with the
-`> `-quoted original under it, `body_html` one paragraph per line followed by the quote wrapper the
-web editor writes, so a draft saved by either reopens in the other with its quote. A draft is read
-back through the quote route and split into text and quote again; a body left unchanged goes out as
-the HTML it came in as. Files go as the multipart form of `POST /outbox`.
+The body is a rich-text editor, a platform `EditText` whose formatting lives in `:kit`
+(`ComposeEditorText`); Aa above the keyboard opens the format panel. The message goes out as the HTML
+the iPhone app writes, with a markdown-flavoured `body_text`, and the `> `-quoted original under it in
+both, so a draft saved by either app or the web composer reopens in the others with its quote. A draft is
+read back through the quote route and split into text and quote again; a body left unchanged goes out as
+the HTML it came in as. Pasted and keyboard-inserted images are inline attachments, named by
+`inline_attachment_content_ids`; picked files stay ordinary attachments. The quote route drops `cid:`
+images, so a reopened draft gets its inline images back as attachments. Files go as the multipart form
+of `POST /outbox`.
 
 `ComposerStore` holds one composer from its intent to its submit: leaving with unsaved changes saves
 a draft, Discard asks first, and every second while something is unsaved a snapshot goes to a file
@@ -255,6 +265,11 @@ adb shell am start -n com.frederikberg.mailverdict/.MainActivity --ez fixture_mo
 ```
 
 Release builds ignore the flag.
+
+The fixtures include two calendar invitations in the private account's Receipts folder (one not in a
+calendar, one waiting for an answer), and orders and tickets (`OrderFixtures`): an activity list, a
+ticket timeline and one ticket with a code. Fixture mode serves JSON only, so a code's image is not
+served and the code shows its failure mark.
 
 ## Debug server
 
