@@ -7,13 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
 ### Added
 
-- Mark All as Read and Empty Folder… in a folder's menu, and a long press on a folder in Mailboxes offers
-  Mark all as read, Empty folder…, New folder inside… and Delete folder…; a long press on an account offers
-  New folder…. Emptying and deleting name the count first and cannot be undone.
-- The glacier is a target in the Move picker, confirmed first because the message then leaves the mail
-  server for good; a move into it offers no Undo.
+- The composer writes formatted mail. Aa above the keyboard swaps the keyboard for a format panel: bold,
+  italic, underline, strikethrough, bulleted, numbered and check lists, quote, code block, indent,
+  outdent and clear formatting, each showing whether it is active at the selection; Link adds, edits
+  or removes a link. Return on an empty list item leaves the list, Backspace at the start of one takes
+  the format off, and a tap on a checklist box ticks it. The message goes out as the same HTML the
+  iPhone app writes, with a markdown-flavoured plain-text part, and a reopened draft keeps its
+  formatting.
+- Pasted or keyboard-inserted images show inside the body and are sent as inline images under their
+  content id; a tap on one sizes it (small, medium, large, full width) or removes it. Pasted HTML
+  keeps its lists, emphasis and links, and its embedded images become inline images. Undo send gives
+  a pasted image back to the body, and the recovery snapshot keeps formatting and images.
 - Calendar invitations in the reader: a card with the event's time, place, organizer and calendar
   colour; Accept, Tentative and Decline with a confirmation showing the reply mail before it goes out
   (or "Don't send" to answer only in your own calendar), a note to the organizer, Send Again after a
@@ -28,12 +36,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   choice is kept for that message.
 - Phone numbers in a message's text are links that open the dialer with the number filled in; an
   `sms:` link opens the messaging app.
-- Orders & Tickets: the wallet of orders and tickets the server bundles from mail, opened from an Orders row
-  on the Mailboxes screen. A kind control (All,
-  Orders, Tickets) with Open and Favorites views that survive a relaunch, a filter field, and the
-  tickets as a timeline around a Today marker with a Today button. Rows swipe from the start to close or
-  reopen and from the end to favorite; a long press offers favorite, close, seal, rewrite summary and
-  delete. New orders arriving while the list is scrolled wait behind a "New activity" button.
+- Orders & Tickets: the wallet of orders and tickets the server bundles from mail, opened from an Orders
+  row on the Mailboxes screen. A kind control (All, Orders, Tickets) with Open and Favorites views that
+  survive a relaunch, a filter field, and the tickets as a timeline around a Today marker with a Today
+  button. Rows swipe from the start to close or reopen and from the end to favorite; a long press
+  offers favorite, close, seal, rewrite summary and delete. New orders arriving while the list is
+  scrolled wait behind a "New activity" button.
 - The order detail: summary, key facts (tracking numbers and links open in the browser, anything else
   copies), documents that open in another app, the order's mails (opening in the reader), adding a file
   or photo (HEIC is sent as JPEG) and deleting one, removing a mail from the order, the kind, and the
@@ -44,6 +52,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   every order opened and the first page of each view are kept too.
 - "Look through recent mail…" in the orders menu: a preview of how many mails would be read, then the
   sweep, for an account that collects orders.
+- Mark All as Read and Empty Folder… in a folder's menu, and a long press on a folder in Mailboxes offers
+  Mark all as read, Empty folder…, New folder inside… and Delete folder…; a long press on an account offers
+  New folder…. Emptying and deleting name the count first and cannot be undone.
+- The glacier is a target in the Move picker, confirmed first because the message then leaves the mail
+  server for good; a move into it offers no Undo.
 - Sender avatars on the mail list: the contact's photo where the address book has one for the sender
   (a third party's photo only where the account allows the sender's images), otherwise their initials on
   a colour the same sender always gets, the same as the web and the iPhone app. Rows of a unified view
@@ -58,22 +71,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A message with a spam verdict is ruled with Not spam / Spam instead of Confirm / Correct verdict, and does
   not also offer Move to Junk.
-- The composer writes formatted mail. Aa above the keyboard swaps it for a format panel: bold,
-  italic, underline, strikethrough, bulleted, numbered and check lists, quote, code block, indent,
-  outdent and clear formatting, each showing whether it is active at the selection; Link adds, edits
-  or removes a link. Return on an empty list item leaves the list, Backspace at the start of one takes
-  the format off, and a tap on a checklist box ticks it. The message goes out as the same HTML the
-  iPhone app writes, with a markdown-flavoured plain-text part, and a reopened draft keeps its
-  formatting.
-- Pasted or keyboard-inserted images show inside the body and are sent as inline images under their
-  content id; a tap on one sizes it (small, medium, large, full width) or removes it. Pasted HTML
-  keeps its lists, emphasis and links, and its embedded images become inline images. Undo send gives
-  a pasted image back to the body, and the recovery snapshot keeps formatting and images.
 
 ### Fixed
 
 - Opening a message from the list marks it read, and the reader's menu actions (archive, delete, move,
-  mark unread) reach the server again.
+  mark unread) reach the server again. Both stopped working in 0.4.1.
 
 ## [0.4.1] - 2026-12-05
 
