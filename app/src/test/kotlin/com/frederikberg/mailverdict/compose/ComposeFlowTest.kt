@@ -82,12 +82,20 @@ class ComposeFlowTest {
 
     @Test
     fun aDraftInTheDraftsFolderOpensInTheComposer() {
-        launch().use {
+        launch().use { scenario ->
             waitFor("Inboxes")
             compose.onNodeWithText("Drafts").performClick()
             waitFor("Re: Quarterly planning")
             compose.onNodeWithText("Re: Quarterly planning").performClick()
-            waitFor("Option two works for me if we move the review.")
+            // The body is a platform text field, outside the Compose semantics tree.
+            compose.waitUntil(10_000) {
+                var body = ""
+                scenario.onActivity {
+                    val field = it.window.decorView.findViewWithTag<ComposeBodyText>(ComposeTags.BODY)
+                    body = field?.text?.toString().orEmpty()
+                }
+                body.startsWith("Option two works for me if we move the review.")
+            }
             compose.onNodeWithTag(ComposeTags.SEND).assertExists()
         }
     }
