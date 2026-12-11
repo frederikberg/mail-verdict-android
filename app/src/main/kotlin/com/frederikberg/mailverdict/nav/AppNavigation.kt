@@ -2,6 +2,8 @@ package com.frederikberg.mailverdict.nav
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -11,11 +13,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertsRoute
 import com.frederikberg.mailverdict.alerts.alertsStore
 import com.frederikberg.mailverdict.compose.ComposeOverlay
@@ -185,7 +189,18 @@ fun AppNavigation(
     }
 
     // Each area adds its own row to the overview here, one line per area.
-    val mailboxesEntries = buildList<MailboxesEntry> { }
+    val ordersLabel = stringResource(R.string.orders_title)
+    val mailboxesEntries =
+        buildList<MailboxesEntry> {
+            add(
+                MailboxesEntry(
+                    "orders",
+                    ordersLabel,
+                    Icons.Default.ShoppingCart,
+                    onClick = { navController.navigate(OrdersDestination) },
+                ),
+            )
+        }
 
     Box(Modifier.fillMaxSize()) {
         NavHost(navController, startDestination = Route.Mailboxes) {
