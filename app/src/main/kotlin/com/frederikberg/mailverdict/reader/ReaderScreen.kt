@@ -49,7 +49,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -93,7 +92,6 @@ import com.frederikberg.mailverdict.kit.reader.TextFind
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 
 object ReaderTags {
     const val RETRY = "reader-retry"
@@ -626,18 +624,13 @@ private fun Body(
                         ReaderDocument.page(body.html, dark)
                     }
                 }
-            val reveal = remember { BringIntoViewRequester() }
-            val scope = rememberCoroutineScope()
             MessageWebView(
                 page,
                 remoteImages = message.imagesLoaded,
                 context = web,
                 find = find,
                 onFindCount = onFindCount,
-                onMatch = { top, height ->
-                    scope.launch { reveal.bringIntoView(Rect(0f, top - height * 3, 1f, top + height * 4)) }
-                },
-                modifier = Modifier.fillMaxWidth().bringIntoViewRequester(reveal).testTag(ReaderTags.body(message.id)),
+                modifier = Modifier.fillMaxWidth().testTag(ReaderTags.body(message.id)),
             )
         }
         is ReaderBody.Text -> {
