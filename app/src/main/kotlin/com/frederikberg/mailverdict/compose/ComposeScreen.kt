@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -49,13 +51,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerInputScope
@@ -71,14 +76,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.contract.ContactSource
 import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
+import com.frederikberg.mailverdict.kit.compose.ComposeDocument
+import com.frederikberg.mailverdict.kit.compose.ComposeImageRef
+import com.frederikberg.mailverdict.kit.compose.ComposeInlineImage
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerState
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.format.MailFormat
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 
 object ComposeTags {
@@ -127,13 +137,23 @@ object ComposeTags {
 interface ComposeEditing {
     fun subject(): String
 
-    fun body(): String
+    fun document(): ComposeDocument
+
+    fun inlineImage(contentId: String): ComposeInlineImage?
+
+    fun addInlineImage(
+        data: ByteArray,
+        filename: String,
+        contentType: String?,
+    ): ComposeImageRef
+
+    fun registerInlineImages(images: List<ComposeInlineImage>)
 
     fun recipientText(field: RecipientField): String
 
     fun onSubject(value: String)
 
-    fun onBody(value: String)
+    fun onDocument(document: ComposeDocument)
 
     fun onRecipientText(
         field: RecipientField,
@@ -307,59 +327,93 @@ private fun Form(
 ) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf<RecipientField?>(null) }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        if (state.unrestoredAttachments.isNotEmpty()) {
-            Notice(
-                stringResource(R.string.compose_unrestored, state.unrestoredAttachments.joinToString(", ")),
-                error = true,
-            )
-        }
-        if (state.recoverable) RecoveryBanner(editing)
-        if (state.showsFromPicker) FromRow(state, editing)
-        val fields = if (state.showsCcBcc) RecipientField.entries else listOf(RecipientField.To)
-        fields.forEach { field ->
-            RecipientRow(
-                field = field,
-                state = state,
-                editing = editing,
-                requestFocus = focusRecipients && field == RecipientField.To,
-                onFocus = { has ->
-                    if (has) {
-                        focused = field
-                        onFocusRecipientField(field)
-                    } else if (focused == field) {
-                        focused = null
-                        onFocusRecipientField(null)
-                        editing.onCommit(field)
-                    }
-                },
-                trailing = {
-                    if (field == RecipientField.To && !state.showsCcBcc) {
-                        TextButton(onClick = editing::onShowCcBcc, modifier = Modifier.testTag(ComposeTags.CC_BCC)) {
-                            Text(stringResource(R.string.compose_cc_bcc))
+    val body = remember(editing) { ComposeBodyEditor(editing) }
+    var panelOpen by remember { mutableStateOf(false) }
+    var editingLink by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(body.focused) { if (!body.focused) panelOpen = false }
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
+            if (state.unrestoredAttachments.isNotEmpty()) {
+                Notice(
+                    stringResource(R.string.compose_unrestored, state.unrestoredAttachments.joinToString(", ")),
+                    error = true,
+                )
+            }
+            if (state.recoverable) RecoveryBanner(editing)
+            if (state.showsFromPicker) FromRow(state, editing)
+            val fields = if (state.showsCcBcc) RecipientField.entries else listOf(RecipientField.To)
+            fields.forEach { field ->
+                RecipientRow(
+                    field = field,
+                    state = state,
+                    editing = editing,
+                    requestFocus = focusRecipients && field == RecipientField.To,
+                    onFocus = { has ->
+                        if (has) {
+                            focused = field
+                            onFocusRecipientField(field)
+                        } else if (focused == field) {
+                            focused = null
+                            onFocusRecipientField(null)
+                            editing.onCommit(field)
                         }
-                    }
+                    },
+                    trailing = {
+                        if (field == RecipientField.To && !state.showsCcBcc) {
+                            TextButton(
+                                onClick = editing::onShowCcBcc,
+                                modifier = Modifier.testTag(ComposeTags.CC_BCC),
+                            ) {
+                                Text(stringResource(R.string.compose_cc_bcc))
+                            }
+                        }
+                    },
+                )
+                state.recipientNotes[field]?.let { Notice(it, error = true) }
+                if (field == focused && suggestions.isNotEmpty()) Suggestions(suggestions) { editing.onPick(field, it) }
+                if (field == RecipientField.To) state.sendHint?.let { Notice(it, error = true) }
+                HorizontalDivider()
+            }
+            SubjectRow(state, editing)
+            HorizontalDivider()
+            BodyField(state, editing, body, focus = !focusRecipients)
+            state.quote?.let { quote -> QuoteCard(quote.attribution, state.quotePreview) }
+            if (state.attachments.isNotEmpty()) Attachments(state.attachments, editing)
+            state.submitError?.let {
+                Text(
+                    it,
+                    color = colors.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(16.dp).testTag(ComposeTags.ERROR),
+                )
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+        if (body.focused || panelOpen) {
+            ComposeFormatBar(
+                panelOpen = panelOpen,
+                onTogglePanel = {
+                    panelOpen = !panelOpen
+                    body.showKeyboard(!panelOpen)
+                },
+                onLink = { editingLink = body.currentLink().orEmpty() },
+                onHideKeyboard = {
+                    panelOpen = false
+                    body.dismiss()
                 },
             )
-            state.recipientNotes[field]?.let { Notice(it, error = true) }
-            if (field == focused && suggestions.isNotEmpty()) Suggestions(suggestions) { editing.onPick(field, it) }
-            if (field == RecipientField.To) state.sendHint?.let { Notice(it, error = true) }
-            HorizontalDivider()
         }
-        SubjectRow(state, editing)
-        HorizontalDivider()
-        BodyField(state, editing, focus = !focusRecipients)
-        state.quote?.let { quote -> QuoteCard(quote.attribution, state.quotePreview) }
-        if (state.attachments.isNotEmpty()) Attachments(state.attachments, editing)
-        state.submitError?.let {
-            Text(
-                it,
-                color = colors.error,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.padding(16.dp).testTag(ComposeTags.ERROR),
-            )
-        }
-        Spacer(Modifier.height(24.dp))
+        if (panelOpen) ComposeFormatPanel(body.formatState, body::apply)
+    }
+    editingLink?.let { current ->
+        ComposeLinkDialog(
+            current = current.ifEmpty { null },
+            onDone = {
+                editingLink = null
+                body.setLink(it)
+            },
+            onDismiss = { editingLink = null },
+        )
     }
 }
 
@@ -661,40 +715,60 @@ private fun SubjectRow(
     }
 }
 
+/**
+ * The body: a platform text field holding the formatting, which a Compose text field cannot carry
+ * along with inline images. It reads the store's document only when a revision says the store
+ * replaced it, and keeps its caret on screen inside the form's scroll.
+ */
 @Composable
 private fun BodyField(
     state: ComposerState,
     editing: ComposeEditing,
+    body: ComposeBodyEditor,
     focus: Boolean,
 ) {
-    var value by remember { mutableStateOf(TextFieldValue(editing.body(), TextRange(0))) }
+    val colors = MaterialTheme.colorScheme
+    val hint = stringResource(R.string.compose_body)
+    val requester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
     LaunchedEffect(state.textRevision) {
-        val stored = editing.body()
-        if (value.text != stored) value = TextFieldValue(stored, TextRange(0))
+        val stored = editing.document()
+        if (body.view != null && body.document() != stored) body.load(stored)
     }
-    val requester = remember { FocusRequester() }
-    if (focus) LaunchedEffect(Unit) { runCatching { requester.requestFocus() } }
-    Box(Modifier.fillMaxWidth().padding(16.dp)) {
-        if (value.text.isEmpty()) {
-            Text(
-                stringResource(R.string.compose_body),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    body.onCaret = { caret ->
+        scope.launch {
+            requester.bringIntoView(
+                Rect(
+                    caret.left.toFloat(),
+                    caret.top.toFloat() - CARET_MARGIN_PX,
+                    caret.right.toFloat(),
+                    caret.bottom.toFloat() + CARET_MARGIN_PX,
+                ),
             )
         }
-        BasicTextField(
-            value = value,
-            onValueChange = {
-                value = it
-                editing.onBody(it.text)
-            },
-            minLines = BODY_MIN_LINES,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.fillMaxWidth().focusRequester(requester).testTag(ComposeTags.BODY),
-        )
     }
+    if (focus) LaunchedEffect(Unit) { body.view?.post { body.showKeyboard(true) } }
+    AndroidView(
+        factory = { context ->
+            body
+                .create(
+                    context,
+                    ComposeBodyColors(
+                        text = colors.onSurface.toArgb(),
+                        secondary = colors.onSurfaceVariant.toArgb(),
+                        link = colors.primary.toArgb(),
+                        codeBackground = colors.surfaceContainerHighest.toArgb(),
+                    ),
+                    hint,
+                ).apply { tag = ComposeTags.BODY }
+        },
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
+                .bringIntoViewRequester(requester)
+                .testTag(ComposeTags.BODY),
+    )
 }
 
 @Composable
@@ -774,5 +848,5 @@ private fun Sending() {
 }
 
 private val LABEL_WIDTH = 64.dp
-private const val BODY_MIN_LINES = 8
+private const val CARET_MARGIN_PX = 48f
 private const val QUOTE_PREVIEW_CHARS = 4_000

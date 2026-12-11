@@ -84,7 +84,7 @@ class UndoSendStore(
         return if (left <= 0) 0 else (left + 999) / 1000
     }
 
-    /** Cancels the send, then fetches back every staged file. A refused cancel reads as too late: by then the message has left. */
+    /** Cancels the send, then fetches back every staged file: a pasted image back into the body, any other file as a chip. A refused cancel reads as too late: by then the message has left. */
     suspend fun undo(id: String): UndoOutcome {
         val row = _state.value.pending.firstOrNull { it.id == id } ?: return UndoOutcome.Ignored
         if (id in _state.value.cancelling) return UndoOutcome.Ignored
@@ -96,17 +96,24 @@ class UndoSendStore(
                 return UndoOutcome.TooLate
             }
             val attachments = mutableListOf<ComposeAttachment>()
+            val images = mutableListOf<ComposeInlineImage>()
             val missing = mutableListOf<String>()
             for (summary in row.attachments) {
                 val name = summary.filename ?: "attachment"
                 try {
                     val raw = backend.pendingAttachment(id, summary.id)
-                    attachments += ComposeAttachment(name, summary.contentType ?: raw.contentType, raw.data)
+                    val type = summary.contentType ?: raw.contentType
+                    val contentId = summary.contentId
+                    if (contentId != null) {
+                        images += ComposeInlineImage(contentId, name, type, raw.data)
+                    } else {
+                        attachments += ComposeAttachment(name, type, raw.data)
+                    }
                 } catch (_: ApiError) {
                     missing += name
                 }
             }
-            synchronized(restorations) { restorations[id] = UndoRestoration(row, attachments, missing) }
+            synchronized(restorations) { restorations[id] = UndoRestoration(row, attachments, missing, images) }
             return UndoOutcome.Restored(ComposeIntent(ComposeIntent.Kind.UndoRestore(id)))
         } finally {
             val current = _state.value

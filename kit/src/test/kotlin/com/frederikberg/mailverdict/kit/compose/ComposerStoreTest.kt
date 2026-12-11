@@ -31,6 +31,10 @@ class ComposerStoreTest {
         text: String,
     ) = setRecipientText(field, text)
 
+    private fun ComposerStore.setBody(text: String) = setDocument(ComposeDocument.fromText(text))
+
+    private val ComposerState.body: String get() = ComposeTextSerializer.text(document)
+
     @Test
     fun aReplySendsAsTheIdentityTheMessageWasAddressedToAndOffersOnlyItsAccount() =
         runTest {
@@ -182,7 +186,7 @@ class ComposerStoreTest {
             val state = store.state.value
             assertEquals("Draft", state.title)
             assertEquals(listOf("ada@example.com"), state.recipients(RecipientField.To))
-            assertEquals("Two.", state.body)
+            assertEquals("**Two.**", state.body)
             assertEquals("i2", state.selectedFrom?.key)
             assertEquals(ComposeQuote("<p>Which one?</p>", "On a day, Ada wrote:"), state.quote)
             assertEquals(listOf("plan.pdf"), state.attachments.map { it.filename })
@@ -195,12 +199,12 @@ class ComposerStoreTest {
                 "an unchanged body keeps the HTML it came in as",
                 request.bodyHtml!!.startsWith("<p><strong>Two.</strong></p><div"),
             )
-            assertEquals("Two.\n\nOn a day, Ada wrote:\n> Which one?", request.bodyText)
+            assertEquals("**Two.**\n\nOn a day, Ada wrote:\n> Which one?", request.bodyText)
             assertEquals(listOf("plan.pdf"), uploads.map { it.filename })
         }
 
     @Test
-    fun anEditedDraftBodyIsWrittenAgainFromItsText() =
+    fun anEditedDraftBodyIsWrittenAgainFromItsDocument() =
         runTest {
             backend.messages["d1"] = FakeComposerBackend.message("d1", draft = true)
             backend.quotes["d1"] = "<p><em>Old</em></p>"
@@ -249,7 +253,7 @@ class ComposerStoreTest {
             assertEquals(0, recovery.writes)
             advanceTimeBy(2)
             assertEquals(1, recovery.writes)
-            assertEquals("Hello", recovery.stored["new"]?.body)
+            assertEquals(ComposeDocument.fromText("Hello"), recovery.stored["new"]?.document)
 
             advanceTimeBy(3_000)
             assertEquals("an unchanged composer is not written again", 1, recovery.writes)
@@ -271,7 +275,7 @@ class ComposerStoreTest {
                     emptyList(),
                     listOf("b@x.test"),
                     "Plan",
-                    "Draft text",
+                    ComposeDocument.fromText("Draft text"),
                     null,
                     emptyList(),
                 )
@@ -297,7 +301,7 @@ class ComposerStoreTest {
                 FakeComposerBackend
                     .pending(sendAfter = "2026-11-14T09:00:10Z")
                     .copy(
-                        bodyHtml = ComposeHtml.body(ComposeHtml.fromText("Two."), quote),
+                        bodyHtml = ComposeHtmlSerializer.body(ComposeDocument.fromText("Two."), quote),
                         inReplyTo = "<m1@example.com>",
                         fromAddr = "alias@one.test",
                     )
@@ -357,5 +361,80 @@ class ComposerStoreTest {
 
             assertEquals(listOf("bob@example.com"), store.state.value.recipients(RecipientField.To))
             assertEquals("ada@example.com", store.recipientText(RecipientField.To))
+        }
+
+    @Test
+    fun aPastedImageIsSentAsAnInlineAttachmentUnderItsContentId() =
+        runTest {
+            val store = store(ComposeIntent.Kind.New("a1"))
+            store.load()
+            store.type(RecipientField.To, "ada@example.com")
+            val ref = store.addInlineImage(byteArrayOf(1, 2, 3), "pasted-image-1.png", "image/png")
+            val unused = store.addInlineImage(byteArrayOf(9), "deleted.png", "image/png")
+            store.setDocument(
+                ComposeDocument(
+                    listOf(
+                        ComposeBlock(runs = listOf(ComposeRun.text("See", setOf(ComposeMark.Bold)))),
+                        ComposeBlock(runs = listOf(ComposeRun(ComposeInline.Image(ref)))),
+                    ),
+                ),
+            )
+            store.submit(draft = false)
+
+            val (request, uploads) = backend.submitted.single()
+            assertEquals("<p><strong>See</strong></p><p><img src=\"cid:${ref.contentId}\"></p>", request.bodyHtml)
+            assertEquals(listOf("pasted-image-1.png"), uploads.map { it.filename })
+            assertEquals(listOf(ref.contentId), request.inlineAttachmentContentIds)
+            assertFalse(unused.contentId in request.bodyHtml!!)
+        }
+
+    @Test
+    fun aCancelledSendGivesItsPastedImageBackToTheBody() =
+        runTest {
+            val row =
+                FakeComposerBackend
+                    .pending(sendAfter = "2026-11-14T09:00:10Z")
+                    .copy(bodyHtml = "<p>Look <img src=\"cid:img1\" width=\"320\"></p>", to = listOf("ada@example.com"))
+            val image = ComposeInlineImage("img1", "chart.png", "image/png", byteArrayOf(7))
+            val store =
+                store(
+                    ComposeIntent.Kind.UndoRestore("p1"),
+                    UndoRestoration(row, emptyList(), emptyList(), listOf(image)),
+                )
+            store.load()
+            assertEquals(listOf("img1"), store.state.value.document.referencedContentIds)
+            assertEquals(image, store.inlineImage("img1"))
+
+            store.submit(draft = false)
+            val (request, uploads) = backend.submitted.single()
+            assertEquals(listOf("chart.png"), uploads.map { it.filename })
+            assertEquals(listOf("img1"), request.inlineAttachmentContentIds)
+            assertTrue(request.bodyHtml!!.contains("<img src=\"cid:img1\" width=\"320\">"))
+        }
+
+    @Test
+    fun theRecoverySnapshotKeepsTheFormattingAndTheImagesTheBodyShows() =
+        runTest {
+            val store = store(ComposeIntent.Kind.New("a1"))
+            store.load()
+            val ref = store.addInlineImage(byteArrayOf(1), "a.png", "image/png")
+            store.addInlineImage(byteArrayOf(2), "gone.png", "image/png")
+            val document =
+                ComposeDocument(
+                    listOf(
+                        ComposeBlock(
+                            ComposeBlockKind.ListItem(ComposeListKind.Bullet),
+                            listOf(
+                                ComposeRun.text("one", setOf(ComposeMark.Italic)),
+                                ComposeRun(ComposeInline.Image(ref)),
+                            ),
+                        ),
+                    ),
+                )
+            store.setDocument(document)
+            store.saveRecoverySnapshot()
+            val saved = recovery.stored.getValue("new")
+            assertEquals(document.normalized(), saved.document)
+            assertEquals(listOf("a.png"), saved.inlineImages.map { it.filename })
         }
 }

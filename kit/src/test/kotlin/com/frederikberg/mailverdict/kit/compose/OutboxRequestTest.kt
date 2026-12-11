@@ -37,7 +37,7 @@ class OutboxRequestTest {
             cc = listOf("grace@example.com"),
             bcc = emptyList(),
             subject = "Re: Plan",
-            body = "Option two.\n",
+            document = ComposeDocument.fromText("Option two."),
             authoredHtml = null,
             quote = ComposeQuote("<p>Which one?</p>", "On Fri, 14 Nov 2026, 08:12, Ada wrote:"),
             quotedText = "\n\nOn Fri, 14 Nov 2026, 08:12, Ada wrote:\n> Which one?",

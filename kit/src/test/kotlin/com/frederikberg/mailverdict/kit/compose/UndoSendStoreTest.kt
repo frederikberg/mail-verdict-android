@@ -33,12 +33,10 @@ class UndoSendStoreTest {
         override suspend fun pendingAttachment(
             pendingSendId: String,
             attachmentId: String,
-        ) = if (attachmentId ==
-            "x1"
-        ) {
-            RawBody("PDF".toByteArray(), "application/pdf", null)
-        } else {
-            throw ApiError.Http(404, "gone")
+        ) = when (attachmentId) {
+            "x1" -> RawBody("PDF".toByteArray(), "application/pdf", null)
+            "x3" -> RawBody("PNG".toByteArray(), "image/png", null)
+            else -> throw ApiError.Http(404, "gone")
         }
     }
 
@@ -53,6 +51,7 @@ class UndoSendStoreTest {
                 listOf(
                     PendingSendAttachmentSummary("x1", "a.pdf"),
                     PendingSendAttachmentSummary("x2", "b.pdf"),
+                    PendingSendAttachmentSummary("x3", "pasted-image-1.png", "image/png", contentId = "img1"),
                 ),
         )
 
@@ -75,6 +74,15 @@ class UndoSendStoreTest {
             val restoration = store.restoration("p1")!!
             assertEquals(listOf("a.pdf"), restoration.attachments.map { it.filename })
             assertEquals(listOf("b.pdf"), restoration.missing)
+            assertEquals(
+                "a pasted image goes back into the body, not a chip",
+                listOf(
+                    "img1",
+                ),
+                restoration.inlineImages.map {
+                    it.contentId
+                },
+            )
             assertTrue(store.visibleRows().isEmpty())
             store.refresh()
             assertTrue(

@@ -74,7 +74,7 @@ data class ComposerState(
     val fromOptions: List<FromAddress> = emptyList(),
     val selectedFrom: FromAddress? = null,
     val subject: String = "",
-    val body: String = "",
+    val document: ComposeDocument = ComposeDocument.EMPTY,
     val quote: ComposeQuote? = null,
     /** The quoted original as text, for showing under the body. */
     val quotePreview: String = "",
@@ -86,7 +86,7 @@ data class ComposerState(
     /** A recovery snapshot of this same composer is on offer until restored or dismissed. */
     val recoverable: Boolean = false,
     val isDirty: Boolean = false,
-    /** Bumped when the store replaces subject and body wholesale; a field reads the store again only then. */
+    /** Bumped when the store replaces subject and body wholesale; the subject field and the editor read the store again only then. */
     val textRevision: Int = 0,
     /** Bumped when the store changes a recipient field's typed text itself (a commit, a pick). */
     val recipientRevision: Int = 0,
@@ -96,18 +96,19 @@ data class ComposerState(
     val showsFromPicker: Boolean get() = fromOptions.size > 1
 }
 
-/** A cancelled send given back to the composer that reopens it, files sorted into chips and the ones that could not be fetched. */
+/** A cancelled send given back to the composer that reopens it: files sorted into chips and images the body shows, and the ones that could not be fetched. */
 class UndoRestoration(
     val row: PendingSendResponse,
     val attachments: List<ComposeAttachment>,
     val missing: List<String>,
+    val inlineImages: List<ComposeInlineImage> = emptyList(),
 )
 
 /**
  * One composer, from the intent that opened it to the submit or discard that closes it. Subject,
- * body and the typed text of each recipient field are written here on every change, so a submit
- * reads exactly what is on screen; the fields read them back only when a revision says the store
- * replaced them.
+ * the body's document and the typed text of each recipient field are written here on every change,
+ * so a submit reads exactly what is on screen; the fields read them back only when a revision says
+ * the store replaced them. The bytes of every image pasted into the body are held here by content id.
  */
 class ComposerStore(
     val intent: ComposeIntent,
@@ -130,7 +131,8 @@ class ComposerStore(
     private var fromOptions: List<FromAddress> = emptyList()
     private var selectedFromKey: String? = null
     private var subject = ""
-    private var body = ""
+    private var document = ComposeDocument.EMPTY
+    private val inlineImages = LinkedHashMap<String, ComposeInlineImage>()
     private var quote: ComposeQuote? = null
     private var quotedText = ""
     private var attachments: List<ComposeAttachment> = emptyList()
@@ -140,7 +142,7 @@ class ComposerStore(
     private var replacesMessageId: String? = null
 
     /** A body reopened from HTML, kept so an unchanged body goes out as the HTML it came in as. */
-    private var loadedBody: Pair<String, String>? = null
+    private var loadedBody: Pair<ComposeDocument, String>? = null
     private var submitError: String? = null
     private var sendHint: String? = null
     private var recoverable: RecoveryContent? = null
@@ -159,7 +161,7 @@ class ComposerStore(
     private data class Snapshot(
         val recipients: Map<RecipientField, List<String>> = emptyMap(),
         val subject: String = "",
-        val body: String = "",
+        val document: ComposeDocument = ComposeDocument.EMPTY,
         val attachmentIds: List<String> = emptyList(),
         val quote: ComposeQuote? = null,
     )
@@ -214,7 +216,7 @@ class ComposerStore(
                     recipients[RecipientField.Cc] = link.cc
                     recipients[RecipientField.Bcc] = link.bcc
                     subject = link.subject.orEmpty()
-                    body = link.body.orEmpty()
+                    document = ComposeDocument.fromText(link.body.orEmpty())
                 }
             }
             is ComposeIntent.Kind.Reply -> loadReply(kind.messageId, ReplyMode.Reply, accounts, identities, every)
@@ -309,6 +311,7 @@ class ComposerStore(
         val (authored, splitQuote) = ComposeHtml.split(row.bodyHtml.orEmpty())
         val own = identities.filter { it.accountId == row.accountId }
         update {
+            restored.inlineImages.forEach { inlineImages[it.contentId] = it }
             recipients[RecipientField.To] = row.to
             recipients[RecipientField.Cc] = row.cc.orEmpty()
             recipients[RecipientField.Bcc] = row.bcc.orEmpty()
@@ -364,17 +367,37 @@ class ComposerStore(
         selectedFromKey = matched ?: IdentityRules.defaultAddress(fromOptions, accountId)?.key
     }
 
+    /** An unchanged body goes out as the HTML it came in as, unless that HTML carried images the parse turned into attachments. */
     private fun loadBody(html: String) {
-        val text = ComposeHtml.toText(html)
-        body = text
-        loadedBody = if (html.isBlank()) null else text to html
+        val parsed = ComposeHtmlParser.parse(html)
+        document = parsed.document
+        parsed.images.forEach { inlineImages[it.contentId] = it }
+        loadedBody = if (html.isBlank() || parsed.images.isNotEmpty()) null else parsed.document to html
     }
 
     // Editing
 
     fun setSubject(value: String) = update { subject = value }
 
-    fun setBody(value: String) = update { body = value }
+    /** What the editor holds now; normalized, so a body edited back to what it was is not unsaved. */
+    fun setDocument(value: ComposeDocument) = update { document = value.normalized() }
+
+    fun inlineImage(contentId: String): ComposeInlineImage? = synchronized(lock) { inlineImages[contentId] }
+
+    /** Keeps a pasted image's bytes and answers the reference the editor shows it by. */
+    fun addInlineImage(
+        data: ByteArray,
+        filename: String,
+        contentType: String?,
+    ): ComposeImageRef {
+        val image = ComposeInlineImage(ComposeContentId.make(), filename, contentType, data)
+        synchronized(lock) { inlineImages[image.contentId] = image }
+        return ComposeImageRef(image.contentId)
+    }
+
+    /** Images a pasted piece of HTML carried as `data:` URIs, under the content ids its document references. */
+    fun registerInlineImages(images: List<ComposeInlineImage>) =
+        synchronized(lock) { images.forEach { inlineImages[it.contentId] = it } }
 
     fun showCcBcc() = update { showsCcBcc = true }
 
@@ -502,8 +525,8 @@ class ComposerStore(
                     cc = recipients(RecipientField.Cc),
                     bcc = recipients(RecipientField.Bcc),
                     subject = subject,
-                    body = body,
-                    authoredHtml = loadedBody?.takeIf { it.first == body }?.second,
+                    document = document,
+                    authoredHtml = loadedBody?.takeIf { it.first == document }?.second,
                     quote = quote,
                     quotedText = quotedText,
                     inReplyTo = inReplyTo,
@@ -511,6 +534,7 @@ class ComposerStore(
                     identityId = from.identityId,
                     replacesMessageId = replacesMessageId,
                     attachments = attachments,
+                    inlineImages = inlineImages.toMap(),
                     idempotencyKey = if (draft) draftKey else sendKey,
                 )
             }
@@ -593,9 +617,10 @@ class ComposerStore(
                         recipients(RecipientField.Cc),
                         recipients(RecipientField.Bcc),
                         subject,
-                        body,
+                        document,
                         quote,
                         attachments,
+                        document.referencedContentIds.mapNotNull { inlineImages[it] },
                     )
             }
         recovery.write(key, content)
@@ -608,7 +633,8 @@ class ComposerStore(
             recipients[RecipientField.Cc] = content.cc
             recipients[RecipientField.Bcc] = content.bcc
             subject = content.subject
-            body = content.body
+            content.inlineImages.forEach { inlineImages[it.contentId] = it }
+            document = content.document
             if (content.quote != quote) {
                 quote = content.quote
                 quotedText = content.quote?.let(ComposeReply::quotedPlainText).orEmpty()
@@ -631,7 +657,7 @@ class ComposerStore(
         fromOptions.firstOrNull { it.key == selectedFromKey } ?: fromOptions.firstOrNull()
 
     private fun snapshot() =
-        Snapshot(recipients.filterValues { it.isNotEmpty() }, subject, body, attachments.map { it.id }, quote)
+        Snapshot(recipients.filterValues { it.isNotEmpty() }, subject, document, attachments.map { it.id }, quote)
 
     private fun dirtyLocked(): Boolean {
         if (completed || (phase != ComposerPhase.Editing && phase != ComposerPhase.Sending)) return false
@@ -680,7 +706,7 @@ class ComposerStore(
                 fromOptions = fromOptions,
                 selectedFrom = selectedFrom(),
                 subject = subject,
-                body = body,
+                document = document,
                 quote = quote,
                 quotePreview =
                     if (quote ==

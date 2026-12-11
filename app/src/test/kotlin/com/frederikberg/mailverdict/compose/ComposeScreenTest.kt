@@ -1,13 +1,18 @@
 package com.frederikberg.mailverdict.compose
 
+import android.content.ClipData
+import android.content.ClipDescription
+import android.net.Uri
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -15,10 +20,13 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.core.view.ContentInfoCompat
+import androidx.core.view.ViewCompat
 import com.frederikberg.mailverdict.contract.PendingSendResponse
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.compose.ApiComposerBackend
 import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
+import com.frederikberg.mailverdict.kit.compose.ComposeFormatItem
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerStore
@@ -48,9 +56,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayInputStream
 import java.time.ZoneOffset
+import java.util.Base64
 
 /** The composer against the canned server, which records what it is sent. */
 @RunWith(RobolectricTestRunner::class)
@@ -58,7 +69,7 @@ import java.time.ZoneOffset
 @Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
 class ComposeScreenTest {
     @get:Rule
-    val compose = createComposeRule()
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val server = FixtureInterceptor(Fixtures.routes)
     private val api =
@@ -97,6 +108,26 @@ class ComposeScreenTest {
         10_000,
     ) { onAllNodes(hasText(text, substring = substring)).fetchSemanticsNodes().isNotEmpty() }
 
+    private fun body(): ComposeBodyText =
+        compose.activity.window.decorView
+            .findViewWithTag(ComposeTags.BODY)
+
+    /** Typing at the caret: the edit reaches the field's filters and watchers as a keyboard's does. */
+    private fun typeBody(text: String) {
+        compose.runOnUiThread {
+            val field = body()
+            field.requestFocus()
+            field.text.insert(field.selectionEnd, text)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun bodyText(): String {
+        var text = ""
+        compose.runOnUiThread { text = body().text.toString() }
+        return text
+    }
+
     private fun outbox(): List<FixtureInterceptor.Recorded> = server.recorded.filter { it.key == "POST /api/outbox" }
 
     private fun json(recorded: FixtureInterceptor.Recorded): JsonObject =
@@ -111,7 +142,7 @@ class ComposeScreenTest {
         compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performTextInput("ada@example.com,")
         compose.onNodeWithTag(ComposeTags.chip(RecipientField.To, "ada@example.com")).assertExists()
         compose.onNodeWithTag(ComposeTags.SUBJECT).performTextInput("Friday")
-        compose.onNodeWithTag(ComposeTags.BODY).performTextInput("See you at ten.\n\nAlex")
+        typeBody("See you at ten.\n\nAlex")
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-new.png")
 
@@ -140,7 +171,7 @@ class ComposeScreenTest {
         compose.waitFor("I put the three options", substring = true)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-reply.png")
 
-        compose.onNodeWithTag(ComposeTags.BODY).performTextInput("Option two.")
+        typeBody("Option two.")
         compose.onNodeWithTag(ComposeTags.SEND).performClick()
         compose.waitUntil(10_000) { closings.isNotEmpty() }
         val body = json(outbox().single())
@@ -152,7 +183,7 @@ class ComposeScreenTest {
     @Test
     fun leavingWithUnsavedWorkSavesADraft() {
         open(ComposeIntent.Kind.Reply(MESSAGE))
-        compose.onNodeWithTag(ComposeTags.BODY).performTextInput("Half a thought")
+        typeBody("Half a thought")
         compose.onNodeWithTag(ComposeTags.CLOSE).performClick()
         compose.waitUntil(10_000) { closings.isNotEmpty() }
 
@@ -175,7 +206,7 @@ class ComposeScreenTest {
         open(ComposeIntent.Kind.Draft(MailFixtures.DRAFT_ID))
         compose.onNodeWithTag(ComposeTags.chip(RecipientField.To, "Ada Lovelace <ada@example.com>")).assertExists()
         compose.waitFor("Draft")
-        compose.waitFor("Option two works for me if we move the review.")
+        compose.waitUntil(10_000) { bodyText().startsWith("Option two works for me if we move the review.") }
         compose.waitFor("On Sat, 14 Nov 2026, 08:12, Ada Lovelace wrote:")
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-draft.png")
 
@@ -268,6 +299,90 @@ class ComposeScreenTest {
     }
 
     @Test
+    fun formattingFromThePanelArrivesInTheSentHtml() {
+        open(ComposeIntent.Kind.New(Fixtures.PRIVATE_ACCOUNT))
+        compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performTextInput("ada@example.com,")
+        typeBody("Agenda\nRoom")
+        compose.onNodeWithTag(ComposeFormatTags.TOGGLE).performClick()
+        compose.runOnUiThread { body().setSelection(0, 6) }
+        compose.onNodeWithTag(ComposeFormatTags.item(ComposeFormatItem.Bold)).performClick()
+        compose.runOnUiThread { body().setSelection(11) }
+        compose.onNodeWithTag(ComposeFormatTags.item(ComposeFormatItem.BulletList)).performClick()
+        compose.onNodeWithTag(ComposeFormatTags.item(ComposeFormatItem.BulletList)).assertIsSelected()
+        typeBody("\nTime")
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-format.png")
+
+        compose.onNodeWithTag(ComposeTags.SEND).performClick()
+        compose.waitUntil(10_000) { closings.isNotEmpty() }
+        val body = json(outbox().single())
+        assertEquals(
+            JsonPrimitive("<p><strong>Agenda</strong></p><ul><li><p>Room</p></li><li><p>Time</p></li></ul>"),
+            body["body_html"],
+        )
+        assertEquals(JsonPrimitive("**Agenda**\n- Room\n- Time"), body["body_text"])
+    }
+
+    @Test
+    fun aPastedImageShowsInTheBodyAndIsSentInlineUnderItsContentId() {
+        open(ComposeIntent.Kind.New(Fixtures.PRIVATE_ACCOUNT))
+        compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performTextInput("ada@example.com,")
+        typeBody("Look: ")
+        val uri = Uri.parse("content://images.test/chart.png")
+        shadowOf(compose.activity.contentResolver).registerInputStream(uri, ByteArrayInputStream(PNG))
+        compose.runOnUiThread {
+            val clip = ClipData(ClipDescription("chart", arrayOf("image/png")), ClipData.Item(uri))
+            ViewCompat.performReceiveContent(
+                body(),
+                ContentInfoCompat.Builder(clip, ContentInfoCompat.SOURCE_CLIPBOARD).build(),
+            )
+        }
+        compose.waitForIdle()
+        var shown = 0
+        compose.runOnUiThread { shown = body().text.getSpans(0, body().text.length, BodyImageSpan::class.java).size }
+        assertEquals("the image is drawn in the body", 1, shown)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-inline-image.png")
+
+        compose.onNodeWithTag(ComposeTags.SEND).performClick()
+        compose.waitUntil(10_000) { closings.isNotEmpty() }
+        val form = outbox().single().body.decodeToString()
+        val data =
+            Json
+                .parseToJsonElement(
+                    form.substringAfter("name=\"data\"").substringAfter("\r\n\r\n").substringBefore("\r\n--"),
+                ).jsonObject
+        val contentId = (data["inline_attachment_content_ids"]!!.jsonArray.single() as JsonPrimitive).content
+        val html = (data["body_html"] as JsonPrimitive).content
+        assertTrue(html, "<img src=\"cid:$contentId\">" in html)
+        assertTrue(form, "name=\"attachments\"; filename=\"pasted-image-1.png\"" in form)
+    }
+
+    @Test
+    fun pastedHtmlKeepsItsFormatting() {
+        open(ComposeIntent.Kind.New(Fixtures.PRIVATE_ACCOUNT))
+        compose.runOnUiThread {
+            val clip =
+                ClipData.newHtmlText(
+                    "copied",
+                    "Plan: step one",
+                    "<p>Plan: <em>step one</em></p><ol><li>Draft</li></ol>",
+                )
+            ViewCompat.performReceiveContent(
+                body(),
+                ContentInfoCompat.Builder(clip, ContentInfoCompat.SOURCE_CLIPBOARD).build(),
+            )
+        }
+        compose.waitForIdle()
+        compose.onNodeWithTag(ComposeTags.MENU).performClick()
+        compose.onNodeWithTag(ComposeTags.SAVE_DRAFT).performClick()
+        compose.waitUntil(10_000) { closings.isNotEmpty() }
+        assertEquals(
+            JsonPrimitive("<p>Plan: <em>step one</em></p><ol><li><p>Draft</p></li></ol>"),
+            json(outbox().single())["body_html"],
+        )
+    }
+
+    @Test
     fun theUndoCapsuleCountsDownWithUndo() {
         val row = PendingSendResponse("p1", Fixtures.PRIVATE_ACCOUNT, "2026-11-14T09:00:10Z", "2026-11-14T09:00:00Z")
         var undone = false
@@ -286,5 +401,11 @@ class ComposeScreenTest {
 
     private companion object {
         const val MESSAGE = "00000000-0000-4000-8000-000000001001"
+
+        /** A 1×1 PNG. */
+        val PNG: ByteArray =
+            Base64.getDecoder().decode(
+                "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+            )
     }
 }

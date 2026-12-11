@@ -19,6 +19,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A message with a spam verdict is ruled with Not spam / Spam instead of Confirm / Correct verdict, and does
   not also offer Move to Junk.
+- The composer writes formatted mail. Aa above the keyboard swaps it for a format panel: bold,
+  italic, underline, strikethrough, bulleted, numbered and check lists, quote, code block, indent,
+  outdent and clear formatting, each showing whether it is active at the selection; Link adds, edits
+  or removes a link. Return on an empty list item leaves the list, Backspace at the start of one takes
+  the format off, and a tap on a checklist box ticks it. The message goes out as the same HTML the
+  iPhone app writes, with a markdown-flavoured plain-text part, and a reopened draft keeps its
+  formatting.
+- Pasted or keyboard-inserted images show inside the body and are sent as inline images under their
+  content id; a tap on one sizes it (small, medium, large, full width) or removes it. Pasted HTML
+  keeps its lists, emphasis and links, and its embedded images become inline images. Undo send gives
+  a pasted image back to the body, and the recovery snapshot keeps formatting and images.
 
 ## [0.4.1] - 2026-12-05
 

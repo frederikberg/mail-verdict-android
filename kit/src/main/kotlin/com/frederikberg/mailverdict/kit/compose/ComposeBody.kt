@@ -19,10 +19,9 @@ data class ComposeQuote(
 )
 
 /**
- * The composer's body as outgoing HTML and back. The editor is plain text: each line becomes one
- * paragraph, the shape the web editor writes for a line of its own, followed by the quote wrapper
- * the web's quoted-message node writes, attribute for attribute, so a draft saved here reopens there
- * with its quote intact and the other way round.
+ * The quote wrapper the web's quoted-message node writes, attribute for attribute, so a draft saved
+ * here reopens there with its quote intact and the other way round; and HTML read as plain text, for
+ * the quote preview and the plain-text quote. The authored body is [ComposeHtmlSerializer]'s.
  */
 object ComposeHtml {
     /** Gmail's quote-bar declaration, the one every client recognises. */
@@ -61,23 +60,6 @@ object ComposeHtml {
             "figure",
             "address",
         )
-
-    /** `body_html` for a submission, or null when there is neither text nor a quote. */
-    fun body(
-        authoredHtml: String?,
-        quote: ComposeQuote?,
-    ): String? {
-        if (authoredHtml.isNullOrEmpty() && quote == null) return null
-        return authoredHtml.orEmpty() + (quote?.let(::quoteHtml).orEmpty())
-    }
-
-    /** Plain text as paragraphs; an empty line needs a `<br>` to occupy the line it stands for. Trailing blank lines are dropped, as in `body_text`. */
-    fun fromText(text: String): String? {
-        if (text.isBlank()) return null
-        return text.trimEnd().split("\n").joinToString("") { line ->
-            if (line.isEmpty()) "<p><br></p>" else "<p>${escape(line)}</p>"
-        }
-    }
 
     fun quoteHtml(quote: ComposeQuote): String {
         val attribution = quote.attribution.split("\n").joinToString("<br>", transform = ::escape)
