@@ -3,13 +3,14 @@ package com.frederikberg.mailverdict.contract
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** "Every message of this folder as of [snapshotAt]", minus [excludeIds]. */
+/** "Every message of this folder as of [snapshotAt]", minus [excludeIds] and every message of [excludeThreadIds]. */
 @Serializable
 data class BulkActionScope(
     @SerialName("folder_id") val folderId: String,
     @SerialName("snapshot_at") val snapshotAt: String,
     val filter: BulkScopeFilter? = null,
     @SerialName("exclude_ids") val excludeIds: List<String> = emptyList(),
+    @SerialName("exclude_thread_ids") val excludeThreadIds: List<String> = emptyList(),
 )
 
 /** Names its targets either by [ids] or by a [scope]; the server accepts exactly one. */

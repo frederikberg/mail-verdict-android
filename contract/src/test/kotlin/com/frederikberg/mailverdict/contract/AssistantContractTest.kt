@@ -269,6 +269,16 @@ class AssistantContractTest {
     }
 
     @Test
+    fun notesSavedWithoutTheAssistantsPartLeaveItOutSoTheServerKeepsIt() {
+        val kept = ContractJson.encodeToString(AssistantNotesUpdate.serializer(), AssistantNotesUpdate("Mine"))
+        val cleared =
+            ContractJson.encodeToString(AssistantNotesUpdate.serializer(), AssistantNotesUpdate("Mine", ""))
+
+        assertEquals("""{"body":"Mine"}""", kept)
+        assertEquals("""{"body":"Mine","assistant_body":""}""", cleared)
+    }
+
+    @Test
     fun anItemEventCarriesTheItemWhole() {
         val event =
             ContractJson.decodeFromString(

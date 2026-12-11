@@ -106,7 +106,10 @@ value class ChatSecretState(
         val Used = ChatSecretState("used")
         val Expired = ChatSecretState("expired")
         val Removed = ChatSecretState("removed")
-        val known: Set<String> = setOf(Set, Used, Expired, Removed).map { it.raw }.toSet()
+
+        /** A server turned the value down at sign-in; it is gone, and a new value under the same name replaces it. */
+        val Refused = ChatSecretState("refused")
+        val known: Set<String> = setOf(Set, Used, Expired, Removed, Refused).map { it.raw }.toSet()
     }
 }
 

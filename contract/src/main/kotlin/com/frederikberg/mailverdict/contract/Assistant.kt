@@ -183,16 +183,22 @@ data class SecretSetRequest(
     override fun toString(): String = "SecretSetRequest(value=…)"
 }
 
-/** What the assistant keeps in mind about the person, as plain text they can edit. */
+/**
+ * What the assistant keeps in mind about the person, as plain text they can edit: [body] is what they wrote
+ * themselves, [assistantBody] what the assistant wrote down on its own, one line each.
+ */
 @Serializable
 data class AssistantNotes(
     val body: String,
+    @SerialName("assistant_body") val assistantBody: String = "",
     @SerialName("updated_at") val updatedAt: String? = null,
 )
 
+/** Replaces the notes; a null [assistantBody] is left out of the request and keeps what the assistant wrote. */
 @Serializable
 data class AssistantNotesUpdate(
     val body: String,
+    @SerialName("assistant_body") val assistantBody: String? = null,
 )
 
 /** One call behind an item, for the technical details view; [result] is shortened by the server. */
