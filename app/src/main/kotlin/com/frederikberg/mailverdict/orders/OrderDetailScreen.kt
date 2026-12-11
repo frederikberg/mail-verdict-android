@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -100,7 +101,6 @@ import com.frederikberg.mailverdict.kit.search.SearchRowFormat
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 
 class OrderDetailCallbacks(
     val onBack: () -> Unit,
@@ -579,6 +579,7 @@ private fun LazyListScope.mails(
     sectionTitle("mails") { stringResource(R.string.orders_mails) }
     items(mails, key = { "mail:${it.key}" }) { mail ->
         val openable = mail.messageId != null && !mail.isGone
+        val locale = LocalConfiguration.current.locales[0]
         Row(
             Modifier
                 .fillMaxWidth()
@@ -610,7 +611,7 @@ private fun LazyListScope.mails(
                             mail.receivedAt,
                             Instant.now(),
                             ZoneId.systemDefault(),
-                            Locale.getDefault(),
+                            locale,
                         ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

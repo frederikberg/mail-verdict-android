@@ -29,6 +29,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Phone numbers in a message's text are links that open the dialer with the number filled in; an
   `sms:` link opens the messaging app.
 - Orders & Tickets: the wallet of orders and tickets the server bundles from mail. A kind control (All,
+- Orders & Tickets: the wallet of orders and tickets the server bundles from mail, opened from an Orders row
+  on the Mailboxes screen. A kind control (All,
   Orders, Tickets) with Open and Favorites views that survive a relaunch, a filter field, and the
   tickets as a timeline around a Today marker with a Today button. Rows swipe from the start to close or
   reopen and from the end to favorite; a long press offers favorite, close, seal, rewrite summary and
