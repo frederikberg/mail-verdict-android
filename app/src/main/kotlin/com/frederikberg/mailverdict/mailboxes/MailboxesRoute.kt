@@ -32,6 +32,7 @@ fun MailboxesRoute(
     onOpenSearch: () -> Unit = {},
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
+    entries: List<MailboxesEntry> = emptyList(),
 ) {
     val store =
         remember(connection) {
@@ -69,5 +70,6 @@ fun MailboxesRoute(
         onOpenSearch = onOpenSearch,
         onOpenAlerts = onOpenAlerts,
         onOpenAccounts = onOpenAccounts,
+        entries = entries,
     )
 }

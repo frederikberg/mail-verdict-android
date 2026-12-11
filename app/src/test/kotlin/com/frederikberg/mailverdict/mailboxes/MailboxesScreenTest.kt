@@ -1,6 +1,10 @@
 package com.frederikberg.mailverdict.mailboxes
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -58,6 +62,7 @@ class MailboxesScreenTest {
     private fun show(
         state: MailboxesState,
         offline: OfflineNotice? = null,
+        entries: List<MailboxesEntry> = emptyList(),
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -71,6 +76,7 @@ class MailboxesScreenTest {
                     onOpenUnified = { opened += "unified:${it.name}" },
                     onOpenSettings = { opened += "settings" },
                     onOpenAccounts = { opened += "accounts" },
+                    entries = entries,
                 )
             }
         }
@@ -227,5 +233,32 @@ class MailboxesScreenTest {
         compose.onNodeWithTag(MailboxesTags.ACCOUNTS).performClick()
 
         assertEquals(listOf("accounts"), opened)
+    }
+
+    @Test
+    fun suppliedEntriesSitAboveTheAccountsRowWithTheirBadgeAndOpenOnTap() {
+        val entries =
+            listOf(
+                MailboxesEntry("orders", "Orders & Tickets", Icons.Default.Star, { opened += "orders" }, badge = 3),
+                MailboxesEntry("review", "Spam Review", Icons.Default.Delete, { opened += "review" }),
+            )
+        show(fixtureState(), entries = entries)
+
+        compose.onNodeWithTag(MailboxesTags.LIST).performScrollToNode(hasTestTag(MailboxesTags.ACCOUNTS))
+        compose.onNodeWithTag(MailboxesTags.entry("orders")).assertIsDisplayed()
+        compose.onNodeWithTag(MailboxesTags.entry("orders")).assertTextContains("3", substring = true)
+        compose.onNodeWithTag(MailboxesTags.entry("review")).assertIsDisplayed()
+        compose.onNodeWithTag(MailboxesTags.entry("orders")).performClick()
+        compose.onNodeWithTag(MailboxesTags.entry("review")).performClick()
+
+        assertEquals(listOf("orders", "review"), opened)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-entries.png")
+    }
+
+    @Test
+    fun withoutEntriesNoEntryRowExists() {
+        show(fixtureState())
+
+        compose.onNodeWithTag(MailboxesTags.entry("orders")).assertDoesNotExist()
     }
 }
