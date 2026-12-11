@@ -18,6 +18,7 @@ object AssistantContractModels {
         mapOf(
             "AssistantAllowance" to AssistantAllowance.serializer(),
             "AssistantState" to AssistantState.serializer(),
+            "AssistantSetupUnavailable" to AssistantSetupUnavailable.serializer(),
             "ChatStarter" to ChatStarter.serializer(),
             "ChatSummary" to ChatSummary.serializer(),
             "ChatSecret" to ChatSecret.serializer(),
@@ -231,6 +232,40 @@ class AssistantContractTest {
 
         assertFalse(chip.kind.isKnown)
         assertEquals("Blue bike", chip.label)
+    }
+
+    @Test
+    fun anUnknownWarningCodeAndAnExtraFieldDecodeWithoutFailing() {
+        val item =
+            ContractJson.decodeFromString(
+                AssistantItem.serializer(),
+                minimalItem("confirmation").dropLast(1) +
+                    ""","warnings":[{"code":"brand_new_code","level":"alarming","text":"Careful"}],""" +
+                    """"added_later":{"x":1}}""",
+            ) as ConfirmationItem
+
+        assertEquals("Careful", item.warnings.single().text)
+        assertFalse(item.warnings.single().code.isKnown)
+    }
+
+    @Test
+    fun theStateAndAReceiptRowReadTheFieldsOfTheFinalContract() {
+        val state =
+            ContractJson.decodeFromString(
+                AssistantState.serializer(),
+                """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
+                    """"used_fraction":0.1},"attachment_content_types":[],"available":true,"max_attachment_bytes":1,""" +
+                    """"waiting_chats":0,"web_lookup":false,"setup_unavailable":{"reason":"no_encryption_key","text":"Set it"}}""",
+            )
+        val row =
+            ContractJson.decodeFromString(
+                ReceiptRow.serializer(),
+                """{"id":"r","sentence":"Sent","status":"ok","can_undo":true,""" +
+                    """"undo_until":"2026-12-11T09:00:20+00:00","at":"2026-12-11T09:00:00+00:00"}""",
+            )
+
+        assertEquals("Set it", state.setupUnavailable?.text)
+        assertEquals("2026-12-11T09:00:20+00:00", row.undoUntil)
     }
 
     @Test

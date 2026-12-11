@@ -79,7 +79,10 @@ data class ConfirmationRow(
     @SerialName("outcome_text") val outcomeText: String? = null,
 )
 
-/** One change that was made, or could not be; [canUndo] says whether undo would take it back right now. */
+/**
+ * One change that was made, or could not be; [canUndo] says whether undo would take it back right now, and
+ * [undoUntil] when that ends where it ends at a known time (a send's undo window).
+ */
 @Serializable
 data class ReceiptRow(
     val id: String,
@@ -89,6 +92,7 @@ data class ReceiptRow(
     val status: ReceiptStatus,
     val error: String? = null,
     @SerialName("can_undo") val canUndo: Boolean = false,
+    @SerialName("undo_until") val undoUntil: String? = null,
     val at: String,
 )
 
