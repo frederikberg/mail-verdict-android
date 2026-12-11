@@ -40,7 +40,7 @@ class AssistantChatNavigation(
     val onCompose: (ComposeIntent) -> Unit,
     /** A new chat now exists: the screen is swapped for the chat's own, so Back and a restart find it by its id. */
     val onCreated: (chatId: String) -> Unit,
-    /** Null while the app has no screen for orders: an order chip is then drawn as its label. */
+    /** Null where there is no screen for orders: an order chip is then drawn as its label. */
     val onOpenOrder: ((orderId: String) -> Unit)? = null,
 )
 

@@ -165,6 +165,7 @@ fun NavGraphBuilder.assistantDestinations(
                     },
                     onOpenAccount = { navController.navigate(Route.Account(it)) },
                     onOpenRules = { navController.navigate(Route.Rules) },
+                    onOpenOrder = { navController.navigate(OrderDestination(it)) },
                     onCompose = onCompose,
                     onCreated = { chatId ->
                         navController.navigate(AssistantRoutes.Chat(chatId = chatId)) {
