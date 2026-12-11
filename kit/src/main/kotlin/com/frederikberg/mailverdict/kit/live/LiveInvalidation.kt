@@ -79,6 +79,12 @@ sealed interface LiveInvalidation {
     /** A calendar reply's outbox row, or `calendar.object`: only the invitation card and event detail refresh, never a mail toast or list. */
     data object InvitationOrEventChanged : LiveInvalidation
 
+    /** One of the `assistant.*` events, whose payload is the changed thing whole: the assistant's stores decode [data] themselves. */
+    data class Assistant(
+        val name: SseEventName,
+        val data: String,
+    ) : LiveInvalidation
+
     /** Every event name this app has no effect for. Carrying the name keeps the decision visible to a test rather than a silent drop. */
     data class Ignored(
         val name: SseEventName,
@@ -146,6 +152,12 @@ sealed interface LiveInvalidation {
                 SseEventName.IdentityChanged -> IdentitiesChanged(body.string("account_id"))
                 SseEventName.OrderUpdated -> OrderChanged(body.string("order_id"), body.string("change"))
                 SseEventName.CalendarObject -> InvitationOrEventChanged
+                SseEventName.AssistantChat,
+                SseEventName.AssistantChatDeleted,
+                SseEventName.AssistantItem,
+                SseEventName.AssistantSecrets,
+                SseEventName.AssistantNotes,
+                -> Assistant(name, record.data)
                 SseEventName.CalendarAccount,
                 SseEventName.CalendarCollection,
                 SseEventName.CalendarLinksChanged,

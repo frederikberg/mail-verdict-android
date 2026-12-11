@@ -1,0 +1,221 @@
+package com.frederikberg.mailverdict.assistant
+
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contract.ChatStarter
+import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.contract.SendPreviewItem
+import com.frederikberg.mailverdict.kit.api.getContact
+import com.frederikberg.mailverdict.kit.assistant.AssistantRefusal
+import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsStore
+import com.frederikberg.mailverdict.kit.assistant.ChipTarget
+import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.net.WriteOutcome
+import com.frederikberg.mailverdict.kit.session.Connection
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+/** Where the chat screen hands off to the rest of the app. */
+class AssistantChatNavigation(
+    val onBack: () -> Unit,
+    val onOpenMessage: (messageId: String) -> Unit,
+    val onOpenFolder: (accountId: String, folderId: String, name: String) -> Unit,
+    val onOpenAccount: (accountId: String) -> Unit,
+    val onOpenRules: () -> Unit,
+    val onCompose: (ComposeIntent) -> Unit,
+    /** A new chat now exists: the screen is swapped for the chat's own, so Back and a restart find it by its id. */
+    val onCreated: (chatId: String) -> Unit,
+    /** Null while the app has no screen for orders: an order chip is then drawn as its label. */
+    val onOpenOrder: ((orderId: String) -> Unit)? = null,
+)
+
+/** One chat wired to its store, the person's assistant settings, and the sheets a chip opens. */
+@Composable
+fun AssistantChatRoute(
+    graph: AppGraph,
+    connection: Connection,
+    chatId: String?,
+    draftKey: String,
+    starter: ChatStarter,
+    navigation: AssistantChatNavigation,
+) {
+    val store =
+        remember(connection, chatId, draftKey) { graph.assistantChatStore(connection, chatId, draftKey, starter) }
+    val settings = remember(connection) { graph.assistantSettingsStore(connection) }
+    val state by store.state.collectAsState()
+    val settingsState by settings.state.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
+
+    var text by rememberSaveable(draftKey, chatId) { mutableStateOf("") }
+    // One id per message: a retry after a lost answer is recognised by the server as the same message.
+    var clientId by rememberSaveable(draftKey, chatId) { mutableStateOf(UUID.randomUUID().toString()) }
+    var sheet by remember { mutableStateOf<AssistantSheet?>(null) }
+    var link by rememberSaveable { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(store) { if (chatId != null) store.load() }
+    LaunchedEffect(settings) { settings.load() }
+    LaunchedEffect(state.chat?.id) {
+        val created = state.chat?.id
+        if (chatId == null && created != null) navigation.onCreated(created)
+    }
+
+    fun report(outcome: WriteOutcome) {
+        if (outcome is WriteOutcome.Failed) scope.launch { snackbar.showSnackbar(outcome.message) }
+    }
+
+    val chipActions =
+        remember(navigation) {
+            ChipActions(
+                canOpen = { it !is ChipTarget.Order || navigation.onOpenOrder != null },
+                onOpen = { target ->
+                    when (target) {
+                        is ChipTarget.Message -> navigation.onOpenMessage(target.messageId)
+                        is ChipTarget.Folder -> navigation.onOpenFolder(target.accountId, target.folderId, target.name)
+                        is ChipTarget.Account -> navigation.onOpenAccount(target.accountId)
+                        is ChipTarget.Order -> navigation.onOpenOrder?.invoke(target.orderId)
+                        is ChipTarget.Link -> link = target.url
+                        is ChipTarget.Rule -> sheet = AssistantSheet.Rule(target.sentence)
+                        is ChipTarget.Event -> sheet = AssistantSheet.Event(target.chip)
+                        is ChipTarget.Contact -> {
+                            sheet = AssistantSheet.Contact(target.contactId)
+                            scope.launch {
+                                val loaded =
+                                    try {
+                                        AssistantSheet.Contact(
+                                            target.contactId,
+                                            contact = connection.api.getContact(target.contactId),
+                                        )
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: ApiError) {
+                                        AssistantSheet.Contact(target.contactId, error = AssistantRefusal.message(e))
+                                    }
+                                if ((sheet as? AssistantSheet.Contact)?.contactId == target.contactId) sheet = loaded
+                            }
+                        }
+                        ChipTarget.None -> Unit
+                    }
+                },
+            )
+        }
+
+    val itemCallbacks =
+        ItemCallbacks(
+            onAnswer = { item, decision, rowIds, fromIdentityId ->
+                scope.launch {
+                    val outcome = store.answer(item.id, decision, rowIds, fromIdentityId)
+                    report(outcome)
+                    // Edit hands the draft to the composer; the assistant sends nothing.
+                    val draft = (item as? SendPreviewItem)?.draftMessageId
+                    if (outcome.isDone && decision == EDIT && draft != null) {
+                        navigation.onCompose(ComposeIntent(ComposeIntent.Kind.Draft(draft)))
+                    }
+                }
+            },
+            onUndo = { itemId, rowIds -> scope.launch { report(store.undo(itemId, rowIds)) } },
+            onSaveSecret = { name, value -> scope.launch { report(store.setSecret(name, value)) } },
+            onDetails =
+                if (settingsState.showTechnicalDetails) {
+                    { itemId ->
+                        sheet = AssistantSheet.Details(itemId)
+                        scope.launch {
+                            val result = store.details(itemId)
+                            if ((sheet as? AssistantSheet.Details)?.itemId == itemId) {
+                                sheet =
+                                    AssistantSheet.Details(
+                                        itemId,
+                                        details = result.getOrNull(),
+                                        error = result.exceptionOrNull()?.message,
+                                    )
+                            }
+                        }
+                    }
+                } else {
+                    null
+                },
+        )
+
+    AssistantChatScreen(
+        state = state,
+        title = state.chat?.title ?: stringResource(R.string.assistant_new_chat),
+        text = text,
+        askBeforeChanges = settingsState.values?.let { settingsState.askBeforeChanges },
+        snackbar = snackbar,
+        chipActions = chipActions,
+        itemCallbacks = itemCallbacks,
+        showExamples = starter.kind == ChatStarterKind.Blank,
+        callbacks =
+            AssistantChatCallbacks(
+                onBack = navigation.onBack,
+                onText = { text = it },
+                onSend = {
+                    val message = text.trim()
+                    if (message.isNotEmpty()) {
+                        scope.launch {
+                            val outcome = store.send(message, clientId)
+                            if (outcome.isDone) {
+                                // Emptied only once the server took it: a refused message stays to be sent again.
+                                text = ""
+                                clientId = UUID.randomUUID().toString()
+                            }
+                            report(outcome)
+                        }
+                    }
+                },
+                onStop = { scope.launch { report(store.stop()) } },
+                onLoadOlder = { scope.launch { store.loadOlder() } },
+                onAskBeforeChanges = { on ->
+                    scope.launch { report(settings.set(AssistantSettingsStore.ASK_BEFORE_CHANGES, on)) }
+                },
+                onRename = { title -> scope.launch { report(store.rename(title)) } },
+                onCompact = { scope.launch { report(store.compact()) } },
+                onDelete = {
+                    scope.launch {
+                        val outcome = store.delete()
+                        report(outcome)
+                        if (outcome.isDone) navigation.onBack()
+                    }
+                },
+                onKey = { name, value -> scope.launch { report(store.setSecret(name, value)) } },
+            ),
+    )
+
+    sheet?.let {
+        AssistantSheetView(
+            it,
+            onDismiss = { sheet = null },
+            onOpenRules = {
+                sheet = null
+                navigation.onOpenRules()
+            },
+        )
+    }
+    link?.let { url ->
+        LinkConfirmDialog(
+            url,
+            onOpen = {
+                link = null
+                uriHandler.openUri(url)
+            },
+            onDismiss = { link = null },
+        )
+    }
+}
+
+private const val EDIT = "edit"

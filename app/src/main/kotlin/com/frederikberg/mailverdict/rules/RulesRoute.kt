@@ -29,6 +29,7 @@ fun RulesRoute(
     store: RulesStore,
     accounts: AccountsStore,
     onBack: () -> Unit,
+    onDescribeRule: (() -> Unit)? = null,
 ) {
     val state by store.state.collectAsState()
     val accountsState by accounts.state.collectAsState()
@@ -82,6 +83,7 @@ fun RulesRoute(
                 onRestore = { revision -> run { store.restore(revision) } },
                 onSetSpam = { id, on -> run { accounts.update(id, AccountUpdateRequest(spamEnabled = on)) } },
                 onSetOrders = { id, on -> run { accounts.update(id, AccountUpdateRequest(ordersEnabled = on)) } },
+                onDescribeRule = onDescribeRule,
             ),
     )
 }

@@ -1,0 +1,329 @@
+package com.frederikberg.mailverdict.kit.assistant
+
+import com.frederikberg.mailverdict.contract.AssistantTextItem
+import com.frederikberg.mailverdict.contract.ChatStarter
+import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.contract.ChatStatus
+import com.frederikberg.mailverdict.contract.ConfirmationItem
+import com.frederikberg.mailverdict.contract.ConfirmationState
+import com.frederikberg.mailverdict.contract.SecretInput
+import com.frederikberg.mailverdict.contract.SseEventName
+import com.frederikberg.mailverdict.kit.TestServer
+import com.frederikberg.mailverdict.kit.auth.AuthMode
+import com.frederikberg.mailverdict.kit.live.LiveEvent
+import com.frederikberg.mailverdict.kit.live.LiveInvalidation
+import com.frederikberg.mailverdict.kit.net.ApiClient
+import com.frederikberg.mailverdict.kit.net.RequestFactory
+import com.frederikberg.mailverdict.kit.net.WriteOutcome
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import okhttp3.OkHttpClient
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.ZoneId
+
+class AssistantChatStoreTest {
+    private val server = TestServer()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val api = ApiClient(RequestFactory(server.baseUrl, "Test phone") { AuthMode.None }, OkHttpClient())
+
+    @After
+    fun stop() {
+        scope.cancel()
+        server.close()
+    }
+
+    private val chat = "c1"
+    private val base = "/api/assistant/chats/$chat"
+
+    private fun store(id: String? = chat) =
+        AssistantChatStore(api, scope, id, ChatStarter(ChatStarterKind.Rule), zone = { ZoneId.of("Europe/Berlin") })
+
+    private fun detail(
+        status: String = "idle",
+        version: Int = 2,
+    ) = """{"id":"$chat","title":"Loose ends","title_is_auto":true,"preview":"p","starter":{"kind":"blank"},
+        |"starter_kind":"blank","status":"$status","version":$version,"compact_at_tokens":100000,
+        |"created_at":"2026-12-10T09:00:00+00:00","updated_at":"2026-12-10T09:00:00+00:00"}
+        """.trimMargin()
+
+    private fun text(
+        id: String,
+        seq: Int,
+        version: Int,
+        text: String,
+        chatId: String = chat,
+        streaming: Boolean = false,
+    ) = """{"id":"$id","chat_id":"$chatId","seq":$seq,"version":$version,"created_at":"2026-12-10T09:00:00+00:00",
+        |"updated_at":"2026-12-10T09:00:00+00:00","fallback_text":"$text","kind":"assistant_text","text":"$text",
+        |"streaming":$streaming}
+        """.trimMargin()
+
+    private fun summary(
+        status: String,
+        version: Int,
+    ) = """{"id":"$chat","title":"Loose ends","title_is_auto":true,"preview":"p","starter_kind":"blank",
+        |"status":"$status","version":$version,"created_at":"2026-12-10T09:00:00+00:00","updated_at":"2026-12-10T09:05:00+00:00"}
+        """.trimMargin()
+
+    private fun page(
+        version: Int,
+        vararg items: String,
+    ) = """{"items":[${items.joinToString(",")}],"version":$version,"has_more":false}"""
+
+    private fun event(
+        name: SseEventName,
+        data: String,
+    ) = LiveEvent(LiveInvalidation.Assistant(name, data), 0)
+
+    private suspend fun loaded(): AssistantChatStore {
+        server.script(base, TestServer.json(detail()))
+        server.script("$base/items", TestServer.json(page(2, text("a", 1, 1, "Hello"), text("b", 2, 2, "World"))))
+        return store().also { it.load() }
+    }
+
+    @Test
+    fun aGrowingAnswerReplacesItselfAndAnOlderCopyNeverPutsItBack() =
+        runBlocking {
+            val store = loaded()
+
+            store.apply(
+                AssistantBatch.of(
+                    listOf(
+                        event(
+                            SseEventName.AssistantItem,
+                            """{"chat_id":"$chat","item":${text("b", 2, 5, "World, and more", streaming = true)}}""",
+                        ),
+                        event(
+                            SseEventName.AssistantItem,
+                            """{"chat_id":"$chat","item":${text("b", 2, 4, "World, and")}}""",
+                        ),
+                        event(
+                            SseEventName.AssistantItem,
+                            """{"chat_id":"other","item":${text("x", 3, 9, "Elsewhere", chatId = "other")}}""",
+                        ),
+                    ),
+                ),
+            )
+
+            val items = store.state.value.items
+            assertEquals(listOf("a", "b"), items.map { it.id })
+            assertEquals("World, and more", (items[1] as AssistantTextItem).text)
+            assertEquals(5, store.state.value.version)
+        }
+
+    @Test
+    fun theChatRowFollowsTheStreamAndADeletionIsNoticed() =
+        runBlocking {
+            val store = loaded()
+
+            store.apply(
+                AssistantBatch.of(listOf(event(SseEventName.AssistantChat, """{"chat":${summary("running", 3)}}"""))),
+            )
+            assertTrue(store.state.value.isRunning)
+
+            store.apply(AssistantBatch.of(listOf(event(SseEventName.AssistantChatDeleted, """{"chat_id":"$chat"}"""))))
+            assertTrue(store.state.value.isDeleted)
+        }
+
+    @Test
+    fun anUnreadableEventOrAResyncCatchesUpFromTheVersionHeld() =
+        runBlocking {
+            val store = loaded()
+            server.script("$base/items", TestServer.json(page(7, text("c", 3, 7, "Caught up"))))
+
+            store.apply(
+                AssistantBatch.of(
+                    listOf(event(SseEventName.AssistantItem, """{"chat_id":"$chat","item":{"broken":true}}""")),
+                ),
+            )
+
+            val catchUp = server.requestsTo("$base/items").last()
+            assertEquals("2", catchUp.url.queryParameter("since_version"))
+            assertEquals(
+                listOf("a", "b", "c"),
+                store.state.value.items
+                    .map { it.id },
+            )
+
+            store.apply(AssistantBatch.of(listOf(LiveEvent(LiveInvalidation.Resync, 0))))
+            assertEquals(
+                "7",
+                server
+                    .requestsTo("$base/items")
+                    .last()
+                    .url
+                    .queryParameter("since_version"),
+            )
+        }
+
+    @Test
+    fun aRefusedMessageIsNotTakenAsSentAndSaysWhy() =
+        runBlocking {
+            val store = loaded()
+            server.script("$base/messages", TestServer.jsonError(409, "run_active"))
+
+            val outcome = store.send("File it", clientId = "k1")
+
+            assertTrue(outcome is WriteOutcome.Failed)
+            assertTrue((outcome as WriteOutcome.Failed).message.contains("still working"))
+            assertEquals(
+                listOf("a", "b"),
+                store.state.value.items
+                    .map { it.id },
+            )
+            assertFalse(store.state.value.isSending)
+        }
+
+    @Test
+    fun anAcceptedMessageJoinsTheTranscriptWithTheDevicesZone() =
+        runBlocking {
+            val store = loaded()
+            val accepted =
+                """{"chat":${summary("running", 3)},"item":{"id":"u","chat_id":"$chat","seq":3,"version":3,
+                |"created_at":"2026-12-10T09:00:00+00:00","updated_at":"2026-12-10T09:00:00+00:00",
+                |"fallback_text":"File it","kind":"user_message","text":"File it"}}
+                """.trimMargin()
+            server.script("$base/messages", TestServer.json(accepted, code = 202))
+
+            assertEquals(WriteOutcome.Done, store.send("File it", clientId = "k1"))
+
+            val body =
+                Json
+                    .parseToJsonElement(
+                        server
+                            .requestsTo("$base/messages")
+                            .last()
+                            .body!!
+                            .utf8(),
+                    ).jsonObject
+            assertEquals("Europe/Berlin", body.getValue("timezone").jsonPrimitive.content)
+            assertEquals("k1", body.getValue("client_id").jsonPrimitive.content)
+            assertEquals(
+                "u",
+                store.state.value.items
+                    .last()
+                    .id,
+            )
+            assertTrue(store.state.value.isRunning)
+        }
+
+    @Test
+    fun aNewChatIsOpenedByItsFirstMessageWithItsStarterAndSecrets() =
+        runBlocking {
+            server.script("/api/assistant/chats", TestServer.json(detail(status = "running"), code = 201))
+            server.script(base, TestServer.json(detail(status = "running")))
+            server.script("$base/items", TestServer.json(page(1, text("a", 1, 1, "Hello"))))
+            val store = store(id = null)
+
+            val outcome =
+                store.send(
+                    "Everything from my landlord to Housing",
+                    "k2",
+                    listOf(SecretInput("password", "pw")),
+                )
+
+            assertEquals(WriteOutcome.Done, outcome)
+            assertEquals(chat, store.chatId)
+            val body =
+                Json
+                    .parseToJsonElement(
+                        server
+                            .requestsTo("/api/assistant/chats")
+                            .single()
+                            .body!!
+                            .utf8(),
+                    ).jsonObject
+            assertEquals(
+                "rule",
+                body
+                    .getValue("starter")
+                    .jsonObject
+                    .getValue("kind")
+                    .jsonPrimitive.content,
+            )
+            assertEquals(
+                "password",
+                body
+                    .getValue("secrets")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+                    .getValue("name")
+                    .jsonPrimitive.content,
+            )
+            assertEquals(
+                ChatStatus.Running,
+                store.state.value.chat
+                    ?.status,
+            )
+            assertEquals(
+                listOf("a"),
+                store.state.value.items
+                    .map { it.id },
+            )
+        }
+
+    @Test
+    fun anAnswerSendsTheChosenActionAndAnAnswerFromElsewhereIsReadBack() =
+        runBlocking {
+            val store = loaded()
+            val answered =
+                """{"id":"q","chat_id":"$chat","seq":3,"version":4,"created_at":"2026-12-10T09:00:00+00:00",
+                |"updated_at":"2026-12-10T09:00:00+00:00","fallback_text":"f","kind":"confirmation","state":"partly_approved",
+                |"title":"t","rows":[],"actions":[],"answer":{"decision":"approve_selected","at":"2026-12-10T09:01:00+00:00","device":"Pixel"}}
+                """.trimMargin()
+            server.script("$base/items/q/answer", TestServer.json(answered))
+
+            assertEquals(WriteOutcome.Done, store.answer("q", "approve_selected", rowIds = listOf("r1", "r3")))
+
+            val body =
+                Json
+                    .parseToJsonElement(
+                        server
+                            .requestsTo("$base/items/q/answer")
+                            .last()
+                            .body!!
+                            .utf8(),
+                    ).jsonObject
+            assertEquals("approve_selected", body.getValue("decision").jsonPrimitive.content)
+            assertEquals(listOf("r1", "r3"), body.getValue("row_ids").jsonArray.map { it.jsonPrimitive.content })
+            assertEquals(
+                ConfirmationState.PartlyApproved,
+                (store.state.value.transcript["q"] as ConfirmationItem).state,
+            )
+
+            server.script("$base/items/q/answer", TestServer.jsonError(409, "already_answered"))
+            server.script("$base/items", TestServer.json(page(8, answered.replace("\"version\":4", "\"version\":8"))))
+            val second = store.answer("q", "decline")
+
+            assertTrue(second is WriteOutcome.Failed)
+            assertEquals(
+                "4",
+                server
+                    .requestsTo("$base/items")
+                    .last()
+                    .url
+                    .queryParameter("since_version"),
+            )
+            assertEquals(
+                8,
+                store.state.value.transcript["q"]
+                    ?.version,
+            )
+            assertTrue(
+                store.state.value.busyItems
+                    .isEmpty(),
+            )
+        }
+}
