@@ -97,6 +97,7 @@ object ReaderTags {
     const val RETRY = "reader-retry"
     const val LIST = "reader-list"
     const val MENU = "reader-menu"
+    const val ASK_ASSISTANT = "reader-ask-assistant"
     const val PAGER = "reader-pager"
     const val PREVIOUS = "reader-previous"
     const val NEXT = "reader-next"
@@ -243,6 +244,12 @@ private fun ReaderMenu(
                 Entry(stringResource(R.string.reader_find), ReaderTags.FIND) {
                     open = false
                     onFind()
+                }
+            }
+            tools.onAskAssistant?.let { onAsk ->
+                Entry(stringResource(R.string.reader_ask_assistant), ReaderTags.ASK_ASSISTANT) {
+                    open = false
+                    onAsk()
                 }
             }
             tools.canvasTarget?.let { target ->
@@ -769,8 +776,10 @@ class ReaderTools(
     /** The canvas the toggle switches the opened message to; null when its body is not HTML. */
     val canvasTarget: Canvas? = null,
     val onToggleCanvas: () -> Unit = {},
+    /** Opens a chat about the opened message; null where the assistant cannot start one. */
+    val onAskAssistant: (() -> Unit)? = null,
 ) {
-    val hasMenuEntries: Boolean get() = onFind != null || canvasTarget != null
+    val hasMenuEntries: Boolean get() = onFind != null || canvasTarget != null || onAskAssistant != null
 
     companion object {
         val None = ReaderTools()

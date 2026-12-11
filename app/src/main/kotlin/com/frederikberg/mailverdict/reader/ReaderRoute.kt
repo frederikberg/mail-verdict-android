@@ -78,6 +78,8 @@ fun ReaderRoute(
     listAroundId: String? = null,
     onBack: () -> Unit,
     onCompose: (ComposeIntent) -> Unit = {},
+    /** Opens a chat about a message; null where the assistant cannot start one. */
+    onAskAssistant: ((messageId: String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -390,6 +392,7 @@ fun ReaderRoute(
                     findIndex = 0
                     findCount = 0
                 },
+                onAskAssistant = onAskAssistant?.let { ask -> { ask(pagingState.currentId) } },
                 canvasTarget = canvasShown?.let { if (it == Canvas.Dark) Canvas.Light else Canvas.Dark },
                 onToggleCanvas = {
                     if (opened != null &&

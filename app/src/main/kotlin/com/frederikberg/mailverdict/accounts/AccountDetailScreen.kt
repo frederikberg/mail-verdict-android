@@ -50,6 +50,7 @@ import com.frederikberg.mailverdict.ui.SectionTitle
 object AccountDetailTags {
     const val EDIT = "account-detail-edit"
     const val SYNC_NOW = "account-detail-sync-now"
+    const val FIX = "account-detail-fix"
     const val ACTIVE = "account-detail-active"
     const val SPAM = "account-detail-spam"
     const val ORDERS = "account-detail-orders"
@@ -74,6 +75,8 @@ object AccountDetailTags {
 class AccountDetailCallbacks(
     val onBack: () -> Unit,
     val onEdit: () -> Unit,
+    /** Opens a chat to fix the account; null where the assistant cannot do it. */
+    val onFixWithAssistant: (() -> Unit)? = null,
     val onSyncNow: () -> Unit,
     val onSetActive: (Boolean) -> Unit,
     val onSetSpam: (Boolean) -> Unit,
@@ -237,6 +240,13 @@ private fun StatusBlock(
             color = if (retrying) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodyMedium,
         )
+    }
+    if (row.account.state == "error") {
+        callbacks.onFixWithAssistant?.let {
+            OutlinedButton(onClick = it, modifier = Modifier.testTag(AccountDetailTags.FIX)) {
+                Text(stringResource(R.string.account_detail_fix))
+            }
+        }
     }
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Text(

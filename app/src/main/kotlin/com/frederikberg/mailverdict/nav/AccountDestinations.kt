@@ -13,6 +13,7 @@ import com.frederikberg.mailverdict.accounts.EditAccountRoute
 import com.frederikberg.mailverdict.accounts.accountsStore
 import com.frederikberg.mailverdict.accounts.identitiesStore
 import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.kit.assistant.setsUpAccounts
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.signins.SignInsStore
 import com.frederikberg.mailverdict.rules.RulesRoute
@@ -33,22 +34,42 @@ fun NavGraphBuilder.accountDestinations(
 ) {
     val back: () -> Unit = { navController.popBackStack() }
     composable<Route.Accounts> {
+        // Read again here so a tap on Add has an answer to choose between the chat and the form.
+        rememberAssistantState(graph, connection)
         AccountsRoute(
             store = graph.accountsStore(connection),
             onBack = back,
-            onAdd = { navController.navigate(Route.AddAccount) },
+            onAdd = { navController.navigateToAddAccount(graph, connection) },
             onOpen = { navController.navigate(Route.Account(it)) },
         )
     }
-    composable<Route.AddAccount> { AddAccountRoute(store = graph.accountsStore(connection), onBack = back) }
+    composable<Route.AddAccount> {
+        val assistant = rememberAssistantState(graph, connection)
+        AddAccountRoute(
+            store = graph.accountsStore(connection),
+            onBack = back,
+            notice = assistant?.setupUnavailable?.text,
+        )
+    }
     composable<Route.Account> { entry ->
         val accountId = entry.toRoute<Route.Account>().accountId
+        val assistant = rememberAssistantState(graph, connection)
         AccountDetailRoute(
             store = graph.accountsStore(connection),
             identities = graph.identitiesStore(connection, accountId),
             accountId = accountId,
             onBack = back,
             onEdit = { navController.navigate(Route.EditAccount(accountId)) },
+            onFixWithAssistant =
+                if (assistant.setsUpAccounts) {
+                    {
+                        navController.navigate(
+                            AssistantRoutes.newChat(ChatStarterKind.FixAccount, accountId = accountId),
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
     composable<Route.EditAccount> { entry ->

@@ -333,7 +333,7 @@ private fun Receipt(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                if (row.canUndo) {
+                if (row.canUndo && rememberBefore(MailFormat.parseInstant(row.undoUntil))) {
                     TextButton(
                         onClick = { callbacks.onUndo(item.id, listOf(row.id)) },
                         enabled = !busy,
@@ -670,6 +670,19 @@ private fun SendPreview(
     }
 }
 
+/** True while [until] is ahead, and always when there is none; turns false at that moment. */
+@Composable
+private fun rememberBefore(until: Instant?): Boolean {
+    var before by remember(until) { mutableStateOf(until == null || Instant.now().isBefore(until)) }
+    LaunchedEffect(until) {
+        if (until == null) return@LaunchedEffect
+        val left = Duration.between(Instant.now(), until).toMillis()
+        if (left > 0) delay(left)
+        before = false
+    }
+    return before
+}
+
 private val SendIdentity.key: String get() = identityId ?: address
 
 /** The ordinary undo-send, offered while the sent mail's window is open and gone once it closes. */
@@ -681,13 +694,7 @@ private fun UndoSend(
 ) {
     val until = MailFormat.parseInstant(item.undoSendUntil) ?: return
     if (item.state != SendPreviewState.Sent || item.outboxId == null) return
-    var open by remember(until) { mutableStateOf(Instant.now().isBefore(until)) }
-    LaunchedEffect(until) {
-        val left = Duration.between(Instant.now(), until).toMillis()
-        if (left > 0) delay(left)
-        open = false
-    }
-    if (open) {
+    if (rememberBefore(until)) {
         TextButton(
             onClick = { callbacks.onUndoSend(item) },
             enabled = !busy,

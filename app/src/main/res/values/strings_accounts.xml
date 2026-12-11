@@ -51,6 +51,7 @@
     <string name="account_form_invalid_days">Enter a whole number of days, 1 or more</string>
 
     <string name="account_detail_sync_now">Sync now</string>
+    <string name="account_detail_fix">Fix with the assistant</string>
     <string name="account_detail_sync_enabled">Sync enabled</string>
     <string name="account_detail_edit">Edit</string>
     <string name="account_detail_delete">Delete account</string>

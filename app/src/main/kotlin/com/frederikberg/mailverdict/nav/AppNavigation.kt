@@ -227,6 +227,7 @@ fun AppNavigation(
             composable<Route.Settings> {
                 val theme by graph.preferences.theme.collectAsState()
                 val me by connection.me.me.collectAsState()
+                val assistant = rememberAssistantState(graph, connection)
                 SettingsScreen(
                     theme = theme,
                     serverUrl = connection.serverUrl,
@@ -238,6 +239,7 @@ fun AppNavigation(
                     onOpenRules = { navController.navigate(Route.Rules) },
                     onOpenMailSettings = { navController.navigate(Route.MailSettings) },
                     onOpenSignIns = { navController.navigate(Route.SignIns) },
+                    onOpenAssistant = assistant?.let { { navController.navigate(AssistantRoutes.Settings) } },
                 )
             }
             accountDestinations(graph, connection, navController, onSignOut)

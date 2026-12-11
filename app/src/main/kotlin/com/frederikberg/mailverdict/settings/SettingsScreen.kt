@@ -42,6 +42,7 @@ object SettingsTags {
     const val SIGN_OUT = "settings-sign-out"
     const val CONFIRM_SIGN_OUT = "settings-sign-out-confirm"
     const val RULES = "settings-rules"
+    const val ASSISTANT = "settings-assistant"
     const val MAIL_SETTINGS = "settings-mail"
     const val SIGN_INS = "settings-sign-ins"
 }
@@ -60,6 +61,8 @@ fun SettingsScreen(
     onOpenRules: () -> Unit,
     onOpenMailSettings: () -> Unit,
     onOpenSignIns: () -> Unit,
+    /** Null where the server offers no assistant: the row is then not shown. */
+    onOpenAssistant: (() -> Unit)? = null,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -115,6 +118,15 @@ fun SettingsScreen(
                     Modifier.testTag(SettingsTags.MAIL_SETTINGS),
                     horizontalPadding = 0.dp,
                 )
+                onOpenAssistant?.let {
+                    NavigationRow(
+                        stringResource(R.string.settings_row_assistant),
+                        stringResource(R.string.settings_row_assistant_text),
+                        it,
+                        Modifier.testTag(SettingsTags.ASSISTANT),
+                        horizontalPadding = 0.dp,
+                    )
+                }
                 NavigationRow(
                     stringResource(R.string.settings_row_signins),
                     stringResource(R.string.settings_row_signins_text),

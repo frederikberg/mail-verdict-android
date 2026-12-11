@@ -177,6 +177,12 @@ fun AssistantChatRoute(
         chipActions = chipActions,
         itemCallbacks = itemCallbacks,
         showExamples = starter.kind == ChatStarterKind.Blank,
+        hint =
+            when (starter.kind) {
+                ChatStarterKind.Mail -> stringResource(R.string.assistant_hint_mail)
+                ChatStarterKind.FixAccount -> stringResource(R.string.assistant_hint_fix_account)
+                else -> null
+            },
         callbacks =
             AssistantChatCallbacks(
                 onBack = navigation.onBack,

@@ -5,6 +5,8 @@
     <string name="settings_row_rules_text">What happens to your mail as it arrives</string>
     <string name="settings_row_mail">Mail settings</string>
     <string name="settings_row_mail_text">Filing, notifications, sending</string>
+    <string name="settings_row_assistant">Assistant</string>
+    <string name="settings_row_assistant_text">Ask before changes, technical details, what it remembers about you</string>
     <string name="settings_row_signins">Signed-in devices</string>
     <string name="settings_row_signins_text">Phones, browsers and access keys</string>
     <string name="usersettings_title">Mail settings</string>

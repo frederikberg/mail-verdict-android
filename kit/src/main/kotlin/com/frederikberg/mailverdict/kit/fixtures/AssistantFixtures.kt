@@ -89,8 +89,8 @@ object AssistantFixtures {
             item(
                 "1005",
                 "confirmation",
-                "4 changes wait for a yes",
-                """"state":"open","title":"Waiting for you · 4 changes","selectable":true,"warnings":[],
+                "3 changes wait for a yes",
+                """"state":"open","title":"Waiting for you · 3 changes","selectable":true,"warnings":[],
                 |"rows":[
                 |{"id":"00000000-0000-4000-8000-000000001051","sentence":"Move 23 mails to Archive","total_count":23,
                 | "chips":[$CLIMBING_CHIP],"changes":[]},

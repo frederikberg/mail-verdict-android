@@ -5,6 +5,9 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.contract.ChatStarterIntent
+import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.kit.assistant.canChat
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.session.Connection
@@ -19,6 +22,7 @@ fun NavGraphBuilder.readerDestinations(
 ) {
     composable<Route.Reader> { entry ->
         val route = entry.toRoute<Route.Reader>()
+        val assistant = rememberAssistantState(graph, connection)
         ReaderRoute(
             graph = graph,
             connection = connection,
@@ -28,6 +32,16 @@ fun NavGraphBuilder.readerDestinations(
             listAroundId = route.listAroundId,
             onBack = { navController.popBackStack() },
             onCompose = onCompose,
+            onAskAssistant =
+                if (assistant.canChat) {
+                    { messageId ->
+                        navController.navigate(
+                            AssistantRoutes.newChat(ChatStarterKind.Mail, messageId, ChatStarterIntent.Ask),
+                        )
+                    }
+                } else {
+                    null
+                },
         )
     }
 }

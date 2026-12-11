@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +51,7 @@ object AssistantSetupTags {
     const val NOTE = "assistant-setup-note"
     const val CONNECT = "assistant-setup-connect"
     const val ERROR = "assistant-setup-error"
+    const val MANUAL = "assistant-setup-manual"
 }
 
 /** The secret a setup's first password is stored under, as the server names it. */
@@ -65,6 +67,7 @@ fun AssistantSetupRoute(
     graph: AppGraph,
     connection: Connection,
     onBack: () -> Unit,
+    onManual: () -> Unit,
     onCreated: (chatId: String) -> Unit,
 ) {
     val store = remember(connection) { graph.assistantChatsStore(connection) }
@@ -93,6 +96,7 @@ fun AssistantSetupRoute(
         },
         onNote = { note = it },
         onBack = onBack,
+        onManual = onManual,
         onConnect = {
             working = true
             error = null
@@ -131,6 +135,7 @@ fun AssistantSetupScreen(
     onPassword: (String) -> Unit,
     onNote: (String) -> Unit,
     onBack: () -> Unit,
+    onManual: () -> Unit,
     onConnect: () -> Unit,
 ) {
     Scaffold(
@@ -195,6 +200,9 @@ fun AssistantSetupScreen(
             }
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag(AssistantSetupTags.ERROR))
+            }
+            TextButton(onClick = onManual, modifier = Modifier.testTag(AssistantSetupTags.MANUAL)) {
+                Text(stringResource(R.string.assistant_setup_manual))
             }
         }
     }
