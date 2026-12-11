@@ -132,7 +132,15 @@ fun MailboxesScreen(
                 ) {
                     banner(state, onRefresh)
                     unifiedSection(state, onToggleCollapsed, onOpenUnified)
-                    state.accountSections.forEach { accountSection(it, state, onToggleCollapsed, onOpenFolder, folderCommands) }
+                    state.accountSections.forEach {
+                        accountSection(
+                            it,
+                            state,
+                            onToggleCollapsed,
+                            onOpenFolder,
+                            folderCommands,
+                        )
+                    }
                     if (!state.hasAnyAccount) {
                         item(key = "no-accounts") {
                             Text(
