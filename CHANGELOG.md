@@ -44,6 +44,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   every order opened and the first page of each view are kept too.
 - "Look through recent mail…" in the orders menu: a preview of how many mails would be read, then the
   sweep, for an account that collects orders.
+- Sender avatars on the mail list: the contact's photo where the address book has one for the sender
+  (a third party's photo only where the account allows the sender's images), otherwise their initials on
+  a colour the same sender always gets, the same as the web and the iPhone app. Rows of a unified view
+  carry the account's emoji at the avatar's corner.
+- Select All in a folder selects every message in it, loaded or not (every unread one while the unread
+  filter is on), shown as "All 1,204 messages"; ticking a row off leaves the rest selected, and an action
+  on it is applied by the server after the count is confirmed (moves, delete and junk ask first, and
+  none of them can be undone). "Select messages" in the More menu enters selection with nothing ticked.
+  A unified view's button stays "Select loaded".
 
 ### Changed
 

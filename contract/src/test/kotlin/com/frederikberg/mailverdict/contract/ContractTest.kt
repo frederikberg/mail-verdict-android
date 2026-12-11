@@ -81,6 +81,8 @@ class ContractTest {
             "NotificationResponse" to NotificationResponse.serializer(),
             "SignInResponse" to SignInResponse.serializer(),
             "ContactSearchHitOut" to ContactSearchHitOut.serializer(),
+            "ContactPhotoIndexEntry" to ContactPhotoIndexEntry.serializer(),
+            "ContactPhotoIndexResponse" to ContactPhotoIndexResponse.serializer(),
             "AccessResponse" to AccessResponse.serializer(),
             "AccountCreateRequest" to AccountCreateRequest.serializer(),
             "AccountUpdateRequest" to AccountUpdateRequest.serializer(),

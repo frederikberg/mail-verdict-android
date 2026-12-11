@@ -28,6 +28,8 @@ data class ListContext(
     /** Member folders of a unified view; empty for a folder scope. */
     val memberFolderIds: Set<String> = emptySet(),
     val accountIds: Set<String> = emptySet(),
+    /** Emoji by account id for the accounts of a unified view that have one; empty for a folder scope. */
+    val accountEmojis: Map<String, String> = emptyMap(),
 )
 
 /** Everything a list screen draws. */
@@ -49,12 +51,20 @@ data class MailListState(
     val savedCopyAtMs: Long? = null,
     val landing: ListLanding? = null,
     val isSelecting: Boolean = false,
+    /** The loaded rows that are selected. */
     val selectedIds: Set<String> = emptySet(),
+    /** Set when the selection is everything in the folder as the server counted it, loaded rows or not. */
+    val wholeSelection: SelectionPredicate? = null,
+    /** That selection's size after the rows ticked off and on again; null for a selection of rows. */
+    val wholeSelectionCount: Int? = null,
     val context: ListContext = ListContext(),
     /** A one-off message for the person (a pull to refresh that could not reach the server); cleared by [MailListStore.dismissNotice]. */
     val notice: String? = null,
 ) {
     val windowAtNewestEdge: Boolean get() = !hasNewer
+
+    /** How many messages are selected: more than [selectedIds] when it is everything in the folder. */
+    val selectionCount: Int get() = wholeSelectionCount ?: selectedIds.size
 
     /** The total or, while only unread mail is listed, the unread count; null until it has loaded. */
     val countLabel: String?

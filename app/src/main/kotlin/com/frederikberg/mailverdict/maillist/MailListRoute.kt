@@ -12,6 +12,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,11 +37,13 @@ import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.maillist.ListScope
+import com.frederikberg.mailverdict.kit.maillist.ListSelection
 import com.frederikberg.mailverdict.kit.maillist.MailRowData
 import com.frederikberg.mailverdict.kit.reader.UnifiedViewRef
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.mailboxes.FolderTarget
 import com.frederikberg.mailverdict.mailboxes.rememberFolderActionsHost
+import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.launch
 
 /** The list wired to its store. The store outlives this screen, so the reader and back find the rows, the window and the place where they were. */
@@ -66,6 +69,11 @@ fun MailListRoute(
     var moving by remember { mutableStateOf<Set<String>?>(null) }
     var moveTargets by remember { mutableStateOf<List<MoveTarget>?>(null) }
     var confirmForever by remember { mutableStateOf<Set<String>?>(null) }
+    var confirmWhole by remember { mutableStateOf<WholeAction?>(null) }
+    val avatarPhotos = remember(connection) { graph.avatarPhotos(connection) }
+    val photos by area.avatars.photos.collectAsState()
+    val accountIds = remember(state.rows) { state.rows.mapTo(HashSet()) { it.accountId } }
+    LaunchedEffect(accountIds) { area.avatars.ensure(accountIds) }
 
     val folderActions =
         rememberFolderActionsHost(remember(connection) { FolderActions(connection.api) }) { store.refresh() }
@@ -78,11 +86,22 @@ fun MailListRoute(
         store.start()
     }
 
+    // A whole-folder selection is one account and one folder whatever rows are loaded; any other selection is its rows.
+    fun accountsOf(ids: Set<String>): Set<String> {
+        val whole = store.state.value.wholeSelection
+        return if (whole != null) setOf(whole.accountId) else store.accountsOf(ids)
+    }
+
+    fun foldersOf(ids: Set<String>): Set<String> {
+        val whole = store.state.value.wholeSelection
+        return if (whole != null) setOf(whole.folderId) else store.foldersOf(ids)
+    }
+
     // The folders a move can go to are read when the picker opens.
     LaunchedEffect(moving) {
         val ids = moving ?: return@LaunchedEffect
         moveTargets = null
-        val account = store.accountsOf(ids).singleOrNull()
+        val account = accountsOf(ids).singleOrNull()
         moveTargets = account?.let { runCatching { area.moveTargets(it) }.getOrDefault(emptyList()) }.orEmpty()
     }
 
@@ -90,116 +109,144 @@ fun MailListRoute(
         action: UiAction,
         ids: Set<String>,
     ) {
-        when (action) {
-            UiAction.MoveTo -> moving = ids
-            UiAction.DeleteForever -> confirmForever = ids
+        val whole = store.state.value.wholeSelection != null
+        val asksFirst = action.action?.let { ListSelection.needsConfirmation(it) } == true
+        when {
+            action == UiAction.MoveTo -> moving = ids
+            whole && asksFirst -> confirmWhole = WholeAction(action)
+            whole -> coroutines.launch { store.performOnWholeSelection(action) }
+            action == UiAction.DeleteForever -> confirmForever = ids
             else -> store.perform(action, ids)
         }
     }
 
-    MailListScreen(
-        title = title,
-        state = state,
-        listState = listState,
-        offline = OfflineNotice.make(reachability, state.savedCopyAtMs),
-        refreshing = refreshing,
-        onBack = onBack,
-        onRefresh = {
-            coroutines.launch {
-                refreshing = true
-                store.pullToRefresh()
-                refreshing = false
-            }
-        },
-        onOpenRow = { row ->
-            // A saved draft opens in the composer, the way the web opens it in its draft editor.
-            if (row.isDraft) {
-                onCompose(ComposeIntent(ComposeIntent.Kind.Draft(row.id)))
-            } else {
-                store.didOpen(row.id)
-                val folders =
-                    when (scope) {
-                        is ListScope.Folder -> setOf(scope.folderId)
-                        is ListScope.Unified -> state.context.memberFolderIds.ifEmpty { setOf(row.folderId) }
-                    }
-                onOpenMessage(row, folders)
-            }
-        },
-        onLongPressRow = { store.startSelecting(it.id) },
-        onToggleSelection = { store.toggleSelection(it.id) },
-        onUnreadOnly = { coroutines.launch { store.setUnreadOnly(it) } },
-        onThreaded = { coroutines.launch { store.setThreaded(it) } },
-        onRetry = { coroutines.launch { store.retry() } },
-        onLoadOlder = { coroutines.launch { store.loadOlder() } },
-        onLoadNewer = { coroutines.launch { store.loadNewer() } },
-        onJumpToLatest = { coroutines.launch { store.jumpToLatest() } },
-        onSelectLoaded = store::selectLoaded,
-        onStopSelecting = store::stopSelecting,
-        onLanded = { store.consumeLanding() },
-        onViewport = { anchor -> anchor?.let(store::saveViewport) },
-        onDismissNotice = store::dismissNotice,
-        selectionActions = {
-            val ids = state.selectedIds
-            val context = store.actionContext(ids)
-            val skip = if (store.accountsOf(ids).size > 1) setOf(UiAction.MoveTo) else emptySet()
-            SelectionActions(MessageActionSet.groups(context), skip) { run(it, ids) }
-        },
-        actions =
-            ListActions(
-                notices = area.actions.notices,
-                attention = queue.summary,
-                swipeEnd = { MessageActionSet.swipeEnd(store.actionContext(setOf(it.id))) },
-                swipeStart = { MessageActionSet.swipeStart(store.actionContext(setOf(it.id))) },
-                onSwipe = { row, action -> run(action, setOf(row.id)) },
-                onUndo = area.actions::undo,
-                onRetryAction = { area.actions.retry(listOf(it)) },
-            ),
-        onCompose = { onCompose(ComposeIntent(ComposeIntent.Kind.New((scope as? ListScope.Folder)?.accountId))) },
-        moreMenu = { close ->
-            if (scope is ListScope.Folder) {
-                val target = FolderTarget(scope.accountId, scope.folderId, title, state.context.totalCount ?: 0)
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.maillist_mark_all_read)) },
-                    onClick = {
-                        close()
-                        folderActions.markAllAsRead(target)
-                    },
-                    modifier = Modifier.testTag(MailListTags.MARK_ALL_READ),
-                )
-                if (FolderActions.canEmpty(state.rows.any { it.isGlacier })) {
+    CompositionLocalProvider(LocalAvatarPhotos provides avatarPhotos) {
+        MailListScreen(
+            title = title,
+            state = state,
+            listState = listState,
+            offline = OfflineNotice.make(reachability, state.savedCopyAtMs),
+            refreshing = refreshing,
+            onBack = onBack,
+            onRefresh = {
+                coroutines.launch {
+                    refreshing = true
+                    store.pullToRefresh()
+                    refreshing = false
+                }
+            },
+            onOpenRow = { row ->
+                // A saved draft opens in the composer, the way the web opens it in its draft editor.
+                if (row.isDraft) {
+                    onCompose(ComposeIntent(ComposeIntent.Kind.Draft(row.id)))
+                } else {
+                    store.didOpen(row.id)
+                    val folders =
+                        when (scope) {
+                            is ListScope.Folder -> setOf(scope.folderId)
+                            is ListScope.Unified -> state.context.memberFolderIds.ifEmpty { setOf(row.folderId) }
+                        }
+                    onOpenMessage(row, folders)
+                }
+            },
+            onLongPressRow = { store.startSelecting(it.id) },
+            onToggleSelection = { store.toggleSelection(it.id) },
+            onUnreadOnly = { coroutines.launch { store.setUnreadOnly(it) } },
+            onThreaded = { coroutines.launch { store.setThreaded(it) } },
+            onRetry = { coroutines.launch { store.retry() } },
+            onLoadOlder = { coroutines.launch { store.loadOlder() } },
+            onLoadNewer = { coroutines.launch { store.loadNewer() } },
+            onJumpToLatest = { coroutines.launch { store.jumpToLatest() } },
+            onSelectLoaded = store::selectLoaded,
+            onSelectAll = { coroutines.launch { store.selectAll() } },
+            onDeselectAll = store::deselectAll,
+            onStartSelecting = store::startSelecting,
+            photos = photos,
+            onStopSelecting = store::stopSelecting,
+            onLanded = { store.consumeLanding() },
+            onViewport = { anchor -> anchor?.let(store::saveViewport) },
+            onDismissNotice = store::dismissNotice,
+            selectionActions = {
+                val ids = state.selectedIds
+                val context = store.actionContext(ids)
+                val skip = if (accountsOf(ids).size > 1) setOf(UiAction.MoveTo) else emptySet()
+                SelectionActions(MessageActionSet.groups(context), skip) { run(it, ids) }
+            },
+            actions =
+                ListActions(
+                    notices = area.actions.notices,
+                    attention = queue.summary,
+                    swipeEnd = { MessageActionSet.swipeEnd(store.actionContext(setOf(it.id))) },
+                    swipeStart = { MessageActionSet.swipeStart(store.actionContext(setOf(it.id))) },
+                    onSwipe = { row, action -> run(action, setOf(row.id)) },
+                    onUndo = area.actions::undo,
+                    onRetryAction = { area.actions.retry(listOf(it)) },
+                ),
+            onCompose = { onCompose(ComposeIntent(ComposeIntent.Kind.New((scope as? ListScope.Folder)?.accountId))) },
+            moreMenu = { close ->
+                if (scope is ListScope.Folder) {
+                    val target = FolderTarget(scope.accountId, scope.folderId, title, state.context.totalCount ?: 0)
                     DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.maillist_empty_folder),
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        },
+                        text = { Text(stringResource(R.string.maillist_mark_all_read)) },
                         onClick = {
                             close()
-                            folderActions.askEmpty(target)
+                            folderActions.markAllAsRead(target)
                         },
-                        modifier = Modifier.testTag(MailListTags.EMPTY_FOLDER),
+                        modifier = Modifier.testTag(MailListTags.MARK_ALL_READ),
                     )
+                    if (FolderActions.canEmpty(state.rows.any { it.isGlacier })) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(R.string.maillist_empty_folder),
+                                    color = MaterialTheme.colorScheme.error,
+                                )
+                            },
+                            onClick = {
+                                close()
+                                folderActions.askEmpty(target)
+                            },
+                            modifier = Modifier.testTag(MailListTags.EMPTY_FOLDER),
+                        )
+                    }
                 }
-            }
-        },
-    )
+            },
+        )
+    }
     folderActions.Dialogs()
 
     moving?.let { ids ->
-        val account = store.accountsOf(ids).singleOrNull()
-        val folders = store.foldersOf(ids)
+        val account = accountsOf(ids).singleOrNull()
+        val folders = foldersOf(ids)
         MovePickerSheet(
             targets = moveTargets,
             excludingFolderIds = if (folders.size == 1) folders else emptySet(),
             recentIds = account?.let(area.recentMoves::recentIds).orEmpty(),
-            count = ids.size,
+            count = state.selectionCount.takeIf { store.state.value.wholeSelection != null } ?: ids.size,
             onPick = { target ->
                 area.recentMoves.record(target.accountId, target.folderId)
-                store.perform(UiAction.MoveTo, ids, target.folderId, toGlacier = target.isGlacier)
+                when {
+                    // The picker already asked about the glacier, with the count; any other target asks here.
+                    store.state.value.wholeSelection == null ->
+                        store.perform(UiAction.MoveTo, ids, target.folderId, toGlacier = target.isGlacier)
+                    target.isGlacier ->
+                        coroutines.launch { store.performOnWholeSelection(UiAction.MoveTo, target.folderId) }
+                    else -> confirmWhole = WholeAction(UiAction.MoveTo, target.folderId)
+                }
                 moving = null
             },
             onDismiss = { moving = null },
+        )
+    }
+    confirmWhole?.let { pending ->
+        ConfirmWholeSelectionDialog(
+            action = pending.action,
+            count = state.selectionCount,
+            onConfirm = {
+                confirmWhole = null
+                coroutines.launch { store.performOnWholeSelection(pending.action, pending.targetFolderId) }
+            },
+            onDismiss = { confirmWhole = null },
         )
     }
     confirmForever?.let { ids ->
@@ -213,6 +260,12 @@ fun MailListRoute(
         )
     }
 }
+
+/** An action on a whole-folder selection waiting for its count to be confirmed; [targetFolderId] is where a move goes. */
+private data class WholeAction(
+    val action: UiAction,
+    val targetFolderId: String? = null,
+)
 
 /** Delete at hand, the rest of what the selection allows behind a menu. */
 @Composable

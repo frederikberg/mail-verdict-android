@@ -74,6 +74,8 @@ class MailListScrollTest {
         isGlacier = false,
         threadCount = if (n % 4 == 0) 3 else 1,
         unreadInThread = 0,
+        avatarName = "Sender $n",
+        avatarEmail = "sender$n@example.com",
     )
 
     private fun loaded(

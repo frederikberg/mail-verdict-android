@@ -9,6 +9,23 @@
     <string name="maillist_unread_subtitle">Unread</string>
     <string name="maillist_selected">%1$d selected</string>
     <string name="maillist_select_loaded">Select loaded</string>
+    <string name="maillist_select">Select messages</string>
+    <string name="maillist_select_all">Select all</string>
+    <string name="maillist_deselect_all">Deselect all</string>
+    <string name="maillist_selected_all">All %1$s messages</string>
+    <string name="maillist_selected_all_unread">All %1$s unread</string>
+    <string name="maillist_selected_every_message">Every message in every matching conversation</string>
+    <string name="maillist_whole_confirm_title">%1$s?</string>
+    <plurals name="maillist_whole_confirm_text">
+        <item quantity="one">This applies to %1$s message of the folder, counted by the server when you confirm. It cannot be undone from here.</item>
+        <item quantity="other">This applies to %1$s messages of the folder, counted by the server when you confirm. It cannot be undone from here.</item>
+    </plurals>
+    <plurals name="maillist_whole_confirm_delete_forever">
+        <item quantity="one">This permanently deletes %1$s message from the mail server. It cannot be undone.</item>
+        <item quantity="other">This permanently deletes %1$s messages from the mail server. It cannot be undone.</item>
+    </plurals>
+    <string name="maillist_whole_move">Move</string>
+    <string name="maillist_whole_cancel">Cancel</string>
     <string name="maillist_stop_selecting">Done</string>
     <string name="maillist_more">More</string>
     <string name="maillist_attachment">Has an attachment</string>
