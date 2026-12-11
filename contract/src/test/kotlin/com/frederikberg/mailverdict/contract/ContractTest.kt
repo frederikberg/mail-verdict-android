@@ -104,6 +104,18 @@ class ContractTest {
             "RespondRequest" to RespondRequest.serializer(),
             "ImportInvitationRequest" to ImportInvitationRequest.serializer(),
             "CalendarResponse" to CalendarResponse.serializer(),
+            "OrderListItem" to OrderListItem.serializer(),
+            "OrderListResponse" to OrderListResponse.serializer(),
+            "OrderCodeOut" to OrderCodeOut.serializer(),
+            "OrderFactOut" to OrderFactOut.serializer(),
+            "OrderMailOut" to OrderMailOut.serializer(),
+            "OrderDocumentOut" to OrderDocumentOut.serializer(),
+            "OrderFileStatus" to OrderFileStatus.serializer(),
+            "OrderDetail" to OrderDetail.serializer(),
+            "OrderUpdateRequest" to OrderUpdateRequest.serializer(),
+            "OrderDetachRequest" to OrderDetachRequest.serializer(),
+            "OrderCatchUpRequest" to OrderCatchUpRequest.serializer(),
+            "OrderCatchUpResponse" to OrderCatchUpResponse.serializer(),
         )
 
     /** Models the published schema cannot check: no schema of their own, or not a model at all. */
@@ -126,6 +138,13 @@ class ContractTest {
             "EventInstanceOut.partstat" to Partstat.known,
             "InvitationResponse.method" to InvitationMethod.known,
             "InvitationResponse.status" to InvitationStatus.known,
+            "OrderListItem.kind" to OrderKind.known,
+            "OrderDetail.kind" to OrderKind.known,
+            "OrderUpdateRequest.kind" to OrderKind.known,
+            "OrderFactOut.kind" to OrderFactKind.known,
+            "OrderMailOut.location" to OrderMailLocation.known,
+            "OrderDocumentOut.source" to OrderDocumentSource.known,
+            "OrderFileStatus.status" to OrderFileState.known,
         )
 
     private val schemas: JsonObject =
@@ -204,6 +223,11 @@ class ContractTest {
                 "Partstat",
                 "InvitationMethod",
                 "InvitationStatus",
+                "OrderKind",
+                "OrderFactKind",
+                "OrderMailLocation",
+                "OrderDocumentSource",
+                "OrderFileState",
             )
         val unregistered = declared - models.keys - unchecked - enumClasses
         assertTrue("serializable types missing from ContractTest: $unregistered", unregistered.isEmpty())
