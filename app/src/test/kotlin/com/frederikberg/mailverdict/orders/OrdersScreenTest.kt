@@ -7,7 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
@@ -292,7 +292,7 @@ class OrdersScreenTest {
     fun aGoneMailCannotBeOpenedButCanBeRemoved() {
         showDetail(OrderDetailState(order = train))
         val gone = "00000000-0000-4000-8000-0000000007d2"
-        compose.onNode(hasScrollAction()).performScrollToNode(hasTestTag(OrdersTags.mail(gone)))
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(OrdersTags.mail(gone)))
         compose.onNodeWithTag(OrdersTags.mail(gone)).performClick()
         compose.onNodeWithTag(OrdersTags.removeMail(gone)).performClick()
         compose.onNodeWithTag(OrdersTags.mail("00000000-0000-4000-8000-0000000007d1")).performClick()
