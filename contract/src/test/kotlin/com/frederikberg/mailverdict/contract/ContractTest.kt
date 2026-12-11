@@ -95,6 +95,15 @@ class ContractTest {
             "StageReorderRequest" to StageReorderRequest.serializer(),
             "StageUpdateRequest" to StageUpdateRequest.serializer(),
             "PipelineRevisionSummary" to PipelineRevisionSummary.serializer(),
+            "EventAttendeeOut" to EventAttendeeOut.serializer(),
+            "EventOrganizerOut" to EventOrganizerOut.serializer(),
+            "OwnReplyOut" to OwnReplyOut.serializer(),
+            "EventReminder" to EventReminder.serializer(),
+            "EventInstanceOut" to EventInstanceOut.serializer(),
+            "InvitationResponse" to InvitationResponse.serializer(),
+            "RespondRequest" to RespondRequest.serializer(),
+            "ImportInvitationRequest" to ImportInvitationRequest.serializer(),
+            "CalendarResponse" to CalendarResponse.serializer(),
         )
 
     /** Models the published schema cannot check: no schema of their own, or not a model at all. */
@@ -113,6 +122,10 @@ class ContractTest {
             "PushSubscriptionUpdate.muted_channels" to PushChannel.known,
             "SignInResponse.kind" to SignInKind.known,
             "ContactSearchHitOut.source" to ContactSource.known,
+            "EventAttendeeOut.partstat" to Partstat.known,
+            "EventInstanceOut.partstat" to Partstat.known,
+            "InvitationResponse.method" to InvitationMethod.known,
+            "InvitationResponse.status" to InvitationStatus.known,
         )
 
     private val schemas: JsonObject =
@@ -188,6 +201,9 @@ class ContractTest {
                 "PushChannel",
                 "SseEventName",
                 "ContactSource",
+                "Partstat",
+                "InvitationMethod",
+                "InvitationStatus",
             )
         val unregistered = declared - models.keys - unchecked - enumClasses
         assertTrue("serializable types missing from ContractTest: $unregistered", unregistered.isEmpty())

@@ -8,15 +8,18 @@ import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.contract.FolderCreateRequest
 import com.frederikberg.mailverdict.contract.IdentityCreate
 import com.frederikberg.mailverdict.contract.IdentityUpdate
+import com.frederikberg.mailverdict.contract.ImportInvitationRequest
 import com.frederikberg.mailverdict.contract.MessageActionKind
 import com.frederikberg.mailverdict.contract.MessageActionRequest
 import com.frederikberg.mailverdict.contract.NativeSubscriptionCreate
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
+import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.contract.PipelineWriteRequest
 import com.frederikberg.mailverdict.contract.PushChannel
 import com.frederikberg.mailverdict.contract.PushSubscriptionCreate
 import com.frederikberg.mailverdict.contract.PushSubscriptionKeys
 import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
+import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.contract.StageReorderRequest
 import com.frederikberg.mailverdict.contract.StageUpdateRequest
 import com.frederikberg.mailverdict.kit.auth.AuthMode
@@ -230,6 +233,11 @@ class RoutesTest {
         call { api.cancelPendingSend(id) }
         call { api.getPendingSendAttachment(id, id) }
         call { api.searchContacts("ada") }
+        call { api.getInvitation(id) }
+        call { api.importInvitation(id, ImportInvitationRequest(calendarId = id, link = true)) }
+        call { api.listCalendars() }
+        call { api.getEvent(id, recurrenceId = "20260101T090000Z") }
+        call { api.respondToEvent(id, RespondRequest(id, Partstat.Accepted, comment = "c", sendReply = false)) }
 
         assertTrue("the client sent ${sent.size} requests", sent.size >= 30)
         for (request in sent) {

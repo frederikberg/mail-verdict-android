@@ -38,7 +38,6 @@ import com.frederikberg.mailverdict.maillist.MailListRoute
 import com.frederikberg.mailverdict.maillist.mailArea
 import com.frederikberg.mailverdict.maillist.toListScope
 import com.frederikberg.mailverdict.push.PushSettingsRoute
-import com.frederikberg.mailverdict.reader.ReaderRoute
 import com.frederikberg.mailverdict.search.SearchRoute
 import com.frederikberg.mailverdict.settings.SettingsScreen
 import kotlinx.coroutines.flow.filterNotNull
@@ -65,11 +64,19 @@ sealed interface Route {
         val aroundMessageId: String? = null,
     ) : Route
 
-    /** One conversation, opened on the message [messageId]; [folderIds] are the folders its list shows. */
+    /**
+     * One conversation, opened on the message [messageId]; [folderIds] are the folders its list shows.
+     * The `list` fields name the list it was opened from, which the reader pages through ([readerRoute]).
+     */
     @Serializable
     data class Reader(
         val messageId: String,
         val folderIds: List<String> = emptyList(),
+        val listAccountId: String? = null,
+        val listFolderId: String? = null,
+        val listViewId: String? = null,
+        val listViewName: String? = null,
+        val listAroundId: String? = null,
     ) : Route
 
     /** Search, optionally narrowed to where it was opened from; [scopeLabel] names that place. */
@@ -143,8 +150,9 @@ fun AppNavigation(
         navController.navigate(Route.Reader(target.messageId, listOf(target.folderId)))
     }
     val openPlace = { place: MessagePlace ->
-        navController.navigate(place.listRoute())
-        navController.navigate(Route.Reader(place.messageId, place.folderIds.toList()))
+        val list = place.listRoute()
+        navController.navigate(list)
+        navController.navigate(list.readerRoute(place.messageId, place.folderIds))
     }
     val scope = rememberCoroutineScope()
     val openMessageById = { messageId: String ->
@@ -249,21 +257,11 @@ fun AppNavigation(
                     title = route.title,
                     aroundMessageId = route.aroundMessageId,
                     onBack = { navController.popBackStack() },
-                    onOpenMessage = { row, folders -> navController.navigate(Route.Reader(row.id, folders.toList())) },
+                    onOpenMessage = { row, folders -> navController.navigate(route.readerRoute(row.id, folders)) },
                     onCompose = openComposer,
                 )
             }
-            composable<Route.Reader> { entry ->
-                val route = entry.toRoute<Route.Reader>()
-                ReaderRoute(
-                    graph,
-                    connection,
-                    route.messageId,
-                    route.folderIds.toSet(),
-                    onBack = { navController.popBackStack() },
-                    onCompose = openComposer,
-                )
-            }
+            readerDestinations(graph, connection, navController, openComposer)
             composable<Route.Compose> { entry ->
                 val intent = remember(entry) { entry.toRoute<Route.Compose>().toIntent() }
                 ComposeRoute(graph, connection, intent, onClose = { navController.popBackStack() })

@@ -4,16 +4,27 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.core.content.FileProvider
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
@@ -23,54 +34,138 @@ import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.api.getAttachment
+import com.frederikberg.mailverdict.kit.api.getEvent
+import com.frederikberg.mailverdict.kit.calendar.InvitationCard
+import com.frederikberg.mailverdict.kit.calendar.InvitationStore
+import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
+import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.reader.Canvas
+import com.frederikberg.mailverdict.kit.reader.MailListSource
+import com.frederikberg.mailverdict.kit.reader.PageDirection
 import com.frederikberg.mailverdict.kit.reader.ReaderAttachment
+import com.frederikberg.mailverdict.kit.reader.ReaderBody
+import com.frederikberg.mailverdict.kit.reader.ReaderDocument
 import com.frederikberg.mailverdict.kit.reader.ReaderMessage
 import com.frederikberg.mailverdict.kit.reader.ReaderNavigation
+import com.frederikberg.mailverdict.kit.reader.ReaderPagingStore
+import com.frederikberg.mailverdict.kit.reader.ReaderRemoval
+import com.frederikberg.mailverdict.kit.reader.ReaderSlot
+import com.frederikberg.mailverdict.kit.reader.ReaderStore
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.mailArea
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
-/** The reader wired to its store; opening a conversation marks it read. */
+/**
+ * The reader wired to its stores. Opened from a list ([list]), it pages sideways through that list's
+ * messages, newer to the left; settling on a page marks it read, and taking the message out of its
+ * folder moves on to the next one. Opened from anywhere else it shows the one conversation.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ReaderRoute(
     graph: AppGraph,
     connection: Connection,
     messageId: String,
     folderIds: Set<String>,
+    list: ListScope? = null,
+    listAroundId: String? = null,
     onBack: () -> Unit,
     onCompose: (ComposeIntent) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val area = remember(connection) { graph.mailArea(connection) }
-    val store = remember(area, messageId) { area.reader(messageId, folderIds) }
-    val state by store.state.collectAsState()
-    val reachability by connection.reachability.collectAsState()
+    val reader = remember(connection) { graph.readerArea(connection, context) }
     val scope = rememberCoroutineScope()
+    val listStore = remember(area, list, listAroundId) { list?.let { area.list(it, listAroundId) } }
+    LaunchedEffect(listStore) { listStore?.start() }
+    val source = remember(listStore) { listStore?.let(::MailListSource) }
 
+    var currentId by rememberSaveable { mutableStateOf(messageId) }
+    val paging = remember(source) { ReaderPagingStore(currentId, source) }
+    val pagingState by paging.state.collectAsState()
+
+    fun storeOf(id: String): ReaderStore =
+        reader.page(
+            id,
+            if (id ==
+                messageId
+            ) {
+                folderIds
+            } else {
+                source?.folderIds(id) ?: folderIds
+            },
+        )
+
+    val current = remember(pagingState.currentId) { storeOf(pagingState.currentId) }
+    val state by current.state.collectAsState()
+    val reachability by connection.reachability.collectAsState()
     val queue by area.actions.state.collectAsState()
+    val canvasChoices by reader.canvas.choices.collectAsState()
+
+    // Each page reads its conversation once per visit to the reader, not again each time it comes back into view.
+    val loaded = remember { HashSet<String>() }
+
+    // The list the reader pages through changing under it: a live delete, a move from another device, the list catching up with an action taken here.
+    LaunchedEffect(paging, listStore) {
+        val listStore = listStore ?: return@LaunchedEffect
+        listStore.state.collect { if (paging.refresh() == ReaderRemoval.Exhausted) onBack() }
+    }
+    LaunchedEffect(pagingState.currentId) {
+        currentId = pagingState.currentId
+        current.settle()
+        source?.didOpen(pagingState.currentId)
+    }
+    LaunchedEffect(pagingState.older, pagingState.newer) { paging.loadMoreIfNeeded() }
+
     var moving by remember { mutableStateOf(false) }
     var moveTargets by remember { mutableStateOf<List<MoveTarget>?>(null) }
     var confirmForever by remember { mutableStateOf(false) }
+    // A search belongs to the message it was opened over: moving to another page closes it.
+    var findOn by rememberSaveable { mutableStateOf<String?>(null) }
+    val findOpen = findOn == pagingState.currentId
+    var findQuery by rememberSaveable { mutableStateOf("") }
+    var findIndex by rememberSaveable { mutableIntStateOf(0) }
+    var findCount by remember { mutableIntStateOf(0) }
+    var invitationDialog by remember { mutableStateOf<InvitationDialog?>(null) }
 
-    LaunchedEffect(store) { store.load() }
     LaunchedEffect(moving) {
         if (!moving) return@LaunchedEffect
         moveTargets = null
         moveTargets =
-            store.accountOf(messageId)?.let { runCatching { area.moveTargets(it) }.getOrDefault(emptyList()) }.orEmpty()
+            current
+                .accountOf(pagingState.currentId)
+                ?.let {
+                    runCatching { area.moveTargets(it) }.getOrDefault(emptyList())
+                }.orEmpty()
     }
 
-    // An action that takes the message out of its folder leaves the reader with nothing to show.
+    /** The current message left its folder through an action taken here: on to the next one, or back to the list when none is left. */
+    fun leave(id: String) {
+        when (paging.remove(id)) {
+            ReaderRemoval.Exhausted -> onBack()
+            else -> Unit
+        }
+    }
+
+    fun perform(
+        action: UiAction,
+        id: String,
+        target: String? = null,
+    ) {
+        if (storeOf(pagingState.currentId).perform(action, id, target)) leave(id)
+    }
+
     fun run(
         action: UiAction,
-        target: String = messageId,
+        target: String = pagingState.currentId,
     ) {
         ComposeIntent.answering(action, target)?.let {
             onCompose(it)
@@ -80,8 +175,8 @@ fun ReaderRoute(
             UiAction.MoveTo -> moving = true
             UiAction.DeleteForever -> confirmForever = true
             UiAction.ConfirmVerdict, UiAction.CorrectVerdict ->
-                scope.launch { store.sendVerdictFeedback(messageId, confirming = action == UiAction.ConfirmVerdict) }
-            else -> if (store.perform(action, messageId)) onBack()
+                scope.launch { current.sendVerdictFeedback(target, confirming = action == UiAction.ConfirmVerdict) }
+            else -> perform(action, target)
         }
     }
 
@@ -92,9 +187,7 @@ fun ReaderRoute(
                 loadResource = area.resources::load,
                 onNavigate = {
                     if (it is ReaderNavigation.Mailto) {
-                        onCompose(
-                            ComposeIntent(ComposeIntent.Kind.Mailto(it.url)),
-                        )
+                        onCompose(ComposeIntent(ComposeIntent.Kind.Mailto(it.url)))
                     } else {
                         open(context, it)
                     }
@@ -102,56 +195,238 @@ fun ReaderRoute(
             )
         }
 
+    fun openAttachmentOf(
+        store: ReaderStore,
+        message: ReaderMessage,
+        attachment: ReaderAttachment,
+    ) {
+        scope.launch {
+            runCatching { openAttachment(context, graph, connection, message, attachment) }
+                .onFailure {
+                    store.reportNotice(
+                        when (it) {
+                            is ActivityNotFoundException -> resources.getString(R.string.reader_no_app_for_attachment)
+                            is ApiError -> resources.getString(R.string.reader_attachment_failed, it.userMessage)
+                            else -> resources.getString(R.string.reader_attachment_failed, it.message.orEmpty())
+                        },
+                    )
+                }
+        }
+    }
+
+    fun invitationCallbacks(
+        store: ReaderStore,
+        id: String,
+    ): InvitationCallbacks {
+        val card = store.invitations.value[id] ?: return InvitationCallbacks()
+
+        fun request(block: suspend InvitationStore.() -> String?) {
+            scope.launch { card.block()?.let(store::reportNotice) }
+        }
+        return InvitationCallbacks(
+            onAnswer = { reply ->
+                if (card.model.value?.confirmation(reply) != null) {
+                    invitationDialog = InvitationDialog.Confirm(card, reply)
+                } else {
+                    request { respond(reply, sendReply = false) }
+                }
+            },
+            onAdd = {
+                val calendars =
+                    card.model.value
+                        ?.writableCalendars
+                        .orEmpty()
+                if (calendars.size ==
+                    1
+                ) {
+                    request { add(calendars.single().id) }
+                } else {
+                    invitationDialog = InvitationDialog.Pick(card)
+                }
+            },
+            onToggleAlwaysUse = card::toggleAlwaysUse,
+            onDetails = { invitationDialog = InvitationDialog.Details(card) },
+            onNote = { invitationDialog = InvitationDialog.Note(card) },
+            onRetry = { request { retry() } },
+            onSendAgain = { request { sendAgain() } },
+            onConfirmChange = { request { confirmChange() } },
+        )
+    }
+
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val opened = state.messages.firstOrNull { it.id == state.openedId }
+    val canvasShown =
+        (opened?.body as? ReaderBody.Html)?.let { canvasChoices[opened.id] ?: ReaderDocument.pickCanvas(it.html, dark) }
+
+    @Composable
+    fun Page(
+        id: String,
+        modifier: Modifier,
+    ) {
+        val store = remember(id) { storeOf(id) }
+        val pageState by store.state.collectAsState()
+        val cards by store.invitations.collectAsState()
+        val models = cards.mapValues { (_, card) -> card.model.collectAsState().value }
+        LaunchedEffect(store) { if (loaded.add(id)) store.load() }
+        val isCurrent = id == pagingState.currentId
+        ReaderPage(
+            state = pageState,
+            web = web,
+            onRetry = { scope.launch { store.load() } },
+            onToggle = store::toggleExpanded,
+            onShowImages = { message -> scope.launch { store.loadImages(message) } },
+            onShowFullBody = store::showFullBody,
+            onOpenAttachment = { message, attachment -> openAttachmentOf(store, message, attachment) },
+            answers = { message -> store.actionContext(message)?.let(MessageActionSet::compose) },
+            onAnswer = { action, message -> run(action, message) },
+            extras =
+                PageExtras(
+                    invitations =
+                        models
+                            .mapNotNull { (key, model) ->
+                                model?.let { key to InvitationCard.from(it) }
+                            }.toMap(),
+                    invitationCallbacks = { message -> invitationCallbacks(store, message) },
+                    canvas = canvasChoices,
+                    find = if (isCurrent && findOpen) FindQuery(findQuery, findIndex) else null,
+                    onFindCount = { findCount = it },
+                ),
+            modifier = modifier.testTag(ReaderTags.page(id)),
+        )
+    }
+
+    val pages = pagingState.pages
+    val pagerState =
+        rememberPagerState(initialPage = pages.indexOf(ReaderSlot.Message(pagingState.currentId))) { pages.size }
+
+    // Settling on a side page makes it the current one; the pages are then rebuilt around it, keyed, so the pager stays where it is.
+    LaunchedEffect(pagerState, paging) {
+        snapshotFlow { pagerState.settledPage }.distinctUntilChanged().collect { settled ->
+            val now = paging.state.value
+            when (val slot = now.pages.getOrNull(settled)) {
+                is ReaderSlot.Message ->
+                    if (slot.id != now.currentId) {
+                        paging.move(if (slot.id == now.olderId) PageDirection.Older else PageDirection.Newer)
+                    }
+                ReaderSlot.LoadingMore -> paging.loadMoreIfNeeded()
+                null -> Unit
+            }
+        }
+    }
+    // A move that did not come from a swipe (the arrows, an archive moving on) brings the pager to the current page.
+    LaunchedEffect(pagingState.currentId, pages.size) {
+        val index = pages.indexOf(ReaderSlot.Message(pagingState.currentId))
+        if (index >= 0 &&
+            index != pagerState.currentPage &&
+            !pagerState.isScrollInProgress
+        ) {
+            pagerState.scrollToPage(index)
+        }
+    }
+
     ReaderScreen(
         state = state,
         offline = OfflineNotice.make(reachability, state.savedCopyAtMs),
         web = web,
         onBack = onBack,
-        onRetry = { scope.launch { store.load() } },
-        onToggle = store::toggleExpanded,
-        onShowImages = { id -> scope.launch { store.loadImages(id) } },
-        onShowFullBody = store::showFullBody,
-        onOpenAttachment = { message, attachment ->
-            scope.launch {
-                runCatching { openAttachment(context, graph, connection, message, attachment) }
-                    .onFailure {
-                        store.reportNotice(
-                            when (it) {
-                                is ActivityNotFoundException ->
-                                    resources.getString(
-                                        R.string.reader_no_app_for_attachment,
-                                    )
-                                is ApiError -> resources.getString(R.string.reader_attachment_failed, it.userMessage)
-                                else -> resources.getString(R.string.reader_attachment_failed, it.message.orEmpty())
-                            },
-                        )
-                    }
-            }
-        },
-        onDismissNotice = store::dismissNotice,
+        onRetry = { scope.launch { current.load() } },
+        onToggle = current::toggleExpanded,
+        onShowImages = { scope.launch { current.loadImages(it) } },
+        onShowFullBody = current::showFullBody,
+        onOpenAttachment = { message, attachment -> openAttachmentOf(current, message, attachment) },
+        onDismissNotice = current::dismissNotice,
         actions =
             ReaderActions(
                 notices = area.actions.notices,
                 // Reading the state of the queue is what makes the menu follow an action just taken (Mark as unread turning into Mark as read).
-                groups = queue.let { store.actionContext(messageId)?.let(MessageActionSet::forMessage).orEmpty() },
+                groups =
+                    queue.let {
+                        current
+                            .actionContext(
+                                pagingState.currentId,
+                            )?.let(MessageActionSet::forMessage)
+                            .orEmpty()
+                    },
                 onAction = { run(it) },
-                answers = { id -> store.actionContext(id)?.let(MessageActionSet::compose) },
-                onAnswer = { action, id -> run(action, id) },
                 onUndo = area.actions::undo,
                 onRetryAction = { area.actions.retry(listOf(it)) },
             ),
+        tools =
+            ReaderTools(
+                paging =
+                    source?.let {
+                        ReaderPaging(
+                            hasNewer = pagingState.newerId != null,
+                            hasOlder = pagingState.olderId != null,
+                            onNewer = { paging.move(PageDirection.Newer) },
+                            onOlder = { paging.move(PageDirection.Older) },
+                        )
+                    },
+                find =
+                    if (findOpen) {
+                        FindBar(
+                            query = findQuery,
+                            index = if (findCount > 0) Math.floorMod(findIndex, findCount) else 0,
+                            count = findCount,
+                            onQuery = {
+                                findQuery = it
+                                findIndex = 0
+                            },
+                            onStep = { findIndex += it },
+                            onClose = {
+                                findOn = null
+                                findQuery = ""
+                                findIndex = 0
+                                findCount = 0
+                            },
+                        )
+                    } else {
+                        null
+                    },
+                onFind = {
+                    if (opened != null && opened.id !in state.expandedIds) current.toggleExpanded(opened.id)
+                    findOn = pagingState.currentId
+                    findQuery = ""
+                    findIndex = 0
+                    findCount = 0
+                },
+                canvasTarget = canvasShown?.let { if (it == Canvas.Dark) Canvas.Light else Canvas.Dark },
+                onToggleCanvas = {
+                    if (opened != null &&
+                        canvasShown != null
+                    ) {
+                        reader.canvas.toggle(opened.id, canvasShown)
+                    }
+                },
+            ),
+        pager = { modifier ->
+            HorizontalPager(
+                state = pagerState,
+                key = { index -> pages.getOrNull(index)?.key() ?: index },
+                // A page is a whole conversation: it is laid out before the reader swipes onto it, never while they do.
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !findOpen,
+                modifier = modifier.fillMaxSize().testTag(ReaderTags.PAGER),
+            ) { index ->
+                when (val slot = pages.getOrNull(index)) {
+                    is ReaderSlot.Message -> Page(slot.id, Modifier.fillMaxSize())
+                    else -> LoadingMorePage()
+                }
+            }
+        },
     )
 
     if (moving) {
-        val account = store.accountOf(messageId)
+        val id = pagingState.currentId
+        val account = current.accountOf(id)
         MovePickerSheet(
             targets = moveTargets,
-            excludingFolderIds = setOfNotNull(store.folderOf(messageId)),
+            excludingFolderIds = setOfNotNull(current.folderOf(id)),
             recentIds = account?.let(area.recentMoves::recentIds).orEmpty(),
             onPick = { target ->
                 area.recentMoves.record(target.accountId, target.folderId)
                 moving = false
-                if (store.perform(UiAction.MoveTo, messageId, target.folderId)) onBack()
+                perform(UiAction.MoveTo, id, target.folderId)
             },
             onDismiss = { moving = false },
         )
@@ -161,12 +436,101 @@ fun ReaderRoute(
             count = 1,
             onConfirm = {
                 confirmForever = false
-                if (store.perform(UiAction.DeleteForever, messageId)) onBack()
+                perform(UiAction.DeleteForever, pagingState.currentId)
             },
             onDismiss = { confirmForever = false },
         )
     }
+    InvitationDialogs(
+        dialog = invitationDialog,
+        onClose = { invitationDialog = null },
+        onFailure = current::reportNotice,
+        loadEvent = { objectId -> runCatching { connection.api.getEvent(objectId) } },
+    )
 }
+
+/** The sheet or dialog an invitation card opened. */
+private sealed interface InvitationDialog {
+    val card: InvitationStore
+
+    class Confirm(
+        override val card: InvitationStore,
+        val reply: Reply,
+    ) : InvitationDialog
+
+    class Pick(
+        override val card: InvitationStore,
+    ) : InvitationDialog
+
+    class Note(
+        override val card: InvitationStore,
+    ) : InvitationDialog
+
+    class Details(
+        override val card: InvitationStore,
+    ) : InvitationDialog
+}
+
+@Composable
+private fun InvitationDialogs(
+    dialog: InvitationDialog?,
+    onClose: () -> Unit,
+    onFailure: (String) -> Unit,
+    loadEvent: suspend (String) -> Result<com.frederikberg.mailverdict.contract.EventInstanceOut>,
+) {
+    val scope = rememberCoroutineScope()
+    val model =
+        dialog
+            ?.card
+            ?.model
+            ?.collectAsState()
+            ?.value ?: return
+
+    fun request(block: suspend () -> String?) {
+        scope.launch { block()?.let(onFailure) }
+    }
+    when (dialog) {
+        is InvitationDialog.Confirm ->
+            ReplyConfirmationSheet(
+                initialNote = model.comment,
+                confirmation = { note -> model.confirmation(dialog.reply, note) },
+                onAnswer = { note, sendReply ->
+                    onClose()
+                    dialog.card.setComment(note)
+                    request { dialog.card.respond(dialog.reply, sendReply) }
+                },
+                onDismiss = onClose,
+            )
+        is InvitationDialog.Pick ->
+            CalendarPickerDialog(
+                calendars = model.writableCalendars,
+                onPick = {
+                    onClose()
+                    request { dialog.card.add(it.id) }
+                },
+                onDismiss = onClose,
+            )
+        is InvitationDialog.Note ->
+            InvitationNoteDialog(
+                initial = model.comment,
+                onSave = {
+                    dialog.card.setComment(it)
+                    onClose()
+                },
+                onDismiss = onClose,
+            )
+        is InvitationDialog.Details -> {
+            val objectId = model.invitation.objectId ?: return
+            EventDetailsSheet(load = { loadEvent(objectId) }, calendars = model.calendars, onDismiss = onClose)
+        }
+    }
+}
+
+private fun ReaderSlot.key(): String =
+    when (this) {
+        is ReaderSlot.Message -> id
+        ReaderSlot.LoadingMore -> "loading-more"
+    }
 
 /** A link tapped in a message leaves the app; the page itself never navigates. */
 private fun open(
@@ -177,7 +541,13 @@ private fun open(
         when (navigation) {
             is ReaderNavigation.Web -> Intent(Intent.ACTION_VIEW, Uri.parse(navigation.url))
             is ReaderNavigation.Mailto -> Intent(Intent.ACTION_SENDTO, Uri.parse(navigation.url))
-            is ReaderNavigation.Phone -> Intent(Intent.ACTION_DIAL, Uri.parse(navigation.url))
+            // The dialer and the messaging app both open with the number filled in and wait for the person to send or call.
+            is ReaderNavigation.Phone ->
+                if (navigation.url.startsWith("sms", ignoreCase = true)) {
+                    Intent(Intent.ACTION_SENDTO, Uri.parse(navigation.url))
+                } else {
+                    Intent(Intent.ACTION_DIAL, Uri.parse(navigation.url))
+                }
             is ReaderNavigation.Anchor, ReaderNavigation.Ignore -> return
         }
     try {

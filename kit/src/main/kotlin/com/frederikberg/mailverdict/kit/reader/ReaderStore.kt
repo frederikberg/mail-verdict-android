@@ -15,6 +15,8 @@ import com.frederikberg.mailverdict.kit.api.listFolders
 import com.frederikberg.mailverdict.kit.api.sendSpamFeedback
 import com.frederikberg.mailverdict.kit.cache.NoOfflineCache
 import com.frederikberg.mailverdict.kit.cache.OfflineCache
+import com.frederikberg.mailverdict.kit.calendar.InvitationBackend
+import com.frederikberg.mailverdict.kit.calendar.InvitationStore
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CancellationException
@@ -101,6 +103,9 @@ object ReaderReadPolicy {
  * Marking read and every action on a message go through the [actions] queue, and what the reader
  * shows is the server's messages with the queue's outstanding intents applied, so an action shows at
  * once and no read landing meanwhile can undo it.
+ *
+ * A store built for a page beside the one being read loads without marking anything read; [settle]
+ * is what the pager calls once the person has actually landed on it.
  */
 class ReaderStore(
     private val openedId: String,
@@ -110,7 +115,11 @@ class ReaderStore(
     private val cache: OfflineCache = NoOfflineCache,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val actions: ActionQueue? = null,
-    scope: CoroutineScope? = null,
+    private val scope: CoroutineScope? = null,
+    /** False for a page the pager has laid out beside the current one: nothing is marked read until [settle]. */
+    settled: Boolean = true,
+    /** Where a message carrying a calendar invitation reads its card from; none, no cards. */
+    private val invitationBackend: InvitationBackend? = null,
 ) {
     private val _state = MutableStateFlow(ReaderState(openedId = openedId, expandedIds = setOf(openedId)))
     val state: StateFlow<ReaderState> = _state.asStateFlow()
@@ -121,6 +130,13 @@ class ReaderStore(
     private var imagesLoaded: Set<String> = emptySet()
     private var explicitlyUnreadId: String? = null
     private var folderRoles: Map<String, String?> = emptyMap()
+    private var settled = settled
+    private var loadedFromServer: ThreadResponse? = null
+
+    private val _invitations = MutableStateFlow<Map<String, InvitationStore>>(emptyMap())
+
+    /** One card per message of the conversation that carries a calendar invitation. */
+    val invitations: StateFlow<Map<String, InvitationStore>> = _invitations.asStateFlow()
 
     init {
         val queue = actions
@@ -135,7 +151,12 @@ class ReaderStore(
             install(thread, savedAtMs = null, readAt = sequence)
             runCatching { cache.saveConversation(openedId, thread) }
             loadFolderRoles(thread)
-            markRead(thread)
+            val markNow =
+                synchronized(lock) {
+                    loadedFromServer = thread
+                    this.settled
+                }
+            if (markNow) markRead(thread)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -157,6 +178,7 @@ class ReaderStore(
             thread = response.messages
             this.readAt = readAt
         }
+        startInvitations(response)
         val primary = response.messages.firstOrNull { it.id == openedId } ?: response.messages.lastOrNull()
         _state.update {
             it.copy(
@@ -191,6 +213,42 @@ class ReaderStore(
                     },
             )
         }
+    }
+
+    /**
+     * The person landed on this page: what reading it marks read is marked now, or as soon as the
+     * conversation has loaded. A copy from the offline cache never marks anything.
+     */
+    fun settle() {
+        val thread =
+            synchronized(lock) {
+                if (settled) return
+                settled = true
+                loadedFromServer
+            }
+        thread?.let(::markRead)
+    }
+
+    /** Reads every invitation card of the conversation again: the calendar side changed. */
+    fun reloadInvitations() {
+        val scope = scope ?: return
+        _invitations.value.values.forEach { scope.launch { it.load() } }
+    }
+
+    private fun startInvitations(response: ThreadResponse) {
+        val backend = invitationBackend ?: return
+        val scope = scope ?: return
+        val carrying = response.messages.filter { InvitationStore.carriesInvitation(it.attachments) }
+        if (carrying.isEmpty()) return
+        val added = mutableListOf<InvitationStore>()
+        _invitations.update { current ->
+            added.clear()
+            current +
+                carrying.filter { it.id !in current }.associate { message ->
+                    message.id to InvitationStore(message.id, backend).also(added::add)
+                }
+        }
+        added.forEach { scope.launch { it.load() } }
     }
 
     private suspend fun loadFolderRoles(response: ThreadResponse) {

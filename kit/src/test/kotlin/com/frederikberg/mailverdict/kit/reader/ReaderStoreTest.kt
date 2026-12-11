@@ -149,6 +149,28 @@ class ReaderStoreTest {
             assertEquals(listOf("mark_read:m2", "mark_read:m1"), sentActions())
         }
 
+    /** The pager lays out the page beside the one being read; peeking at it must not mark it read. */
+    @Test
+    fun aPageBesideTheOneBeingReadIsMarkedReadOnlyOnceSettledOn() =
+        runBlocking {
+            val backend = Backend(listOf(detail(1), detail(2)))
+            val store =
+                ReaderStore(
+                    "m2",
+                    setOf("f1"),
+                    backend,
+                    FileOfflineCache(dir),
+                    actions = queue,
+                    scope = scope,
+                    settled = false,
+                )
+            store.load()
+            assertTrue(sentActions().isEmpty())
+            store.settle()
+            store.settle()
+            assertEquals(listOf("mark_read:m2", "mark_read:m1"), sentActions())
+        }
+
     @Test
     fun aDraftIsNeverMarkedReadByOpeningIt() =
         runBlocking {
