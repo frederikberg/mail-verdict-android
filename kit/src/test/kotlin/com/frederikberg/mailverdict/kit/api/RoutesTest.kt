@@ -12,6 +12,10 @@ import com.frederikberg.mailverdict.contract.ImportInvitationRequest
 import com.frederikberg.mailverdict.contract.MessageActionKind
 import com.frederikberg.mailverdict.contract.MessageActionRequest
 import com.frederikberg.mailverdict.contract.NativeSubscriptionCreate
+import com.frederikberg.mailverdict.contract.OrderCatchUpRequest
+import com.frederikberg.mailverdict.contract.OrderCodeOut
+import com.frederikberg.mailverdict.contract.OrderKind
+import com.frederikberg.mailverdict.contract.OrderUpdateRequest
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.contract.PipelineWriteRequest
@@ -238,6 +242,18 @@ class RoutesTest {
         call { api.listCalendars() }
         call { api.getEvent(id, recurrenceId = "20260101T090000Z") }
         call { api.respondToEvent(id, RespondRequest(id, Partstat.Accepted, comment = "c", sendReply = false)) }
+        call { api.listOrders("open", favorites = true, kind = "ticket", sort = "event", query = "rail", before = id) }
+        call { api.getOrder(id) }
+        call { api.updateOrder(id, OrderUpdateRequest(isFavorite = true, kind = OrderKind.Ticket)) }
+        call { api.deleteOrder(id) }
+        call { api.rewriteOrder(id) }
+        call { api.detachOrderMail(id, id) }
+        call { api.catchUpOrders(OrderCatchUpRequest(id, 90, dryRun = true)) }
+        call { api.uploadOrderFile(byteArrayOf(1), "a.pdf", "application/pdf", id) }
+        call { api.getOrderFileStatus(id) }
+        call { api.deleteOrderFile(id, id) }
+        call { api.getOrderResource("/api/orders/$id/files/$id") }
+        call { api.getOrderCodeImage(OrderCodeOut("QR", null, "/api/orders/$id/codes/$id.png")) }
 
         assertTrue("the client sent ${sent.size} requests", sent.size >= 30)
         for (request in sent) {
