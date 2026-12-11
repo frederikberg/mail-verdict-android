@@ -46,6 +46,7 @@ class AccountDetailScreenTest {
                 AccountsTestData.account(trashDays = 30, spam = true, glacier = true, glacierDays = 90),
             ),
         identities: IdentitiesState = this.identities,
+        fixable: Boolean = false,
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -56,6 +57,7 @@ class AccountDetailScreenTest {
                     AccountDetailCallbacks(
                         onBack = { events += "back" },
                         onEdit = { events += "edit" },
+                        onFixWithAssistant = if (fixable) ({ events += "fix" }) else null,
                         onSyncNow = { events += "sync" },
                         onSetActive = { events += "active:$it" },
                         onSetSpam = { events += "spam:$it" },
@@ -85,6 +87,21 @@ class AccountDetailScreenTest {
         compose.onNodeWithText("Alex Example").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("billing@example.com").performScrollTo().assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/account-detail.png")
+    }
+
+    @Test
+    fun anAccountInErrorOffersTheAssistantWhenItCanFixAndAHealthyOneNever() {
+        val failing = AccountsTestData.account(state = "error", stateError = "Login failed")
+        show(row = AccountsTestData.row(failing), fixable = true)
+
+        compose.onNodeWithTag(AccountDetailTags.FIX).performScrollTo().performClick()
+        assertEquals(listOf("fix"), events)
+    }
+
+    @Test
+    fun withoutTheAssistantAnAccountInErrorOffersNoFix() {
+        show(row = AccountsTestData.row(AccountsTestData.account(state = "error", stateError = "Login failed")))
+        compose.onNodeWithTag(AccountDetailTags.FIX).assertDoesNotExist()
     }
 
     @Test

@@ -11,6 +11,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The reader no longer shows a dark or white block over the subject and sender of an HTML message after the app starts cold; the web view is clipped to its own bounds.
 - The answer buttons on an invitation card show Accept, Tentative and Decline whole on phone widths.
+### Added
+
+- The assistant: a row on Mailboxes (its badge counts chats waiting for you) opens your chats with the
+  server's assistant. A chat shows what the assistant looked at, its answers with chips for the mails,
+  events and contacts it means, a receipt for every change with Undo where possible, and asks before what
+  needs a yes (a batch with tick boxes, a mail to send shown whole, a rule proposal with its test and
+  warnings). Passwords go into key fields the assistant never sees. Ask before changes is one switch
+  under the title; Stop ends a run. It stays current with every other device.
+- Describe a rule on the Rules page, and Add a mail account in the assistant's menu, each open a chat
+  for it; Assistant settings hold Show technical details, the month's allowance and the notes the
+  assistant keeps about you.
+- Ask about this mail in the reader's menu opens a chat with that mail attached. Add account opens the
+  assistant's setup when the server can keep passwords and the plain account form when it cannot, with the
+  server's own notice on top of the form; the setup has a way to the form too. An account in error offers
+  Fix with the assistant. Settings has an Assistant row.
+- A sent mail's Undo in the assistant's receipt is offered only until the server's undo time. Setting up
+  an account costs none of the allowance until its first sign-in test passes, and is limited per day.
 
 ## [0.5.0] - 2026-12-11
 
@@ -71,15 +88,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   on it is applied by the server after the count is confirmed (moves, delete and junk ask first, and
   none of them can be undone). "Select messages" in the More menu enters selection with nothing ticked.
   A unified view's button stays "Select loaded".
-- The assistant: a row on Mailboxes (its badge counts chats waiting for you) opens your chats with the
-  server's assistant. A chat shows what the assistant looked at, its answers with chips for the mails,
-  events and contacts it means, a receipt for every change with Undo where possible, and asks before what
-  needs a yes (a batch with tick boxes, a mail to send shown whole, a rule proposal with its test and
-  warnings). Passwords go into key fields the assistant never sees. Ask before changes is one switch
-  under the title; Stop ends a run. It stays current with every other device.
-- Describe a rule on the Rules page, and Add a mail account in the assistant's menu, each open a chat
-  for it; Assistant settings hold Show technical details, the month's allowance and the notes the
-  assistant keeps about you.
 
 ### Changed
 

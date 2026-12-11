@@ -39,11 +39,15 @@ fun AccountsRoute(
     )
 }
 
-/** The add form: a created account leaves the form, a refusal stays under the button with everything typed kept. */
+/**
+ * The add form: a created account leaves the form, a refusal stays under the button with everything typed kept.
+ * [notice] is why the assistant is not offered for it, when the server says so.
+ */
 @Composable
 fun AddAccountRoute(
     store: AccountsStore,
     onBack: () -> Unit,
+    notice: String? = null,
 ) {
     var submitting by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
@@ -53,6 +57,7 @@ fun AddAccountRoute(
         initial = AccountFormInput(),
         submitting = submitting,
         serverError = serverError,
+        notice = notice,
         onBack = onBack,
         onCreate = { request ->
             scope.launch {
@@ -111,6 +116,8 @@ fun AccountDetailRoute(
     accountId: String,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    /** Null where the assistant cannot fix accounts: the button is then not offered. */
+    onFixWithAssistant: (() -> Unit)? = null,
 ) {
     val state by store.state.collectAsState()
     val identityState by identities.state.collectAsState()
@@ -136,6 +143,7 @@ fun AccountDetailRoute(
             AccountDetailCallbacks(
                 onBack = onBack,
                 onEdit = onEdit,
+                onFixWithAssistant = onFixWithAssistant,
                 onSyncNow = { run { store.syncNow(accountId) } },
                 onSetActive = { run { store.update(accountId, AccountUpdateRequest(isActive = it)) } },
                 onSetSpam = { run { store.update(accountId, AccountUpdateRequest(spamEnabled = it)) } },

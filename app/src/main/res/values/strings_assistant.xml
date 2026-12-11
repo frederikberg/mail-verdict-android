@@ -127,11 +127,14 @@
     <string name="assistant_settings_notes_saved">Notes saved</string>
 
     <string name="assistant_setup_title">Add a mail account</string>
-    <string name="assistant_setup_intro">The assistant tests the sign-in and explains what is wrong if it fails.</string>
+    <string name="assistant_setup_intro">The assistant tests the sign-in and explains what is wrong if it fails. Setting up costs none of your allowance until its first sign-in test passes, and the free runs are limited per day.</string>
     <string name="assistant_setup_email">Email address</string>
     <string name="assistant_setup_password">Password</string>
     <string name="assistant_setup_password_help">Stored encrypted. The assistant can sign in with it but never sees it. Gmail and iCloud need an app password.</string>
     <string name="assistant_setup_note">Anything the assistant should know? (optional)</string>
     <string name="assistant_setup_connect">Connect</string>
+    <string name="assistant_setup_manual">Enter the server settings myself</string>
+    <string name="assistant_hint_mail">The assistant gets the mail you were reading with your first message.</string>
+    <string name="assistant_hint_fix_account">The assistant looks at the account that is in error with your first message.</string>
     <string name="assistant_setup_message">Set up %1$s</string>
 </resources>

@@ -49,6 +49,7 @@ import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.ChatStatus
 import com.frederikberg.mailverdict.contract.ChatSummary
 import com.frederikberg.mailverdict.kit.assistant.AssistantChatsState
+import com.frederikberg.mailverdict.kit.assistant.canChat
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -93,7 +94,7 @@ fun AssistantChatsScreen(
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val assistant = state.assistant
-    val canStart = assistant?.available == true && assistant.allowance.exhausted.not()
+    val canStart = assistant.canChat
     Scaffold(
         topBar = {
             TopAppBar(
@@ -114,7 +115,6 @@ fun AssistantChatsScreen(
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(
                                 text = { Text(stringResource(R.string.assistant_add_account)) },
-                                enabled = canStart,
                                 onClick = {
                                     menuOpen = false
                                     callbacks.onAddAccount()

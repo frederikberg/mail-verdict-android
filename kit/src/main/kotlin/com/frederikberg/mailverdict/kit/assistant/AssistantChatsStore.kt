@@ -109,7 +109,7 @@ class AssistantChatsStore(
     }
 
     /**
-     * Opens a chat from a form, such as adding an account: the starter, the person's note as [ChatCreateRequest.text]
+     * Opens a chat for adding an account: the starter, the person's note as [ChatCreateRequest.text]
      * and the secrets typed into key fields travel in this one request. The new chat joins the list at once.
      */
     suspend fun open(request: ChatCreateRequest): Result<ChatDetail> =
@@ -120,7 +120,7 @@ class AssistantChatsStore(
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
-            Result.failure(IllegalStateException(AssistantRefusal.message(e), e))
+            Result.failure(IllegalStateException(AssistantRefusal.setupMessage(e), e))
         }
 
     fun follow(events: Flow<List<LiveEvent>>) {

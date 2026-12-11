@@ -45,6 +45,7 @@ class AccountFormScreenTest {
         editing: Boolean = false,
         initial: AccountFormInput = AccountFormInput(),
         serverError: String? = null,
+        notice: String? = null,
     ) {
         compose.setContent {
             CompositionLocalProvider(
@@ -64,6 +65,7 @@ class AccountFormScreenTest {
                         onBack = {},
                         onCreate = { created = it },
                         onUpdate = { updated = it },
+                        notice = notice,
                     )
                 }
             }
@@ -93,6 +95,14 @@ class AccountFormScreenTest {
         assertEquals("smtp.gmail.com", request.smtpHost)
         assertEquals(465, request.smtpPort)
         assertEquals("abcd efgh ijkl mnop", request.smtpPassword)
+    }
+
+    @Test
+    fun theServersNoticeAboutTheAssistantStandsAboveTheForm() {
+        show(notice = "Accounts can be added by hand here.")
+
+        compose.onNodeWithTag(AccountFormTags.NOTICE).assertIsDisplayed()
+        compose.onNodeWithText("Accounts can be added by hand here.").assertIsDisplayed()
     }
 
     @Test

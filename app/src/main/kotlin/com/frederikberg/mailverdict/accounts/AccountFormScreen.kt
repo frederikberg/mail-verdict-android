@@ -51,6 +51,7 @@ import com.frederikberg.mailverdict.ui.FormTextField
 
 object AccountFormTags {
     const val NAME = "account-form-name"
+    const val NOTICE = "account-form-notice"
     const val OTHER = "account-form-other"
     const val EMAIL = "account-form-email"
     const val APP_PASSWORD = "account-form-app-password"
@@ -137,6 +138,7 @@ fun AccountFormScreen(
     onBack: () -> Unit,
     onCreate: (AccountCreateRequest) -> Unit,
     onUpdate: (AccountUpdateRequest) -> Unit,
+    notice: String? = null,
 ) {
     var input by rememberSaveable(stateSaver = InputSaver) { mutableStateOf(initial) }
     var problems by remember { mutableStateOf(emptyMap<AccountFormField, AccountFormProblem>()) }
@@ -199,6 +201,14 @@ fun AccountFormScreen(
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            notice?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag(AccountFormTags.NOTICE),
+                )
+            }
             FormTextField(
                 input.name,
                 { input = input.copy(name = it) },

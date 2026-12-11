@@ -20,9 +20,11 @@ import com.frederikberg.mailverdict.assistant.AssistantChatsRoute
 import com.frederikberg.mailverdict.assistant.AssistantSettingsRoute
 import com.frederikberg.mailverdict.assistant.AssistantSetupRoute
 import com.frederikberg.mailverdict.assistant.assistantChatsStore
+import com.frederikberg.mailverdict.contract.AssistantState
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.kit.assistant.setsUpAccounts
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
@@ -45,6 +47,7 @@ object AssistantRoutes {
         val starterKind: String = ChatStarterKind.Blank.raw,
         val messageId: String? = null,
         val intent: String? = null,
+        val accountId: String? = null,
     ) : Route {
         val starter: ChatStarter
             get() =
@@ -52,6 +55,7 @@ object AssistantRoutes {
                     ChatStarterKind(starterKind),
                     messageId = messageId,
                     intent = intent?.let(::ChatStarterIntent),
+                    accountId = accountId,
                 )
     }
 
@@ -62,18 +66,43 @@ object AssistantRoutes {
     @Serializable
     data object Setup : Route
 
-    /** A new chat opened on [kind]: blank from the list, `rule` to describe a rule, `mail` on an open message. */
+    /**
+     * A new chat opened on [kind]: blank from the list, `rule` to describe a rule, `mail` on an open message,
+     * `fix_account` on an account in error.
+     */
     fun newChat(
         kind: ChatStarterKind = ChatStarterKind.Blank,
         messageId: String? = null,
         intent: ChatStarterIntent? = null,
+        accountId: String? = null,
     ): Chat =
         Chat(
             draftKey = UUID.randomUUID().toString(),
             starterKind = kind.raw,
             messageId = messageId,
             intent = intent?.raw,
+            accountId = accountId,
         )
+}
+
+/** The assistant's state, read again whenever the screen shows; null until it has been read. */
+@Composable
+fun rememberAssistantState(
+    graph: AppGraph,
+    connection: Connection,
+): AssistantState? {
+    val store = remember(connection) { graph.assistantChatsStore(connection) }
+    LaunchedEffect(store) { store.refreshState() }
+    return store.state.collectAsState().value.assistant
+}
+
+/** Add account: a chat when the assistant can set it up, the account form otherwise. */
+fun NavHostController.navigateToAddAccount(
+    graph: AppGraph,
+    connection: Connection,
+) {
+    val state = graph.assistantChatsStore(connection).state.value.assistant
+    navigate(if (state.setsUpAccounts) AssistantRoutes.Setup else Route.AddAccount)
 }
 
 /** The assistant's row on the mailbox overview, its badge the number of chats waiting for the person. */
@@ -114,7 +143,7 @@ fun NavGraphBuilder.assistantDestinations(
             onBack = back,
             onOpen = { navController.navigate(AssistantRoutes.Chat(chatId = it.id)) },
             onNewChat = { navController.navigate(AssistantRoutes.newChat()) },
-            onAddAccount = { navController.navigate(AssistantRoutes.Setup) },
+            onAddAccount = { navController.navigateToAddAccount(graph, connection) },
             onDescribeRule = { navController.navigate(AssistantRoutes.newChat(ChatStarterKind.Rule)) },
             onOpenSettings = { navController.navigate(AssistantRoutes.Settings) },
         )
@@ -151,6 +180,9 @@ fun NavGraphBuilder.assistantDestinations(
             graph = graph,
             connection = connection,
             onBack = back,
+            onManual = {
+                navController.navigate(Route.AddAccount) { popUpTo(AssistantRoutes.Setup) { inclusive = true } }
+            },
             onCreated = { chatId ->
                 navController.navigate(AssistantRoutes.Chat(chatId = chatId)) {
                     popUpTo(AssistantRoutes.Setup) { inclusive = true }

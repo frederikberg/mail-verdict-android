@@ -20,6 +20,7 @@ import com.frederikberg.mailverdict.contract.Chip
 import com.frederikberg.mailverdict.contract.ChipKind
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.ItemsPage
+import com.frederikberg.mailverdict.contract.ReceiptItem
 import com.frederikberg.mailverdict.kit.assistant.AssistantChatState
 import com.frederikberg.mailverdict.kit.assistant.AssistantTranscript
 import com.frederikberg.mailverdict.kit.assistant.ChipTarget
@@ -57,6 +58,7 @@ class AssistantChatScreenTest {
             AssistantChatState(chat = chat, transcript = AssistantTranscript().merge(page.items), hasLoaded = true),
         text: String = "",
         details: Boolean = false,
+        hint: String? = null,
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -71,6 +73,7 @@ class AssistantChatScreenTest {
                             canOpen = { it !is ChipTarget.Order },
                             onOpen = { events += "open:${it::class.simpleName}" },
                         ),
+                    hint = hint,
                     itemCallbacks =
                         ItemCallbacks(
                             onAnswer = { item, decision, rows, from ->
@@ -170,6 +173,32 @@ class AssistantChatScreenTest {
         compose.onNodeWithTag(AssistantItemTags.undo(id(1042))).performClick()
         assertEquals("undo:${id(1004)}:[${id(1042)}]", events.last())
         compose.onNodeWithTag(AssistantItemTags.undo(id(1043))).assertDoesNotExist()
+    }
+
+    @Test
+    fun aSendReceiptsUndoIsOfferedOnlyUntilItsUndoUntil() {
+        val receipt = page.items.filterIsInstance<ReceiptItem>().first { it.id == id(1004) }
+        val rows =
+            receipt.rows.map {
+                when (it.id) {
+                    id(1041) -> it.copy(undoUntil = "2000-01-01T00:00:00+00:00")
+                    id(1042) -> it.copy(undoUntil = "2999-01-01T00:00:00+00:00")
+                    else -> it
+                }
+            }
+        val items = page.items.map { if (it.id == receipt.id) receipt.copy(rows = rows) else it }
+        show(AssistantChatState(chat = chat, transcript = AssistantTranscript().merge(items), hasLoaded = true))
+
+        scrollTo(AssistantItemTags.undo(id(1042)))
+        compose.onNodeWithTag(AssistantItemTags.undo(id(1042))).assertIsDisplayed()
+        compose.onNodeWithTag(AssistantItemTags.undo(id(1041))).assertDoesNotExist()
+    }
+
+    @Test
+    fun aChatNotOpenedYetSaysWhatItsFirstMessageCarriesAlong() {
+        show(AssistantChatState(hasLoaded = true), hint = "The assistant gets the mail you were reading.")
+
+        compose.onNodeWithTag(AssistantChatTags.HINT).assertIsDisplayed()
     }
 
     @Test

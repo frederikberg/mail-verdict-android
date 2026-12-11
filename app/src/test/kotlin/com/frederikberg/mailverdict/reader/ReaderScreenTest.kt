@@ -59,6 +59,7 @@ class ReaderScreenTest {
     private fun show(
         state: ReaderState,
         offline: OfflineNotice? = null,
+        tools: ReaderTools = ReaderTools.None,
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -76,9 +77,20 @@ class ReaderScreenTest {
                             "attachment:${message.id}:${attachment.filename}"
                     },
                     onDismissNotice = {},
+                    tools = tools,
                 )
             }
         }
+    }
+
+    @Test
+    fun theMenuOffersAskingTheAssistantAboutTheMailWhereItCanStartAChat() {
+        show(loaded(conversation), tools = ReaderTools(onAskAssistant = { events += "ask" }))
+
+        compose.onNodeWithTag(ReaderTags.MENU).performClick()
+        compose.onNodeWithTag(ReaderTags.ASK_ASSISTANT).performClick()
+
+        assertEquals(listOf("ask"), events)
     }
 
     @Test

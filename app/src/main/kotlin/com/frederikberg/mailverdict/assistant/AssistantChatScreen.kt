@@ -66,6 +66,7 @@ import com.frederikberg.mailverdict.kit.assistant.AssistantChatState
 
 object AssistantChatTags {
     const val LIST = "assistant-chat-list"
+    const val HINT = "assistant-chat-hint"
     const val FIELD = "assistant-chat-field"
     const val SEND = "assistant-chat-send"
     const val STOP = "assistant-chat-stop"
@@ -112,6 +113,8 @@ fun AssistantChatScreen(
     itemCallbacks: ItemCallbacks,
     callbacks: AssistantChatCallbacks,
     showExamples: Boolean = true,
+    /** What the first message will carry along (the mail, the account), shown while the chat does not exist yet. */
+    hint: String? = null,
     listState: LazyListState = rememberLazyListState(),
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -192,6 +195,14 @@ fun AssistantChatScreen(
                 }
                 if (!exists && text.isEmpty() && showExamples) {
                     Examples(callbacks.onText, Modifier.align(Alignment.BottomStart))
+                }
+                if (!exists && text.isEmpty() && hint != null) {
+                    Text(
+                        hint,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.align(Alignment.BottomStart).padding(16.dp).testTag(AssistantChatTags.HINT),
+                    )
                 }
             }
             if (!state.isDeleted) {

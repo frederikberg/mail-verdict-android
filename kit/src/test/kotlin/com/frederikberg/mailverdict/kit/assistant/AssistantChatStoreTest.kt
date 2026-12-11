@@ -76,7 +76,8 @@ class AssistantChatStoreTest {
     private fun summary(
         status: String,
         version: Int,
-    ) = """{"id":"$chat","title":"Loose ends","title_is_auto":true,"preview":"p","starter_kind":"blank",
+        title: String = "Loose ends",
+    ) = """{"id":"$chat","title":"$title","title_is_auto":true,"preview":"p","starter_kind":"blank",
         |"status":"$status","version":$version,"created_at":"2026-12-10T09:00:00+00:00","updated_at":"2026-12-10T09:05:00+00:00"}
         """.trimMargin()
 
@@ -138,6 +139,26 @@ class AssistantChatStoreTest {
 
             store.apply(AssistantBatch.of(listOf(event(SseEventName.AssistantChatDeleted, """{"chat_id":"$chat"}"""))))
             assertTrue(store.state.value.isDeleted)
+        }
+
+    @Test
+    fun theTitleTheServerSetsAfterTheFirstExchangeReplacesTheOneHeld() =
+        runBlocking {
+            val store = loaded()
+            assertEquals("Loose ends", store.state.value.chat?.title)
+
+            store.apply(
+                AssistantBatch.of(
+                    listOf(
+                        event(
+                            SseEventName.AssistantChat,
+                            """{"chat":${summary("idle", 3, title = "Climbing on Saturday")}}""",
+                        ),
+                    ),
+                ),
+            )
+
+            assertEquals("Climbing on Saturday", store.state.value.chat?.title)
         }
 
     @Test

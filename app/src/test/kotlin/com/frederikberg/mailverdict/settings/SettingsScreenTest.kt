@@ -28,7 +28,10 @@ class SettingsScreenTest {
     private val calls = mutableListOf<String>()
     private val me = MeResponse("u1", "alex@example.com", "Alex Example", UserRole.User, false)
 
-    private fun show(me: MeResponse? = this.me) {
+    private fun show(
+        me: MeResponse? = this.me,
+        assistant: Boolean = false,
+    ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
                 SettingsScreen(
@@ -42,6 +45,7 @@ class SettingsScreenTest {
                     onOpenRules = { calls += "rules" },
                     onOpenMailSettings = { calls += "mail-settings" },
                     onOpenSignIns = { calls += "sign-ins" },
+                    onOpenAssistant = if (assistant) ({ calls += "assistant" }) else null,
                 )
             }
         }
@@ -104,6 +108,21 @@ class SettingsScreenTest {
 
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("Sign out?").assertDoesNotExist()
+    }
+
+    @Test
+    fun theAssistantRowIsThereOnlyWhereTheServerOffersTheAssistant() {
+        show()
+        compose.onNodeWithTag(SettingsTags.ASSISTANT).assertDoesNotExist()
+    }
+
+    @Test
+    fun theAssistantRowOpensTheAssistantSettings() {
+        show(assistant = true)
+
+        compose.onNodeWithTag(SettingsTags.ASSISTANT).performClick()
+
+        assertEquals(listOf("assistant"), calls)
     }
 
     @Test
