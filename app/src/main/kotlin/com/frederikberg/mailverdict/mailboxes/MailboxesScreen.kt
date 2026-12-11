@@ -54,6 +54,8 @@ object MailboxesTags {
     const val SEARCH = "mailboxes-search"
     const val ACCOUNTS = "mailboxes-accounts"
 
+    fun entry(id: String) = "entry:$id"
+
     fun folder(id: String) = "folder:$id"
 
     fun unified(id: String) = "unified:$id"
@@ -81,6 +83,7 @@ fun MailboxesScreen(
     onOpenSearch: () -> Unit = {},
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
+    entries: List<MailboxesEntry> = emptyList(),
 ) {
     Scaffold(
         topBar = {
@@ -117,6 +120,7 @@ fun MailboxesScreen(
                             )
                         }
                     }
+                    entriesSection(entries)
                     item(key = "accounts-row") {
                         HorizontalDivider()
                         NavigationRow(
@@ -252,6 +256,20 @@ private fun LazyListScope.accountSection(
             trailing = null,
             badge = folder.badgeCount,
             modifier = Modifier.testTag(MailboxesTags.folder(folder.id)).clickable { onOpenFolder(folder) },
+        )
+    }
+}
+
+private fun LazyListScope.entriesSection(entries: List<MailboxesEntry>) {
+    if (entries.isEmpty()) return
+    item(key = "entries-divider") { HorizontalDivider() }
+    items(entries, key = { MailboxesTags.entry(it.id) }) { entry ->
+        RowLine(
+            leading = { Icon(entry.icon, contentDescription = null) },
+            title = entry.label,
+            trailing = null,
+            badge = entry.badge,
+            modifier = Modifier.testTag(MailboxesTags.entry(entry.id)).clickable(onClick = entry.onClick),
         )
     }
 }

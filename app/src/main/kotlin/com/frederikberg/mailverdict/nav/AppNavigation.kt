@@ -32,6 +32,7 @@ import com.frederikberg.mailverdict.kit.search.MessagePlace
 import com.frederikberg.mailverdict.kit.search.MessageTarget
 import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import com.frederikberg.mailverdict.mailboxes.MailboxesRoute
 import com.frederikberg.mailverdict.maillist.MailListRoute
 import com.frederikberg.mailverdict.maillist.mailArea
@@ -175,6 +176,9 @@ fun AppNavigation(
             runCatching { connection.api.listAccounts().associate { it.id to it.name } }.getOrDefault(emptyMap())
     }
 
+    // Each area adds its own row to the overview here, one line per area.
+    val mailboxesEntries = buildList<MailboxesEntry> { }
+
     Box(Modifier.fillMaxSize()) {
         NavHost(navController, startDestination = Route.Mailboxes) {
             composable<Route.Mailboxes> {
@@ -192,6 +196,7 @@ fun AppNavigation(
                     onOpenSearch = { navController.navigate(Route.Search()) },
                     onOpenAlerts = { navController.navigate(Route.Alerts) },
                     onOpenAccounts = { navController.navigate(Route.Accounts) },
+                    entries = mailboxesEntries,
                 )
             }
             composable<Route.Settings> {
