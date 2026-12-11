@@ -43,40 +43,87 @@ object OrderFixtures {
 
     private val train =
         item(
-            TRAIN, "Rail Express", "Aachen to Berlin, ICE 945", "ticket issued", "train", "ticket", "2026-11-22",
-            favorite = true, preview = "Coach 7, seat 64. Departs 09:12 from Aachen Hbf.",
+            TRAIN,
+            "Rail Express",
+            "Aachen to Berlin, ICE 945",
+            "ticket issued",
+            "train",
+            "ticket",
+            "2026-11-22",
+            favorite = true,
+            preview = "Coach 7, seat 64. Departs 09:12 from Aachen Hbf.",
             last = "2026-11-18T19:40:00+00:00",
         )
     private val concert =
         item(
-            CONCERT, "Stadthalle", "Evening concert, two seats", "confirmed", "ticket", "ticket", "2026-12-05",
-            preview = "Doors open 19:00, row 12.", last = "2026-11-12T10:00:00+00:00",
+            CONCERT,
+            "Stadthalle",
+            "Evening concert, two seats",
+            "confirmed",
+            "ticket",
+            "ticket",
+            "2026-12-05",
+            preview = "Doors open 19:00, row 12.",
+            last = "2026-11-12T10:00:00+00:00",
         )
     private val flight =
         item(
-            FLIGHT, "North Air", "Düsseldorf to Lisbon", "checked in", "plane", "ticket", "2026-11-20",
-            end = "2026-11-24", preview = "Gate closes 06:35. Return on the 24th.",
+            FLIGHT,
+            "North Air",
+            "Düsseldorf to Lisbon",
+            "checked in",
+            "plane",
+            "ticket",
+            "2026-11-20",
+            end = "2026-11-24",
+            preview = "Gate closes 06:35. Return on the 24th.",
             last = "2026-11-19T21:15:00+00:00",
         )
     private val museum =
         item(
-            MUSEUM, "City Museum", "Exhibition entry", "used", "ticket", "ticket", "2026-11-02",
-            open = false, preview = "Entry for one adult.", last = "2026-11-02T08:00:00+00:00",
+            MUSEUM,
+            "City Museum",
+            "Exhibition entry",
+            "used",
+            "ticket",
+            "ticket",
+            "2026-11-02",
+            open = false,
+            preview = "Entry for one adult.",
+            last = "2026-11-02T08:00:00+00:00",
         )
     private val headphones =
         item(
-            HEADPHONES, "Sound Shop", "Wireless headphones", "shipped", "package", "order", null,
-            mails = 3, files = 1, preview = "Arrives Friday, tracked by parcel service.",
+            HEADPHONES,
+            "Sound Shop",
+            "Wireless headphones",
+            "shipped",
+            "package",
+            "order",
+            null,
+            mails = 3,
+            files = 1,
+            preview = "Arrives Friday, tracked by parcel service.",
             last = "2026-11-19T14:02:00+00:00",
         )
     private val groceries =
         item(
-            GROCERIES, "Green Grocer", "Weekly delivery", "delivered", "food", "order", null,
-            open = false, sealed = true, preview = "Delivered on Monday, receipt attached.",
+            GROCERIES,
+            "Green Grocer",
+            "Weekly delivery",
+            "delivered",
+            "food",
+            "order",
+            null,
+            open = false,
+            sealed = true,
+            preview = "Delivered on Monday, receipt attached.",
             last = "2026-11-16T17:30:00+00:00",
         )
 
-    private fun page(vararg items: String) = """{"items":[${items.joinToString(",")}],"has_more":false,"next_cursor":null}"""
+    private fun page(vararg items: String) = """{"items":[${items.joinToString(
+        ",",
+    )}],"has_more":false,"next_cursor":null}"""
 
     /** One full ticket with a code, facts, a gone mail and an added file. */
     val trainDetail =
