@@ -52,7 +52,8 @@ data class AssistantSettingsState(
  * "Ask before changes", "Show technical details" and the provider notice are ordinary settings of the
  * `assistant` category, one value per person on every device: a switch shows its new value at once, is
  * put back if the server refuses, and follows `settings.changed` from other devices. The notes are the
- * plain text the assistant keeps about the person, followed by `assistant.notes`.
+ * plain text the assistant keeps about the person, in two parts (what they wrote, what the assistant
+ * noted on its own), followed by `assistant.notes`.
  */
 class AssistantSettingsStore(
     private val api: ApiClient,
@@ -104,9 +105,13 @@ class AssistantSettingsStore(
             outcome
         }
 
-    suspend fun saveNotes(body: String): WriteOutcome =
+    /** Saves the person's own notes, and what the assistant noted too unless [assistantBody] is null. */
+    suspend fun saveNotes(
+        body: String,
+        assistantBody: String? = null,
+    ): WriteOutcome =
         AssistantRefusal.outcome {
-            val notes = api.updateAssistantNotes(body)
+            val notes = api.updateAssistantNotes(body, assistantBody)
             _state.update { it.copy(notes = notes) }
         }
 

@@ -29,8 +29,14 @@ interface ComposerBackend {
 
     suspend fun message(id: String): MessageDetail
 
-    /** The message's body as safe-to-send HTML: a quote, or a draft reopened. */
-    suspend fun quote(id: String): String
+    /**
+     * The message's body as safe-to-send HTML: a quote, or a draft reopened. Its `cid:` images are dropped
+     * unless [keepInlineImages], which keeps the ones naming the message's own attachments.
+     */
+    suspend fun quote(
+        id: String,
+        keepInlineImages: Boolean = false,
+    ): String
 
     suspend fun attachment(
         messageId: String,
@@ -67,7 +73,10 @@ class ApiComposerBackend(
 
     override suspend fun message(id: String) = api.getMessage(id)
 
-    override suspend fun quote(id: String) = api.getQuote(id).html
+    override suspend fun quote(
+        id: String,
+        keepInlineImages: Boolean,
+    ) = api.getQuote(id, keepInlineImages).html
 
     override suspend fun attachment(
         messageId: String,

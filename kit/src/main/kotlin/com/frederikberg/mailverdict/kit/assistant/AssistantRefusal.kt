@@ -15,6 +15,7 @@ object AssistantRefusal {
     const val UNAVAILABLE = "assistant_unavailable"
     const val DISABLED = "assistant_disabled"
     const val NO_ENCRYPTION_KEY = "no_encryption_key"
+    const val TOO_MANY_ATTACHMENTS = "too_many_attachments"
 
     fun message(error: ApiError): String =
         when ((error as? ApiError.Detail)?.detail) {
@@ -24,6 +25,7 @@ object AssistantRefusal {
             NO_ENCRYPTION_KEY -> "This server cannot keep passwords yet, so the assistant cannot add accounts."
             UNAVAILABLE -> "The assistant cannot answer right now. Try again later."
             DISABLED -> "The assistant is switched off for you."
+            TOO_MANY_ATTACHMENTS -> "This chat holds as many files as it can take. Start a new chat for more."
             else ->
                 when (error.statusCode) {
                     501 -> "This server does not offer the assistant yet."

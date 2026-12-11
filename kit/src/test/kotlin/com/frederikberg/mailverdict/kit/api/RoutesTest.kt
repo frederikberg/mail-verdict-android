@@ -121,7 +121,7 @@ class RoutesTest {
         call { api.triggerSync(id) }
         call { api.getMessage(id, loadImages = true) }
         call { api.getThread(id, loadImages = true) }
-        call { api.getQuote(id) }
+        call { api.getQuote(id, keepInlineImages = true) }
         call { api.getAttachment(id, id) }
         call {
             api.performAction(
@@ -274,6 +274,8 @@ class RoutesTest {
         call { api.deleteAssistantChat(id) }
         call { api.listAssistantItems(id, sinceVersion = 3, beforeSeq = 9, limit = 100) }
         call { api.sendAssistantMessage(id, MessageCreateRequest("Hi", timezone = "Europe/Berlin", clientId = "k")) }
+        call { api.uploadAssistantAttachment(id, "scan.pdf", "application/pdf", byteArrayOf(1)) }
+        call { api.getAssistantAttachment(id, id) }
         call { api.stopAssistantChat(id) }
         call { api.compactAssistantChat(id) }
         call { api.answerAssistantItem(id, id, ItemAnswerRequest("approve_selected", rowIds = listOf(id))) }

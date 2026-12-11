@@ -19,6 +19,7 @@ import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.RequestFactory
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
+import com.frederikberg.mailverdict.kit.orders.OrderUploadFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -250,6 +251,67 @@ class AssistantChatStoreTest {
             )
             assertTrue(store.state.value.isRunning)
         }
+
+    @Test
+    fun aNewChatWithAFileUploadsItBeforeTheMessageNamesItAndARefusalKeepsTheFileAndTheDraft() =
+        runBlocking {
+            server.script("/api/assistant/chats", TestServer.json(detail(), code = 201))
+            server.script(base, TestServer.json(detail(status = "running")))
+            server.script("$base/items", TestServer.json(page(1, text("a", 1, 1, "Hello"))))
+            server.script(
+                "$base/attachments",
+                TestServer.jsonError(503, "assistant_unavailable"),
+                TestServer.json(
+                    """{"id":"att1","filename":"scan.pdf","content_type":"application/pdf","size_bytes":3}""",
+                    code = 201,
+                ),
+            )
+            server.script(
+                "$base/messages",
+                TestServer.json(
+                    """{"chat":${summary("running", 2)},"item":{"id":"u","chat_id":"$chat","seq":1,"version":2,
+                    |"created_at":"2026-12-10T09:00:00+00:00","updated_at":"2026-12-10T09:00:00+00:00",
+                    |"fallback_text":"Read this","kind":"user_message","text":"Read this"}}
+                    """.trimMargin(),
+                    code = 201,
+                ),
+            )
+            val store = store(id = null)
+            assertEquals(null, store.attach(OrderUploadFile("scan.pdf", "application/pdf", "PDF".toByteArray()), null))
+
+            val refused = store.send("Read this", "k1")
+
+            assertTrue(refused is WriteOutcome.Failed)
+            assertEquals("the screen stays on the draft", null, store.state.value.chat)
+            assertEquals(1, store.state.value.files.size)
+
+            assertEquals(WriteOutcome.Done, store.send("Read this", "k1"))
+
+            val created = server.requestsTo("/api/assistant/chats").single().body!!.utf8()
+            assertFalse("a chat opened for its files does not start on the text", "Read this" in created)
+            assertEquals(2, server.requestsTo("$base/attachments").size)
+            val message = Json.parseToJsonElement(server.requestsTo("$base/messages").single().body!!.utf8()).jsonObject
+            assertEquals("att1", message.getValue("attachment_ids").jsonArray.single().jsonPrimitive.content)
+            assertEquals(emptyList<AssistantComposerFile>(), store.state.value.files)
+            assertEquals(chat, store.state.value.chat?.id)
+        }
+
+    @Test
+    fun aFileTheServerWouldRefuseIsRefusedWhenPicked() {
+        val store = store()
+        val limits =
+            ContractJson.decodeFromString(
+                com.frederikberg.mailverdict.contract.AssistantState.serializer(),
+                """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
+                    """"used_fraction":0},"attachment_content_types":["application/pdf"],"available":true,""" +
+                    """"max_attachment_bytes":4,"waiting_chats":0,"web_lookup":false}""",
+            )
+
+        assertTrue(store.attach(OrderUploadFile("a.zip", "application/zip", byteArrayOf(1)), limits) != null)
+        assertTrue(store.attach(OrderUploadFile("big.pdf", "application/pdf", ByteArray(5)), limits) != null)
+        assertEquals(null, store.attach(OrderUploadFile("ok.pdf", "application/pdf", ByteArray(4)), limits))
+        assertEquals(listOf("ok.pdf"), store.state.value.files.map { it.filename })
+    }
 
     @Test
     fun aNewChatIsOpenedByItsFirstMessageWithItsStarterAndSecrets() =
