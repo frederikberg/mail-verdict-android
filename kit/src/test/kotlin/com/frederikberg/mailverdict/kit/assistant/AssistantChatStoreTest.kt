@@ -335,6 +335,7 @@ class AssistantChatStoreTest {
     fun undoSendCancelsThePendingSendAndReadsTheItemBack() =
         runBlocking {
             val store = loaded()
+
             fun preview(
                 state: String,
                 version: Int,
