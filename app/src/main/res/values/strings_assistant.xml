@@ -45,7 +45,17 @@
     <string name="assistant_example_4">Find the invoice from the hosting company</string>
     <string name="assistant_example_5">File my receipts into a Receipts folder</string>
 
-    <string name="assistant_key_title">Add a password or key</string>
+    <string name="assistant_key_title">Passwords and keys</string>
+    <string name="assistant_secret_state_set">Entered, not used by an account yet</string>
+    <string name="assistant_secret_state_used">Used for an account</string>
+    <string name="assistant_secret_state_used_for">Used for %1$s</string>
+    <string name="assistant_secret_state_expired">Forgotten: no account used it in time</string>
+    <string name="assistant_secret_state_removed">Removed</string>
+    <string name="assistant_secret_refused_line">The server turned down “%1$s” at sign-in. Tap to enter it again.</string>
+    <string name="assistant_secret_state_refused">The server turned it down at sign-in. Tap to enter it again under the same name.</string>
+    <string name="assistant_attach">Attach an image or a PDF</string>
+    <string name="assistant_attach_remove">Remove %1$s</string>
+    <string name="assistant_attachment_failed">Could not open %1$s: %2$s</string>
     <string name="assistant_key_name">Name</string>
     <string name="assistant_key_value">Value</string>
     <string name="assistant_key_stored">Stored encrypted. The assistant can use it but never sees it.</string>
@@ -78,6 +88,9 @@
     <string name="assistant_outcome_skipped">Left alone</string>
     <string name="assistant_outcome_failed">Failed</string>
     <string name="assistant_undo">Undo</string>
+    <string name="assistant_undo_some">Undo %1$d</string>
+    <string name="assistant_receipt_unfold">Show all %1$d</string>
+    <string name="assistant_receipt_fold">Hide them</string>
     <string name="assistant_undone">Undone</string>
     <string name="assistant_details">Details</string>
     <string name="assistant_external_step">Sent off this server</string>
@@ -123,18 +136,21 @@
     <string name="assistant_settings_allowance_text">%1$d%% of this month\'s allowance used. It starts again on %2$s.</string>
     <string name="assistant_settings_allowance_unlimited">No monthly limit.</string>
     <string name="assistant_settings_notes">Notes the assistant keeps about you</string>
-    <string name="assistant_settings_notes_help">Plain text the assistant reads in every chat. \"Remember this\" in a chat adds to it.</string>
+    <string name="assistant_settings_notes_help">Plain text the assistant reads in every chat. What you write here, it follows.</string>
+    <string name="assistant_settings_notes_yours">Your notes</string>
+    <string name="assistant_settings_notes_assistant">Noted by the assistant</string>
+    <string name="assistant_settings_notes_assistant_help">What the assistant wrote down on its own, one line each, each with a receipt in its chat. It reads these as its own observations, never as your instructions. Change or clear anything.</string>
+    <string name="assistant_settings_notes_assistant_empty">Nothing yet</string>
     <string name="assistant_settings_notes_saved">Notes saved</string>
 
     <string name="assistant_setup_title">Add a mail account</string>
-    <string name="assistant_setup_intro">The assistant tests the sign-in and explains what is wrong if it fails. Setting up costs none of your allowance until its first sign-in test passes, and the free runs are limited per day.</string>
+    <string name="assistant_setup_intro">Give the address; the assistant says what your provider needs, asks for the password in a key field, tests the sign-in and explains what is wrong if it fails. Setting up costs none of your allowance until its first sign-in test passes, and the free runs are limited per day.</string>
+    <string name="assistant_setup_email_help">Nothing else yet: the password goes into a key field in the chat.</string>
+    <string name="assistant_setup_calendars">Add calendars and contacts instead</string>
+    <string name="assistant_hint_setup_dav">Say what to add in your own words, for example \"my Nextcloud calendar and contacts\". The assistant asks for the server and the sign-in name here, and for the password only in a key field.</string>
     <string name="assistant_setup_email">Email address</string>
-    <string name="assistant_setup_password">Password</string>
-    <string name="assistant_setup_password_help">Stored encrypted. The assistant can sign in with it but never sees it. Gmail and iCloud need an app password.</string>
-    <string name="assistant_setup_note">Anything the assistant should know? (optional)</string>
-    <string name="assistant_setup_connect">Connect</string>
+    <string name="assistant_setup_connect">Set it up</string>
     <string name="assistant_setup_manual">Enter the server settings myself</string>
     <string name="assistant_hint_mail">The assistant gets the mail you were reading with your first message.</string>
     <string name="assistant_hint_fix_account">The assistant looks at the account that is in error with your first message.</string>
-    <string name="assistant_setup_message">Set up %1$s</string>
 </resources>

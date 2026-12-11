@@ -1,10 +1,10 @@
 package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.AssistantItem
-import com.frederikberg.mailverdict.contract.AttachmentInfo
 import com.frederikberg.mailverdict.contract.AssistantNotes
 import com.frederikberg.mailverdict.contract.AssistantNotesUpdate
 import com.frederikberg.mailverdict.contract.AssistantState
+import com.frederikberg.mailverdict.contract.AttachmentInfo
 import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatDetail
 import com.frederikberg.mailverdict.contract.ChatList

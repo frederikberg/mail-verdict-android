@@ -42,6 +42,14 @@ object AssistantFixtures {
            "collection_id":"00000000-0000-4000-8000-0000000007f1","starts_at":"2026-12-12T09:00:00+00:00",
            "ends_at":"2026-12-12T12:00:00+00:00","all_day":false,"color":"#2E7D32"}"""
 
+    private const val DEALS_CHIP =
+        """{"kind":"mail","id":"00000000-0000-4000-8000-000000001046","label":"Week 49 deals","detail":"Shop",
+           "account_id":"${Fixtures.PRIVATE_ACCOUNT}","folder_id":"$INBOX"}"""
+
+    private const val SALE_CHIP =
+        """{"kind":"mail","id":"00000000-0000-4000-8000-000000001047","label":"Winter sale","detail":"Shop",
+           "account_id":"${Fixtures.PRIVATE_ACCOUNT}","folder_id":"$INBOX"}"""
+
     private const val CONTACT_CHIP =
         """{"kind":"contact","id":"$CONTACT","label":"Tom Rivers","address":"tom@rivers-family.example"}"""
 
@@ -52,7 +60,8 @@ object AssistantFixtures {
                 "user_message",
                 "What still needs an answer from me? Put Saturday's climbing in my calendar and file the hosting invoice.",
                 """"text":"What still needs an answer from me? Put Saturday's climbing in my calendar and file the hosting invoice.",
-                |"attachments":[],"chips":[]
+                |"attachments":[{"id":"00000000-0000-4000-8000-000000001019","filename":"hosting-invoice.pdf",
+                | "content_type":"application/pdf","size_bytes":48000}],"chips":[]
                 """.trimMargin(),
             ),
             item(
@@ -62,7 +71,9 @@ object AssistantFixtures {
                 """"state":"done","summary":"Looked at 14 mails and your calendar","steps":[
                 |{"id":"s1","sentence":"Searched your mail for unanswered questions","state":"done","chips":[],"external":false},
                 |{"id":"s2","sentence":"Checked Saturday in your calendar","state":"done","chips":[],"external":false},
-                |{"id":"s3","sentence":"Looked up the climbing hall's opening hours on the web","state":"done","chips":[],"external":true}]
+                |{"id":"s3","sentence":"Looked up the climbing hall's opening hours on the web","state":"done","chips":[],"external":true},
+                |{"id":"s4","sentence":"Searched your mail by meaning for the invoice","state":"failed","chips":[],"external":false,
+                | "error":"Searching by meaning isn't available on this server right now; search by words instead."}]
                 """.trimMargin(),
             ),
             item(
@@ -83,7 +94,11 @@ object AssistantFixtures {
                 |{"id":"00000000-0000-4000-8000-000000001042","icon":"move","sentence":"Moved Invoice 4411 to Receipts",
                 | "chips":[],"status":"ok","can_undo":true,"at":"2026-12-10T13:02:00+00:00"},
                 |{"id":"00000000-0000-4000-8000-000000001043","icon":"tag","sentence":"Could not tag Invoice 4411 with Tax 2026",
-                | "chips":[],"status":"failed","error":"The mail server refused the tag.","can_undo":false,"at":"2026-12-10T13:02:00+00:00"}]
+                | "chips":[],"status":"failed","error":"The mail server refused the tag.","can_undo":false,"at":"2026-12-10T13:02:00+00:00"},
+                |{"id":"00000000-0000-4000-8000-000000001044","icon":"move","sentence":"Moved “Week 49 deals” to Newsletters",
+                | "chips":[$DEALS_CHIP],"status":"ok","can_undo":true,"at":"2026-12-10T13:02:00+00:00","call_id":"call-file"},
+                |{"id":"00000000-0000-4000-8000-000000001045","icon":"move","sentence":"Moved “Winter sale” to Newsletters",
+                | "chips":[$SALE_CHIP],"status":"ok","can_undo":true,"at":"2026-12-10T13:02:00+00:00","call_id":"call-file"}]
                 """.trimMargin(),
             ),
             item(
@@ -231,7 +246,9 @@ object AssistantFixtures {
         """{"id":"$CHAT","title":"Loose ends this week","title_is_auto":true,
         |"preview":"Saturday morning was free, so I added the climbing.",
         |"starter":{"kind":"blank"},"starter_kind":"blank","status":"waiting",
-        |"waiting_item_id":"00000000-0000-4000-8000-000000001005","version":6,"origin":null,"secrets":[],
+        |"waiting_item_id":"00000000-0000-4000-8000-000000001005","version":6,"origin":null,
+        |"secrets":[{"name":"password","state":"refused","created_at":"2026-12-10T12:50:00+00:00",
+        | "expires_at":"2026-12-10T13:50:00+00:00"}],
         |"context_tokens":21000,"compact_at_tokens":100000,
         |"created_at":"2026-12-10T09:00:00+00:00","updated_at":"2026-12-10T13:02:00+00:00"}
         """.trimMargin()
@@ -251,7 +268,10 @@ object AssistantFixtures {
             "GET /api/assistant/chats/$CHAT" to detail,
             "GET /api/assistant/chats/$CHAT/items" to itemsPage,
             "GET /api/assistant/notes" to
-                """{"body":"The Personal calendar is mine; Family is shared with Sam.","updated_at":"2026-12-01T10:00:00+00:00"}""",
+                """{"body":"The Personal calendar is mine; Family is shared with Sam.",
+                |"assistant_body":"You file invoices under Receipts.\nYou answer climbing mails within a day.",
+                |"updated_at":"2026-12-01T10:00:00+00:00"}
+                """.trimMargin(),
             "GET /api/settings/assistant" to
                 """{"ask_before_changes":false,"show_technical_details":false,"provider_notice_acknowledged":true}""",
             "GET /api/calendar/events/$EVENT" to

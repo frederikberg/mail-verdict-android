@@ -18,7 +18,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.FileProvider
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.OrderDocumentOut
@@ -26,17 +25,14 @@ import com.frederikberg.mailverdict.contract.OrderFactOut
 import com.frederikberg.mailverdict.contract.OrderMailOut
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
-import com.frederikberg.mailverdict.kit.net.RawBody
 import com.frederikberg.mailverdict.kit.orders.OrderAction
 import com.frederikberg.mailverdict.kit.orders.OrderDay
 import com.frederikberg.mailverdict.kit.orders.copyText
 import com.frederikberg.mailverdict.kit.orders.linkUrl
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.ui.openDownloadedFile
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.io.File
 
 /**
  * One order wired to its store. What changes here also changes the list's row at once, and an order
@@ -131,7 +127,14 @@ fun OrderDetailRoute(
                 onOpenDocument = { document ->
                     scope.launch {
                         try {
-                            openDocument(context, graph, store.download(document), document)
+                            openDownloadedFile(
+                                context,
+                                graph.mailCacheRoot,
+                                "order-${document.id}",
+                                document.filename,
+                                document.contentType,
+                                store.download(document).data,
+                            )
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: ApiError) {
@@ -201,32 +204,3 @@ private fun openLink(
         // Nothing on the phone opens web addresses; there is nothing more to do.
     }
 }
-
-/** Writes the document into the cache the file provider serves and hands it to whichever app opens that type. */
-private suspend fun openDocument(
-    context: Context,
-    graph: AppGraph,
-    body: RawBody,
-    document: OrderDocumentOut,
-) {
-    val file =
-        withContext(Dispatchers.IO) {
-            File(graph.mailCacheRoot, "attachments/order-${document.id}/${safeFileName(document.filename)}").also {
-                it.parentFile?.mkdirs()
-                it.writeBytes(body.data)
-            }
-        }
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-    val intent =
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, document.contentType)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-    try {
-        context.startActivity(intent)
-    } catch (_: ActivityNotFoundException) {
-        context.startActivity(Intent.createChooser(intent, document.filename).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    }
-}
-
-private fun safeFileName(name: String): String =
-    name.replace(Regex("[\\\\/:*?\"<>|\\u0000-\\u001f]"), "_").take(120).ifBlank { "document" }

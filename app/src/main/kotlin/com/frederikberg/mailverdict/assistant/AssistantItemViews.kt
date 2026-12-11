@@ -50,6 +50,7 @@ import com.frederikberg.mailverdict.contract.ActivityItem
 import com.frederikberg.mailverdict.contract.AssistantItem
 import com.frederikberg.mailverdict.contract.AssistantRunState
 import com.frederikberg.mailverdict.contract.AssistantTextItem
+import com.frederikberg.mailverdict.contract.AttachmentInfo
 import com.frederikberg.mailverdict.contract.ConfirmationItem
 import com.frederikberg.mailverdict.contract.ConfirmationOutcome
 import com.frederikberg.mailverdict.contract.ConfirmationState
@@ -81,6 +82,8 @@ import com.frederikberg.mailverdict.contract.SummaryDividerItem
 import com.frederikberg.mailverdict.contract.UnknownItem
 import com.frederikberg.mailverdict.contract.UserMessageItem
 import com.frederikberg.mailverdict.contract.WaitingItem
+import com.frederikberg.mailverdict.kit.assistant.ReceiptLine
+import com.frederikberg.mailverdict.kit.assistant.ReceiptLines
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import kotlinx.coroutines.delay
 import java.time.Duration
@@ -96,6 +99,7 @@ class ItemCallbacks(
     val onSaveSecret: (name: String, value: String) -> Unit,
     val onUndoSend: (SendPreviewItem) -> Unit = {},
     val onDetails: ((itemId: String) -> Unit)? = null,
+    val onOpenAttachment: (AttachmentInfo) -> Unit = {},
 )
 
 object AssistantItemTags {
@@ -113,6 +117,10 @@ object AssistantItemTags {
     fun undoSend(itemId: String) = "assistant-undo-send:$itemId"
 
     fun undo(rowId: String) = "assistant-undo:$rowId"
+
+    fun unfold(rowId: String) = "assistant-unfold:$rowId"
+
+    fun attachment(index: Int) = "assistant-attachment:$index"
 
     fun secretField(itemId: String) = "assistant-secret:$itemId"
 
@@ -136,7 +144,7 @@ fun AssistantItemView(
         modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag(AssistantItemTags.item(item.id)),
     ) {
         when (item) {
-            is UserMessageItem -> UserMessage(item, actions)
+            is UserMessageItem -> UserMessage(item, actions, callbacks.onOpenAttachment)
             is AssistantTextItem -> AssistantText(item, actions)
             is ActivityItem -> Activity(item, actions)
             is ReceiptItem -> Receipt(item, busy, actions, callbacks)
@@ -165,6 +173,7 @@ fun AssistantItemView(
 private fun UserMessage(
     item: UserMessageItem,
     actions: ChipActions,
+    onOpenAttachment: (AttachmentInfo) -> Unit,
 ) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         Surface(
@@ -179,8 +188,19 @@ private fun UserMessage(
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 ChipRow(item.chips, actions)
-                item.attachments.forEach {
-                    Text("📎 ${it.filename}", style = MaterialTheme.typography.bodySmall)
+                item.attachments.forEachIndexed { index, attachment ->
+                    // A file without an id was not kept by the server and opens nothing.
+                    val opens = attachment.id != null
+                    Text(
+                        "📎 ${attachment.filename}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        textDecoration = if (opens) TextDecoration.Underline else null,
+                        modifier =
+                            Modifier
+                                .then(if (opens) Modifier.clickable { onOpenAttachment(attachment) } else Modifier)
+                                .testTag(AssistantItemTags.attachment(index)),
+                    )
                 }
             }
         }
@@ -240,8 +260,9 @@ private fun Activity(
     if (open || item.state == AssistantRunState.Running) {
         Column(Modifier.padding(start = 22.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item.steps.forEach { step ->
+                val failed = step.state == AssistantRunState.Failed
                 Text(
-                    step.sentence +
+                    (if (failed) "✗ " else "") + step.sentence +
                         if (step.external) {
                             "  ↗ " +
                                 stringResource(
@@ -251,8 +272,11 @@ private fun Activity(
                             ""
                         },
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = quiet(failed),
                 )
+                step.error?.takeIf { failed }?.let {
+                    Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 ChipRow(step.chips, actions)
             }
         }
@@ -289,6 +313,7 @@ private fun timeOf(iso: String?): String =
         ?.let(clock::format)
         .orEmpty()
 
+/** A receipt line by line: one row on its own, or the rows of one call folded, unfolding on request. */
 @Composable
 private fun Receipt(
     item: ReceiptItem,
@@ -296,50 +321,98 @@ private fun Receipt(
     actions: ChipActions,
     callbacks: ItemCallbacks,
 ) {
+    val lines = remember(item.rows) { ReceiptLines.of(item.rows) }
     Card {
-        item.rows.forEachIndexed { index, row ->
+        lines.forEachIndexed { index, line ->
             if (index > 0) HorizontalDivider()
-            Row(
-                verticalAlignment = Alignment.Top,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.padding(vertical = 6.dp).testTag(AssistantItemTags.row(row.id)),
-            ) {
-                Text(receiptGlyph(row.icon))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        row.sentence,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (row.status ==
-                                ReceiptStatus.Failed
-                            ) {
-                                MaterialTheme.colorScheme.error
-                            } else {
-                                Color.Unspecified
-                            },
-                        textDecoration = if (row.status == ReceiptStatus.Undone) TextDecoration.LineThrough else null,
-                    )
-                    row.error?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                    }
+            ReceiptLineView(line, busy, actions) { rows -> callbacks.onUndo(item.id, rows) }
+        }
+    }
+}
+
+@Composable
+private fun ReceiptLineView(
+    line: ReceiptLine,
+    busy: Boolean,
+    actions: ChipActions,
+    onUndo: (rowIds: List<String>) -> Unit,
+) {
+    val first = line.rows.first()
+    var unfolded by rememberSaveable(first.id) { mutableStateOf(false) }
+    val undone = line.rows.all { it.status == ReceiptStatus.Undone }
+    val open = rememberBefore(line.rows.mapNotNull { MailFormat.parseInstant(it.undoUntil) }.minOrNull())
+    val undoable = if (open) line.rows.filter { it.canUndo && it.status != ReceiptStatus.Undone } else emptyList()
+    Row(
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.padding(vertical = 6.dp).testTag(AssistantItemTags.row(first.id)),
+    ) {
+        Text(receiptGlyph(first.icon))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                line.sentence,
+                style = MaterialTheme.typography.bodyMedium,
+                color =
+                    if (first.status ==
+                        ReceiptStatus.Failed
+                    ) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        Color.Unspecified
+                    },
+                textDecoration = if (undone) TextDecoration.LineThrough else null,
+            )
+            first.error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            if (!line.isFolded) {
+                ChipRow(first.chips, actions)
+            } else if (unfolded) {
+                line.rows.forEach { row ->
+                    Text(row.sentence, style = MaterialTheme.typography.bodySmall)
                     ChipRow(row.chips, actions)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (undone) {
+                        stringResource(R.string.assistant_undone) + " · " + timeOf(line.rows.last().at)
+                    } else {
+                        timeOf(line.rows.last().at)
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (line.isFolded) {
                     Text(
-                        if (row.status == ReceiptStatus.Undone) {
-                            stringResource(R.string.assistant_undone) + " · " + timeOf(row.at)
+                        if (unfolded) {
+                            stringResource(R.string.assistant_receipt_fold)
                         } else {
-                            timeOf(row.at)
+                            stringResource(R.string.assistant_receipt_unfold, line.rows.size)
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier =
+                            Modifier.clickable { unfolded = !unfolded }.testTag(
+                                AssistantItemTags.unfold(first.id),
+                            ),
                     )
                 }
-                if (row.canUndo && rememberBefore(MailFormat.parseInstant(row.undoUntil))) {
-                    TextButton(
-                        onClick = { callbacks.onUndo(item.id, listOf(row.id)) },
-                        enabled = !busy,
-                        modifier = Modifier.testTag(AssistantItemTags.undo(row.id)),
-                    ) { Text(stringResource(R.string.assistant_undo)) }
-                }
+            }
+        }
+        if (undoable.isNotEmpty()) {
+            TextButton(
+                onClick = { onUndo(undoable.map { it.id }) },
+                enabled = !busy,
+                modifier = Modifier.testTag(AssistantItemTags.undo(first.id)),
+            ) {
+                Text(
+                    if (line.isFolded && undoable.size < line.rows.size) {
+                        stringResource(R.string.assistant_undo_some, undoable.size)
+                    } else {
+                        stringResource(R.string.assistant_undo)
+                    },
+                )
             }
         }
     }

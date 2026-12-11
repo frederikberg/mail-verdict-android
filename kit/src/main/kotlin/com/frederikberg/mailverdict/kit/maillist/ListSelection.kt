@@ -68,15 +68,31 @@ class ListSelection private constructor(
         val selected = isSelected(row)
         return when {
             predicate == null || !predicate.matches(row) ->
-                ListSelection(predicate, if (selected) included - row.id else included + row.id, excluded, excludedThreads)
+                ListSelection(
+                    predicate,
+                    if (selected) included - row.id else included + row.id,
+                    excluded,
+                    excludedThreads,
+                )
             predicate.threaded ->
                 ListSelection(
                     predicate,
                     included,
                     excluded,
-                    if (selected) excludedThreads + (row.threadId to (row.threadCount ?: 1)) else excludedThreads - row.threadId,
+                    if (selected) {
+                        excludedThreads + (row.threadId to (row.threadCount ?: 1))
+                    } else {
+                        excludedThreads -
+                            row.threadId
+                    },
                 )
-            else -> ListSelection(predicate, included, if (selected) excluded + row.id else excluded - row.id, excludedThreads)
+            else ->
+                ListSelection(
+                    predicate,
+                    included,
+                    if (selected) excluded + row.id else excluded - row.id,
+                    excludedThreads,
+                )
         }
     }
 

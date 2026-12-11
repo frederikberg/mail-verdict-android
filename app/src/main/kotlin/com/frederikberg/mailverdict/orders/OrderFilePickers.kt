@@ -27,6 +27,22 @@ class OrderFilePickers(
 )
 
 /**
+ * The system file picker on its own, offering the documents of [types] (any type when empty), each picked
+ * one read and prepared the same way as for the orders.
+ */
+@Composable
+fun rememberFilePicker(
+    types: List<String>,
+    onPicked: (OrderUploadFile) -> Unit,
+    onFailure: (String) -> Unit,
+): () -> Unit {
+    val read = rememberPickedReader(onPicked, onFailure)
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { read(it) }
+    val offered = types.ifEmpty { listOf("*/*") }.toTypedArray()
+    return { files.launch(offered) }
+}
+
+/**
  * The system file picker and photo picker, neither of which needs a permission. Each picked item is read
  * and arrives once, ready to send: a HEIC photo, which the server cannot read, is turned into a JPEG.
  */
@@ -35,18 +51,7 @@ fun rememberOrderFilePickers(
     onPicked: (OrderUploadFile) -> Unit,
     onFailure: (String) -> Unit,
 ): OrderFilePickers {
-    val resolver = LocalContext.current.contentResolver
-    val scope = rememberCoroutineScope()
-    val picked by rememberUpdatedState(onPicked)
-    val failed by rememberUpdatedState(onFailure)
-    val read: (List<Uri>) -> Unit = { uris ->
-        scope.launch {
-            for (uri in uris) {
-                val file = withContext(Dispatchers.IO) { runCatching { readPicked(resolver, uri) } }
-                file.fold(picked) { failed(it.message ?: uri.toString()) }
-            }
-        }
-    }
+    val read = rememberPickedReader(onPicked, onFailure)
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { read(it) }
     val photos =
         rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { read(it) }
@@ -54,6 +59,26 @@ fun rememberOrderFilePickers(
         pickFiles = { files.launch(arrayOf("*/*")) },
         pickPhotos = { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
     )
+}
+
+/** Reads each picked document off the main thread and hands it on, or why it could not be read. */
+@Composable
+private fun rememberPickedReader(
+    onPicked: (OrderUploadFile) -> Unit,
+    onFailure: (String) -> Unit,
+): (List<Uri>) -> Unit {
+    val resolver = LocalContext.current.contentResolver
+    val scope = rememberCoroutineScope()
+    val picked by rememberUpdatedState(onPicked)
+    val failed by rememberUpdatedState(onFailure)
+    return { uris ->
+        scope.launch {
+            for (uri in uris) {
+                val file = withContext(Dispatchers.IO) { runCatching { readPicked(resolver, uri) } }
+                file.fold(picked) { failed(it.message ?: uri.toString()) }
+            }
+        }
+    }
 }
 
 private fun readPicked(

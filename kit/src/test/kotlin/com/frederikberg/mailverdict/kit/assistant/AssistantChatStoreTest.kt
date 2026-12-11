@@ -287,13 +287,37 @@ class AssistantChatStoreTest {
 
             assertEquals(WriteOutcome.Done, store.send("Read this", "k1"))
 
-            val created = server.requestsTo("/api/assistant/chats").single().body!!.utf8()
+            val created =
+                server
+                    .requestsTo("/api/assistant/chats")
+                    .single()
+                    .body!!
+                    .utf8()
             assertFalse("a chat opened for its files does not start on the text", "Read this" in created)
             assertEquals(2, server.requestsTo("$base/attachments").size)
-            val message = Json.parseToJsonElement(server.requestsTo("$base/messages").single().body!!.utf8()).jsonObject
-            assertEquals("att1", message.getValue("attachment_ids").jsonArray.single().jsonPrimitive.content)
+            val message =
+                Json
+                    .parseToJsonElement(
+                        server
+                            .requestsTo("$base/messages")
+                            .single()
+                            .body!!
+                            .utf8(),
+                    ).jsonObject
+            assertEquals(
+                "att1",
+                message
+                    .getValue("attachment_ids")
+                    .jsonArray
+                    .single()
+                    .jsonPrimitive.content,
+            )
             assertEquals(emptyList<AssistantComposerFile>(), store.state.value.files)
-            assertEquals(chat, store.state.value.chat?.id)
+            assertEquals(
+                chat,
+                store.state.value.chat
+                    ?.id,
+            )
         }
 
     @Test
@@ -301,7 +325,8 @@ class AssistantChatStoreTest {
         val store = store()
         val limits =
             ContractJson.decodeFromString(
-                com.frederikberg.mailverdict.contract.AssistantState.serializer(),
+                com.frederikberg.mailverdict.contract.AssistantState
+                    .serializer(),
                 """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
                     """"used_fraction":0},"attachment_content_types":["application/pdf"],"available":true,""" +
                     """"max_attachment_bytes":4,"waiting_chats":0,"web_lookup":false}""",
@@ -310,7 +335,11 @@ class AssistantChatStoreTest {
         assertTrue(store.attach(OrderUploadFile("a.zip", "application/zip", byteArrayOf(1)), limits) != null)
         assertTrue(store.attach(OrderUploadFile("big.pdf", "application/pdf", ByteArray(5)), limits) != null)
         assertEquals(null, store.attach(OrderUploadFile("ok.pdf", "application/pdf", ByteArray(4)), limits))
-        assertEquals(listOf("ok.pdf"), store.state.value.files.map { it.filename })
+        assertEquals(
+            listOf("ok.pdf"),
+            store.state.value.files
+                .map { it.filename },
+        )
     }
 
     @Test

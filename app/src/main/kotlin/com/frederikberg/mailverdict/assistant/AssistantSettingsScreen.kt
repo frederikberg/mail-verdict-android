@@ -57,10 +57,14 @@ object AssistantSettingsTags {
     const val ASK = "assistant-settings-ask"
     const val DETAILS = "assistant-settings-details"
     const val NOTES = "assistant-settings-notes"
+    const val ASSISTANT_NOTES = "assistant-settings-assistant-notes"
     const val NOTES_SAVE = "assistant-settings-notes-save"
 }
 
-/** The person's assistant settings: the two switches, this month's allowance, and the notes the assistant keeps. */
+/**
+ * The person's assistant settings: the two switches, this month's allowance, and the notes the assistant
+ * keeps, what the person wrote apart from what the assistant noted on its own.
+ */
 @Composable
 fun AssistantSettingsRoute(
     graph: AppGraph,
@@ -93,9 +97,9 @@ fun AssistantSettingsRoute(
         snackbar = snackbar,
         onBack = onBack,
         onSet = { key, on -> scope.launch { report(store.set(key, on)) } },
-        onSaveNotes = { body ->
+        onSaveNotes = { body, assistantBody ->
             scope.launch {
-                val outcome = store.saveNotes(body)
+                val outcome = store.saveNotes(body, assistantBody)
                 if (outcome.isDone) snackbar.showSnackbar(saved) else report(outcome)
             }
         },
@@ -112,13 +116,17 @@ fun AssistantSettingsScreen(
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onSet: (String, Boolean) -> Unit,
-    onSaveNotes: (String) -> Unit,
+    /** The person's notes, and the assistant's part only when it was edited here (null keeps the server's). */
+    onSaveNotes: (String, String?) -> Unit,
 ) {
-    // The field is the person's while they edit; a change from elsewhere replaces it only when nothing is unsaved.
+    // Each field is the person's while they edit; a change from elsewhere replaces it only when nothing in it is unsaved.
     var notes by rememberSaveable { mutableStateOf<String?>(null) }
     var edited by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(state.notes?.updatedAt, state.notes?.body) {
+    var noted by rememberSaveable { mutableStateOf<String?>(null) }
+    var notedEdited by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.notes?.updatedAt, state.notes?.body, state.notes?.assistantBody) {
         if (!edited) notes = state.notes?.body
+        if (!notedEdited) noted = state.notes?.assistantBody
     }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -171,14 +179,36 @@ fun AssistantSettingsScreen(
                         notes = it
                         edited = true
                     },
+                    label = { Text(stringResource(R.string.assistant_settings_notes_yours)) },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp).testTag(AssistantSettingsTags.NOTES),
+                )
+                Text(
+                    stringResource(R.string.assistant_settings_notes_assistant_help),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = noted.orEmpty(),
+                    onValueChange = {
+                        noted = it
+                        notedEdited = true
+                    },
+                    label = { Text(stringResource(R.string.assistant_settings_notes_assistant)) },
+                    placeholder = { Text(stringResource(R.string.assistant_settings_notes_assistant_empty)) },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 120.dp)
+                            .testTag(AssistantSettingsTags.ASSISTANT_NOTES),
                 )
                 Button(
                     onClick = {
+                        val assistantPart = noted.takeIf { notedEdited }
                         edited = false
-                        onSaveNotes(current)
+                        notedEdited = false
+                        onSaveNotes(current, assistantPart)
                     },
-                    enabled = edited,
+                    enabled = edited || notedEdited,
                     modifier = Modifier.align(Alignment.End).testTag(AssistantSettingsTags.NOTES_SAVE),
                 ) { Text(stringResource(R.string.assistant_save)) }
             }

@@ -31,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,13 +57,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contract.ChatSecret
+import com.frederikberg.mailverdict.contract.ChatSecretState
 import com.frederikberg.mailverdict.kit.assistant.AssistantChatState
+import com.frederikberg.mailverdict.kit.assistant.AssistantChatStore
 
 object AssistantChatTags {
     const val LIST = "assistant-chat-list"
@@ -78,6 +84,13 @@ object AssistantChatTags {
     const val KEY_NAME = "assistant-key-name"
     const val KEY_VALUE = "assistant-key-value"
     const val KEY_SAVE = "assistant-key-save"
+    const val ATTACH = "assistant-chat-attach"
+
+    fun file(index: Int) = "assistant-chat-file:$index"
+
+    fun secret(name: String) = "assistant-secret-row:$name"
+
+    fun refused(name: String) = "assistant-secret-refused:$name"
 
     fun example(index: Int) = "assistant-example:$index"
 }
@@ -93,6 +106,9 @@ class AssistantChatCallbacks(
     val onCompact: () -> Unit,
     val onDelete: () -> Unit,
     val onKey: (name: String, value: String) -> Unit,
+    /** Null where files cannot go with the next message. */
+    val onAttach: (() -> Unit)? = null,
+    val onRemoveFile: (id: String) -> Unit = {},
 )
 
 /**
@@ -120,7 +136,8 @@ fun AssistantChatScreen(
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
-    var keyOpen by rememberSaveable { mutableStateOf(false) }
+    // The key dialog, open with the name it starts on ("" for a new one), or closed (null).
+    var keyName by rememberSaveable { mutableStateOf<String?>(null) }
     val exists = state.chat != null
 
     Scaffold(
@@ -219,7 +236,24 @@ fun AssistantChatScreen(
                                 ).testTag(AssistantChatTags.DECLINES),
                     )
                 }
-                Composer(state, text, exists, callbacks, onKey = { keyOpen = true })
+                state.chat
+                    ?.secrets
+                    .orEmpty()
+                    .filter { it.state == ChatSecretState.Refused }
+                    .forEach { secret ->
+                        Text(
+                            "🔑 " + stringResource(R.string.assistant_secret_refused_line, secret.name),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clickable { keyName = secret.name }
+                                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .testTag(AssistantChatTags.refused(secret.name)),
+                        )
+                    }
+                Composer(state, text, exists, callbacks, onKey = { keyName = "" })
             }
         }
     }
@@ -263,7 +297,9 @@ fun AssistantChatScreen(
             },
         )
     }
-    if (keyOpen) KeyDialog(onDismiss = { keyOpen = false }, onSave = callbacks.onKey)
+    keyName?.let { initial ->
+        KeyDialog(state.chat?.secrets.orEmpty(), initial, onDismiss = { keyName = null }, onSave = callbacks.onKey)
+    }
 }
 
 @Composable
@@ -373,6 +409,20 @@ private fun Transcript(
 
 private const val OLDER_THRESHOLD = 5
 
+/** What became of a secret, in words; a refused one says what to do about it. */
+@Composable
+private fun secretStateWords(secret: ChatSecret): String =
+    when (secret.state) {
+        ChatSecretState.Set -> stringResource(R.string.assistant_secret_state_set)
+        ChatSecretState.Used ->
+            secret.usedFor?.let { stringResource(R.string.assistant_secret_state_used_for, it) }
+                ?: stringResource(R.string.assistant_secret_state_used)
+        ChatSecretState.Expired -> stringResource(R.string.assistant_secret_state_expired)
+        ChatSecretState.Removed -> stringResource(R.string.assistant_secret_state_removed)
+        ChatSecretState.Refused -> stringResource(R.string.assistant_secret_state_refused)
+        else -> secret.state.raw
+    }
+
 /** Further than any transcript's last item is tall: a scroll by it lands at the end and stops there. */
 private const val TO_THE_END = 1_000_000f
 
@@ -412,6 +462,27 @@ private fun Composer(
     callbacks: AssistantChatCallbacks,
     onKey: () -> Unit,
 ) {
+    val attachLabel = stringResource(R.string.assistant_attach)
+    if (state.files.isNotEmpty()) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        ) {
+            state.files.forEachIndexed { index, file ->
+                val removeLabel = stringResource(R.string.assistant_attach_remove, file.filename)
+                InputChip(
+                    selected = false,
+                    onClick = { callbacks.onRemoveFile(file.id) },
+                    enabled = !state.isSending,
+                    label = { Text("📎 " + file.filename, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    trailingIcon = {
+                        Text("✕", modifier = Modifier.semantics { contentDescription = removeLabel })
+                    },
+                    modifier = Modifier.testTag(AssistantChatTags.file(index)),
+                )
+            }
+        }
+    }
     Row(
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -420,6 +491,19 @@ private fun Composer(
         if (exists) {
             IconButton(onClick = onKey, modifier = Modifier.testTag(AssistantChatTags.KEY)) {
                 Icon(Icons.Default.Lock, contentDescription = stringResource(R.string.assistant_key_button))
+            }
+        }
+        callbacks.onAttach?.let { attach ->
+            IconButton(
+                onClick = attach,
+                enabled = !state.isSending && state.files.size < AssistantChatStore.MAX_FILES,
+                modifier = Modifier.testTag(AssistantChatTags.ATTACH),
+            ) {
+                Text(
+                    "📎",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { contentDescription = attachLabel },
+                )
             }
         }
         OutlinedTextField(
@@ -449,19 +533,46 @@ private fun Composer(
     }
 }
 
-/** Another password or key for the assistant to use: a name the person picks, and a value held only while typed. */
+/**
+ * The chat's passwords and keys by name and what became of each, never a value, and another one for the
+ * assistant to use: a name the person picks (or a listed one's, which replaces it), and a value held only
+ * while typed.
+ */
 @Composable
 private fun KeyDialog(
+    secrets: List<ChatSecret>,
+    initialName: String,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit,
 ) {
-    var name by rememberSaveable { mutableStateOf("") }
+    var name by rememberSaveable { mutableStateOf(initialName) }
     var value by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.assistant_key_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                secrets.forEach { secret ->
+                    val tone =
+                        if (secret.state == ChatSecretState.Refused) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { name = secret.name }
+                            .testTag(AssistantChatTags.secret(secret.name)),
+                    ) {
+                        Text("🔑 " + secret.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            secretStateWords(secret),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = tone,
+                        )
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
