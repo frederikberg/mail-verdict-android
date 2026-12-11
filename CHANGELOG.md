@@ -25,7 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Ask about this mail in the reader's menu opens a chat with that mail attached. Add account opens the
   assistant's setup when the server can keep passwords and the plain account form when it cannot, with the
   server's own notice on top of the form; the setup has a way to the form too. An account in error offers
-  Fix with the assistant. Settings has an Assistant row.
+  Fix with the assistant. Settings has an Assistant row. An order chip opens the order.
 - A sent mail's Undo in the assistant's receipt is offered only until the server's undo time. Setting up
   an account costs none of the allowance until its first sign-in test passes, and is limited per day.
 
