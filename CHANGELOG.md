@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
 ### Added
 
 - Chat messages carry files: 📎 beside the message field picks images and PDFs, each shown above the field
