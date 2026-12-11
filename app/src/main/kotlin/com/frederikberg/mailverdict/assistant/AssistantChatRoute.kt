@@ -18,6 +18,7 @@ import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.SendPreviewItem
 import com.frederikberg.mailverdict.kit.api.getContact
+import com.frederikberg.mailverdict.kit.api.getEvent
 import com.frederikberg.mailverdict.kit.assistant.AssistantRefusal
 import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsStore
 import com.frederikberg.mailverdict.kit.assistant.ChipTarget
@@ -91,7 +92,22 @@ fun AssistantChatRoute(
                         is ChipTarget.Order -> navigation.onOpenOrder?.invoke(target.orderId)
                         is ChipTarget.Link -> link = target.url
                         is ChipTarget.Rule -> navigation.onOpenRules()
-                        is ChipTarget.Event -> sheet = AssistantSheet.Event(target.chip)
+                        is ChipTarget.Event -> {
+                            val chip = target.chip
+                            sheet = AssistantSheet.Event(chip)
+                            scope.launch {
+                                val loaded =
+                                    try {
+                                        val event = connection.api.getEvent(chip.id, chip.recurrenceId)
+                                        AssistantSheet.Event(chip, event = event)
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: ApiError) {
+                                        AssistantSheet.Event(chip, error = AssistantRefusal.message(e))
+                                    }
+                                if ((sheet as? AssistantSheet.Event)?.chip == chip) sheet = loaded
+                            }
+                        }
                         is ChipTarget.Contact -> {
                             sheet = AssistantSheet.Contact(target.contactId)
                             scope.launch {

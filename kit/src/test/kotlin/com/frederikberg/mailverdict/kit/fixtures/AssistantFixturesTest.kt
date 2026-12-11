@@ -5,6 +5,7 @@ import com.frederikberg.mailverdict.contract.ChatDetail
 import com.frederikberg.mailverdict.contract.ChatList
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContractJson
+import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.ItemsPage
 import com.frederikberg.mailverdict.contract.UnknownItem
 import org.junit.Assert.assertEquals
@@ -32,6 +33,10 @@ class AssistantFixturesTest {
         ContractJson.decodeFromString(
             ChatDetail.serializer(),
             routes.getValue("GET /api/assistant/chats/${AssistantFixtures.CHAT}"),
+        )
+        ContractJson.decodeFromString(
+            EventInstanceOut.serializer(),
+            routes.getValue("GET /api/calendar/events/${AssistantFixtures.EVENT}"),
         )
         ContractJson.decodeFromString(
             ContactResponse.serializer(),

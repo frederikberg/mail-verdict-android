@@ -254,6 +254,15 @@ object AssistantFixtures {
                 """{"body":"The Personal calendar is mine; Family is shared with Sam.","updated_at":"2026-12-01T10:00:00+00:00"}""",
             "GET /api/settings/assistant" to
                 """{"ask_before_changes":false,"show_technical_details":false,"provider_notice_acknowledged":true}""",
+            "GET /api/calendar/events/$EVENT" to
+                """{"object_id":"$EVENT","recurrence_id":null,"calendar_id":"00000000-0000-4000-8000-0000000007f1",
+                |"uid":"climbing-1@example.com","summary":"Climbing with Lena","dtstart":"2026-12-12T09:00:00+00:00",
+                |"dtend":"2026-12-12T12:00:00+00:00","tz":"Europe/Berlin","all_day":false,"location":"Climbing hall, Aachen",
+                |"description":"Lunch afterwards at the place by the river.","status":"CONFIRMED","sequence":0,"rrule":null,
+                |"organizer":{"email":"lena@example.com","cn":"Lena Hofmann"},"attendees":[],"partstat":null,
+                |"is_recurring":false,"is_exception":false,"pending":false,"sync_error":null,"own_reply":null,
+                |"source_message_id":null,"read_only":false,"reminders":[],"transparency":"opaque"}
+                """.trimMargin(),
             "GET /api/contacts/$CONTACT" to
                 """{"id":"$CONTACT","addressbook_id":"00000000-0000-4000-8000-0000000007a1","addressbook_name":"Contacts",
                 |"read_only":false,"summary":"Tom Rivers","emails":[{"email":"tom@rivers-family.example","type":"home"}],
