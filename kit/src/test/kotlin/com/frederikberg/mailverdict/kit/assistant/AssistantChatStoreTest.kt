@@ -145,7 +145,11 @@ class AssistantChatStoreTest {
     fun theTitleTheServerSetsAfterTheFirstExchangeReplacesTheOneHeld() =
         runBlocking {
             val store = loaded()
-            assertEquals("Loose ends", store.state.value.chat?.title)
+            assertEquals(
+                "Loose ends",
+                store.state.value.chat
+                    ?.title,
+            )
 
             store.apply(
                 AssistantBatch.of(
@@ -158,7 +162,11 @@ class AssistantChatStoreTest {
                 ),
             )
 
-            assertEquals("Climbing on Saturday", store.state.value.chat?.title)
+            assertEquals(
+                "Climbing on Saturday",
+                store.state.value.chat
+                    ?.title,
+            )
         }
 
     @Test
