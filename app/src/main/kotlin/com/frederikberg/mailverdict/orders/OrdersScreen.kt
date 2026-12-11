@@ -56,6 +56,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -492,8 +493,9 @@ fun StatusChip(
     isOpen: Boolean,
 ) {
     if (status.isBlank()) return
+    val locale = LocalConfiguration.current.locales[0]
     OrderChip(
-        status.replaceFirstChar { it.titlecase(Locale.getDefault()) },
+        status.replaceFirstChar { it.titlecase(locale) },
         if (isOpen) OrderColors.Open else MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
@@ -601,6 +603,7 @@ private fun TimelineRow(
 ) {
     var menu by remember { mutableStateOf(false) }
     val day = OrderDay.parse(item.timelineDay)
+    val locale = LocalConfiguration.current.locales[0]
     Box(modifier) {
         Row(
             Modifier
@@ -614,7 +617,7 @@ private fun TimelineRow(
             Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (day != null) {
                     Text(
-                        day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
+                        day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -624,7 +627,7 @@ private fun TimelineRow(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        day.month.getDisplayName(TextStyle.SHORT, Locale.getDefault()).uppercase(),
+                        day.month.getDisplayName(TextStyle.SHORT, locale).uppercase(),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
