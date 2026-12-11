@@ -223,7 +223,11 @@ class ComposerStoreTest {
             store.load()
 
             assertEquals(listOf("d1"), backend.quotesKeepingImages)
-            assertEquals(listOf("plan.pdf"), store.state.value.attachments.map { it.filename })
+            assertEquals(
+                listOf("plan.pdf"),
+                store.state.value.attachments
+                    .map { it.filename },
+            )
             store.setSubject("Changed")
             store.submit(draft = true)
             val (request, uploads) = backend.submitted.single()

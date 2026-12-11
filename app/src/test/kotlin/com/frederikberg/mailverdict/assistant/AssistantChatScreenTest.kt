@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +23,7 @@ import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.ItemsPage
 import com.frederikberg.mailverdict.contract.ReceiptItem
 import com.frederikberg.mailverdict.kit.assistant.AssistantChatState
+import com.frederikberg.mailverdict.kit.assistant.AssistantComposerFile
 import com.frederikberg.mailverdict.kit.assistant.AssistantTranscript
 import com.frederikberg.mailverdict.kit.assistant.ChipTarget
 import com.frederikberg.mailverdict.kit.fixtures.AssistantFixtures
@@ -83,6 +85,7 @@ class AssistantChatScreenTest {
                             onUndo = { item, rows -> events += "undo:$item:$rows" },
                             onSaveSecret = { name, value -> events += "secret:$name:$value" },
                             onDetails = if (details) ({ events += "details:$it" }) else null,
+                            onOpenAttachment = { events += "open-file:${it.filename}" },
                         ),
                     callbacks =
                         AssistantChatCallbacks(
@@ -96,6 +99,8 @@ class AssistantChatScreenTest {
                             onCompact = {},
                             onDelete = {},
                             onKey = { _, _ -> },
+                            onAttach = { events += "attach" },
+                            onRemoveFile = { events += "remove-file:$it" },
                         ),
                 )
             }
@@ -173,6 +178,61 @@ class AssistantChatScreenTest {
         compose.onNodeWithTag(AssistantItemTags.undo(id(1042))).performClick()
         assertEquals("undo:${id(1004)}:[${id(1042)}]", events.last())
         compose.onNodeWithTag(AssistantItemTags.undo(id(1043))).assertDoesNotExist()
+    }
+
+    @Test
+    fun theRowsOfOneCallAreOneLineWhoseUndoTakesBackEveryOneOfThem() {
+        show()
+        val line = id(1044)
+        scrollTo(AssistantItemTags.unfold(line))
+        compose.onNodeWithText("Moved 2 mails to Newsletters").assertIsDisplayed()
+        compose.onNodeWithText("Moved “Winter sale” to Newsletters").assertDoesNotExist()
+
+        compose.onNodeWithTag(AssistantItemTags.undo(line)).performClick()
+        assertEquals("undo:${id(1004)}:[${id(1044)}, ${id(1045)}]", events.last())
+        compose.onNodeWithTag(AssistantItemTags.unfold(line)).performClick()
+        compose.onNodeWithTag(AssistantChatTags.LIST).performScrollToNode(hasText("Moved “Winter sale” to Newsletters"))
+        compose.onNodeWithText("Moved “Winter sale” to Newsletters").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_receipt.png")
+    }
+
+    @Test
+    fun aFailedStepSaysWhyOnceTheActivityIsOpened() {
+        show()
+        scrollTo(AssistantItemTags.item(id(1002)))
+        compose.onNodeWithText("Looked at 14 mails and your calendar").performClick()
+        compose
+            .onNodeWithText("Searching by meaning isn't available on this server right now; search by words instead.")
+            .assertIsDisplayed()
+    }
+
+    @Test
+    fun aFileOfAMessageOpensAndFilesPickedForTheNextOneCanBeTakenOff() {
+        val file = AssistantComposerFile("scan.pdf", "application/pdf", byteArrayOf(1), id = "local-1")
+        show(
+            AssistantChatState(
+                chat = chat,
+                transcript = AssistantTranscript().merge(page.items),
+                hasLoaded = true,
+                files = listOf(file),
+            ),
+        )
+        scrollTo(AssistantItemTags.item(id(1001)))
+        compose.onNodeWithTag(AssistantItemTags.attachment(0)).performClick()
+        assertEquals("open-file:hosting-invoice.pdf", events.last())
+
+        compose.onNodeWithTag(AssistantChatTags.ATTACH).performClick()
+        assertEquals("attach", events.last())
+        compose.onNodeWithTag(AssistantChatTags.file(0)).performClick()
+        assertEquals("remove-file:local-1", events.last())
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_files.png")
+    }
+
+    @Test
+    fun aPasswordTheServerRefusedSaysSoAboveTheMessageField() {
+        show()
+        compose.onNodeWithTag(AssistantChatTags.refused("password")).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_refused.png")
     }
 
     @Test

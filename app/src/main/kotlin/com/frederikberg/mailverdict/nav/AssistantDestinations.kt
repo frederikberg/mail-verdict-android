@@ -62,13 +62,13 @@ object AssistantRoutes {
     @Serializable
     data object Settings : Route
 
-    /** Adding a mail account: a short form, then a chat that tests it. */
+    /** Adding a mail account: its address, then a chat that asks for the rest and tests it. */
     @Serializable
     data object Setup : Route
 
     /**
      * A new chat opened on [kind]: blank from the list, `rule` to describe a rule, `mail` on an open message,
-     * `fix_account` on an account in error.
+     * `fix_account` on an account in error, `setup_dav` for calendars and contacts said in the person's words.
      */
     fun newChat(
         kind: ChatStarterKind = ChatStarterKind.Blank,
@@ -188,6 +188,11 @@ fun NavGraphBuilder.assistantDestinations(
             onBack = back,
             onManual = {
                 navController.navigate(Route.AddAccount) { popUpTo(AssistantRoutes.Setup) { inclusive = true } }
+            },
+            onCalendars = {
+                navController.navigate(AssistantRoutes.newChat(ChatStarterKind.SetupDav)) {
+                    popUpTo(AssistantRoutes.Setup) { inclusive = true }
+                }
             },
             onCreated = { chatId ->
                 navController.navigate(AssistantRoutes.Chat(chatId = chatId)) {

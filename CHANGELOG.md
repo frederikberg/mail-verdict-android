@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Chat messages carry files: 📎 beside the message field picks images and PDFs, each shown above the field
+  until sent and taken off with a tap; a file in a sent message opens.
+- Add a mail account asks only for the address; the chat that opens has the assistant say what the
+  provider needs and ask for the password in a key field. Add calendars and contacts instead opens a chat
+  in which you say what to add in your own words. Entering the server settings yourself stays.
+- A password a server turned down at sign-in says so above the message field; a tap enters it again under
+  the same name. The key dialog lists the chat's passwords and keys and what became of each.
+- Assistant settings show the assistant's own notes apart from yours, and either part can be changed or
+  cleared.
+- The rows one call of the assistant changed fold into one line ("Moved 25 mails to Newsletters") with one
+  Undo for all of them and Show all to unfold. A step of the assistant's that failed says why.
+- A reopened draft keeps its inline images in the body.
+
+### Changed
+
+- After Select All in a list grouped by conversation, unticking a row leaves out its whole conversation.
+
 ## [0.6.0] - 2026-12-11
 
 ### Added

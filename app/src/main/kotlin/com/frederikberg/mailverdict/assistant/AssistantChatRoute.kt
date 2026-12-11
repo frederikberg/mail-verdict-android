@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.AppGraph
@@ -26,6 +27,8 @@ import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.orders.rememberFilePicker
+import com.frederikberg.mailverdict.ui.openDownloadedFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -57,6 +60,12 @@ fun AssistantChatRoute(
     val store =
         remember(connection, chatId, draftKey) { graph.assistantChatStore(connection, chatId, draftKey, starter) }
     val settings = remember(connection) { graph.assistantSettingsStore(connection) }
+    val chats = remember(connection) { graph.assistantChatsStore(connection) }
+    val limits =
+        chats.state
+            .collectAsState()
+            .value.assistant
+    val context = LocalContext.current
     val state by store.state.collectAsState()
     val settingsState by settings.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
@@ -71,6 +80,8 @@ fun AssistantChatRoute(
 
     LaunchedEffect(store) { if (chatId != null) store.load() }
     LaunchedEffect(settings) { settings.load() }
+    // The kinds and size of file the server takes, for the picker and for refusing a file when picked.
+    LaunchedEffect(chats) { if (chats.state.value.assistant == null) chats.refreshState() }
     LaunchedEffect(state.chat?.id) {
         val created = state.chat?.id
         if (chatId == null && created != null) navigation.onCreated(created)
@@ -79,6 +90,18 @@ fun AssistantChatRoute(
     fun report(outcome: WriteOutcome) {
         if (outcome is WriteOutcome.Failed) scope.launch { snackbar.showSnackbar(outcome.message) }
     }
+
+    fun tell(message: String) {
+        scope.launch { snackbar.showSnackbar(message) }
+    }
+
+    val pickFiles =
+        rememberFilePicker(
+            limits?.attachmentContentTypes.orEmpty(),
+            onPicked = { file -> store.attach(file, chats.state.value.assistant)?.let(::tell) },
+            onFailure = ::tell,
+        )
+    val couldNotOpen = stringResource(R.string.assistant_attachment_failed)
 
     val chipActions =
         remember(navigation) {
@@ -147,6 +170,28 @@ fun AssistantChatRoute(
             onUndo = { itemId, rowIds -> scope.launch { report(store.undo(itemId, rowIds)) } },
             onSaveSecret = { name, value -> scope.launch { report(store.setSecret(name, value)) } },
             onUndoSend = { item -> scope.launch { report(store.undoSend(item)) } },
+            onOpenAttachment = { attachment ->
+                val id = attachment.id
+                if (id != null) {
+                    scope.launch {
+                        try {
+                            val raw = store.attachment(id)
+                            openDownloadedFile(
+                                context,
+                                graph.mailCacheRoot,
+                                "assistant-$id",
+                                attachment.filename,
+                                attachment.contentType,
+                                raw.data,
+                            )
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: ApiError) {
+                            tell(couldNotOpen.format(attachment.filename, e.userMessage))
+                        }
+                    }
+                }
+            },
             onDetails =
                 if (settingsState.showTechnicalDetails) {
                     { itemId ->
@@ -181,6 +226,7 @@ fun AssistantChatRoute(
             when (starter.kind) {
                 ChatStarterKind.Mail -> stringResource(R.string.assistant_hint_mail)
                 ChatStarterKind.FixAccount -> stringResource(R.string.assistant_hint_fix_account)
+                ChatStarterKind.SetupDav -> stringResource(R.string.assistant_hint_setup_dav)
                 else -> null
             },
         callbacks =
@@ -216,6 +262,9 @@ fun AssistantChatRoute(
                     }
                 },
                 onKey = { name, value -> scope.launch { report(store.setSecret(name, value)) } },
+                // A setup chat not opened yet would start the moment it exists, before its first message.
+                onAttach = pickFiles.takeIf { state.chat != null || starter.kind !in SETUP_KINDS },
+                onRemoveFile = store::removeFile,
             ),
     )
 
@@ -233,3 +282,5 @@ fun AssistantChatRoute(
 }
 
 private const val EDIT = "edit"
+
+private val SETUP_KINDS = setOf(ChatStarterKind.SetupMail, ChatStarterKind.SetupDav, ChatStarterKind.FixAccount)

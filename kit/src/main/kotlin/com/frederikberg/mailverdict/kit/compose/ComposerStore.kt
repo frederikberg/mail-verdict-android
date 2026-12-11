@@ -283,7 +283,11 @@ class ComposerStore(
     ) {
         val (message, quoteHtml) = messageAndQuote(messageId, keepInlineImages = true)
         val (authored, splitQuote) = ComposeHtml.split(quoteHtml)
-        val shown = ComposeHtmlParser.parse(authored).document.referencedContentIds.toSet()
+        val shown =
+            ComposeHtmlParser
+                .parse(authored)
+                .document.referencedContentIds
+                .toSet()
         val (inline, files) = message.attachments.partition { it.contentId != null && it.contentId in shown }
         val (carried, missingFiles) = download(message.id, files)
         val (images, missingImages) = downloadInline(message.id, inline)

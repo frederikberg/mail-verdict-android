@@ -138,9 +138,10 @@ the iPhone app writes, with a markdown-flavoured `body_text`, and the `> `-quote
 both, so a draft saved by either app or the web composer reopens in the others with its quote. A draft is
 read back through the quote route and split into text and quote again; a body left unchanged goes out as
 the HTML it came in as. Pasted and keyboard-inserted images are inline attachments, named by
-`inline_attachment_content_ids`; picked files stay ordinary attachments. The quote route drops `cid:`
-images, so a reopened draft gets its inline images back as attachments. Files go as the multipart form
-of `POST /outbox`.
+`inline_attachment_content_ids`; picked files stay ordinary attachments. A reopened draft reads the quote
+route with `keep_inline_images`, so its body keeps the `cid:` images naming its own attachments; those
+attachments (matched by `content_id`) come back as the body's inline images, every other file as an
+ordinary attachment. Files go as the multipart form of `POST /outbox`.
 
 `ComposerStore` holds one composer from its intent to its submit: leaving with unsaved changes saves
 a draft, Discard asks first, and every second while something is unsaved a snapshot goes to a file
@@ -155,6 +156,14 @@ The assistant's stores are in `:kit` (`assistant/`), its screens in `:app` (`ass
 `tooling/sync-contract.sh` also vendors `sse-payloads.json`, against which the assistant's event models
 are checked.
 
+- Files picked for a message are held by `AssistantChatStore` and uploaded into the chat when the message
+  is sent, then named in its `attachment_ids`; a chat not opened yet is created first, without the text,
+  and the screen moves to it once the message is in. A refusal keeps the text and the files.
+- A receipt is shown by `ReceiptLines`: consecutive rows sharing a `call_id` and an outcome fold into one
+  line; a failed row never folds.
+- Add a mail account opens a `setup_mail` chat from the address alone, which the assistant starts on;
+  calendars and contacts are a `setup_dav` chat opened by the person's first message.
+
 ## Accounts, rules and settings
 
 The stores are in `:kit` (`accounts/`, `rules/`, `settings/`, `signins/`), the screens in `:app` under
@@ -162,7 +171,8 @@ the same names, each as a `Route` (a store wired to the screen) and a stateless 
 overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings and Signed-in
 devices.
 
-- **Add account.** `AccountPresets` carries the Gmail and iCloud presets of the web (servers, how the
+- **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). The form:
+  `AccountPresets` carries the Gmail and iCloud presets of the web (servers, how the
   IMAP name follows from the address, the app-password pages) and `AccountForm` turns the form into
   the `POST /api/accounts` body: a preset asks only for an address and an app password, any other
   server for the full connection. A refusal from the server is shown under the button with the

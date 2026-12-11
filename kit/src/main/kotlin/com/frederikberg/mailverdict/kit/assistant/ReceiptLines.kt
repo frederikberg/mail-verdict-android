@@ -69,7 +69,17 @@ object ReceiptLines {
         val same =
             noun != null &&
                 template != first.sentence &&
-                rows.all { it.chips.singleOrNull()?.kind == kind && quoted.replaceFirst(it.sentence, "\u0000") == template }
-        return if (same) template.replace("\u0000", "${rows.size} $noun") else "${first.sentence} and ${rows.size - 1} more"
+                rows.all {
+                    it.chips.singleOrNull()?.kind == kind &&
+                        quoted.replaceFirst(it.sentence, "\u0000") == template
+                }
+        return if (same) {
+            template.replace(
+                "\u0000",
+                "${rows.size} $noun",
+            )
+        } else {
+            "${first.sentence} and ${rows.size - 1} more"
+        }
     }
 }

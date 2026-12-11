@@ -93,16 +93,14 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
 ## Known limitations
 
 - Folders can be created and deleted on the server, never renamed or re-nested; the app follows.
-- A reopened draft's inline images come back as attachments, not in the body: the server does not
-  return them inline.
 - The reader pages through the list it was opened from, also when opened from a notification. A message
   opened from search or from an order is read on its own.
 - No calendar or contacts screens: a calendar invitation inside a message is answered and added to a
   calendar from its card. No widgets, no share sheet.
 - Select All covers a whole folder; in a unified view it selects the loaded messages only. Moves across
   accounts in one selection are not supported.
-- The assistant needs a server that offers it. Chat messages cannot carry attachments yet, and calendar
-  and contacts servers are set up on the web.
+- The assistant needs a server that offers it. Chat messages carry images and PDFs only, whatever kinds
+  the server takes.
 - Find in message highlights a match in an HTML message but does not scroll to it; plain-text messages
   scroll to the match.
 - Orders & Tickets cannot move a mail to another order or merge two orders.

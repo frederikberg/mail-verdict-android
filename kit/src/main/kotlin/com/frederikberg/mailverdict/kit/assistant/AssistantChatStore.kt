@@ -196,7 +196,8 @@ class AssistantChatStore(
         val refusal =
             when {
                 _state.value.files.size >= MAX_FILES -> "At most $MAX_FILES files can go with one message."
-                limits != null && limits.attachmentContentTypes.isNotEmpty() &&
+                limits != null &&
+                    limits.attachmentContentTypes.isNotEmpty() &&
                     file.contentType !in limits.attachmentContentTypes ->
                     "$name cannot be attached: only images and PDFs can."
                 limits != null && file.data.size > limits.maxAttachmentBytes -> {
