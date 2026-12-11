@@ -9,8 +9,9 @@ self-hosted mail client with an AI spam layer. Your mail, folders and the spam v
 server in a phone-sized app: a message list with sender avatars that holds still while mail arrives,
 a reader that pages from message to message and answers calendar invitations, swipes and a selection
 for triage, a composer with formatting and inline images for new mail, replies, forwards and drafts,
-a wallet of orders and tickets with codes that open offline, notifications with or without Google
-services, and the screens for accounts, rules, settings and signed-in devices.
+a wallet of orders and tickets with codes that open offline, chats with the server's assistant,
+notifications with or without Google services, and the screens for accounts, rules, settings and
+signed-in devices.
 
 <p align="center"><img src="docs/images/maillist.png" alt="An inbox of mixed mail: a conversation with an attachment, a flagged newsletter, a message marked as spam, one with no subject" width="40%"></p>
 
@@ -53,7 +54,8 @@ Chrome Custom Tab, and the session is sealed with a key that never leaves the ph
 
 ## What you need
 
-A running MailVerdict server (see its README) that offers sign-in to apps. Android 8.0 or newer.
+A running MailVerdict server (see its README) that offers sign-in to apps; the assistant needs
+MailVerdict 10.0.0 or newer. Android 8.0 or newer.
 
 Notifications reach the phone one of two ways, chosen at start:
 
@@ -99,6 +101,10 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
   calendar from its card. No widgets, no share sheet.
 - Select All covers a whole folder; in a unified view it selects the loaded messages only. Moves across
   accounts in one selection are not supported.
+- The assistant needs a server that offers it. Chat messages cannot carry attachments yet, and calendar
+  and contacts servers are set up on the web.
+- Find in message highlights a match in an HTML message but does not scroll to it; plain-text messages
+  scroll to the match.
 - Orders & Tickets cannot move a mail to another order or merge two orders.
 - A phone using a UnifiedPush helper app keeps a notification of mail read elsewhere until the app is
   opened: the server withdraws those through Google's push service only.

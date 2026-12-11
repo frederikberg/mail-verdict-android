@@ -149,6 +149,12 @@ back the next time the same composer opens. A send the server holds for its undo
 `UndoSendStore`, which the capsule over the navigation shows until the window passes; Undo cancels it
 and reopens the composer with what it held. Tests drive both in virtual time.
 
+## The assistant
+
+The assistant's stores are in `:kit` (`assistant/`), its screens in `:app` (`assistant/`).
+`tooling/sync-contract.sh` also vendors `sse-payloads.json`, against which the assistant's event models
+are checked.
+
 ## Accounts, rules and settings
 
 The stores are in `:kit` (`accounts/`, `rules/`, `settings/`, `signins/`), the screens in `:app` under
@@ -172,7 +178,8 @@ devices.
   `describeRule` with its test cases), with a switch, move up and down inside its group, delete behind
   a confirmation, the folder warnings from `GET /pipeline/health`, pause and resume of the whole list,
   and the history with restore. Per-account spam and orders switches sit above the list. Writing or
-  editing a rule, the rule assistant and the test dialogs are on the web. Pausing sends the whole
+  editing a rule and the test dialogs are on the web; Describe a rule opens an
+  assistant chat. Pausing sends the whole
   document back, since `PUT /pipeline` reads an omitted stage list as empty.
 - **Mail settings.** The settings every person has their own value of (`UserSettingsCatalog`: filing,
   notifications, undo send, orders) are written the moment they change and put back if the server
