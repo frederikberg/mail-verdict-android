@@ -9,15 +9,6 @@ class ComposeHtmlTest {
         ComposeQuote("<p>Sure, what time?</p>", "---------- Forwarded message ----------\nFrom: Alice <a@x.test>")
 
     @Test
-    fun eachLineIsAParagraphAndAnEmptyLineKeepsItsPlace() {
-        assertEquals(
-            "<p>Hi Ada,</p><p><br></p><p>Fine &amp; &lt;done&gt;.</p>",
-            ComposeHtml.fromText("Hi Ada,\n\nFine & <done>."),
-        )
-        assertNull(ComposeHtml.fromText("  \n "))
-    }
-
-    @Test
     fun theQuoteWrapperIsTheWebEditorsMarkup() {
         assertEquals(
             "<div data-quoted-message=\"true\" class=\"gmail_quote\">" +
@@ -28,13 +19,13 @@ class ComposeHtmlTest {
                 "padding-left:1ex\"><p>Sure, what time?</p></blockquote></div>",
             ComposeHtml.quoteHtml(quote),
         )
-        assertNull(ComposeHtml.body(null, null))
-        assertEquals("<p>a</p>", ComposeHtml.body("<p>a</p>", null))
+        assertNull(ComposeHtmlSerializer.body(ComposeDocument.EMPTY, null))
+        assertEquals("<p>a</p>", ComposeHtmlSerializer.body(ComposeDocument.fromText("a"), null))
     }
 
     @Test
     fun aSavedBodySplitsBackIntoTextAndTheQuoteItCarried() {
-        val saved = ComposeHtml.body(ComposeHtml.fromText("Fine by me.\n\nAlex"), quote)!!
+        val saved = ComposeHtmlSerializer.body(ComposeDocument.fromText("Fine by me.\n\nAlex"), quote)!!
         val (authored, split) = ComposeHtml.split(saved)
         assertEquals(quote, split)
         assertEquals("Fine by me.\n\nAlex", ComposeHtml.toText(authored))

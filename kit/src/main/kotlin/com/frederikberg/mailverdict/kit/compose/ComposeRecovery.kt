@@ -11,9 +11,11 @@ class RecoveryContent(
     val cc: List<String>,
     val bcc: List<String>,
     val subject: String,
-    val body: String,
+    val document: ComposeDocument,
     val quote: ComposeQuote?,
     val attachments: List<ComposeAttachment>,
+    /** The images [document] shows. */
+    val inlineImages: List<ComposeInlineImage> = emptyList(),
 )
 
 /** Where unsent work survives the process; null in a run that keeps nothing. */
@@ -42,9 +44,9 @@ interface ComposeRecovery {
 }
 
 /**
- * One directory per composer key: a JSON manifest and one file per attachment. An attachment file is
- * written once and kept while it stays in the snapshot, so the once-a-second rewrite while typing
- * costs the manifest only.
+ * One directory per composer key: a JSON manifest and one file per attachment and inline image. The
+ * body is kept as its HTML, which reads back into the same document. A file is written once and kept
+ * while it stays in the snapshot, so the once-a-second rewrite while typing costs the manifest only.
  */
 class FileComposeRecovery(
     private val root: File,
@@ -55,9 +57,12 @@ class FileComposeRecovery(
         val cc: List<String>,
         val bcc: List<String>,
         val subject: String,
-        val body: String,
+        /** Plain text, read only when [bodyHtml] is missing. */
+        val body: String = "",
+        val bodyHtml: String? = null,
         val quote: ComposeQuote? = null,
         val attachments: List<FileEntry> = emptyList(),
+        val inlineImages: List<FileEntry> = emptyList(),
     )
 
     @Serializable
@@ -65,6 +70,7 @@ class FileComposeRecovery(
         val id: String,
         val filename: String,
         val contentType: String? = null,
+        val contentId: String? = null,
     )
 
     private val json = Json { ignoreUnknownKeys = true }
@@ -89,14 +95,32 @@ class FileComposeRecovery(
                     null
                 }
             }
+        val images =
+            manifest.inlineImages.mapNotNull { entry ->
+                val file = File(folder, "image-${entry.id}")
+                val contentId = entry.contentId ?: return@mapNotNull null
+                if (file.exists()) {
+                    ComposeInlineImage(
+                        contentId,
+                        entry.filename,
+                        entry.contentType,
+                        file.readBytes(),
+                    )
+                } else {
+                    null
+                }
+            }
+        val document =
+            manifest.bodyHtml?.let { ComposeHtmlParser.parse(it).document } ?: ComposeDocument.fromText(manifest.body)
         return RecoveryContent(
             manifest.to,
             manifest.cc,
             manifest.bcc,
             manifest.subject,
-            manifest.body,
+            document,
             manifest.quote,
             attachments,
+            images,
         )
     }
 
@@ -113,15 +137,25 @@ class FileComposeRecovery(
             val file = File(folder, name)
             if (!file.exists()) file.writeBytes(it.data)
         }
+        val imageEntries =
+            content.inlineImages.map {
+                val id = fileId(it.contentId)
+                val name = "image-$id"
+                wanted += name
+                val file = File(folder, name)
+                if (!file.exists()) file.writeBytes(it.data)
+                FileEntry(id, it.filename, it.contentType, it.contentId)
+            }
         val manifest =
             Manifest(
                 content.to,
                 content.cc,
                 content.bcc,
                 content.subject,
-                content.body,
-                content.quote,
-                content.attachments.map { FileEntry(it.id, it.filename, it.contentType) },
+                bodyHtml = ComposeHtmlSerializer.html(content.document),
+                quote = content.quote,
+                attachments = content.attachments.map { FileEntry(it.id, it.filename, it.contentType) },
+                inlineImages = imageEntries,
             )
         val temporary = File(folder, "$MANIFEST.tmp")
         temporary.writeText(json.encodeToString(Manifest.serializer(), manifest))
@@ -134,15 +168,15 @@ class FileComposeRecovery(
         folder(key).deleteRecursively()
     }
 
-    private fun folder(key: String): File =
-        File(
-            root,
-            MessageDigest
-                .getInstance("SHA-256")
-                .digest(key.toByteArray())
-                .take(12)
-                .joinToString("") { "%02x".format(it) },
-        )
+    private fun folder(key: String): File = File(root, fileId(key))
+
+    /** A content id comes from pasted HTML or the server, so it never names a file itself. */
+    private fun fileId(value: String): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(value.toByteArray())
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
 
     private companion object {
         const val MANIFEST = "snapshot.json"

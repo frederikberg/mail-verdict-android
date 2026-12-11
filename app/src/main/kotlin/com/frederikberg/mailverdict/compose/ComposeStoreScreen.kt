@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.PendingSendResponse
+import com.frederikberg.mailverdict.kit.compose.ComposeDocument
+import com.frederikberg.mailverdict.kit.compose.ComposeInlineImage
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerStore
 import com.frederikberg.mailverdict.kit.compose.LeaveOutcome
@@ -56,13 +58,23 @@ fun ComposeStoreScreen(
             object : ComposeEditing {
                 override fun subject() = store.state.value.subject
 
-                override fun body() = store.state.value.body
+                override fun document() = store.state.value.document
+
+                override fun inlineImage(contentId: String) = store.inlineImage(contentId)
+
+                override fun addInlineImage(
+                    data: ByteArray,
+                    filename: String,
+                    contentType: String?,
+                ) = store.addInlineImage(data, filename, contentType)
+
+                override fun registerInlineImages(images: List<ComposeInlineImage>) = store.registerInlineImages(images)
 
                 override fun recipientText(field: RecipientField) = store.recipientText(field)
 
                 override fun onSubject(value: String) = store.setSubject(value)
 
-                override fun onBody(value: String) = store.setBody(value)
+                override fun onDocument(document: ComposeDocument) = store.setDocument(document)
 
                 override fun onRecipientText(
                     field: RecipientField,
