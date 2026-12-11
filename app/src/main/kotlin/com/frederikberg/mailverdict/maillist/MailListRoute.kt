@@ -7,10 +7,10 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -30,8 +30,6 @@ import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.FolderActions
-import com.frederikberg.mailverdict.mailboxes.FolderTarget
-import com.frederikberg.mailverdict.mailboxes.rememberFolderActionsHost
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
 import com.frederikberg.mailverdict.kit.actions.UiAction
@@ -41,6 +39,8 @@ import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.maillist.MailRowData
 import com.frederikberg.mailverdict.kit.reader.UnifiedViewRef
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.mailboxes.FolderTarget
+import com.frederikberg.mailverdict.mailboxes.rememberFolderActionsHost
 import kotlinx.coroutines.launch
 
 /** The list wired to its store. The store outlives this screen, so the reader and back find the rows, the window and the place where they were. */
@@ -168,7 +168,12 @@ fun MailListRoute(
                 )
                 if (FolderActions.canEmpty(state.rows.any { it.isGlacier })) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.maillist_empty_folder), color = MaterialTheme.colorScheme.error) },
+                        text = {
+                            Text(
+                                stringResource(R.string.maillist_empty_folder),
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        },
                         onClick = {
                             close()
                             folderActions.askEmpty(target)

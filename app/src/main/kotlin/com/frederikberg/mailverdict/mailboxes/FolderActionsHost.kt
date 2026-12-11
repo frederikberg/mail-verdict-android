@@ -136,7 +136,13 @@ class FolderActionsHost(
                     confirm = stringResource(R.string.folder_empty_confirm).takeIf { current.snapshot.count > 0 },
                 ) {
                     dialog = null
-                    launchAction { actions.emptyFolder(current.target.accountId, current.target.folderId, current.snapshot) }
+                    launchAction {
+                        actions.emptyFolder(
+                            current.target.accountId,
+                            current.target.folderId,
+                            current.snapshot,
+                        )
+                    }
                 }
             is FolderDialog.ConfirmDelete ->
                 ConfirmDialog(

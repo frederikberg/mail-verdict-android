@@ -91,7 +91,11 @@ class FolderActionsTest {
             assertEquals("true", request.getValue("confirm").jsonPrimitive.content)
             assertEquals(
                 snapshot.snapshotAt,
-                request.getValue("scope").jsonObject.getValue("snapshot_at").jsonPrimitive.content,
+                request
+                    .getValue("scope")
+                    .jsonObject
+                    .getValue("snapshot_at")
+                    .jsonPrimitive.content,
             )
         }
 

@@ -22,6 +22,7 @@ enum class UiAction(
     MoveToJunk("Move to Junk"),
     NotJunk("Not junk"),
     Archive("Archive"),
+
     /** Rules the message the way the filter did; its wording is the ruling's, see [ActionGroup.title]. */
     ConfirmVerdict("Same as the verdict"),
 
@@ -107,7 +108,11 @@ object MessageActionSet {
             )
         // A spam ruling on a message already in the glacier is not supported by the server, and a
         // message with a verdict has Not spam / Spam above, which rule it the same way.
-        if (!context.isInGlacier && context.verdictIsSpam == null) state += if (context.isInJunk) UiAction.NotJunk else UiAction.MoveToJunk
+        if (!context.isInGlacier &&
+            context.verdictIsSpam == null
+        ) {
+            state += if (context.isInJunk) UiAction.NotJunk else UiAction.MoveToJunk
+        }
         state += UiAction.Archive
         groups += ActionGroup(ActionGroup.Kind.State, state)
         groups += ActionGroup(ActionGroup.Kind.Destructive, listOf(destructive(context)))

@@ -7,13 +7,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.longClick
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
@@ -299,7 +299,11 @@ class MailboxesScreenTest {
     fun aPlainTapStillOpensTheFolderAndNoMenuExistsWithoutCommands() {
         val state = fixtureState()
         show(state)
-        val inbox = state.accountSections.first().folders.first()
+        val inbox =
+            state.accountSections
+                .first()
+                .folders
+                .first()
 
         compose.onNodeWithTag(MailboxesTags.folder(inbox.id)).performTouchInput { longClick() }
         compose.onNodeWithTag(MailboxesTags.folderMenu("mark-all-read")).assertDoesNotExist()

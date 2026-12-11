@@ -862,7 +862,9 @@ class MailListStore(
         synchronized(lock) { rebuildRows() }
         publish()
         if (!toGlacier) {
-            action.action?.let { kind -> TriageRequests.undoNotice(kind, rows.size)?.let { queue.offerUndo(it, queued) } }
+            action.action?.let { kind ->
+                TriageRequests.undoNotice(kind, rows.size)?.let { queue.offerUndo(it, queued) }
+            }
         }
         stopSelecting()
     }

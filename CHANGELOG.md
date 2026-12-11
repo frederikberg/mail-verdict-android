@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Mark All as Read and Empty Folder… in a folder's menu, and a long press on a folder in Mailboxes offers
+  Mark all as read, Empty folder…, New folder inside… and Delete folder…; a long press on an account offers
+  New folder…. Emptying and deleting name the count first and cannot be undone.
+- The glacier is a target in the Move picker, confirmed first because the message then leaves the mail
+  server for good; a move into it offers no Undo.
+
+### Changed
+
+- A message with a spam verdict is ruled with Not spam / Spam instead of Confirm / Correct verdict, and does
+  not also offer Move to Junk.
+
 ## [0.4.1] - 2026-12-05
 
 ### Changed
