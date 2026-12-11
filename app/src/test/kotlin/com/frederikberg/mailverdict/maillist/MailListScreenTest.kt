@@ -1,14 +1,24 @@
 package com.frederikberg.mailverdict.maillist
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.kit.auth.AuthMode
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoLoader
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
@@ -20,12 +30,15 @@ import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.maillist.MailListState
 import com.frederikberg.mailverdict.kit.maillist.MailListStore
 import com.frederikberg.mailverdict.kit.maillist.MailRowData
+import com.frederikberg.mailverdict.kit.maillist.SelectionPredicate
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.RequestFactory
+import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -58,33 +71,41 @@ class MailListScreenTest {
     private fun show(
         state: MailListState,
         offline: OfflineNotice? = null,
+        photos: Map<String, Map<String, AvatarPhotoSource>> = emptyMap(),
+        loader: AvatarPhotoLoader<ImageBitmap>? = null,
     ) {
         compose.setContent {
-            MailVerdictTheme(dynamicColor = false) {
-                val listState = rememberMailListState(state.identity, state.rows, null)
-                MailListScreen(
-                    title = "Inbox Private",
-                    state = state,
-                    listState = listState,
-                    offline = offline,
-                    refreshing = false,
-                    onBack = { events += "back" },
-                    onRefresh = { events += "refresh" },
-                    onOpenRow = { events += "open:${it.subject}" },
-                    onLongPressRow = { events += "long:${it.sender}" },
-                    onToggleSelection = { events += "toggle:${it.sender}" },
-                    onUnreadOnly = { events += "unread:$it" },
-                    onThreaded = { events += "threaded:$it" },
-                    onRetry = { events += "retry" },
-                    onLoadOlder = {},
-                    onLoadNewer = {},
-                    onJumpToLatest = { events += "latest" },
-                    onSelectLoaded = { events += "select-loaded" },
-                    onStopSelecting = { events += "stop" },
-                    onLanded = {},
-                    onViewport = {},
-                    onDismissNotice = {},
-                )
+            CompositionLocalProvider(LocalAvatarPhotos provides loader) {
+                MailVerdictTheme(dynamicColor = false) {
+                    val listState = rememberMailListState(state.identity, state.rows, null)
+                    MailListScreen(
+                        title = "Inbox Private",
+                        state = state,
+                        listState = listState,
+                        offline = offline,
+                        refreshing = false,
+                        onBack = { events += "back" },
+                        onRefresh = { events += "refresh" },
+                        onOpenRow = { events += "open:${it.subject}" },
+                        onLongPressRow = { events += "long:${it.sender}" },
+                        onToggleSelection = { events += "toggle:${it.sender}" },
+                        onUnreadOnly = { events += "unread:$it" },
+                        onThreaded = { events += "threaded:$it" },
+                        onRetry = { events += "retry" },
+                        onLoadOlder = {},
+                        onLoadNewer = {},
+                        onJumpToLatest = { events += "latest" },
+                        onSelectLoaded = { events += "select-loaded" },
+                        onSelectAll = { events += "select-all" },
+                        onDeselectAll = { events += "deselect-all" },
+                        onStartSelecting = { events += "start-selecting" },
+                        photos = photos,
+                        onStopSelecting = { events += "stop" },
+                        onLanded = {},
+                        onViewport = {},
+                        onDismissNotice = {},
+                    )
+                }
             }
         }
     }
@@ -121,9 +142,9 @@ class MailListScreenTest {
 
         compose.onNodeWithText("2 selected").assertIsDisplayed()
         compose.onNodeWithTag(MailListTags.row(first)).performClick()
-        compose.onNodeWithTag(MailListTags.SELECT_LOADED).performClick()
+        compose.onNodeWithTag(MailListTags.SELECT_ALL).performClick()
         compose.onNodeWithTag(MailListTags.STOP_SELECTING).performClick()
-        assertEquals(listOf("toggle:Ada Lovelace", "select-loaded", "stop"), events)
+        assertEquals(listOf("toggle:Ada Lovelace", "select-all", "stop"), events)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/maillist-selecting.png")
     }
 
@@ -190,6 +211,88 @@ class MailListScreenTest {
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteraction.assertDoesNotExistCompat() = assertDoesNotExist()
+
+    private fun avatarInitials(
+        id: String,
+        initials: String,
+    ) = compose.onNode(
+        hasText(initials) and hasAnyAncestor(hasTestTag(MailListTags.avatar(id))),
+        useUnmergedTree = true,
+    )
+
+    @Test
+    fun aRowWithoutAPhotoShowsTheSendersInitials() {
+        val state = fixtureState()
+        show(state)
+        avatarInitials(state.row("Quarterly").id, "AL").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/maillist-avatars.png")
+    }
+
+    @Test
+    fun aRowWithAPhotoInTheIndexShowsItInPlaceOfTheInitials() {
+        val state = fixtureState()
+        val row = state.row("Quarterly")
+        val source = AvatarPhotoSource.Embedded("c1")
+        val scope = CoroutineScope(Dispatchers.Default)
+        val loader = AvatarPhotoLoader<ImageBitmap>(scope, { byteArrayOf(1) }, { ImageBitmap(8, 8) }, { 256 })
+        show(state, photos = mapOf(row.accountId to mapOf(row.avatarEmail to source)), loader = loader)
+        compose.waitUntil(5_000) { loader.cached(source) != null }
+        compose.waitForIdle()
+        avatarInitials(row.id, "AL").assertDoesNotExist()
+        avatarInitials(state.row("Re: kernel").id, "LI").assertExists()
+        scope.cancel()
+    }
+
+    @Test
+    fun aUnifiedViewMarksEachRowWithItsAccountAndAFolderDoesNot() {
+        val unified = fixtureState(ListScope.Unified("00000000-0000-4000-8000-0000000003a1", "Inboxes"))
+        assertEquals(setOf("🏠"), unified.rows.mapTo(HashSet()) { it.accountEmoji })
+        show(unified)
+        val badges = compose.onAllNodesWithText("🏠", useUnmergedTree = true)
+        badges.onFirst().assertExists()
+        assertEquals(setOf<String?>(null), fixtureState().rows.mapTo(HashSet()) { it.accountEmoji })
+    }
+
+    private val wholeFolder =
+        SelectionPredicate(Fixtures.PRIVATE_ACCOUNT, "f", BulkScopeFilter.All, "2026-11-01T12:00:00+00:00", 1204)
+
+    @Test
+    fun aWholeFolderSelectionSaysSoAndOffersToLetGo() {
+        val state = fixtureState()
+        show(state.copy(isSelecting = true, wholeSelection = wholeFolder, wholeSelectionCount = 1204))
+        compose.onNodeWithText("All 1,204 messages").assertIsDisplayed()
+        compose.onNodeWithText("Every message in every matching conversation").assertIsDisplayed()
+        compose.onNodeWithTag(MailListTags.DESELECT_ALL).performClick()
+        assertEquals(listOf("deselect-all"), events)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/maillist-select-all.png")
+    }
+
+    @Test
+    fun underTheUnreadFilterTheWholeSelectionIsOfTheUnread() {
+        val state = fixtureState()
+        val unread = wholeFolder.copy(filter = BulkScopeFilter.Unread, count = 15)
+        show(state.copy(isSelecting = true, unreadOnly = true, wholeSelection = unread, wholeSelectionCount = 15))
+        compose.onNodeWithText("All 15 unread").assertIsDisplayed()
+    }
+
+    @Test
+    fun moreMenuStartsSelectingWithNothingTickedAndAUnifiedViewOnlyOffersWhatIsLoaded() {
+        val folder = fixtureState()
+        show(folder)
+        compose.onNodeWithTag(MailListTags.MORE).performClick()
+        compose.onNodeWithTag(MailListTags.SELECT).performClick()
+        assertEquals(listOf("start-selecting"), events)
+    }
+
+    @Test
+    fun aUnifiedViewsSelectionBarSaysLoadedNotAll() {
+        val unified = fixtureState(ListScope.Unified("00000000-0000-4000-8000-0000000003a1", "Inboxes"))
+        show(unified.copy(isSelecting = true))
+        compose.onNodeWithText("Select messages").assertIsDisplayed()
+        compose.onNodeWithTag(MailListTags.SELECT_LOADED).performClick()
+        compose.onNodeWithTag(MailListTags.SELECT_ALL).assertDoesNotExist()
+        assertEquals(listOf("select-loaded"), events)
+    }
 
     @Test
     fun theUnifiedViewListsTheSameRows() {

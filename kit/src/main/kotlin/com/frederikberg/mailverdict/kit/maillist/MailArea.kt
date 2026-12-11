@@ -7,7 +7,9 @@ import com.frederikberg.mailverdict.kit.actions.MovePicker
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
 import com.frederikberg.mailverdict.kit.actions.QueueConnectivity
 import com.frederikberg.mailverdict.kit.actions.RecentMoveTargets
+import com.frederikberg.mailverdict.kit.api.getContactPhotoIndex
 import com.frederikberg.mailverdict.kit.api.getFolderOrder
+import com.frederikberg.mailverdict.kit.avatars.AvatarDirectory
 import com.frederikberg.mailverdict.kit.cache.OfflineCache
 import com.frederikberg.mailverdict.kit.live.ConnectionState
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -72,6 +74,9 @@ class MailArea(
     }
 
     val resources = ReaderResources(connection.api, cache)
+
+    /** Which senders have a photo, per account, for every list of this connection. */
+    val avatars = AvatarDirectory(loadIndex = { accountId -> connection.api.getContactPhotoIndex(accountId) })
 
     val resolver =
         MessagePlaceResolver(

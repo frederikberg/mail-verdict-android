@@ -254,6 +254,8 @@ class RoutesTest {
         call { api.deleteOrderFile(id, id) }
         call { api.getOrderResource("/api/orders/$id/files/$id") }
         call { api.getOrderCodeImage(OrderCodeOut("QR", null, "/api/orders/$id/codes/$id.png")) }
+        call { api.getContactPhotoIndex(id) }
+        call { api.getContactPhoto(id) }
 
         assertTrue("the client sent ${sent.size} requests", sent.size >= 30)
         for (request in sent) {

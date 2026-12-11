@@ -50,6 +50,28 @@ class MailRowsTest {
     }
 
     @Test
+    fun aRowCarriesWhatItsAvatarNeedsWhateverTheSenderLineShows() {
+        val sent = factory.make(message(1, from = "Ada Lovelace <Ada@Example.COM>"), showRecipients = true)
+        assertEquals("To: me", sent.sender)
+        assertEquals("Ada Lovelace", sent.avatarName)
+        assertEquals("ada@example.com", sent.avatarEmail)
+        assertEquals("ada@example.com", sent.avatarIdentity)
+    }
+
+    @Test
+    fun anAvatarsKeysAreBoundedLikeTheTextBesideThem() {
+        val row = factory.make(message(1, from = "F".repeat(5_000) + " <" + "e".repeat(5_000) + ">"))
+        assertTrue(row.avatarName.length <= MailRowFactory.SENDER_MAX)
+        assertTrue(row.avatarEmail.length <= MailRowFactory.ADDRESS_MAX)
+    }
+
+    @Test
+    fun anAccountEmojiIsCarriedOnlyWhenTheListAsksForIt() {
+        assertEquals("🏠", factory.make(message(1), accountEmoji = "🏠").accountEmoji)
+        assertEquals(null, factory.make(message(1)).accountEmoji)
+    }
+
+    @Test
     fun pagingLoadsTwoScreensBeforeEitherEdgeAndNeverAtIt() {
         // Ten rows on a screen, 200 loaded.
         assertEquals(

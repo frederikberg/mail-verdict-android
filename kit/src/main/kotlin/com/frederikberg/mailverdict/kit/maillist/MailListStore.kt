@@ -1,12 +1,15 @@
 package com.frederikberg.mailverdict.kit.maillist
 
+import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.contract.MessageSummary
 import com.frederikberg.mailverdict.kit.actions.ActionContext
 import com.frederikberg.mailverdict.kit.actions.ActionQueue
+import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.actions.IntentObserver
 import com.frederikberg.mailverdict.kit.actions.IntentProjection
 import com.frederikberg.mailverdict.kit.actions.MailIntent
 import com.frederikberg.mailverdict.kit.actions.ProjectionScope
+import com.frederikberg.mailverdict.kit.actions.TriageAction
 import com.frederikberg.mailverdict.kit.actions.TriageRequests
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.cache.NoOfflineCache
@@ -76,7 +79,7 @@ class MailListStore(
     private var savedCopyAtMs: Long? = null
     private var landing: ListLanding? = null
     private var selecting = false
-    private var selected: Set<String> = emptySet()
+    private var selection: ListSelection = ListSelection.Empty
     private var context = ListContext()
     private var notice: String? = null
     private var rows: List<MailRowData> = emptyList()
@@ -158,7 +161,7 @@ class MailListStore(
             synchronized(lock) {
                 generation += 1
                 keptWhileUnread = emptySet()
-                selected = emptySet()
+                selection = ListSelection.Empty
                 selecting = false
                 pendingArrivals = 0
                 generation
@@ -533,6 +536,7 @@ class MailListStore(
         var totalCount: Int? = null
         var unreadCount: Int? = null
         var members = emptySet<String>()
+        var emojis = emptyMap<String, String>()
         when (scope) {
             is ListScope.Folder -> accountIds = setOf(scope.accountId)
             is ListScope.Unified -> {
@@ -541,6 +545,12 @@ class MailListStore(
                 unreadCount = view?.unreadCount
                 members = view?.folders?.mapTo(HashSet()) { it.folderId }.orEmpty()
                 accountIds = view?.folders?.mapTo(HashSet()) { it.accountId }.orEmpty()
+                emojis =
+                    view
+                        ?.folders
+                        .orEmpty()
+                        .mapNotNull { source -> source.accountEmoji?.ifEmpty { null }?.let { source.accountId to it } }
+                        .toMap()
             }
         }
         val roles = HashMap<String, String?>()
@@ -561,6 +571,7 @@ class MailListStore(
                     unreadCount = folderCounts?.second ?: unreadCount ?: previous.unreadCount,
                     memberFolderIds = members.ifEmpty { previous.memberFolderIds },
                     accountIds = accountIds,
+                    accountEmojis = emojis.ifEmpty { previous.accountEmojis },
                 )
             rebuildRows()
         }
@@ -746,7 +757,16 @@ class MailListStore(
     fun startSelecting(rowId: String) {
         synchronized(lock) {
             selecting = true
-            selected = setOf(rowId)
+            selection = ListSelection.explicit(setOf(rowId))
+        }
+        publish()
+    }
+
+    /** Selection mode with nothing ticked yet: the way in that does not need a row to press. */
+    fun startSelecting() {
+        synchronized(lock) {
+            selecting = true
+            selection = ListSelection.Empty
         }
         publish()
     }
@@ -754,7 +774,8 @@ class MailListStore(
     fun toggleSelection(rowId: String) {
         synchronized(lock) {
             if (!selecting) return
-            selected = if (rowId in selected) selected - rowId else selected + rowId
+            val row = projectedBase.firstOrNull { it.id == rowId } ?: return
+            selection = selection.toggled(row)
         }
         publish()
     }
@@ -763,17 +784,95 @@ class MailListStore(
     fun selectLoaded() {
         synchronized(lock) {
             selecting = true
-            selected = rows.mapTo(LinkedHashSet()) { it.id }
+            selection = ListSelection.explicit(rows.mapTo(LinkedHashSet()) { it.id })
         }
+        publish()
+    }
+
+    /**
+     * Every message of the folder, loaded or not, as the server counts it now (only the unread ones while
+     * the unread filter is on). A unified view has no single folder to count, so it ticks the loaded rows.
+     */
+    suspend fun selectAll() {
+        val folder = scope as? ListScope.Folder
+        if (folder == null) {
+            selectLoaded()
+            return
+        }
+        val (expected, filter) =
+            synchronized(lock) {
+                selecting = true
+                generation to if (unreadOnly) BulkScopeFilter.Unread else BulkScopeFilter.All
+            }
+        publish()
+        try {
+            val snapshot = backend.mintSelection(folder.accountId, folder.folderId, filter)
+            val predicate =
+                SelectionPredicate(folder.accountId, folder.folderId, filter, snapshot.snapshotAt, snapshot.count)
+            synchronized(lock) {
+                // A different list since the request (a toggle, a retry) or a selection ended meanwhile: nothing of this one applies.
+                if (generation != expected || !selecting) return
+                selection = ListSelection.all(predicate)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            synchronized(lock) { notice = "Could not select all: ${e.userMessage()}" }
+        }
+        publish()
+    }
+
+    /** Unticks everything and stays in selection mode. */
+    fun deselectAll() {
+        synchronized(lock) { selection = ListSelection.Empty }
         publish()
     }
 
     fun stopSelecting() {
         synchronized(lock) {
             selecting = false
-            selected = emptySet()
+            selection = ListSelection.Empty
         }
         publish()
+    }
+
+    /**
+     * Applies [action] to the whole-folder selection, resolved by the server over everything it counted,
+     * then reads the list again from the newest edge. Nothing is projected or queued: there is nothing
+     * on the phone to enumerate, and there is no Undo.
+     */
+    suspend fun performOnWholeSelection(
+        action: UiAction,
+        targetFolderId: String? = null,
+    ) {
+        val triage = action.action ?: return
+        val (predicate, request, count) =
+            synchronized(lock) {
+                val whole = selection.predicate ?: return
+                val glacier = triage == TriageAction.Expunge && projectedBase.any { it.isGlacier }
+                val built =
+                    selection.bulkRequest(triage, targetFolderId, ListSelection.needsConfirmation(triage), glacier)
+                        ?: return
+                Triple(whole, built, selection.count)
+            }
+        synchronized(lock) {
+            selection = ListSelection.Empty
+            selecting = false
+            notice = "Applying “${triage.phrase}” to $count messages. This can take a while."
+        }
+        publish()
+        try {
+            val response = backend.bulkAction(predicate.accountId, request)
+            FolderActions.failure(response)?.let { reason ->
+                synchronized(lock) { notice = "Could not ${triage.phrase}: $reason" }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            synchronized(lock) { notice = "Could not ${triage.phrase}: ${e.userMessage()}" }
+        }
+        replaceList()
+        requestCountsRefresh()
     }
 
     // Derivation
@@ -793,7 +892,11 @@ class MailListStore(
         projectedBase =
             actions?.let { IntentProjection.rows(base, it.state.value.intents, baseSequence, projectionScope()) }
                 ?: base
-        rows = projectedBase.map { rowFactory.make(it, showRecipients(it)) }
+        val isUnified = scope is ListScope.Unified
+        rows =
+            projectedBase.map {
+                rowFactory.make(it, showRecipients(it), context.accountEmojis[it.accountId].takeIf { isUnified })
+            }
     }
 
     /** What an intent needs to know about this list to apply itself to its rows. Must be called with [lock] held. */
@@ -884,7 +987,9 @@ class MailListStore(
             savedCopyAtMs = savedCopyAtMs,
             landing = landing,
             isSelecting = selecting,
-            selectedIds = selected,
+            selectedIds = selection.selectedAmong(projectedBase),
+            wholeSelection = selection.predicate,
+            wholeSelectionCount = selection.count.takeIf { selection.predicate != null },
             context = context,
             notice = notice,
         )

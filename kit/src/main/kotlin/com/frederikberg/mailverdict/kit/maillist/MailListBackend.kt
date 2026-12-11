@@ -1,14 +1,20 @@
 package com.frederikberg.mailverdict.kit.maillist
 
+import com.frederikberg.mailverdict.contract.BulkActionRequest
+import com.frederikberg.mailverdict.contract.BulkActionResponse
+import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.contract.FolderResponse
 import com.frederikberg.mailverdict.contract.MessageListResponse
 import com.frederikberg.mailverdict.contract.MessageLocation
+import com.frederikberg.mailverdict.contract.SelectionSnapshotResponse
 import com.frederikberg.mailverdict.contract.UnifiedFolderResponse
 import com.frederikberg.mailverdict.kit.api.listFolders
 import com.frederikberg.mailverdict.kit.api.listMessages
 import com.frederikberg.mailverdict.kit.api.listUnifiedFolders
 import com.frederikberg.mailverdict.kit.api.listUnifiedMessages
 import com.frederikberg.mailverdict.kit.api.locateMessage
+import com.frederikberg.mailverdict.kit.api.mintSelection
+import com.frederikberg.mailverdict.kit.api.performBulkAction
 import com.frederikberg.mailverdict.kit.api.triggerSync
 import com.frederikberg.mailverdict.kit.net.ApiClient
 
@@ -29,6 +35,18 @@ interface MailListBackend {
     suspend fun unifiedViews(): List<UnifiedFolderResponse>
 
     suspend fun sync(accountId: String)
+
+    /** The instant and count of everything in a folder (or everything unread there), the start of a Select All. */
+    suspend fun mintSelection(
+        accountId: String,
+        folderId: String,
+        filter: BulkScopeFilter,
+    ): SelectionSnapshotResponse
+
+    suspend fun bulkAction(
+        accountId: String,
+        request: BulkActionRequest,
+    ): BulkActionResponse
 }
 
 class ApiMailListBackend(
@@ -68,6 +86,17 @@ class ApiMailListBackend(
     override suspend fun unifiedViews() = api.listUnifiedFolders()
 
     override suspend fun sync(accountId: String) = api.triggerSync(accountId)
+
+    override suspend fun mintSelection(
+        accountId: String,
+        folderId: String,
+        filter: BulkScopeFilter,
+    ) = api.mintSelection(accountId, folderId, filter)
+
+    override suspend fun bulkAction(
+        accountId: String,
+        request: BulkActionRequest,
+    ) = api.performBulkAction(accountId, request)
 }
 
 /** The one preference a list keeps across launches: whether rows are grouped by conversation (on by default). */

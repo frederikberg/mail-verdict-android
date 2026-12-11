@@ -74,17 +74,22 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.CollectQueueNotices
+import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.maillist.ListPhase
+import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.maillist.MailListState
 import com.frederikberg.mailverdict.kit.maillist.MailRowData
 import com.frederikberg.mailverdict.kit.maillist.ViewportAnchor
+import com.frederikberg.mailverdict.ui.Avatar
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
 
 object MailListTags {
     const val COMPOSE = "maillist-compose"
@@ -96,6 +101,11 @@ object MailListTags {
     const val ARRIVALS_CAPSULE = "maillist-arrivals-capsule"
     const val RETRY = "maillist-retry"
     const val SELECT_LOADED = "maillist-select-loaded"
+    const val SELECT_ALL = "maillist-select-all"
+    const val DESELECT_ALL = "maillist-deselect-all"
+    const val SELECT = "maillist-select"
+    const val WHOLE_CONFIRM = "maillist-whole-confirm"
+    const val WHOLE_CANCEL = "maillist-whole-cancel"
     const val STOP_SELECTING = "maillist-stop-selecting"
     const val EMPTY = "maillist-empty"
     const val SELECTION_MENU = "maillist-selection-menu"
@@ -105,6 +115,8 @@ object MailListTags {
     fun row(id: String) = "mail:$id"
 
     fun swipe(id: String) = "swipe:$id"
+
+    fun avatar(id: String) = "avatar:$id"
 }
 
 /** What a row's slots measure, derived from the text styles and the device's font scale so a row has one height whatever it holds. */
@@ -177,6 +189,13 @@ fun MailListScreen(
     onLanded: () -> Unit,
     onViewport: (ViewportAnchor?) -> Unit,
     onDismissNotice: () -> Unit,
+    /** Select All in a folder: everything in it, loaded or not. */
+    onSelectAll: () -> Unit = {},
+    onDeselectAll: () -> Unit = {},
+    /** Selection mode with nothing ticked, from the More menu; null where the list offers none. */
+    onStartSelecting: (() -> Unit)? = null,
+    /** Which senders have a photo, by account id and then lower-cased address. */
+    photos: Map<String, Map<String, AvatarPhotoSource>> = emptyMap(),
     selectionActions: @Composable RowScope.() -> Unit = {},
     actions: ListActions = ListActions.None,
     /** A new message, written from this list; null where the list offers none. */
@@ -204,9 +223,9 @@ fun MailListScreen(
     Scaffold(
         topBar = {
             if (state.isSelecting) {
-                SelectionBar(state.selectedIds.size, onSelectLoaded, onStopSelecting, selectionActions)
+                SelectionBar(state, onSelectAll, onDeselectAll, onSelectLoaded, onStopSelecting, selectionActions)
             } else {
-                ListBar(title, state, actions.attention, onBack, onUnreadOnly, onThreaded, moreMenu)
+                ListBar(title, state, actions.attention, onBack, onUnreadOnly, onThreaded, onStartSelecting, moreMenu)
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -249,6 +268,7 @@ fun MailListScreen(
                                             metrics = metrics,
                                             selecting = state.isSelecting,
                                             selected = row.id in state.selectedIds,
+                                            photo = photos[row.accountId]?.get(row.avatarEmail),
                                             onClick = {
                                                 if (state.isSelecting) {
                                                     onToggleSelection(
@@ -301,6 +321,9 @@ fun MailListScreen(
     }
 }
 
+/** Fits inside the row's content height at the smallest type scale, so an avatar never changes how tall a row is. */
+private val AVATAR_SIZE = 40.dp
+
 private const val ROW = "row"
 private const val FOOTER = "footer"
 private const val FOOTER_KEY = "footer-loading-older"
@@ -336,6 +359,7 @@ private fun ListBar(
     onBack: () -> Unit,
     onUnreadOnly: (Boolean) -> Unit,
     onThreaded: (Boolean) -> Unit,
+    onStartSelecting: (() -> Unit)?,
     moreMenu: @Composable (close: () -> Unit) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -389,6 +413,16 @@ private fun ListBar(
                         },
                         modifier = Modifier.testTag(MailListTags.THREADED),
                     )
+                    if (onStartSelecting != null) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.maillist_select)) },
+                            onClick = {
+                                menu = false
+                                onStartSelecting()
+                            },
+                            modifier = Modifier.testTag(MailListTags.SELECT),
+                        )
+                    }
                     moreMenu { menu = false }
                 }
             }
@@ -399,25 +433,64 @@ private fun ListBar(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionBar(
-    count: Int,
+    state: MailListState,
+    onSelectAll: () -> Unit,
+    onDeselectAll: () -> Unit,
     onSelectLoaded: () -> Unit,
     onStop: () -> Unit,
     actions: @Composable RowScope.() -> Unit,
 ) {
+    val whole = state.wholeSelection
     TopAppBar(
-        title = { Text(stringResource(R.string.maillist_selected, count)) },
+        title = {
+            Column {
+                Text(selectionTitle(state), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // A whole-folder selection acts on messages, whatever the rows are: said where it is chosen.
+                if (whole != null && state.threaded) {
+                    Text(
+                        stringResource(R.string.maillist_selected_every_message),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        },
         navigationIcon = {
             IconButton(onClick = onStop, modifier = Modifier.testTag(MailListTags.STOP_SELECTING)) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.maillist_stop_selecting))
             }
         },
         actions = {
-            TextButton(onClick = onSelectLoaded, modifier = Modifier.testTag(MailListTags.SELECT_LOADED)) {
-                Text(stringResource(R.string.maillist_select_loaded))
+            when {
+                // A unified view has no single folder to count: it can only tick what is loaded, and says so.
+                state.identity.scope is ListScope.Unified ->
+                    TextButton(onClick = onSelectLoaded, modifier = Modifier.testTag(MailListTags.SELECT_LOADED)) {
+                        Text(stringResource(R.string.maillist_select_loaded))
+                    }
+                whole != null ->
+                    TextButton(onClick = onDeselectAll, modifier = Modifier.testTag(MailListTags.DESELECT_ALL)) {
+                        Text(stringResource(R.string.maillist_deselect_all))
+                    }
+                else ->
+                    TextButton(onClick = onSelectAll, modifier = Modifier.testTag(MailListTags.SELECT_ALL)) {
+                        Text(stringResource(R.string.maillist_select_all))
+                    }
             }
             actions()
         },
     )
+}
+
+@Composable
+private fun selectionTitle(state: MailListState): String {
+    val count = NumberFormat.getIntegerInstance().format(state.selectionCount)
+    return when {
+        state.wholeSelection?.filter == BulkScopeFilter.Unread ->
+            stringResource(R.string.maillist_selected_all_unread, count)
+        state.wholeSelection != null -> stringResource(R.string.maillist_selected_all, count)
+        state.selectionCount == 0 -> stringResource(R.string.maillist_select)
+        else -> stringResource(R.string.maillist_selected, state.selectionCount)
+    }
 }
 
 @Composable
@@ -458,6 +531,7 @@ fun MailRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     modifier: Modifier = Modifier,
+    photo: AvatarPhotoSource? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val unreadWeight = if (row.isUnread) FontWeight.Bold else FontWeight.Normal
@@ -485,6 +559,15 @@ fun MailRow(
                         )
                 }
             }
+            Avatar(
+                identity = row.avatarIdentity,
+                displayName = row.avatarName,
+                photo = photo,
+                accountEmoji = row.accountEmoji,
+                modifier = Modifier.testTag(MailListTags.avatar(row.id)),
+                size = AVATAR_SIZE,
+            )
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Line(metrics.senderLine) {
                     Text(

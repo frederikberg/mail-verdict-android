@@ -31,7 +31,16 @@ data class MailRowData(
     /** Messages in the conversation this row stands for; 1 for a lone message or an ungrouped list. */
     val threadCount: Int,
     val unreadInThread: Int,
-)
+    /** The sender's display name, whatever the sender line shows: what the avatar's initials come from. */
+    val avatarName: String,
+    /** The sender's lower-cased address; empty when the message carries none. Keys the photo index. */
+    val avatarEmail: String,
+    /** The emoji of the account this row belongs to, set on rows of a unified view; null elsewhere or for an account without one. */
+    val accountEmoji: String? = null,
+) {
+    /** What the avatar's colour is derived from: the address where there is one, the name otherwise. */
+    val avatarIdentity: String get() = avatarEmail.ifEmpty { avatarName }
+}
 
 /** Turns server rows into [MailRowData]. The clock and zone are parameters so a test can pin "today". */
 class MailRowFactory(
@@ -41,6 +50,7 @@ class MailRowFactory(
     fun make(
         message: MessageSummary,
         showRecipients: Boolean = false,
+        accountEmoji: String? = null,
     ): MailRowData {
         val clock = now()
         val unread = !message.isSeen
@@ -74,6 +84,14 @@ class MailRowFactory(
             isGlacier = message.isGlacier,
             threadCount = threadCount,
             unreadInThread = message.unreadInThread ?: if (unread) 1 else 0,
+            avatarName = bounded(MailFormat.senderName(message.fromAddr), SENDER_MAX),
+            avatarEmail =
+                MailFormat
+                    .email(message.fromAddr)
+                    .trim()
+                    .lowercase()
+                    .take(ADDRESS_MAX),
+            accountEmoji = accountEmoji,
         )
     }
 
@@ -98,6 +116,9 @@ class MailRowFactory(
         const val SENDER_MAX = 100
         const val SUBJECT_MAX = 200
         const val SNIPPET_MAX = 300
+
+        /** The longest an address can be, so an avatar's key is bounded like the text beside it. */
+        const val ADDRESS_MAX = 254
 
         internal fun bounded(
             text: String,

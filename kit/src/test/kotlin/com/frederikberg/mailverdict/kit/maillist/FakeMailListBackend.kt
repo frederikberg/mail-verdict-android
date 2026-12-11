@@ -1,9 +1,13 @@
 package com.frederikberg.mailverdict.kit.maillist
 
+import com.frederikberg.mailverdict.contract.BulkActionRequest
+import com.frederikberg.mailverdict.contract.BulkActionResponse
+import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.contract.FolderResponse
 import com.frederikberg.mailverdict.contract.MessageListResponse
 import com.frederikberg.mailverdict.contract.MessageLocation
 import com.frederikberg.mailverdict.contract.MessageSummary
+import com.frederikberg.mailverdict.contract.SelectionSnapshotResponse
 import com.frederikberg.mailverdict.contract.UnifiedFolderResponse
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CompletableDeferred
@@ -95,5 +99,35 @@ class FakeMailListBackend(
 
     override suspend fun sync(accountId: String) {
         syncs += accountId
+    }
+
+    val mints = CopyOnWriteArrayList<BulkScopeFilter>()
+    val bulkActions = CopyOnWriteArrayList<BulkActionRequest>()
+
+    /** What the next [mintSelection] answers; null makes it fail like an unreachable server. */
+    @Volatile var snapshot: SelectionSnapshotResponse? = SelectionSnapshotResponse(0, "2026-11-01T12:00:00+00:00")
+
+    /** Runs after a mint is recorded and before it answers, so a test can change the list while the count is out. */
+    @Volatile var beforeMint: (suspend () -> Unit)? = null
+
+    /** What every [bulkAction] answers. */
+    @Volatile var bulkResponse = BulkActionResponse("mark_read", success = true, affectedCount = 0)
+
+    override suspend fun mintSelection(
+        accountId: String,
+        folderId: String,
+        filter: BulkScopeFilter,
+    ): SelectionSnapshotResponse {
+        mints += filter
+        beforeMint?.invoke()
+        return snapshot ?: throw ApiError.Transport("offline")
+    }
+
+    override suspend fun bulkAction(
+        accountId: String,
+        request: BulkActionRequest,
+    ): BulkActionResponse {
+        bulkActions += request
+        return bulkResponse
     }
 }
