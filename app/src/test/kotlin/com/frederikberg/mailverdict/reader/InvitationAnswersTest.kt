@@ -59,13 +59,17 @@ class InvitationAnswersTest {
                 InvitationCardView(card, InvitationCallbacks(), Modifier.fillMaxWidth())
             }
         }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invitation-answers-narrow.png")
         for (reply in Reply.entries) {
             val results = mutableListOf<TextLayoutResult>()
             val label = compose.onNodeWithText(reply.label, useUnmergedTree = true).fetchSemanticsNode()
             label.config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
-            assertFalse("${reply.label} is cut off", results.single().hasVisualOverflow)
+            val layout = results.single()
+            assertFalse(
+                "${reply.label} is cut off (${layout.size}, ${layout.multiParagraph.maxIntrinsicWidth})",
+                layout.hasVisualOverflow,
+            )
             assertFalse("${reply.label} wraps", results.single().lineCount > 1)
         }
-        compose.onRoot().captureRoboImage("build/outputs/roborazzi/invitation-answers-narrow.png")
     }
 }
