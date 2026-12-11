@@ -2,7 +2,7 @@
 # Vendor the MailVerdict server's published API contract snapshot at a given commit.
 #
 # The only writer of contract/src/test/resources/api-contract/{openapi.json,sse-events.json,
-# SYNCED_AT}; never edit those by hand. SYNCED_AT records the sha the snapshot was taken from.
+# sse-payloads.json,SYNCED_AT}; never edit those by hand. SYNCED_AT records the sha the snapshot was taken from.
 #
 # Usage: tooling/sync-contract.sh <mail-verdict-sha>
 
@@ -20,7 +20,7 @@ base_url="https://raw.githubusercontent.com/frederikberg/mail-verdict/$sha/docs/
 
 mkdir -p "$dest"
 
-for name in openapi.json sse-events.json; do
+for name in openapi.json sse-events.json sse-payloads.json; do
     echo "fetching $name @ $sha"
     curl -fsSL "$base_url/$name" -o "$dest/$name"
 done

@@ -118,11 +118,12 @@ class ContractTest {
             "OrderDetachRequest" to OrderDetachRequest.serializer(),
             "OrderCatchUpRequest" to OrderCatchUpRequest.serializer(),
             "OrderCatchUpResponse" to OrderCatchUpResponse.serializer(),
-        )
+        ) + AssistantContractModels.models
 
     /** Models the published schema cannot check: no schema of their own, or not a model at all. */
     private val unchecked: Set<String> =
-        setOf("HealthResponse", "OutboxCreateRequest", "AddressList", "AddressListSerializer", "SettingSchemaEntry")
+        setOf("HealthResponse", "OutboxCreateRequest", "AddressList", "AddressListSerializer", "SettingSchemaEntry") +
+            AssistantContractModels.unchecked
 
     /** Each wire enumeration beside the schema property that lists its values: `Schema.property`. */
     private val enums: Map<String, Set<String>> =
@@ -147,7 +148,7 @@ class ContractTest {
             "OrderMailOut.location" to OrderMailLocation.known,
             "OrderDocumentOut.source" to OrderDocumentSource.known,
             "OrderFileStatus.status" to OrderFileState.known,
-        )
+        ) + AssistantContractModels.enums
 
     private val schemas: JsonObject =
         resource("api-contract/openapi.json")
@@ -230,7 +231,7 @@ class ContractTest {
                 "OrderMailLocation",
                 "OrderDocumentSource",
                 "OrderFileState",
-            )
+            ) + AssistantContractModels.enumClasses
         val unregistered = declared - models.keys - unchecked - enumClasses
         assertTrue("serializable types missing from ContractTest: $unregistered", unregistered.isEmpty())
         assertTrue("the scan found nothing", declared.size > 40)
