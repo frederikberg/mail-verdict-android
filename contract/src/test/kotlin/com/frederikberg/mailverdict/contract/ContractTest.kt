@@ -48,6 +48,7 @@ class ContractTest {
             "BulkActionSource" to BulkActionSource.serializer(),
             "BulkActionResponse" to BulkActionResponse.serializer(),
             "SelectionSnapshotResponse" to SelectionSnapshotResponse.serializer(),
+            "FolderCreateRequest" to FolderCreateRequest.serializer(),
             "SearchResult" to SearchResult.serializer(),
             "SearchResponse" to SearchResponse.serializer(),
             "SemanticSearchHit" to SemanticSearchHit.serializer(),

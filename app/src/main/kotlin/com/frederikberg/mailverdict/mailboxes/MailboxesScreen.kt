@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.mailboxes
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -29,6 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -38,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertBell
 import com.frederikberg.mailverdict.contract.FolderKind
+import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.stores.mailboxes.AccountConnectionState
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesAccountSection
@@ -47,6 +55,15 @@ import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesSupport
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
 import com.frederikberg.mailverdict.ui.NavigationRow
 import com.frederikberg.mailverdict.ui.OfflineCapsule
+
+/** What a long press on a folder row or an account header offers; null where the screen offers none. */
+class FolderCommands(
+    val markAllRead: (MailboxesFolderRow) -> Unit,
+    val empty: (MailboxesFolderRow) -> Unit,
+    val newInside: (MailboxesFolderRow) -> Unit,
+    val delete: (MailboxesFolderRow) -> Unit,
+    val newFolder: (accountId: String) -> Unit,
+)
 
 object MailboxesTags {
     const val LIST = "mailboxes-list"
@@ -61,6 +78,10 @@ object MailboxesTags {
     fun unified(id: String) = "unified:$id"
 
     fun header(key: String) = "header:$key"
+
+    fun folderMenu(action: String) = "folder-menu:$action"
+
+    const val ACCOUNT_NEW_FOLDER = "account-new-folder"
 }
 
 /**
@@ -84,6 +105,7 @@ fun MailboxesScreen(
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     entries: List<MailboxesEntry> = emptyList(),
+    folderCommands: FolderCommands? = null,
 ) {
     Scaffold(
         topBar = {
@@ -110,7 +132,7 @@ fun MailboxesScreen(
                 ) {
                     banner(state, onRefresh)
                     unifiedSection(state, onToggleCollapsed, onOpenUnified)
-                    state.accountSections.forEach { accountSection(it, state, onToggleCollapsed, onOpenFolder) }
+                    state.accountSections.forEach { accountSection(it, state, onToggleCollapsed, onOpenFolder, folderCommands) }
                     if (!state.hasAnyAccount) {
                         item(key = "no-accounts") {
                             Text(
@@ -220,20 +242,37 @@ private fun LazyListScope.accountSection(
     state: MailboxesState,
     onToggleCollapsed: (String) -> Unit,
     onOpenFolder: (MailboxesFolderRow) -> Unit,
+    commands: FolderCommands?,
 ) {
     val collapsed = state.isCollapsed(section.collapseKey)
     item(key = MailboxesTags.header(section.collapseKey)) {
-        SectionHeader(
-            collapsed,
-            { onToggleCollapsed(section.collapseKey) },
-            Modifier.testTag(MailboxesTags.header(section.collapseKey)),
-        ) {
-            section.emoji?.let { Text("$it ") }
-            Text(section.name, style = MaterialTheme.typography.titleSmall)
-            when (section.connectionState) {
-                AccountConnectionState.Ok -> Unit
-                AccountConnectionState.Retrying -> Chip(stringResource(R.string.mailboxes_chip_retrying), false)
-                AccountConnectionState.NeverConnected -> Chip(stringResource(R.string.mailboxes_chip_error), true)
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            SectionHeader(
+                collapsed,
+                { onToggleCollapsed(section.collapseKey) },
+                Modifier.testTag(MailboxesTags.header(section.collapseKey)),
+                onLongClick = commands?.let { { menu = true } },
+            ) {
+                section.emoji?.let { Text("$it ") }
+                Text(section.name, style = MaterialTheme.typography.titleSmall)
+                when (section.connectionState) {
+                    AccountConnectionState.Ok -> Unit
+                    AccountConnectionState.Retrying -> Chip(stringResource(R.string.mailboxes_chip_retrying), false)
+                    AccountConnectionState.NeverConnected -> Chip(stringResource(R.string.mailboxes_chip_error), true)
+                }
+            }
+            if (commands != null) {
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.folder_new)) },
+                        onClick = {
+                            menu = false
+                            commands.newFolder(section.id)
+                        },
+                        modifier = Modifier.testTag(MailboxesTags.ACCOUNT_NEW_FOLDER),
+                    )
+                }
             }
         }
     }
@@ -250,13 +289,23 @@ private fun LazyListScope.accountSection(
         return
     }
     items(section.folders, key = { MailboxesTags.folder(it.id) }) { folder ->
-        RowLine(
-            leading = { Text(folderGlyph(folder)) },
-            title = folder.displayName,
-            trailing = null,
-            badge = folder.badgeCount,
-            modifier = Modifier.testTag(MailboxesTags.folder(folder.id)).clickable { onOpenFolder(folder) },
-        )
+        var menu by remember { mutableStateOf(false) }
+        Box {
+            RowLine(
+                leading = { Text(folderGlyph(folder)) },
+                title = folder.displayName,
+                trailing = null,
+                badge = folder.badgeCount,
+                modifier =
+                    Modifier.testTag(MailboxesTags.folder(folder.id)).combinedClickable(
+                        onClick = { onOpenFolder(folder) },
+                        onLongClick = commands?.let { { menu = true } },
+                    ),
+            )
+            if (commands != null) {
+                FolderMenu(folder, menu, { menu = false }, commands)
+            }
+        }
     }
 }
 
@@ -271,6 +320,44 @@ private fun LazyListScope.entriesSection(entries: List<MailboxesEntry>) {
             badge = entry.badge,
             modifier = Modifier.testTag(MailboxesTags.entry(entry.id)).clickable(onClick = entry.onClick),
         )
+    }
+}
+
+@Composable
+private fun FolderMenu(
+    folder: MailboxesFolderRow,
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    commands: FolderCommands,
+) {
+    @Composable
+    fun item(
+        tag: String,
+        label: Int,
+        destructive: Boolean = false,
+        action: (MailboxesFolderRow) -> Unit,
+    ) = DropdownMenuItem(
+        text = {
+            Text(
+                stringResource(label),
+                color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        onClick = {
+            onDismiss()
+            action(folder)
+        },
+        modifier = Modifier.testTag(MailboxesTags.folderMenu(tag)),
+    )
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        item("mark-all-read", R.string.maillist_mark_all_read, action = commands.markAllRead)
+        if (FolderActions.canEmpty(folder.isGlacier)) {
+            item("empty", R.string.maillist_empty_folder, destructive = true, action = commands.empty)
+        }
+        if (!folder.isGlacier) item("new-inside", R.string.folder_new_inside, action = commands.newInside)
+        if (FolderActions.canDelete(folder.specialUse, folder.isGlacier)) {
+            item("delete", R.string.folder_delete, destructive = true, action = commands.delete)
+        }
     }
 }
 
@@ -291,6 +378,7 @@ private fun SectionHeader(
     collapsed: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: (() -> Unit)? = null,
     title: @Composable () -> Unit,
 ) {
     Column(modifier) {
@@ -301,8 +389,9 @@ private fun SectionHeader(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clickable(
+                    .combinedClickable(
                         onClick = onToggle,
+                        onLongClick = onLongClick,
                     ).padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) { title() }

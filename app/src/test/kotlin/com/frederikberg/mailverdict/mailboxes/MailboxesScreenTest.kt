@@ -12,6 +12,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.longClick
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
@@ -63,6 +65,7 @@ class MailboxesScreenTest {
         state: MailboxesState,
         offline: OfflineNotice? = null,
         entries: List<MailboxesEntry> = emptyList(),
+        folderCommands: FolderCommands? = null,
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -77,6 +80,7 @@ class MailboxesScreenTest {
                     onOpenSettings = { opened += "settings" },
                     onOpenAccounts = { opened += "accounts" },
                     entries = entries,
+                    folderCommands = folderCommands,
                 )
             }
         }
@@ -260,5 +264,56 @@ class MailboxesScreenTest {
         show(fixtureState())
 
         compose.onNodeWithTag(MailboxesTags.entry("orders")).assertDoesNotExist()
+    }
+
+    private fun commands() =
+        FolderCommands(
+            markAllRead = { opened += "read:${it.displayName}" },
+            empty = { opened += "empty:${it.displayName}" },
+            newInside = { opened += "inside:${it.displayName}" },
+            delete = { opened += "delete:${it.displayName}" },
+            newFolder = { opened += "new:$it" },
+        )
+
+    @Test
+    fun aLongPressOnAFolderOffersTheFolderWideCommandsAndDeleteOnlyForAFolderTheUserMade() {
+        val state = fixtureState()
+        show(state, folderCommands = commands())
+        val folders = state.accountSections.first().folders
+        val inbox = folders.first { it.specialUse == "inbox" }
+        val custom = folders.first { it.specialUse == null && !it.isGlacier }
+
+        compose.onNodeWithTag(MailboxesTags.folder(inbox.id)).performTouchInput { longClick() }
+        compose.onNodeWithTag(MailboxesTags.folderMenu("mark-all-read")).assertIsDisplayed()
+        compose.onNodeWithTag(MailboxesTags.folderMenu("empty")).assertIsDisplayed()
+        compose.onNodeWithTag(MailboxesTags.folderMenu("delete")).assertDoesNotExist()
+        compose.onNodeWithTag(MailboxesTags.folderMenu("mark-all-read")).performClick()
+
+        compose.onNodeWithTag(MailboxesTags.folder(custom.id)).performTouchInput { longClick() }
+        compose.onNodeWithTag(MailboxesTags.folderMenu("delete")).performClick()
+
+        assertEquals(listOf("read:${inbox.displayName}", "delete:${custom.displayName}"), opened)
+    }
+
+    @Test
+    fun aPlainTapStillOpensTheFolderAndNoMenuExistsWithoutCommands() {
+        val state = fixtureState()
+        show(state)
+        val inbox = state.accountSections.first().folders.first()
+
+        compose.onNodeWithTag(MailboxesTags.folder(inbox.id)).performTouchInput { longClick() }
+        compose.onNodeWithTag(MailboxesTags.folderMenu("mark-all-read")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aLongPressOnAnAccountHeaderOffersANewFolder() {
+        val state = fixtureState()
+        show(state, folderCommands = commands())
+        val section = state.accountSections.first()
+
+        compose.onNodeWithTag(MailboxesTags.header(section.collapseKey)).performTouchInput { longClick() }
+        compose.onNodeWithTag(MailboxesTags.ACCOUNT_NEW_FOLDER).performClick()
+
+        assertEquals(listOf("new:${section.id}"), opened)
     }
 }

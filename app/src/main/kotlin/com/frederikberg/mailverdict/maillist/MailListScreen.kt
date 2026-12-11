@@ -99,6 +99,8 @@ object MailListTags {
     const val STOP_SELECTING = "maillist-stop-selecting"
     const val EMPTY = "maillist-empty"
     const val SELECTION_MENU = "maillist-selection-menu"
+    const val MARK_ALL_READ = "maillist-mark-all-read"
+    const val EMPTY_FOLDER = "maillist-empty-folder"
 
     fun row(id: String) = "mail:$id"
 
@@ -179,6 +181,8 @@ fun MailListScreen(
     actions: ListActions = ListActions.None,
     /** A new message, written from this list; null where the list offers none. */
     onCompose: (() -> Unit)? = null,
+    /** Entries below the grouping toggle in the More menu; [close] closes the menu. */
+    moreMenu: @Composable (close: () -> Unit) -> Unit = {},
 ) {
     val metrics = rememberRowMetrics()
     val scope = rememberCoroutineScope()
@@ -202,7 +206,7 @@ fun MailListScreen(
             if (state.isSelecting) {
                 SelectionBar(state.selectedIds.size, onSelectLoaded, onStopSelecting, selectionActions)
             } else {
-                ListBar(title, state, actions.attention, onBack, onUnreadOnly, onThreaded)
+                ListBar(title, state, actions.attention, onBack, onUnreadOnly, onThreaded, moreMenu)
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -332,6 +336,7 @@ private fun ListBar(
     onBack: () -> Unit,
     onUnreadOnly: (Boolean) -> Unit,
     onThreaded: (Boolean) -> Unit,
+    moreMenu: @Composable (close: () -> Unit) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     TopAppBar(
@@ -384,6 +389,7 @@ private fun ListBar(
                         },
                         modifier = Modifier.testTag(MailListTags.THREADED),
                     )
+                    moreMenu { menu = false }
                 }
             }
         },

@@ -4,6 +4,8 @@ import com.frederikberg.mailverdict.contract.AccountCreateRequest
 import com.frederikberg.mailverdict.contract.AccountUpdateRequest
 import com.frederikberg.mailverdict.contract.BulkActionKind
 import com.frederikberg.mailverdict.contract.BulkActionRequest
+import com.frederikberg.mailverdict.contract.BulkScopeFilter
+import com.frederikberg.mailverdict.contract.FolderCreateRequest
 import com.frederikberg.mailverdict.contract.IdentityCreate
 import com.frederikberg.mailverdict.contract.IdentityUpdate
 import com.frederikberg.mailverdict.contract.MessageActionKind
@@ -115,6 +117,9 @@ class RoutesTest {
             )
         }
         call { api.performBulkAction(id, BulkActionRequest(BulkActionKind.Archive, ids = listOf(id))) }
+        call { api.mintSelection(id, id, BulkScopeFilter.All) }
+        call { api.createFolder(id, FolderCreateRequest("Projects", parentId = id)) }
+        call { api.deleteFolder(id, 4) }
         call { api.sendSpamFeedback(id, id, isSpam = true) }
         call {
             api.search(

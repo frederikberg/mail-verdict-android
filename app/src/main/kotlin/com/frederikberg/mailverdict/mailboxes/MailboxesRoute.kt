@@ -10,12 +10,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesStore
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
 import kotlinx.coroutines.launch
+
+private fun MailboxesFolderRow.target() = FolderTarget(accountId, id, displayName, totalCount)
 
 /**
  * The overview wired to its store: one store per connection, live while the screen is on, health
@@ -40,6 +43,7 @@ fun MailboxesRoute(
                 it.follow(connection.liveEventHub.events, connection.liveEventHub.pathRestored)
             }
         }
+    val folders = rememberFolderActionsHost(remember(connection) { FolderActions(connection.api) }) { store.load() }
     val state by store.state.collectAsState()
     val reachability by connection.reachability.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
@@ -71,5 +75,14 @@ fun MailboxesRoute(
         onOpenAlerts = onOpenAlerts,
         onOpenAccounts = onOpenAccounts,
         entries = entries,
+        folderCommands =
+            FolderCommands(
+                markAllRead = { folders.markAllAsRead(it.target()) },
+                empty = { folders.askEmpty(it.target()) },
+                newInside = { folders.askNew(it.accountId, it.id) },
+                delete = { folders.askDelete(it.target()) },
+                newFolder = { folders.askNew(it, null) },
+            ),
     )
+    folders.Dialogs()
 }
