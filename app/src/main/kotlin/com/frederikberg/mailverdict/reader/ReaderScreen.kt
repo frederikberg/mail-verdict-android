@@ -10,17 +10,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -33,6 +41,8 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,15 +52,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
@@ -61,7 +77,9 @@ import com.frederikberg.mailverdict.actions.CollectQueueNotices
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
+import com.frederikberg.mailverdict.kit.calendar.InvitationCard
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
+import com.frederikberg.mailverdict.kit.reader.Canvas
 import com.frederikberg.mailverdict.kit.reader.PlainBody
 import com.frederikberg.mailverdict.kit.reader.PlainText
 import com.frederikberg.mailverdict.kit.reader.ReaderAttachment
@@ -70,6 +88,7 @@ import com.frederikberg.mailverdict.kit.reader.ReaderDocument
 import com.frederikberg.mailverdict.kit.reader.ReaderMessage
 import com.frederikberg.mailverdict.kit.reader.ReaderPhase
 import com.frederikberg.mailverdict.kit.reader.ReaderState
+import com.frederikberg.mailverdict.kit.reader.TextFind
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
@@ -78,6 +97,17 @@ object ReaderTags {
     const val RETRY = "reader-retry"
     const val LIST = "reader-list"
     const val MENU = "reader-menu"
+    const val PAGER = "reader-pager"
+    const val PREVIOUS = "reader-previous"
+    const val NEXT = "reader-next"
+    const val LOADING_MORE = "reader-loading-more"
+    const val FIND = "reader-find"
+    const val FIND_FIELD = "reader-find-field"
+    const val FIND_COUNT = "reader-find-count"
+    const val FIND_NEXT = "reader-find-next"
+    const val FIND_PREVIOUS = "reader-find-previous"
+    const val FIND_CLOSE = "reader-find-close"
+    const val CANVAS = "reader-canvas"
 
     fun message(id: String) = "reader-message:$id"
 
@@ -91,6 +121,8 @@ object ReaderTags {
 
     fun body(id: String) = "reader-body:$id"
 
+    fun page(id: String) = "reader-page:$id"
+
     fun answer(
         action: UiAction,
         id: String,
@@ -98,8 +130,10 @@ object ReaderTags {
 }
 
 /**
- * A conversation, newest message first. Only the opened message starts expanded; every other is a
- * header of one fixed height, so nothing above the message being read changes size while it loads.
+ * A conversation, newest message first, under a top bar for the message being read. With [pager] the
+ * body is the list's messages one page each, swiped sideways; without it, the one conversation in
+ * [state]. Only the opened message starts expanded; every other is a header of one fixed height, so
+ * nothing above the message being read changes size while it loads.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,6 +149,9 @@ fun ReaderScreen(
     onOpenAttachment: (ReaderMessage, ReaderAttachment) -> Unit,
     onDismissNotice: () -> Unit,
     actions: ReaderActions = ReaderActions.None,
+    tools: ReaderTools = ReaderTools.None,
+    extras: PageExtras = PageExtras(),
+    pager: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val snackbar = remember { SnackbarHostState() }
     CollectQueueNotices(actions.notices, snackbar, actions.onUndo, actions.onRetryAction)
@@ -126,27 +163,18 @@ fun ReaderScreen(
     }
     Scaffold(
         topBar = {
+            val find = tools.find
             TopAppBar(
-                title = {},
+                title = { if (find != null) FindField(find) },
                 actions = {
-                    if (state.phase == ReaderPhase.Loaded && actions.groups.isNotEmpty()) {
-                        var open by remember { mutableStateOf(false) }
-                        Box {
-                            IconButton(onClick = { open = true }, modifier = Modifier.testTag(ReaderTags.MENU)) {
-                                Icon(
-                                    Icons.Default.MoreVert,
-                                    contentDescription = stringResource(R.string.maillist_more),
-                                )
-                            }
-                            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                                ActionMenuItems(
-                                    groups = actions.groups,
-                                    onAction = {
-                                        open = false
-                                        actions.onAction(it)
-                                    },
-                                )
-                            }
+                    if (find != null) {
+                        FindControls(find)
+                    } else {
+                        tools.paging?.let { PagingButtons(it) }
+                        if (state.phase == ReaderPhase.Loaded &&
+                            (actions.groups.isNotEmpty() || tools.hasMenuEntries)
+                        ) {
+                            ReaderMenu(actions, tools)
                         }
                     }
                 },
@@ -160,50 +188,215 @@ fun ReaderScreen(
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (val phase = state.phase) {
-                ReaderPhase.Loading ->
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-                is ReaderPhase.Failed ->
-                    Column(
-                        Modifier.fillMaxSize().padding(24.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            stringResource(R.string.reader_failed, phase.message),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                        Spacer(Modifier.height(16.dp))
-                        Button(onClick = onRetry, modifier = Modifier.testTag(ReaderTags.RETRY)) {
-                            Text(stringResource(R.string.reader_retry))
-                        }
-                    }
-                ReaderPhase.Loaded ->
-                    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(ReaderTags.LIST)) {
-                        Text(
-                            state.subject.ifEmpty { stringResource(R.string.reader_no_subject) },
-                            style = MaterialTheme.typography.titleLarge,
-                            maxLines = SUBJECT_LINES,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
-                        state.messages.forEach { message ->
-                            MessageCard(
-                                message = message,
-                                expanded = message.id in state.expandedIds,
-                                fullBody = message.id in state.fullBodyIds,
-                                web = web,
-                                onToggle = { onToggle(message.id) },
-                                onShowImages = { onShowImages(message.id) },
-                                onShowFullBody = { onShowFullBody(message.id) },
-                                onOpenAttachment = { onOpenAttachment(message, it) },
-                                answers = actions.answers(message.id),
-                                onAnswer = { actions.onAnswer(it, message.id) },
-                            )
-                        }
-                    }
+            if (pager != null) {
+                pager(Modifier.fillMaxSize())
+            } else {
+                ReaderPage(
+                    state,
+                    web,
+                    onRetry,
+                    onToggle,
+                    onShowImages,
+                    onShowFullBody,
+                    onOpenAttachment,
+                    actions.answers,
+                    actions.onAnswer,
+                    extras,
+                )
             }
             if (offline != null) OfflineCapsule(offline, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
+        }
+    }
+}
+
+@Composable
+private fun PagingButtons(paging: ReaderPaging) {
+    IconButton(onClick = paging.onNewer, enabled = paging.hasNewer, modifier = Modifier.testTag(ReaderTags.PREVIOUS)) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, contentDescription = stringResource(R.string.reader_previous))
+    }
+    IconButton(onClick = paging.onOlder, enabled = paging.hasOlder, modifier = Modifier.testTag(ReaderTags.NEXT)) {
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.reader_next))
+    }
+}
+
+/** The shared message actions, then what only the reader offers: find and the canvas. */
+@Composable
+private fun ReaderMenu(
+    actions: ReaderActions,
+    tools: ReaderTools,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.testTag(ReaderTags.MENU)) {
+            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.maillist_more))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            ActionMenuItems(
+                groups = actions.groups,
+                onAction = {
+                    open = false
+                    actions.onAction(it)
+                },
+            )
+            if (tools.hasMenuEntries) HorizontalDivider()
+            tools.onFind?.let { onFind ->
+                Entry(stringResource(R.string.reader_find), ReaderTags.FIND) {
+                    open = false
+                    onFind()
+                }
+            }
+            tools.canvasTarget?.let { target ->
+                val label =
+                    if (target ==
+                        Canvas.Dark
+                    ) {
+                        R.string.reader_dark_background
+                    } else {
+                        R.string.reader_light_background
+                    }
+                Entry(stringResource(label), ReaderTags.CANVAS) {
+                    open = false
+                    tools.onToggleCanvas()
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Entry(
+    label: String,
+    tag: String,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(text = { Text(label) }, onClick = onClick, modifier = Modifier.testTag(tag))
+}
+
+@Composable
+private fun FindField(find: FindBar) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    TextField(
+        value = find.query,
+        onValueChange = find.onQuery,
+        placeholder = { Text(stringResource(R.string.reader_find_hint)) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { find.onStep(1) }),
+        colors =
+            TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+            ),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(ReaderTags.FIND_FIELD),
+    )
+}
+
+@Composable
+private fun FindControls(find: FindBar) {
+    TextFind.label(find.query, find.index, find.count)?.let {
+        Text(
+            it,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.testTag(ReaderTags.FIND_COUNT),
+        )
+    }
+    IconButton(onClick = {
+        find.onStep(-1)
+    }, enabled = find.count > 1, modifier = Modifier.testTag(ReaderTags.FIND_PREVIOUS)) {
+        Icon(Icons.Default.KeyboardArrowUp, contentDescription = stringResource(R.string.reader_find_previous))
+    }
+    IconButton(
+        onClick = { find.onStep(1) },
+        enabled = find.count > 1,
+        modifier = Modifier.testTag(ReaderTags.FIND_NEXT),
+    ) {
+        Icon(Icons.Default.KeyboardArrowDown, contentDescription = stringResource(R.string.reader_find_next))
+    }
+    IconButton(onClick = find.onClose, modifier = Modifier.testTag(ReaderTags.FIND_CLOSE)) {
+        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.reader_find_close))
+    }
+}
+
+/** The page shown while the list's next page loads, beside the last loaded message. */
+@Composable
+fun LoadingMorePage(modifier: Modifier = Modifier) {
+    Column(
+        modifier.fillMaxSize().testTag(ReaderTags.LOADING_MORE),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        CircularProgressIndicator()
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(R.string.reader_loading_more), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** One conversation: what a page of the reader shows. */
+@Composable
+fun ReaderPage(
+    state: ReaderState,
+    web: MessageWebContext,
+    onRetry: () -> Unit,
+    onToggle: (String) -> Unit,
+    onShowImages: (String) -> Unit,
+    onShowFullBody: (String) -> Unit,
+    onOpenAttachment: (ReaderMessage, ReaderAttachment) -> Unit,
+    answers: (String) -> ActionGroup? = { null },
+    onAnswer: (UiAction, String) -> Unit = { _, _ -> },
+    extras: PageExtras = PageExtras(),
+    modifier: Modifier = Modifier,
+) {
+    Box(modifier.fillMaxSize()) {
+        when (val phase = state.phase) {
+            ReaderPhase.Loading ->
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            is ReaderPhase.Failed ->
+                Column(
+                    Modifier.fillMaxSize().padding(24.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        stringResource(R.string.reader_failed, phase.message),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Button(onClick = onRetry, modifier = Modifier.testTag(ReaderTags.RETRY)) {
+                        Text(stringResource(R.string.reader_retry))
+                    }
+                }
+            ReaderPhase.Loaded ->
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(ReaderTags.LIST)) {
+                    Text(
+                        state.subject.ifEmpty { stringResource(R.string.reader_no_subject) },
+                        style = MaterialTheme.typography.titleLarge,
+                        maxLines = SUBJECT_LINES,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    )
+                    state.messages.forEach { message ->
+                        MessageCard(
+                            message = message,
+                            expanded = message.id in state.expandedIds,
+                            fullBody = message.id in state.fullBodyIds,
+                            web = web,
+                            onToggle = { onToggle(message.id) },
+                            onShowImages = { onShowImages(message.id) },
+                            onShowFullBody = { onShowFullBody(message.id) },
+                            onOpenAttachment = { onOpenAttachment(message, it) },
+                            answers = answers(message.id),
+                            onAnswer = { onAnswer(it, message.id) },
+                            invitation = extras.invitations[message.id],
+                            invitationCallbacks = { extras.invitationCallbacks(message.id) },
+                            canvas = extras.canvas[message.id],
+                            find = extras.find.takeIf { message.id == state.openedId },
+                            onFindCount = extras.onFindCount,
+                        )
+                    }
+                }
         }
     }
 }
@@ -223,6 +416,11 @@ private fun MessageCard(
     onOpenAttachment: (ReaderAttachment) -> Unit,
     answers: ActionGroup? = null,
     onAnswer: (UiAction) -> Unit = {},
+    invitation: InvitationCard? = null,
+    invitationCallbacks: () -> InvitationCallbacks = { InvitationCallbacks() },
+    canvas: Canvas? = null,
+    find: FindQuery? = null,
+    onFindCount: (Int) -> Unit = {},
 ) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().testTag(ReaderTags.message(message.id))) {
@@ -295,8 +493,9 @@ private fun MessageCard(
         }
         if (expanded) {
             Banners(message)
+            invitation?.let { InvitationCardView(it, invitationCallbacks()) }
             message.attachments.forEach { AttachmentRow(it, onClick = { onOpenAttachment(it) }) }
-            Body(message, fullBody, web, onShowImages, onShowFullBody)
+            Body(message, fullBody, web, onShowImages, onShowFullBody, canvas, find, onFindCount)
             answers?.let { Answers(it, message.id, onAnswer) }
             Spacer(Modifier.height(12.dp))
         }
@@ -396,6 +595,9 @@ private fun Body(
     web: MessageWebContext,
     onShowImages: () -> Unit,
     onShowFullBody: () -> Unit,
+    canvas: Canvas?,
+    find: FindQuery?,
+    onFindCount: (Int) -> Unit,
 ) {
     when (val body = message.body) {
         is ReaderBody.Html -> {
@@ -412,21 +614,58 @@ private fun Body(
                 }
             }
             val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            val page = remember(body.html, dark) { ReaderDocument.page(body.html, dark) }
+            val page =
+                remember(body.html, dark, canvas) {
+                    if (canvas !=
+                        null
+                    ) {
+                        ReaderDocument.page(body.html, dark, canvas)
+                    } else {
+                        ReaderDocument.page(body.html, dark)
+                    }
+                }
             MessageWebView(
                 page,
                 remoteImages = message.imagesLoaded,
                 context = web,
+                find = find,
+                onFindCount = onFindCount,
                 modifier = Modifier.fillMaxWidth().testTag(ReaderTags.body(message.id)),
             )
         }
         is ReaderBody.Text -> {
             val shown = if (fullBody) remember(body.raw) { PlainText.prepare(body.raw, body.raw.length) } else body.body
+            val matches =
+                remember(shown.text, find?.query) { find?.let { TextFind.matches(shown.text, it.query) }.orEmpty() }
+            LaunchedEffect(find?.query, matches.size) { if (find != null) onFindCount(matches.size) }
+            val active = find?.let { matches.getOrNull(Math.floorMod(it.index, matches.size.coerceAtLeast(1))) }
+            val reveal = remember { BringIntoViewRequester() }
+            var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+            LaunchedEffect(active, layout) {
+                val range = active ?: return@LaunchedEffect
+                val text = layout ?: return@LaunchedEffect
+                if (range.first >= text.layoutInput.text.length) return@LaunchedEffect
+                val box = text.getBoundingBox(range.first)
+                reveal.bringIntoView(
+                    Rect(
+                        0f,
+                        box.top - box.height * 3,
+                        text.size.width.toFloat(),
+                        box.bottom + box.height * 3,
+                    ),
+                )
+            }
             SelectionContainer {
                 Text(
-                    linked(shown),
+                    linked(shown, matches, active),
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).testTag(ReaderTags.body(message.id)),
+                    onTextLayout = { layout = it },
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                            .bringIntoViewRequester(reveal)
+                            .testTag(ReaderTags.body(message.id)),
                 )
             }
             if (body.body.truncated && !fullBody) {
@@ -453,10 +692,17 @@ private fun Body(
     }
 }
 
+/** Links and find matches drawn as spans over the same text: both are paint only, so the text measures the same with them. */
 @Composable
-private fun linked(body: PlainBody): AnnotatedString {
+private fun linked(
+    body: PlainBody,
+    matches: List<IntRange>,
+    active: IntRange?,
+): AnnotatedString {
     val color = MaterialTheme.colorScheme.primary
-    return remember(body, color) {
+    val match = MaterialTheme.colorScheme.tertiaryContainer
+    val current = Color(0xFFFFB020)
+    return remember(body, color, matches, active) {
         buildAnnotatedString {
             var at = 0
             for (link in body.links) {
@@ -472,6 +718,9 @@ private fun linked(body: PlainBody): AnnotatedString {
                 at = link.end
             }
             append(body.text.substring(at))
+            for (range in matches) {
+                addStyle(SpanStyle(background = if (range == active) current else match), range.first, range.last + 1)
+            }
         }
     }
 }
@@ -491,3 +740,55 @@ class ReaderActions(
         val None = ReaderActions(emptyFlow(), emptyList(), {}, {}, {})
     }
 }
+
+/** The previous and next message of the list the reader pages through. */
+class ReaderPaging(
+    val hasNewer: Boolean,
+    val hasOlder: Boolean,
+    val onNewer: () -> Unit,
+    val onOlder: () -> Unit,
+)
+
+/** The find bar while it is open. */
+class FindBar(
+    val query: String,
+    val index: Int,
+    val count: Int,
+    val onQuery: (String) -> Unit,
+    /** +1 to the next match, -1 to the previous one. */
+    val onStep: (Int) -> Unit,
+    val onClose: () -> Unit,
+)
+
+/** What the reader offers beyond the shared message actions. */
+class ReaderTools(
+    val paging: ReaderPaging? = null,
+    /** Non-null while the find bar is open. */
+    val find: FindBar? = null,
+    val onFind: (() -> Unit)? = null,
+    /** The canvas the toggle switches the opened message to; null when its body is not HTML. */
+    val canvasTarget: Canvas? = null,
+    val onToggleCanvas: () -> Unit = {},
+) {
+    val hasMenuEntries: Boolean get() = onFind != null || canvasTarget != null
+
+    companion object {
+        val None = ReaderTools()
+    }
+}
+
+/** The active search in the opened message: [index] counts from the first match and wraps. */
+data class FindQuery(
+    val query: String,
+    val index: Int,
+)
+
+/** Per-message additions to a page: invitation cards, canvas choices and the find highlight. */
+class PageExtras(
+    val invitations: Map<String, InvitationCard> = emptyMap(),
+    val invitationCallbacks: (String) -> InvitationCallbacks = { InvitationCallbacks() },
+    val canvas: Map<String, Canvas> = emptyMap(),
+    /** Applied to the conversation's opened message only. */
+    val find: FindQuery? = null,
+    val onFindCount: (Int) -> Unit = {},
+)

@@ -14,6 +14,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   New folder…. Emptying and deleting name the count first and cannot be undone.
 - The glacier is a target in the Move picker, confirmed first because the message then leaves the mail
   server for good; a move into it offers no Undo.
+- Calendar invitations in the reader: a card with the event's time, place, organizer and calendar
+  colour; Accept, Tentative and Decline with a confirmation showing the reply mail before it goes out
+  (or "Don't send" to answer only in your own calendar), a note to the organizer, Send Again after a
+  reply could not be delivered, Add to Calendar with "Always use this calendar", the review of a
+  change or cancellation that claims to come from the organizer, and an event details sheet with the
+  join button for a video meeting, the repeat rule as a sentence and the attendees' answers.
+- Swiping sideways in the reader moves to the newer or older message of the list it was opened from,
+  also from a notification; the arrows in the top bar do the same. Archiving, deleting or moving the
+  message moves on to the next one, and only the message settled on is marked read.
+- Find in message, with the number of matches and next and previous.
+- Dark background / Light background in the reader's menu switches one HTML message's canvas, and the
+  choice is kept for that message.
+- Phone numbers in a message's text are links that open the dialer with the number filled in; an
+  `sms:` link opens the messaging app.
 
 ### Changed
 
@@ -30,6 +44,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   content id; a tap on one sizes it (small, medium, large, full width) or removes it. Pasted HTML
   keeps its lists, emphasis and links, and its embedded images become inline images. Undo send gives
   a pasted image back to the body, and the recovery snapshot keeps formatting and images.
+
+### Fixed
+
+- Opening a message from the list marks it read, and the reader's menu actions (archive, delete, move,
+  mark unread) reach the server again.
 
 ## [0.4.1] - 2026-12-05
 

@@ -31,13 +31,20 @@ object PlainText {
         return PlainBody(text, links(text), truncated)
     }
 
-    /** Links stop before trailing punctuation, which belongs to the sentence. */
-    fun links(text: String): List<LinkSpan> =
-        url
-            .findAll(text)
-            .map { match ->
-                var end = match.range.last + 1
-                while (end > match.range.first + 1 && text[end - 1] in TRAILING) end--
-                LinkSpan(match.range.first, end, text.substring(match.range.first, end))
-            }.toList()
+    /** Web links and phone numbers, in reading order. Web links stop before trailing punctuation, which belongs to the sentence. */
+    fun links(text: String): List<LinkSpan> {
+        val web =
+            url
+                .findAll(text)
+                .map { match ->
+                    var end = match.range.last + 1
+                    while (end > match.range.first + 1 && text[end - 1] in TRAILING) end--
+                    LinkSpan(match.range.first, end, text.substring(match.range.first, end))
+                }.toList()
+        val phones =
+            PhoneNumbers.find(text).filter { phone ->
+                web.none { phone.start < it.end && it.start < phone.end }
+            }
+        return (web + phones).sortedBy { it.start }
+    }
 }

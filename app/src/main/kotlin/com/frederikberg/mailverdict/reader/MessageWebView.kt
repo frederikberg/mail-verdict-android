@@ -32,7 +32,9 @@ class MessageWebContext(
  * One message body in a web view with page script off. Every request the page makes goes through
  * [ReaderRequestPolicy]: inline attachments are fetched by the app with its credential, remote
  * content is answered empty unless the person asked for images (and then only images), and a tapped
- * link leaves through [MessageWebContext.onNavigate] instead of navigating the page.
+ * link leaves through [MessageWebContext.onNavigate] instead of navigating the page. [find] highlights
+ * a search in the page with the web view's own find, which needs no page script; the number of matches
+ * comes back through [onFindCount].
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -41,10 +43,15 @@ fun MessageWebView(
     remoteImages: Boolean,
     context: MessageWebContext,
     modifier: Modifier = Modifier,
+    find: FindQuery? = null,
+    onFindCount: (Int) -> Unit = {},
 ) {
     val client = remember { MessageWebViewClient() }
     client.context = context
     client.remoteImages = remoteImages
+    val search = remember { FindState() }
+    search.onCount = onFindCount
+    client.onPageFinished = search::pageFinished
     AndroidView(
         modifier = modifier,
         factory = { android ->
@@ -65,6 +72,7 @@ fun MessageWebView(
                     cacheMode = WebSettings.LOAD_NO_CACHE
                 }
                 webViewClient = client
+                setFindListener { _, count, done -> if (done) search.onCount(count) }
             }
         },
         update = { view ->
@@ -72,16 +80,60 @@ fun MessageWebView(
             if (view.tag != key) {
                 view.tag = key
                 view.setBackgroundColor(Color.parseColor(page.canvas.background))
+                search.loading = true
                 view.loadDataWithBaseURL(context.serverUrl, page.html, "text/html", "utf-8", null)
             }
+            search.apply(view, find)
         },
         onRelease = { it.destroy() },
     )
 }
 
+/** Which search the web view is showing, so a recomposition only moves the highlight when the search did. */
+private class FindState {
+    var query: String? = null
+    var index = 0
+    var onCount: (Int) -> Unit = {}
+
+    /** A page being loaded has nothing to search yet; the search runs once it has finished. */
+    var loading = false
+
+    fun pageFinished(view: WebView) {
+        loading = false
+        query?.let(view::findAllAsync)
+        index = 0
+    }
+
+    fun apply(
+        view: WebView,
+        find: FindQuery?,
+    ) {
+        val wanted = find?.query?.trim()?.takeIf { it.isNotEmpty() }
+        if (loading) {
+            query = wanted
+            index = find?.index ?: 0
+        } else if (wanted != query) {
+            query = wanted
+            index = find?.index ?: 0
+            if (wanted == null) view.clearMatches() else view.findAllAsync(wanted)
+        } else if (find != null && wanted != null && find.index != index) {
+            view.findNext(find.index > index)
+            index = find.index
+        }
+    }
+}
+
 private class MessageWebViewClient : WebViewClient() {
     lateinit var context: MessageWebContext
     var remoteImages: Boolean = false
+    var onPageFinished: (WebView) -> Unit = {}
+
+    override fun onPageFinished(
+        view: WebView,
+        url: String?,
+    ) {
+        onPageFinished(view)
+    }
 
     override fun shouldInterceptRequest(
         view: WebView,

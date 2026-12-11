@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reader_previous">Previous message</string>
+    <string name="reader_next">Next message</string>
+    <string name="reader_loading_more">Loading more messages…</string>
+    <string name="reader_find">Find in message</string>
+    <string name="reader_find_hint">Find in message</string>
+    <string name="reader_find_previous">Previous match</string>
+    <string name="reader_find_next">Next match</string>
+    <string name="reader_find_close">Close find</string>
+    <string name="reader_dark_background">Dark background</string>
+    <string name="reader_light_background">Light background</string>
+
+    <string name="invitation_event_details">Event details</string>
+    <string name="invitation_when">When</string>
+    <string name="invitation_time_zone">Time zone</string>
+    <string name="invitation_location">Location</string>
+    <string name="invitation_organizer">Organizer</string>
+    <string name="invitation_attendees">Attendees</string>
+    <string name="invitation_calendar">Calendar</string>
+    <string name="invitation_notes">Notes</string>
+    <string name="invitation_done">Done</string>
+    <string name="invitation_add_to">Add to calendar</string>
+    <string name="invitation_note_title">Note to the organizer</string>
+    <string name="invitation_note_hint">Sent with your next reply.</string>
+    <string name="invitation_note">Note</string>
+    <string name="invitation_save">Save</string>
+    <string name="invitation_cancel">Cancel</string>
+    <string name="invitation_reply_mail">Mail</string>
+    <string name="invitation_reply_note">Note to the organizer (optional)</string>
+    <string name="invitation_send_reply">Send reply</string>
+    <string name="invitation_dont_send">Don\'t send</string>
+    <string name="invitation_dont_send_explained">Don\'t send marks your answer in your own calendar; the organizer is not told.</string>
+    <string name="invitation_claimed">Claims to be from %1$s</string>
+    <string name="invitation_actual">Actually sent from %1$s</string>
+    <string name="invitation_load_failed">Could not load the event: %1$s</string>
+</resources>

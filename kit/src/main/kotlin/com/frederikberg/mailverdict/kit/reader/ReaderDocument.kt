@@ -2,6 +2,8 @@ package com.frederikberg.mailverdict.kit.reader
 
 import org.jsoup.Jsoup
 import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
 
 /** Which canvas a message body renders on. */
 enum class Canvas(
@@ -21,7 +23,8 @@ data class ReaderPage(
 /**
  * Builds the document a message body is shown in. The server has already sanitized the HTML, so this
  * adds only what presentation needs: a canvas chosen for the theme, a stylesheet that keeps images and
- * tables inside the screen, and the first reply quote folded behind a toggle that needs no script.
+ * tables inside the screen, the first reply quote folded behind a toggle that needs no script, and
+ * phone numbers in the text made into `tel:` links.
  */
 object ReaderDocument {
     private val darkModeMedia = Regex("""@media[^{]*prefers-color-scheme\s*:\s*dark""", RegexOption.IGNORE_CASE)
@@ -53,7 +56,7 @@ object ReaderDocument {
         darkTheme: Boolean,
         canvas: Canvas = pickCanvas(bodyHtml, darkTheme),
     ): ReaderPage {
-        val body = collapseReplyQuote(bodyHtml)
+        val body = linkPhoneNumbers(collapseReplyQuote(bodyHtml))
         val html =
             "<!doctype html><html><head><meta charset=\"utf-8\">" +
                 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
@@ -79,6 +82,45 @@ object ReaderDocument {
         val details = quote.previousElementSibling() ?: return html
         details.appendChild(quote)
         return document.body().html()
+    }
+
+    /** Text never inside a link already, a script or a stylesheet. */
+    private val skippedParents = setOf("a", "script", "style", "title", "textarea")
+
+    /** Wraps each phone number of the body's text in a `tel:` link; the markup around it is left as the server sent it. */
+    fun linkPhoneNumbers(html: String): String {
+        if (html.count(Char::isDigit) < 7) return html
+        val document = Jsoup.parseBodyFragment(html)
+        document.outputSettings().prettyPrint(false)
+        val texts = mutableListOf<TextNode>()
+        document.body().traverse { node: Node, _: Int ->
+            if (node is TextNode && !node.insideSkipped()) texts += node
+        }
+        var changed = false
+        for (node in texts) {
+            val text = node.wholeText
+            val phones = PhoneNumbers.find(text)
+            if (phones.isEmpty()) continue
+            changed = true
+            var at = 0
+            for (phone in phones) {
+                if (phone.start > at) node.before(TextNode(text.substring(at, phone.start)))
+                node.before(Element("a").attr("href", phone.url).appendText(text.substring(phone.start, phone.end)))
+                at = phone.end
+            }
+            if (at < text.length) node.before(TextNode(text.substring(at)))
+            node.remove()
+        }
+        return if (changed) document.body().html() else html
+    }
+
+    private fun Node.insideSkipped(): Boolean {
+        var parent = parentNode()
+        while (parent != null) {
+            if (parent is Element && parent.normalName() in skippedParents) return true
+            parent = parent.parentNode()
+        }
+        return false
     }
 
     private fun isReplyQuote(
