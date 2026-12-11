@@ -265,7 +265,7 @@ class ActionsScreenTest {
         )
 
     @Test
-    fun theMovePickerListsFoldersRecentFirstWithoutTheCurrentOneOrTheGlacierAndFiltersAsTyped() {
+    fun theMovePickerListsFoldersRecentFirstWithoutTheCurrentOneAndFiltersAsTyped() {
         val targets = MovePicker.targets("a1", order)
         val picked = mutableListOf<String>()
         compose.setContent {
@@ -278,12 +278,38 @@ class ActionsScreenTest {
         }
         compose.onNodeWithTag(ActionTags.target("receipts")).assertIsDisplayed()
         compose.onNodeWithTag(ActionTags.target("inbox")).assertDoesNotExistCompat()
-        compose.onNodeWithTag(ActionTags.target("glacier")).assertDoesNotExistCompat()
+        compose.onNodeWithTag(ActionTags.target("glacier")).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/move-picker.png")
         compose.onNodeWithTag(ActionTags.MOVE_FIELD).performTextInput("proj")
         compose.onNodeWithTag(ActionTags.target("receipts")).assertDoesNotExistCompat()
         compose.onNodeWithTag(ActionTags.target("projects")).performClick()
         assertEquals(listOf("projects"), picked)
+    }
+
+    @Test
+    fun theGlacierIsConfirmedBeforeAMoveIsPicked() {
+        val picked = mutableListOf<String>()
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                MovePickerSheet(
+                    MovePicker.targets("a1", order),
+                    excludingFolderIds = emptySet(),
+                    recentIds = emptyList(),
+                    onPick = { picked += it.folderId },
+                    onDismiss = {},
+                    count = 3,
+                )
+            }
+        }
+        compose.onNodeWithTag(ActionTags.target("glacier")).performClick()
+        compose.onNodeWithText("Move 3 messages to Glacier?").assertIsDisplayed()
+        assertEquals(emptyList<String>(), picked)
+        compose.onNodeWithTag(ActionTags.CANCEL_GLACIER).performClick()
+        assertEquals(emptyList<String>(), picked)
+        compose.onNodeWithTag(ActionTags.target("glacier")).performClick()
+        compose.onNodeWithTag(ActionTags.CONFIRM_GLACIER).performClick()
+        assertEquals(listOf("glacier"), picked)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/glacier-move-confirm.png")
     }
 
     @Test

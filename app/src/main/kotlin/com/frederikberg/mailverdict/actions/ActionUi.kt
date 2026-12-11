@@ -46,6 +46,8 @@ object ActionTags {
     const val MOVE_FIELD = "actions-move-field"
     const val CONFIRM_FOREVER = "actions-confirm-forever"
     const val CANCEL_FOREVER = "actions-cancel-forever"
+    const val CONFIRM_GLACIER = "actions-confirm-glacier"
+    const val CANCEL_GLACIER = "actions-cancel-glacier"
 
     fun menu(action: UiAction) = "action:${action.name}"
 
@@ -59,14 +61,14 @@ fun ActionMenuItems(
     onAction: (UiAction) -> Unit,
     skip: Set<UiAction> = emptySet(),
 ) {
-    val actions = groups.map { group -> group.actions.filter { it !in skip } }.filter { it.isNotEmpty() }
-    actions.forEachIndexed { index, group ->
+    val shown = groups.map { group -> group to group.actions.filter { it !in skip } }.filter { it.second.isNotEmpty() }
+    shown.forEachIndexed { index, (group, actions) ->
         if (index > 0) HorizontalDivider()
-        group.forEach { action ->
+        actions.forEach { action ->
             DropdownMenuItem(
                 text = {
                     Text(
-                        action.title,
+                        group.title(action),
                         color =
                             if (action.isDestructive) {
                                 MaterialTheme.colorScheme.error
@@ -106,6 +108,30 @@ fun ConfirmDeleteForeverDialog(
     )
 }
 
+/** Moving into the glacier takes the messages off the mail server for good: asked first, and there is no Undo. */
+@Composable
+fun ConfirmGlacierMoveDialog(
+    count: Int,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(pluralStringResource(R.plurals.actions_glacier_move_title, count, count)) },
+        text = { Text(pluralStringResource(R.plurals.actions_glacier_move_text, count, count)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm, modifier = Modifier.testTag(ActionTags.CONFIRM_GLACIER)) {
+                Text(stringResource(R.string.actions_glacier_move_confirm), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss, modifier = Modifier.testTag(ActionTags.CANCEL_GLACIER)) {
+                Text(stringResource(R.string.actions_cancel))
+            }
+        },
+    )
+}
+
 /** The folders a move can go to, most recent first, filtered as the person types; [targets] null while they load. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -115,8 +141,14 @@ fun MovePickerSheet(
     recentIds: List<String>,
     onPick: (MoveTarget) -> Unit,
     onDismiss: () -> Unit,
+    /** How many messages the move takes along, for the glacier's confirmation. */
+    count: Int = 1,
 ) {
     var query by remember { mutableStateOf("") }
+    var glacier by remember { mutableStateOf<MoveTarget?>(null) }
+    glacier?.let { target ->
+        ConfirmGlacierMoveDialog(count, onConfirm = { onPick(target) }, onDismiss = { glacier = null })
+    }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
@@ -146,7 +178,7 @@ fun MovePickerSheet(
                                 Modifier
                                     .fillMaxWidth()
                                     .clickable {
-                                        onPick(target)
+                                        if (target.isGlacier) glacier = target else onPick(target)
                                     }.padding(vertical = 14.dp)
                                     .testTag(ActionTags.target(target.folderId)),
                         )

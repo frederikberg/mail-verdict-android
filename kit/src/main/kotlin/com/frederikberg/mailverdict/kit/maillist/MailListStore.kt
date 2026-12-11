@@ -846,11 +846,12 @@ class MailListStore(
     /** The accounts [ids] belong to. */
     fun accountsOf(ids: Set<String>): Set<String> = rowsFor(ids).mapTo(HashSet()) { it.accountId }
 
-    /** Hands [action] on [ids] to the queue, with an Undo offer where the action can be undone, and ends selection. [targetFolderId] names where a move goes. */
+    /** Hands [action] on [ids] to the queue, with an Undo offer where the action can be undone, and ends selection. [targetFolderId] names where a move goes; a move into the glacier ([toGlacier]) has no Undo. */
     fun perform(
         action: UiAction,
         ids: Set<String>,
         targetFolderId: String? = null,
+        toGlacier: Boolean = false,
     ) {
         val queue = actions ?: return
         val rows = rowsFor(ids)
@@ -860,7 +861,9 @@ class MailListStore(
         // The row leaves or changes now, not when the queue's own state next reaches this store's collector.
         synchronized(lock) { rebuildRows() }
         publish()
-        action.action?.let { kind -> TriageRequests.undoNotice(kind, rows.size)?.let { queue.offerUndo(it, queued) } }
+        if (!toGlacier) {
+            action.action?.let { kind -> TriageRequests.undoNotice(kind, rows.size)?.let { queue.offerUndo(it, queued) } }
+        }
         stopSelecting()
     }
 
