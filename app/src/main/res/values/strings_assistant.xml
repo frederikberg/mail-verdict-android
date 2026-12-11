@@ -105,6 +105,8 @@
     <string name="assistant_link_title">Open this address?</string>
     <string name="assistant_link_open">Open</string>
     <string name="assistant_event_all_day">All day</string>
+    <string name="assistant_event_organizer">Organizer</string>
+    <string name="assistant_event_attendees">Guests</string>
     <string name="assistant_sheet_error">Could not load it: %1$s</string>
     <string name="assistant_contact_book">In %1$s</string>
     <string name="assistant_contact_birthday">Birthday %1$s</string>

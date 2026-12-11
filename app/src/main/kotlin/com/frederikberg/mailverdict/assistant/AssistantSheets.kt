@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.Chip
 import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.ItemDetails
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.ZoneId
@@ -43,8 +44,11 @@ object AssistantSheetTags {
 
 /** What a sheet over the chat shows; the chat stays where it was underneath. */
 sealed interface AssistantSheet {
+    /** An event drawn from its chip at once, and from `GET /calendar/events/{id}` once [event] is read. */
     data class Event(
         val chip: Chip,
+        val event: EventInstanceOut? = null,
+        val error: String? = null,
     ) : AssistantSheet
 
     /** A contact read from the server; [contact] and [error] are both null while it loads. */
@@ -73,7 +77,7 @@ fun AssistantSheetView(
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             when (sheet) {
-                is AssistantSheet.Event -> EventSheet(sheet.chip)
+                is AssistantSheet.Event -> EventSheet(sheet)
                 is AssistantSheet.Contact -> ContactSheet(sheet)
                 is AssistantSheet.Details -> DetailsSheet(sheet)
             }
@@ -85,9 +89,10 @@ private val eventTime = DateTimeFormatter.ofPattern("EEE d MMM, HH:mm", Locale.E
 private val eventDay = DateTimeFormatter.ofPattern("EEE d MMM yyyy", Locale.ENGLISH)
 private val eventClock = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
 
-/** The event as its chip carries it: enough for a read-only look without a calendar screen. */
+/** The event as its chip carries it, then its place, organizer and description once read. */
 @Composable
-private fun EventSheet(chip: Chip) {
+private fun EventSheet(sheet: AssistantSheet.Event) {
+    val chip = sheet.chip
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         chip.color?.let(::parseColor)?.let { Box(Modifier.size(12.dp).background(it, CircleShape)) }
         Text(chip.label, style = MaterialTheme.typography.titleLarge)
@@ -108,6 +113,23 @@ private fun EventSheet(chip: Chip) {
     time?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
     chip.detail?.let {
         Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    val event = sheet.event
+    when {
+        sheet.error != null ->
+            Text(stringResource(R.string.assistant_sheet_error, sheet.error), color = MaterialTheme.colorScheme.error)
+        event == null -> CircularProgressIndicator()
+        else -> {
+            event.location?.takeIf { it.isNotBlank() }?.let { Line(null, it) }
+            event.organizer?.let { Line(stringResource(R.string.assistant_event_organizer), it.cn ?: it.email) }
+            if (event.attendees.isNotEmpty()) {
+                Line(
+                    stringResource(R.string.assistant_event_attendees),
+                    event.attendees.joinToString(", ") { it.cn ?: it.email },
+                )
+            }
+            event.description?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+        }
     }
 }
 
