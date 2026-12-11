@@ -27,7 +27,7 @@ class AssistantSettingsScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val saved = mutableListOf<Pair<String, String?>>()
+    private val saved = mutableListOf<Pair<String?, String?>>()
 
     private fun show() {
         val notes =
@@ -51,17 +51,17 @@ class AssistantSettingsScreenTest {
     }
 
     @Test
-    fun savingOnlyYourOwnNotesLeavesWhatTheAssistantNotedToTheServer() {
+    fun eachPartOfTheNotesIsSentOnlyWhenItWasEdited() {
         show()
         compose.onNodeWithTag(AssistantSettingsTags.ASSISTANT_NOTES).assertTextContains("Receipts", substring = true)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_settings_notes.png")
 
         compose.onNodeWithTag(AssistantSettingsTags.NOTES).performTextInput("Tea, not coffee. ")
         compose.onNodeWithTag(AssistantSettingsTags.NOTES_SAVE).performClick()
-        assertEquals(null, saved.last().second)
+        assertEquals("Tea, not coffee. Family is shared with Sam." to null, saved.last())
 
         compose.onNodeWithTag(AssistantSettingsTags.ASSISTANT_NOTES).performTextClearance()
         compose.onNodeWithTag(AssistantSettingsTags.NOTES_SAVE).performClick()
-        assertEquals("", saved.last().second)
+        assertEquals(null to "", saved.last())
     }
 }

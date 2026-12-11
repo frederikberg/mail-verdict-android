@@ -105,9 +105,9 @@ class AssistantSettingsStore(
             outcome
         }
 
-    /** Saves the person's own notes, and what the assistant noted too unless [assistantBody] is null. */
+    /** Saves the part of the notes that is not null: the person's own, what the assistant noted, or both. */
     suspend fun saveNotes(
-        body: String,
+        body: String?,
         assistantBody: String? = null,
     ): WriteOutcome =
         AssistantRefusal.outcome {

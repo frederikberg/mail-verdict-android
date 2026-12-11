@@ -45,12 +45,18 @@ class ListSelection private constructor(
     val predicate: SelectionPredicate?,
     private val included: Set<String>,
     private val excluded: Set<String>,
-    /** Conversations unticked whole, each with how many of its messages the row stood for. */
-    private val excludedThreads: Map<String, Int> = emptyMap(),
+    /** Conversations unticked whole, each with how many of its messages the row stood for and the row's own id. */
+    private val excludedThreads: Map<String, ExcludedThread> = emptyMap(),
 ) {
+    private class ExcludedThread(
+        val messageCount: Int,
+        val rowId: String,
+    )
+
     /** Selected messages: the predicate's count less those unticked, plus those ticked outside it. */
     val count: Int get() =
-        predicate?.let { it.count - excluded.size - excludedThreads.values.sum() + included.size } ?: included.size
+        predicate?.let { it.count - excluded.size - excludedThreads.values.sumOf { it.messageCount } + included.size }
+            ?: included.size
 
     fun isSelected(row: MessageSummary): Boolean =
         when {
@@ -80,7 +86,7 @@ class ListSelection private constructor(
                     included,
                     excluded,
                     if (selected) {
-                        excludedThreads + (row.threadId to (row.threadCount ?: 1))
+                        excludedThreads + (row.threadId to ExcludedThread(row.threadCount ?: 1, row.id))
                     } else {
                         excludedThreads -
                             row.threadId
@@ -108,7 +114,9 @@ class ListSelection private constructor(
      * The one request that applies [action] to the whole selection, resolved by the server. Null for an
      * explicit selection, which goes through the action queue. [confirmCount] repeats the count the
      * person agreed to, and the server refuses when it resolves differently; [confirmGlacier] is the
-     * confirmation a permanent delete of a message already in the glacier needs.
+     * confirmation a permanent delete of a message already in the glacier needs. An unticked conversation
+     * goes by its thread id and by its row's id too: the server may merge a thread into another between
+     * the snapshot and the action, and the id still names the row.
      */
     fun bulkRequest(
         action: TriageAction,
@@ -125,7 +133,7 @@ class ListSelection private constructor(
                     predicate.folderId,
                     predicate.snapshotAt,
                     predicate.filter,
-                    excluded.sorted(),
+                    (excluded + excludedThreads.values.map { it.rowId }).sorted(),
                     excludedThreads.keys.sorted(),
                 ),
             targetFolderId = targetFolderId,

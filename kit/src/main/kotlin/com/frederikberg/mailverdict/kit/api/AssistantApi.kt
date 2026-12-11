@@ -162,9 +162,9 @@ suspend fun ApiClient.setAssistantSecret(
 
 suspend fun ApiClient.getAssistantNotes(): AssistantNotes = send(AssistantNotes.serializer(), "/assistant/notes")
 
-/** Replaces the person's own notes, and the assistant's part too unless [assistantBody] is null. */
+/** Replaces the person's part unless [body] is null and the assistant's unless [assistantBody] is null. */
 suspend fun ApiClient.updateAssistantNotes(
-    body: String,
+    body: String? = null,
     assistantBody: String? = null,
 ): AssistantNotes =
     send(

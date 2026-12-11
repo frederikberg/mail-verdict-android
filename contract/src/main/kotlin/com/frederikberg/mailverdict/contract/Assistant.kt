@@ -194,10 +194,10 @@ data class AssistantNotes(
     @SerialName("updated_at") val updatedAt: String? = null,
 )
 
-/** Replaces the notes; a null [assistantBody] is left out of the request and keeps what the assistant wrote. */
+/** Replaces the notes; a null [body] or [assistantBody] is left out of the request and keeps what is stored. */
 @Serializable
 data class AssistantNotesUpdate(
-    val body: String,
+    val body: String? = null,
     @SerialName("assistant_body") val assistantBody: String? = null,
 )
 
