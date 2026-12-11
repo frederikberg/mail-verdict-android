@@ -7,10 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-### Fixed
-
-- The reader no longer shows a dark or white block over the subject and sender of an HTML message after the app starts cold; the web view is clipped to its own bounds.
-- The answer buttons on an invitation card show Accept, Tentative and Decline whole on phone widths.
 ### Added
 
 - The assistant: a row on Mailboxes (its badge counts chats waiting for you) opens your chats with the
@@ -28,6 +24,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Fix with the assistant. Settings has an Assistant row. An order chip opens the order.
 - A sent mail's Undo in the assistant's receipt is offered only until the server's undo time. Setting up
   an account costs none of the allowance until its first sign-in test passes, and is limited per day.
+
+### Fixed
+
+- The reader no longer shows a dark or white block over the subject and sender of an HTML message after the app starts cold; the web view is clipped to its own bounds.
+- The answer buttons on an invitation card show Accept, Tentative and Decline whole on phone widths.
 
 ## [0.5.0] - 2026-12-11
 

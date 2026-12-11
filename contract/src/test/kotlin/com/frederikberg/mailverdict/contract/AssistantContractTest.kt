@@ -236,16 +236,15 @@ class AssistantContractTest {
 
     @Test
     fun anUnknownWarningCodeAndAnExtraFieldDecodeWithoutFailing() {
-        val item =
-            ContractJson.decodeFromString(
-                AssistantItem.serializer(),
-                minimalItem("confirmation").dropLast(1) +
-                    ""","warnings":[{"code":"brand_new_code","level":"alarming","text":"Careful"}],""" +
-                    """"added_later":{"x":1}}""",
-            ) as ConfirmationItem
+        val json =
+            minimalItem("confirmation").dropLast(1) +
+                ""","warnings":[{"code":"brand_new_code","level":"alarming","text":"Careful"}],""" +
+                """"added_later":{"x":1}}"""
+        val item = ContractJson.decodeFromString(AssistantItem.serializer(), json) as ConfirmationItem
 
-        assertEquals("Careful", item.warnings.single().text)
-        assertFalse(item.warnings.single().code.isKnown)
+        val warning = item.warnings.single()
+        assertEquals("Careful", warning.text)
+        assertFalse(warning.code.isKnown)
     }
 
     @Test
@@ -254,8 +253,9 @@ class AssistantContractTest {
             ContractJson.decodeFromString(
                 AssistantState.serializer(),
                 """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
-                    """"used_fraction":0.1},"attachment_content_types":[],"available":true,"max_attachment_bytes":1,""" +
-                    """"waiting_chats":0,"web_lookup":false,"setup_unavailable":{"reason":"no_encryption_key","text":"Set it"}}""",
+                    """"used_fraction":0.1},"attachment_content_types":[],"available":true,""" +
+                    """"max_attachment_bytes":1,"waiting_chats":0,"web_lookup":false,""" +
+                    """"setup_unavailable":{"reason":"no_encryption_key","text":"Set it"}}""",
             )
         val row =
             ContractJson.decodeFromString(

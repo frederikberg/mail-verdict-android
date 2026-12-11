@@ -93,7 +93,9 @@ fun rememberAssistantState(
 ): AssistantState? {
     val store = remember(connection) { graph.assistantChatsStore(connection) }
     LaunchedEffect(store) { store.refreshState() }
-    return store.state.collectAsState().value.assistant
+    return store.state
+        .collectAsState()
+        .value.assistant
 }
 
 /** Add account: a chat when the assistant can set it up, the account form otherwise. */
@@ -101,7 +103,10 @@ fun NavHostController.navigateToAddAccount(
     graph: AppGraph,
     connection: Connection,
 ) {
-    val state = graph.assistantChatsStore(connection).state.value.assistant
+    val state =
+        graph
+            .assistantChatsStore(connection)
+            .state.value.assistant
     navigate(if (state.setsUpAccounts) AssistantRoutes.Setup else Route.AddAccount)
 }
 

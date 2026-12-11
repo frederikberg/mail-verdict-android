@@ -46,8 +46,8 @@ fun AccountsRoute(
 @Composable
 fun AddAccountRoute(
     store: AccountsStore,
-    onBack: () -> Unit,
     notice: String? = null,
+    onBack: () -> Unit,
 ) {
     var submitting by remember { mutableStateOf(false) }
     var serverError by remember { mutableStateOf<String?>(null) }
