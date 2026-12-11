@@ -28,6 +28,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   choice is kept for that message.
 - Phone numbers in a message's text are links that open the dialer with the number filled in; an
   `sms:` link opens the messaging app.
+- Orders & Tickets: the wallet of orders and tickets the server bundles from mail. A kind control (All,
+  Orders, Tickets) with Open and Favorites views that survive a relaunch, a filter field, and the
+  tickets as a timeline around a Today marker with a Today button. Rows swipe from the start to close or
+  reopen and from the end to favorite; a long press offers favorite, close, seal, rewrite summary and
+  delete. New orders arriving while the list is scrolled wait behind a "New activity" button.
+- The order detail: summary, key facts (tracking numbers and links open in the browser, anything else
+  copies), documents that open in another app, the order's mails (opening in the reader), adding a file
+  or photo (HEIC is sent as JPEG) and deleting one, removing a mail from the order, the kind, and the
+  same actions as the list.
+- Codes open fullscreen on white at full brightness with the screen kept on; the brightness the window
+  had comes back when the code closes.
+- Upcoming tickets and their codes are kept on the phone ahead of time, so they open without reception;
+  every order opened and the first page of each view are kept too.
+- "Look through recent mail…" in the orders menu: a preview of how many mails would be read, then the
+  sweep, for an account that collects orders.
 
 ### Changed
 
