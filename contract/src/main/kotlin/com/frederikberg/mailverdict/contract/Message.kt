@@ -15,6 +15,8 @@ data class AttachmentSummary(
     val filename: String? = null,
     @SerialName("content_type") val contentType: String? = null,
     @SerialName("size_bytes") val sizeBytes: Long? = null,
+    /** What a `cid:` image of the body names, for an attachment the body shows inline; null for an ordinary one. */
+    @SerialName("content_id") val contentId: String? = null,
 )
 
 @Serializable

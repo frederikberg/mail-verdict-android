@@ -81,7 +81,8 @@ data class ConfirmationRow(
 
 /**
  * One change that was made, or could not be; [canUndo] says whether undo would take it back right now, and
- * [undoUntil] when that ends where it ends at a known time (a send's undo window).
+ * [undoUntil] when that ends where it ends at a known time (a send's undo window). Rows sharing a [callId]
+ * came from one call of the assistant's ("move these 25 mails").
  */
 @Serializable
 data class ReceiptRow(
@@ -94,9 +95,13 @@ data class ReceiptRow(
     @SerialName("can_undo") val canUndo: Boolean = false,
     @SerialName("undo_until") val undoUntil: String? = null,
     val at: String,
+    @SerialName("call_id") val callId: String? = null,
 )
 
-/** One thing the assistant looked at; [external] marks a step that sent something off the server. */
+/**
+ * One thing the assistant looked at; [external] marks a step that sent something off the server, and
+ * [error] says why a failed step failed.
+ */
 @Serializable
 data class ActivityStep(
     val id: String,
@@ -104,6 +109,7 @@ data class ActivityStep(
     val chips: List<Chip> = emptyList(),
     val state: AssistantRunState,
     val external: Boolean = false,
+    val error: String? = null,
 )
 
 /** One half of a sign-in test; [text] is always what to show. */

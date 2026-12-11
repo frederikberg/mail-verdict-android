@@ -64,9 +64,9 @@ suspend fun ApiClient.deleteOrder(orderId: String) = sendNoContent("/orders/$ord
 suspend fun ApiClient.rewriteOrder(orderId: String) = sendNoContent("/orders/$orderId/rewrite", "POST")
 
 /**
- * Removes one mail ([mailKey] is the mail's own key in the order, never its message id). The answer is
- * the order, or nothing when the order was emptied and deleted; callers read the order again rather
- * than decode an answer that may be empty.
+ * Removes one mail ([mailKey] is the mail's own key in the order, never its message id). The answer
+ * carries the order as it stands, or null when the order was emptied and deleted; callers read the
+ * order again instead, which also tells them whether it still exists.
  */
 suspend fun ApiClient.detachOrderMail(
     orderId: String,
