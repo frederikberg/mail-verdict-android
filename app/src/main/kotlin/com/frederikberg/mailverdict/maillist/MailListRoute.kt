@@ -155,9 +155,10 @@ fun MailListRoute(
             targets = moveTargets,
             excludingFolderIds = if (folders.size == 1) folders else emptySet(),
             recentIds = account?.let(area.recentMoves::recentIds).orEmpty(),
+            count = ids.size,
             onPick = { target ->
                 area.recentMoves.record(target.accountId, target.folderId)
-                store.perform(UiAction.MoveTo, ids, target.folderId)
+                store.perform(UiAction.MoveTo, ids, target.folderId, toGlacier = target.isGlacier)
                 moving = null
             },
             onDismiss = { moving = null },

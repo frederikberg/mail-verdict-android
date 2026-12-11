@@ -60,10 +60,23 @@ class MessageActionSetTest {
     @Test
     fun theVerdictGroupExistsOnlyForAMessageWithAVerdict() {
         assertFalse(set(context()).groups.any { it.kind == ActionGroup.Kind.Verdict })
-        assertEquals(
-            listOf(UiAction.ConfirmVerdict, UiAction.CorrectVerdict),
-            set(context(verdict = true)).groups.first { it.kind == ActionGroup.Kind.Verdict }.actions,
-        )
+        assertTrue(set(context(verdict = false)).groups.any { it.kind == ActionGroup.Kind.Verdict })
+    }
+
+    @Test
+    fun theVerdictIsRuledInTheWordsNotSpamAndSpamWithNotSpamFirst() {
+        val spam = set(context(verdict = true)).groups.first { it.kind == ActionGroup.Kind.Verdict }
+        assertEquals(listOf("Not spam", "Spam"), spam.actions.map(spam::title))
+        assertEquals(listOf(UiAction.CorrectVerdict, UiAction.ConfirmVerdict), spam.actions)
+        val ham = set(context(verdict = false)).groups.first { it.kind == ActionGroup.Kind.Verdict }
+        assertEquals(listOf("Not spam", "Spam"), ham.actions.map(ham::title))
+        assertEquals(listOf(UiAction.ConfirmVerdict, UiAction.CorrectVerdict), ham.actions)
+    }
+
+    @Test
+    fun aMessageWithAVerdictIsNotOfferedTheSameRulingAsMoveToJunk() {
+        val actions = set(context(verdict = true)).actions()
+        assertFalse(UiAction.MoveToJunk in actions || UiAction.NotJunk in actions)
     }
 
     @Test
@@ -171,7 +184,7 @@ class MessageActionSetTest {
     }
 
     @Test
-    fun theMovePickerOffersFoldersWithoutTheGlacierRecentFirstAndNeverTheCurrentFolder() {
+    fun theMovePickerOffersFoldersTheGlacierIncludedRecentFirstAndNeverTheCurrentFolder() {
         val order =
             FolderOrderResponse(
                 listOf(
@@ -182,9 +195,10 @@ class MessageActionSetTest {
                 ),
             )
         val targets = MovePicker.targets("a1", order)
-        assertEquals(listOf("Inbox", "Projects", "Archive"), targets.map { it.name })
+        assertEquals(listOf("Inbox", "Projects", "Archive", "Glacier"), targets.map { it.name })
+        assertEquals(listOf("glacier"), targets.filter { it.isGlacier }.map { it.folderId })
         assertEquals(
-            listOf("Archive", "Projects"),
+            listOf("Archive", "Projects", "Glacier"),
             MovePicker.ordered(targets, setOf("inbox"), recentIds = listOf("archive"), query = "").map { it.name },
         )
         assertEquals(listOf("Projects"), MovePicker.ordered(targets, emptySet(), emptyList(), " PROJ ").map { it.name })

@@ -154,6 +154,24 @@ class MailListActionsTest {
         }
 
     @Test
+    fun aMoveIntoTheGlacierOffersNoUndoWhileAnOrdinaryMoveDoes() =
+        eventually {
+            serverApplies()
+            val notices = mutableListOf<QueueNotice>()
+            val job = collecting(queue.notices) { notices += it }
+            val store = store()
+            store.start()
+            store.perform(UiAction.MoveTo, setOf(id(10)), "glacier", toGlacier = true)
+            queue.waitUntilIdle()
+            assertEquals(emptyList<QueueNotice>(), notices)
+            assertEquals("glacier", transport.sent.last().target)
+            store.perform(UiAction.MoveTo, setOf(id(9)), "f2")
+            until { notices.isNotEmpty() }
+            assertEquals("Moved", (notices.single() as QueueNotice.Undo).message)
+            job.cancel()
+        }
+
+    @Test
     fun aSelectionEndsWhenItsActionIsTakenAndTheRowsShowTheNewState() =
         eventually {
             serverApplies()

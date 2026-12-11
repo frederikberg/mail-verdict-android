@@ -22,8 +22,11 @@ enum class UiAction(
     MoveToJunk("Move to Junk"),
     NotJunk("Not junk"),
     Archive("Archive"),
-    ConfirmVerdict("Confirm verdict"),
-    CorrectVerdict("Correct verdict"),
+    /** Rules the message the way the filter did; its wording is the ruling's, see [ActionGroup.title]. */
+    ConfirmVerdict("Same as the verdict"),
+
+    /** Rules the message against the filter; see [ConfirmVerdict]. */
+    CorrectVerdict("Against the verdict"),
     Delete("Delete"),
     DeleteForever("Delete forever"),
     ;
@@ -68,8 +71,18 @@ data class ActionContext(
 data class ActionGroup(
     val kind: Kind,
     val actions: List<UiAction>,
+    /** For the verdict group: whether the filter called the message spam, which decides what each button rules. */
+    val verdictIsSpam: Boolean? = null,
 ) {
     enum class Kind { Compose, Verdict, State, Destructive }
+
+    /** What [action] reads as in this group. A verdict is ruled in the words "Not spam" and "Spam", whichever the filter said. */
+    fun title(action: UiAction): String =
+        when {
+            verdictIsSpam == null -> action.title
+            (action == UiAction.ConfirmVerdict) == verdictIsSpam -> "Spam"
+            else -> "Not spam"
+        }
 }
 
 /** The one list every surface renders from, so the selection bar, the swipes and the reader's menu never drift into different sets for the same message. */
@@ -77,7 +90,14 @@ object MessageActionSet {
     fun groups(context: ActionContext): List<ActionGroup> {
         val groups = mutableListOf<ActionGroup>()
         if (context.verdictIsSpam != null) {
-            groups += ActionGroup(ActionGroup.Kind.Verdict, listOf(UiAction.ConfirmVerdict, UiAction.CorrectVerdict))
+            // Not spam first, as on the iPhone: the filter's call decides which of the two rules which way.
+            val notSpamFirst =
+                if (context.verdictIsSpam) {
+                    listOf(UiAction.CorrectVerdict, UiAction.ConfirmVerdict)
+                } else {
+                    listOf(UiAction.ConfirmVerdict, UiAction.CorrectVerdict)
+                }
+            groups += ActionGroup(ActionGroup.Kind.Verdict, notSpamFirst, context.verdictIsSpam)
         }
         val state =
             mutableListOf(
@@ -85,8 +105,9 @@ object MessageActionSet {
                 if (context.isStarred) UiAction.Unstar else UiAction.Star,
                 UiAction.MoveTo,
             )
-        // A spam ruling on a message already in the glacier is not supported by the server.
-        if (!context.isInGlacier) state += if (context.isInJunk) UiAction.NotJunk else UiAction.MoveToJunk
+        // A spam ruling on a message already in the glacier is not supported by the server, and a
+        // message with a verdict has Not spam / Spam above, which rule it the same way.
+        if (!context.isInGlacier && context.verdictIsSpam == null) state += if (context.isInJunk) UiAction.NotJunk else UiAction.MoveToJunk
         state += UiAction.Archive
         groups += ActionGroup(ActionGroup.Kind.State, state)
         groups += ActionGroup(ActionGroup.Kind.Destructive, listOf(destructive(context)))
@@ -195,24 +216,25 @@ data class MoveTarget(
     val folderId: String,
     val name: String,
     val specialUse: String?,
+    /** The account's glacier: a move into it takes the message off the mail server for good, so it is confirmed first. */
+    val isGlacier: Boolean = false,
 )
 
 object MovePicker {
-    /** The folders a message can be moved to. The glacier is not offered: a move into it takes the message off the mail server for good and has no undo. */
+    /** The folders a message can be moved to, the account's glacier among them. */
     fun targets(
         accountId: String,
         order: FolderOrderResponse,
     ): List<MoveTarget> =
-        order.folders
-            .filter { it.kind != FolderKind.Glacier }
-            .map {
-                MoveTarget(
-                    accountId,
-                    it.folderId,
-                    folderDisplayName(it.imapName, it.displayName, it.specialUse),
-                    it.specialUse,
-                )
-            }
+        order.folders.map {
+            MoveTarget(
+                accountId,
+                it.folderId,
+                folderDisplayName(it.imapName, it.displayName, it.specialUse),
+                it.specialUse,
+                it.kind == FolderKind.Glacier,
+            )
+        }
 
     /**
      * Filtered by name as the field is typed, otherwise the most recently used targets first and then
