@@ -6,6 +6,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
@@ -26,6 +29,9 @@ import com.frederikberg.mailverdict.actions.ActionTags
 import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
+import com.frederikberg.mailverdict.kit.actions.FolderActions
+import com.frederikberg.mailverdict.mailboxes.FolderTarget
+import com.frederikberg.mailverdict.mailboxes.rememberFolderActionsHost
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
 import com.frederikberg.mailverdict.kit.actions.UiAction
@@ -60,6 +66,9 @@ fun MailListRoute(
     var moving by remember { mutableStateOf<Set<String>?>(null) }
     var moveTargets by remember { mutableStateOf<List<MoveTarget>?>(null) }
     var confirmForever by remember { mutableStateOf<Set<String>?>(null) }
+
+    val folderActions =
+        rememberFolderActionsHost(remember(connection) { FolderActions(connection.api) }) { store.refresh() }
 
     LaunchedEffect(store) {
         when (scope) {
@@ -146,7 +155,31 @@ fun MailListRoute(
                 onRetryAction = { area.actions.retry(listOf(it)) },
             ),
         onCompose = { onCompose(ComposeIntent(ComposeIntent.Kind.New((scope as? ListScope.Folder)?.accountId))) },
+        moreMenu = { close ->
+            if (scope is ListScope.Folder) {
+                val target = FolderTarget(scope.accountId, scope.folderId, title, state.context.totalCount ?: 0)
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.maillist_mark_all_read)) },
+                    onClick = {
+                        close()
+                        folderActions.markAllAsRead(target)
+                    },
+                    modifier = Modifier.testTag(MailListTags.MARK_ALL_READ),
+                )
+                if (FolderActions.canEmpty(state.rows.any { it.isGlacier })) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.maillist_empty_folder), color = MaterialTheme.colorScheme.error) },
+                        onClick = {
+                            close()
+                            folderActions.askEmpty(target)
+                        },
+                        modifier = Modifier.testTag(MailListTags.EMPTY_FOLDER),
+                    )
+                }
+            }
+        },
     )
+    folderActions.Dialogs()
 
     moving?.let { ids ->
         val account = store.accountsOf(ids).singleOrNull()

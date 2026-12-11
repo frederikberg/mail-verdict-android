@@ -34,4 +34,27 @@
     <string name="reader_no_app_for_attachment">No app can open this file.</string>
     <string name="reader_attachment_failed">Could not download the attachment: %1$s</string>
     <string name="reader_no_subject">(no subject)</string>
+    <string name="maillist_mark_all_read">Mark all as read</string>
+    <string name="maillist_empty_folder">Empty folder…</string>
+    <string name="folder_new">New folder…</string>
+    <string name="folder_new_inside">New folder inside…</string>
+    <string name="folder_delete">Delete folder…</string>
+    <string name="folder_new_title">New folder</string>
+    <string name="folder_new_name">Name</string>
+    <string name="folder_new_confirm">Create</string>
+    <string name="folder_empty_title">Empty folder?</string>
+    <string name="folder_empty_nothing">%1$s has no messages.</string>
+    <plurals name="folder_empty_text">
+        <item quantity="one">Empty %1$s? This permanently deletes %2$d message from the mail server. It cannot be undone.</item>
+        <item quantity="other">Empty %1$s? This permanently deletes %2$d messages from the mail server. It cannot be undone.</item>
+    </plurals>
+    <string name="folder_empty_confirm">Empty folder</string>
+    <string name="folder_delete_title">Delete folder?</string>
+    <plurals name="folder_delete_text">
+        <item quantity="one">Delete %1$s? This destroys %2$d message on the mail server. It cannot be undone.</item>
+        <item quantity="other">Delete %1$s? This destroys %2$d messages on the mail server. It cannot be undone.</item>
+    </plurals>
+    <string name="folder_delete_confirm">Delete folder</string>
+    <string name="folder_failed_title">Could not finish</string>
+    <string name="folder_ok">OK</string>
 </resources>
