@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-12
+
 ### Changed
 
 - With no mail account, the overview asks for the email address on its own and continues in the setup
