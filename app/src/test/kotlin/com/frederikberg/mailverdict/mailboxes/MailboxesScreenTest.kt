@@ -177,13 +177,6 @@ class MailboxesScreenTest {
     }
 
     @Test
-    fun aPersonWithNoAccountIsToldSo() {
-        show(MailboxesState(hasAnyAccount = false))
-
-        compose.onNodeWithText("No account is connected to this server yet.").assertIsDisplayed()
-    }
-
-    @Test
     fun offlineShowsTheCapsuleOverTheStillUsableList() {
         val state = fixtureState()
         show(state, OfflineNotice.make(Reachability.ServerUnreachable))
@@ -224,16 +217,6 @@ class MailboxesScreenTest {
         show(fixtureState())
 
         compose.onNodeWithTag(MailboxesTags.LIST).performScrollToNode(hasTestTag(MailboxesTags.ACCOUNTS))
-        compose.onNodeWithTag(MailboxesTags.ACCOUNTS).performClick()
-
-        assertEquals(listOf("accounts"), opened)
-    }
-
-    @Test
-    fun withNoAccountTheRowInvitesAddingOne() {
-        show(MailboxesState(hasAnyAccount = false))
-
-        compose.onNodeWithText("Add an account").assertIsDisplayed()
         compose.onNodeWithTag(MailboxesTags.ACCOUNTS).performClick()
 
         assertEquals(listOf("accounts"), opened)

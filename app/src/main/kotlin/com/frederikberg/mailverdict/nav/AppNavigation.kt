@@ -222,6 +222,8 @@ fun AppNavigation(
                     onOpenAlerts = { navController.navigate(Route.Alerts) },
                     onOpenAccounts = { navController.navigate(Route.Accounts) },
                     entries = mailboxesEntries,
+                    onSetupChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
+                    onAddByHand = { navController.navigate(Route.AddAccount) },
                 )
             }
             composable<Route.Settings> {

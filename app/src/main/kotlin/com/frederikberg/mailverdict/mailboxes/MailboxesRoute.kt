@@ -36,6 +36,8 @@ fun MailboxesRoute(
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     entries: List<MailboxesEntry> = emptyList(),
+    onSetupChat: (chatId: String) -> Unit = {},
+    onAddByHand: () -> Unit = {},
 ) {
     val store =
         remember(connection) {
@@ -55,6 +57,10 @@ fun MailboxesRoute(
         onDispose { store.stopSyncStatusPolling() }
     }
 
+    if (!state.hasAnyAccount) {
+        FirstOpenRoute(graph, connection, onOpenSettings, onSetupChat, onAddByHand)
+        return
+    }
     MailboxesScreen(
         state = state,
         refreshing = refreshing,

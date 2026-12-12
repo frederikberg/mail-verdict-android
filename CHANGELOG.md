@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- With no mail account, the overview asks for the email address on its own and continues in the setup
+  chat, in place of a line and an Add an account row. Where the assistant cannot set accounts up, a
+  button opens the form.
+
 ## [0.7.0] - 2026-12-11
 
 ### Added
