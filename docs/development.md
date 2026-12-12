@@ -171,7 +171,10 @@ the same names, each as a `Route` (a store wired to the screen) and a stateless 
 overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings and Signed-in
 devices.
 
-- **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). The form:
+- **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). A person
+  with no mail account is asked for that address on the overview itself (`FirstOpenScreen`, which shares
+  its field with the setup screen); where the assistant cannot set accounts up, a button opens the form
+  instead. The form:
   `AccountPresets` carries the Gmail and iCloud presets of the web (servers, how the
   IMAP name follows from the address, the app-password pages) and `AccountForm` turns the form into
   the `POST /api/accounts` body: a preset asks only for an address and an app password, any other

@@ -51,27 +51,32 @@ object AssistantSetupTags {
     const val CALENDARS = "assistant-setup-calendars"
 }
 
+/** Step one of adding a mail account: the address typed so far and the call that opens the setup chat from it. */
+class MailSetup(
+    val email: String,
+    val working: Boolean,
+    val error: String?,
+    val onEmail: (String) -> Unit,
+    val onConnect: () -> Unit,
+)
+
 /**
- * Adding a mail account through the assistant: the address alone opens a chat in which the assistant
- * speaks first, says what the provider needs and asks for the password in a key field. Calendars and
- * contacts start as a chat the person opens in their own words.
+ * The address alone opens a chat in which the assistant speaks first, says what the provider needs and
+ * asks for the password in a key field; [onCreated] gets the chat's id.
  */
 @Composable
-fun AssistantSetupRoute(
+fun rememberMailSetup(
     graph: AppGraph,
     connection: Connection,
-    onBack: () -> Unit,
-    onManual: () -> Unit,
-    onCalendars: () -> Unit,
     onCreated: (chatId: String) -> Unit,
-) {
+): MailSetup {
     val store = remember(connection) { graph.assistantChatsStore(connection) }
     val scope = rememberCoroutineScope()
     var email by rememberSaveable { mutableStateOf("") }
     var clientId by rememberSaveable { mutableStateOf(UUID.randomUUID().toString()) }
     var working by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    AssistantSetupScreen(
+    return MailSetup(
         email = email,
         working = working,
         error = error,
@@ -79,9 +84,6 @@ fun AssistantSetupRoute(
             email = it
             clientId = UUID.randomUUID().toString()
         },
-        onBack = onBack,
-        onManual = onManual,
-        onCalendars = onCalendars,
         onConnect = {
             working = true
             error = null
@@ -99,6 +101,78 @@ fun AssistantSetupRoute(
             }
         },
     )
+}
+
+/**
+ * Adding a mail account through the assistant ([rememberMailSetup]). Calendars and contacts start as a
+ * chat the person opens in their own words.
+ */
+@Composable
+fun AssistantSetupRoute(
+    graph: AppGraph,
+    connection: Connection,
+    onBack: () -> Unit,
+    onManual: () -> Unit,
+    onCalendars: () -> Unit,
+    onCreated: (chatId: String) -> Unit,
+) {
+    val setup = rememberMailSetup(graph, connection, onCreated)
+    AssistantSetupScreen(
+        email = setup.email,
+        working = setup.working,
+        error = setup.error,
+        onEmail = setup.onEmail,
+        onBack = onBack,
+        onManual = onManual,
+        onCalendars = onCalendars,
+        onConnect = setup.onConnect,
+    )
+}
+
+/** The address field, the button that starts the setup and what went wrong, shared by every screen that asks. */
+@Composable
+fun MailAddressFields(
+    email: String,
+    working: Boolean,
+    error: String?,
+    onEmail: (String) -> Unit,
+    onConnect: () -> Unit,
+    label: String,
+    help: String,
+    connectLabel: String,
+    modifier: Modifier = Modifier,
+    fieldModifier: Modifier = Modifier,
+) {
+    val ready = !working && '@' in email
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        FormTextField(
+            email,
+            onEmail,
+            label,
+            AssistantSetupTags.EMAIL,
+            modifier = fieldModifier,
+            keyboardType = KeyboardType.Email,
+            supporting = help,
+            enabled = !working,
+            onDone = { if (ready) onConnect() },
+        )
+        Button(
+            onClick = onConnect,
+            enabled = ready,
+            modifier = Modifier.fillMaxWidth().testTag(AssistantSetupTags.CONNECT),
+        ) {
+            if (working) {
+                CircularProgressIndicator(
+                    Modifier.padding(2.dp),
+                )
+            } else {
+                Text(connectLabel)
+            }
+        }
+        error?.let {
+            Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag(AssistantSetupTags.ERROR))
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -135,31 +209,16 @@ fun AssistantSetupScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.assistant_setup_intro), style = MaterialTheme.typography.bodyMedium)
-            FormTextField(
+            MailAddressFields(
                 email,
+                working,
+                error,
                 onEmail,
+                onConnect,
                 stringResource(R.string.assistant_setup_email),
-                AssistantSetupTags.EMAIL,
-                keyboardType = KeyboardType.Email,
-                supporting = stringResource(R.string.assistant_setup_email_help),
-                enabled = !working,
+                stringResource(R.string.assistant_setup_email_help),
+                stringResource(R.string.assistant_setup_connect),
             )
-            Button(
-                onClick = onConnect,
-                enabled = !working && '@' in email,
-                modifier = Modifier.fillMaxWidth().testTag(AssistantSetupTags.CONNECT),
-            ) {
-                if (working) {
-                    CircularProgressIndicator(
-                        Modifier.padding(2.dp),
-                    )
-                } else {
-                    Text(stringResource(R.string.assistant_setup_connect))
-                }
-            }
-            error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag(AssistantSetupTags.ERROR))
-            }
             TextButton(onClick = onManual, modifier = Modifier.testTag(AssistantSetupTags.MANUAL)) {
                 Text(stringResource(R.string.assistant_setup_manual))
             }

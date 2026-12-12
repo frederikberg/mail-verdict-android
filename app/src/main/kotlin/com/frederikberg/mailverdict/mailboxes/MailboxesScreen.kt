@@ -141,26 +141,11 @@ fun MailboxesScreen(
                             folderCommands,
                         )
                     }
-                    if (!state.hasAnyAccount) {
-                        item(key = "no-accounts") {
-                            Text(
-                                stringResource(R.string.mailboxes_no_accounts),
-                                modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
                     entriesSection(entries)
                     item(key = "accounts-row") {
                         HorizontalDivider()
                         NavigationRow(
-                            stringResource(
-                                if (state.hasAnyAccount) {
-                                    R.string.mailboxes_accounts_row
-                                } else {
-                                    R.string.mailboxes_add_account
-                                },
-                            ),
+                            stringResource(R.string.mailboxes_accounts_row),
                             null,
                             onOpenAccounts,
                             Modifier.testTag(MailboxesTags.ACCOUNTS),
