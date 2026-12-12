@@ -150,6 +150,10 @@
     <string name="assistant_hint_setup_dav">Say what to add in your own words, for example \"my Nextcloud calendar and contacts\". The assistant asks for the server and the sign-in name here, and for the password only in a key field.</string>
     <string name="assistant_setup_email">Email address</string>
     <string name="assistant_setup_connect">Set it up</string>
+    <string name="first_open_email">Your email address</string>
+    <string name="first_open_help">The assistant finds the servers and asks you for the password next.</string>
+    <string name="first_open_continue">Continue</string>
+    <string name="first_open_add_by_hand">Add your mail account</string>
     <string name="assistant_setup_manual">Enter the server settings myself</string>
     <string name="assistant_hint_mail">The assistant gets the mail you were reading with your first message.</string>
     <string name="assistant_hint_fix_account">The assistant looks at the account that is in error with your first message.</string>
