@@ -34,6 +34,28 @@ class ComposeRecipientsTest {
     }
 
     @Test
+    fun aLinkWrittenOutIsReadBackAsItWas() {
+        val link =
+            MailtoLink(
+                to = listOf("ada@example.com", "grace+news@example.com"),
+                cc = listOf("b@x.test"),
+                subject = "Hi & bye, 50% + more",
+                body = "Line 1\nLine & 2",
+            )
+        assertEquals(link, MailtoLink.parse(link.toUrl()))
+    }
+
+    @Test
+    fun whatTheSendingAppAddsFillsOnlyWhatTheLinkLeavesOut() {
+        val link = MailtoLink(to = listOf("a@x.test"), subject = "From the link")
+        val extras = MailtoLink(to = listOf("a@x.test", "c@x.test"), subject = "From the extras", body = "Text")
+        val merged = link.filledFrom(extras)
+        assertEquals(listOf("a@x.test", "c@x.test"), merged.to)
+        assertEquals("From the link", merged.subject)
+        assertEquals("Text", merged.body)
+    }
+
+    @Test
     fun theFromChoicesFollowTheWebsRules() {
         val accounts =
             listOf(

@@ -48,6 +48,8 @@ object AssistantRoutes {
         val messageId: String? = null,
         val intent: String? = null,
         val accountId: String? = null,
+        /** Puts the keyboard up in the message field when the screen opens. */
+        val focusComposer: Boolean = false,
     ) : Route {
         val starter: ChatStarter
             get() =
@@ -75,6 +77,7 @@ object AssistantRoutes {
         messageId: String? = null,
         intent: ChatStarterIntent? = null,
         accountId: String? = null,
+        focusComposer: Boolean = false,
     ): Chat =
         Chat(
             draftKey = UUID.randomUUID().toString(),
@@ -82,6 +85,7 @@ object AssistantRoutes {
             messageId = messageId,
             intent = intent?.raw,
             accountId = accountId,
+            focusComposer = focusComposer,
         )
 }
 
@@ -161,6 +165,7 @@ fun NavGraphBuilder.assistantDestinations(
             chatId = route.chatId,
             draftKey = route.draftKey,
             starter = route.starter,
+            focusComposer = route.focusComposer,
             navigation =
                 AssistantChatNavigation(
                     onBack = back,

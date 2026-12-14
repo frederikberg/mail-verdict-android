@@ -18,9 +18,11 @@ import com.frederikberg.mailverdict.contract.OrderListItem
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.orders.OrderAction
+import com.frederikberg.mailverdict.kit.orders.OrderKindFilter
 import com.frederikberg.mailverdict.kit.orders.OrderUpload
 import com.frederikberg.mailverdict.kit.orders.OrderUploadFile
 import com.frederikberg.mailverdict.kit.orders.OrderUploadOutcome
+import com.frederikberg.mailverdict.kit.orders.OrderViewState
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -30,6 +32,7 @@ import kotlinx.coroutines.launch
 fun OrdersRoute(
     graph: AppGraph,
     connection: Connection,
+    openTickets: Boolean,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
 ) {
@@ -50,7 +53,17 @@ fun OrdersRoute(
     val stillReading = stringResource(R.string.orders_still_reading)
     val added = stringResource(R.string.orders_added)
 
-    LaunchedEffect(store) { store.loadOrRefresh() }
+    // Asked for once: coming back from an order must not undo the filters changed since.
+    var landOnOpenTickets by rememberSaveable { mutableStateOf(openTickets) }
+    LaunchedEffect(store) {
+        if (landOnOpenTickets) {
+            landOnOpenTickets = false
+            val tickets = OrderViewState(OrderKindFilter.Tickets, open = true)
+            // The same list is already there, so only its jump to today is owed.
+            if (store.state.value.view == tickets) store.requestTodayJump() else store.setView(tickets)
+        }
+        store.loadOrRefresh()
+    }
 
     fun run(
         action: OrderAction,

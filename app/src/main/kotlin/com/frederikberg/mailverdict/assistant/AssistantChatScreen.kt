@@ -55,6 +55,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -131,6 +134,8 @@ fun AssistantChatScreen(
     showExamples: Boolean = true,
     /** What the first message will carry along (the mail, the account), shown while the chat does not exist yet. */
     hint: String? = null,
+    /** Puts the keyboard up in the message field once, when the screen opens. */
+    focusComposer: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -253,7 +258,7 @@ fun AssistantChatScreen(
                                     .testTag(AssistantChatTags.refused(secret.name)),
                         )
                     }
-                Composer(state, text, exists, callbacks, onKey = { keyName = "" })
+                Composer(state, text, exists, callbacks, focusComposer, onKey = { keyName = "" })
             }
         }
     }
@@ -460,9 +465,21 @@ private fun Composer(
     text: String,
     exists: Boolean,
     callbacks: AssistantChatCallbacks,
+    focusOnStart: Boolean,
     onKey: () -> Unit,
 ) {
     val attachLabel = stringResource(R.string.assistant_attach)
+    val field = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Saved, so a rotation or a return to the screen does not put the keyboard up a second time.
+    var wantsKeyboard by rememberSaveable { mutableStateOf(focusOnStart) }
+    LaunchedEffect(wantsKeyboard) {
+        if (wantsKeyboard) {
+            field.requestFocus()
+            keyboard?.show()
+            wantsKeyboard = false
+        }
+    }
     if (state.files.isNotEmpty()) {
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -513,7 +530,7 @@ private fun Composer(
             maxLines = 6,
             enabled = !state.isSending,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-            modifier = Modifier.weight(1f).testTag(AssistantChatTags.FIELD),
+            modifier = Modifier.weight(1f).focusRequester(field).testTag(AssistantChatTags.FIELD),
         )
         if (state.isRunning && text.isBlank()) {
             OutlinedButton(onClick = callbacks.onStop, modifier = Modifier.testTag(AssistantChatTags.STOP)) {

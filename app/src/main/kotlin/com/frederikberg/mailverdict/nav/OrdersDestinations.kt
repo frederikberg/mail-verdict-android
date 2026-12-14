@@ -11,9 +11,11 @@ import com.frederikberg.mailverdict.orders.OrderDetailRoute
 import com.frederikberg.mailverdict.orders.OrdersRoute
 import kotlinx.serialization.Serializable
 
-/** The orders and tickets wallet. */
+/** The orders and tickets wallet; [openTickets] lands it on the tickets still open, on the timeline at today. */
 @Serializable
-data object OrdersDestination : Route
+data class OrdersDestination(
+    val openTickets: Boolean = false,
+) : Route
 
 /** One order. */
 @Serializable
@@ -35,10 +37,11 @@ fun NavGraphBuilder.ordersDestinations(
     navController: NavHostController,
 ) {
     val back: () -> Unit = { navController.popBackStack() }
-    composable<OrdersDestination> {
+    composable<OrdersDestination> { entry ->
         OrdersRoute(
             graph = graph,
             connection = connection,
+            openTickets = entry.toRoute<OrdersDestination>().openTickets,
             onBack = back,
             onOpen = { navController.navigate(OrderDestination(it)) },
         )

@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The reader pages from message to message when opened from search results, the spam review or an order's
   mails, as it does from a folder. Ruling a message Not spam or Spam in the reader opened from the spam
   review moves on to the next one.
+- A mail notification has a Mark as read button: the mail is read in the background and the
+  notification goes; if that fails, a message says the mail is still unread.
+- MailVerdict answers `mailto:` links from other apps and browsers: the composer opens with the
+  recipients, subject and text the link or the sending app names.
+- Launcher shortcuts and Quick Settings tiles for New message, Open tickets (the tickets still open,
+  on the timeline at today) and New assistant chat (a blank chat with the keyboard up).
+
+### Fixed
+
+- Rotating the phone, or Android restoring the app, no longer opens the notification's message again.
 
 ## [0.8.0] - 2026-12-12
 
