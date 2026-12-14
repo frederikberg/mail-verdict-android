@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launch_new_message">New message</string>
+    <string name="launch_open_tickets">Open tickets</string>
+    <string name="launch_new_assistant_chat">New assistant chat</string>
+    <string name="launch_new_assistant_chat_short">Assistant chat</string>
+</resources>

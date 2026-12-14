@@ -56,6 +56,7 @@ fun AssistantChatRoute(
     draftKey: String,
     starter: ChatStarter,
     navigation: AssistantChatNavigation,
+    focusComposer: Boolean = false,
 ) {
     val store =
         remember(connection, chatId, draftKey) { graph.assistantChatStore(connection, chatId, draftKey, starter) }
@@ -222,6 +223,7 @@ fun AssistantChatRoute(
         chipActions = chipActions,
         itemCallbacks = itemCallbacks,
         showExamples = starter.kind == ChatStarterKind.Blank,
+        focusComposer = focusComposer,
         hint =
             when (starter.kind) {
                 ChatStarterKind.Mail -> stringResource(R.string.assistant_hint_mail)

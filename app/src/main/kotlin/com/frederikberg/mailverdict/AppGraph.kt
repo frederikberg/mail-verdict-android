@@ -20,19 +20,20 @@ import com.frederikberg.mailverdict.kit.push.PushRegistrar
 import com.frederikberg.mailverdict.kit.push.PushRelayClient
 import com.frederikberg.mailverdict.kit.push.PushSession
 import com.frederikberg.mailverdict.kit.push.SealedFileNativePushRecordStore
+import com.frederikberg.mailverdict.kit.push.markReadFromNotification
 import com.frederikberg.mailverdict.kit.push.withdrawOnAlertChanges
 import com.frederikberg.mailverdict.kit.push.withdrawStaleNotifications
 import com.frederikberg.mailverdict.kit.session.ConnectionStores
 import com.frederikberg.mailverdict.kit.session.InMemoryServerAddressStore
 import com.frederikberg.mailverdict.kit.session.SessionController
 import com.frederikberg.mailverdict.kit.session.SessionState
+import com.frederikberg.mailverdict.launch.DeepLinks
 import com.frederikberg.mailverdict.maillist.AndroidMailListPreferences
 import com.frederikberg.mailverdict.platform.AlwaysOnline
 import com.frederikberg.mailverdict.platform.AndroidConnectivity
 import com.frederikberg.mailverdict.platform.AndroidKeystoreKey
 import com.frederikberg.mailverdict.platform.AppPreferences
 import com.frederikberg.mailverdict.platform.DeviceNames
-import com.frederikberg.mailverdict.push.DeepLinks
 import com.frederikberg.mailverdict.push.FcmAvailability
 import com.frederikberg.mailverdict.push.FirebaseFcmPlatform
 import com.frederikberg.mailverdict.push.NoPushPlatform
@@ -94,6 +95,21 @@ class AppGraph private constructor(
         } catch (e: ApiError) {
             Timber.w("read-sync lookup failed: %s", e.userMessage)
         }
+    }
+
+    /**
+     * The Mark as read action of a notification: the mail is read and the notification goes. False when
+     * the mail is still unread (signed out, offline, refused).
+     */
+    suspend fun markNotificationRead(
+        notifier: PushNotifier,
+        messageId: String,
+        notificationTag: String,
+    ): Boolean {
+        val connection = (session.state.value as? SessionState.SignedIn)?.connection ?: return false
+        val done = markReadFromNotification(connection.api, messageId)
+        if (done) notifier.cancel(notificationTag)
+        return done
     }
 
     /** Coming to the front: mail read elsewhere while the app was away leaves no banner behind. */

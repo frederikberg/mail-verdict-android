@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_message"
+        android:enabled="true"
+        android:icon="@drawable/ic_launch_new_message"
+        android:shortcutShortLabel="@string/launch_new_message"
+        android:shortcutLongLabel="@string/launch_new_message">
+        <intent
+            android:action="com.frederikberg.mailverdict.NEW_MESSAGE"
+            android:targetClass="com.frederikberg.mailverdict.MainActivity"
+            android:targetPackage="com.frederikberg.mailverdict" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="open_tickets"
+        android:enabled="true"
+        android:icon="@drawable/ic_launch_tickets"
+        android:shortcutShortLabel="@string/launch_open_tickets"
+        android:shortcutLongLabel="@string/launch_open_tickets">
+        <intent
+            android:action="com.frederikberg.mailverdict.OPEN_TICKETS"
+            android:targetClass="com.frederikberg.mailverdict.MainActivity"
+            android:targetPackage="com.frederikberg.mailverdict" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="new_assistant_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_launch_assistant"
+        android:shortcutShortLabel="@string/launch_new_assistant_chat_short"
+        android:shortcutLongLabel="@string/launch_new_assistant_chat">
+        <intent
+            android:action="com.frederikberg.mailverdict.NEW_ASSISTANT_CHAT"
+            android:targetClass="com.frederikberg.mailverdict.MainActivity"
+            android:targetPackage="com.frederikberg.mailverdict" />
+    </shortcut>
+</shortcuts>

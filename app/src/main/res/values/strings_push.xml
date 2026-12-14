@@ -2,6 +2,8 @@
 <resources>
     <string name="push_channel_mail">New mail</string>
     <string name="push_channel_system">System</string>
+    <string name="push_mark_read">Mark as read</string>
+    <string name="push_mark_read_failed">Could not mark the mail as read. It is still unread.</string>
     <string name="push_no_keys">The notification helper app did not provide encryption keys.</string>
     <string name="push_failed_network">The notification helper app could not connect. Try again when the network is back.</string>
     <string name="push_failed_action_required">The notification helper app needs your attention. Open it and finish its setup.</string>

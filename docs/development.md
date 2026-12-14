@@ -263,7 +263,9 @@ standard Web Push to it:
   have been started just for them, and `PushNotifier` turns the decrypted payload
   (`{title, body, url, tag}`) into a notification on the mail or system channel. A tap opens the
   message through the same place resolver the mail list uses, or the alert list for an alert that
-  names none.
+  names none. A notification for a message also carries Mark as read: `MarkReadReceiver` sends one
+  `mark_read` action with the stored sign-in, without opening the app, and takes the notification
+  away once the server answered; when it cannot, a toast says the mail is still unread.
 - Signing out unregisters from the distributor, forgets the subscription and deletes it on the server
   while the sign-in still works.
 
@@ -274,6 +276,18 @@ and send a test notification from the notification settings screen. A debug buil
 `google-services.json` takes this path on any emulator, Google Play services or not. Seeing Google's path
 needs a build with the configuration, a device with Google Play services (a `google_apis` emulator image
 counts), and a server whose `push` config lists a relay that has a Firebase key.
+
+## Opened from outside the app
+
+`launch/ExternalLaunch` maps the activity's launch intent to a `LaunchTarget` and `DeepLinks` holds it
+until the signed-in navigation shows it (a target offered while signed out waits for the sign-in; a
+recreated activity does not offer its intent again): a notification tap, a `mailto:` link (`SENDTO` or
+`VIEW`, with the `EXTRA_EMAIL`/`CC`/`BCC`/`SUBJECT`/`TEXT` extras a sending app may add, merged by
+`MailtoLink.filledFrom`) opening the composer, and three actions open from the launcher's long press
+(`res/xml/shortcuts.xml`) and Quick Settings tiles (`LaunchTileService`): New message, Open tickets (the
+tickets still open on the timeline at today) and New assistant chat (a blank chat with the keyboard up,
+over the chat list). The shortcut actions are written in `shortcuts.xml` and in `ExternalLaunch`;
+`ExternalLaunchTest` reads the XML against the code.
 
 ## Fixture mode
 

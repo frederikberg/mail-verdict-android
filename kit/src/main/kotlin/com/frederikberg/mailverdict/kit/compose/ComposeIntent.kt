@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.compose
 
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import java.net.URLDecoder
+import java.net.URLEncoder
 import java.util.UUID
 
 /** What opened a composer. [id] tells two composers of the same kind apart. */
@@ -78,7 +79,32 @@ data class MailtoLink(
     val subject: String? = null,
     val body: String? = null,
 ) {
+    /** This link with what [other] adds: recipients of both, and a subject or body only where this one has none. */
+    fun filledFrom(other: MailtoLink) =
+        MailtoLink(
+            to = (to + other.to).distinct(),
+            cc = (cc + other.cc).distinct(),
+            bcc = (bcc + other.bcc).distinct(),
+            subject = subject ?: other.subject,
+            body = body ?: other.body,
+        )
+
+    /** The link written as `mailto:` so that [parse] reads back what is here. */
+    fun toUrl(): String {
+        fun list(values: List<String>) = values.joinToString(",") { encode(it) }
+        val fields =
+            listOfNotNull(
+                cc.takeIf { it.isNotEmpty() }?.let { "cc=${list(it)}" },
+                bcc.takeIf { it.isNotEmpty() }?.let { "bcc=${list(it)}" },
+                subject?.let { "subject=${encode(it)}" },
+                body?.let { "body=${encode(it)}" },
+            )
+        return "mailto:${list(to)}" + if (fields.isEmpty()) "" else fields.joinToString("&", prefix = "?")
+    }
+
     companion object {
+        private fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
+
         /**
          * Null for anything that is not a `mailto:` link or names nothing to fill in: a composer opening
          * with the recipient silently missing is worse than one opening blank. A value that does not

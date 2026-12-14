@@ -63,6 +63,7 @@ class PushNotifier(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(payload.body))
                 .setAutoCancel(true)
                 .setContentIntent(tapIntent(payload))
+                .apply { markReadIntent(payload)?.let { addAction(0, context.getString(R.string.push_mark_read), it) } }
                 .build()
         // The tag is the alert id, so a second push for the same alert replaces the first.
         try {
@@ -99,9 +100,26 @@ class PushNotifier(
         )
     }
 
+    /** The Mark as read button of a mail notification; none for an alert that names no message. */
+    private fun markReadIntent(payload: PushPayload): PendingIntent? {
+        val messageId = payload.messageId ?: return null
+        val tag = payload.tag ?: payload.url ?: return null
+        val intent =
+            Intent(context, MarkReadReceiver::class.java)
+                .putExtra(EXTRA_MESSAGE_ID, messageId)
+                .putExtra(EXTRA_TAG, tag)
+        return PendingIntent.getBroadcast(
+            context,
+            tag.hashCode(),
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+    }
+
     companion object {
         const val ACTION_OPEN = "com.frederikberg.mailverdict.OPEN_NOTIFICATION"
         const val EXTRA_MESSAGE_ID = "message_id"
+        const val EXTRA_TAG = "notification_tag"
         private const val NOTIFICATION_ID = 1
 
         fun channelId(channel: PushChannel) = "alerts-${channel.raw}"

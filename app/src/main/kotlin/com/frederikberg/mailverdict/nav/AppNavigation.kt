@@ -35,6 +35,7 @@ import com.frederikberg.mailverdict.kit.push.resolve
 import com.frederikberg.mailverdict.kit.search.MessagePlace
 import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.launch.LaunchTarget
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import com.frederikberg.mailverdict.mailboxes.MailboxesRoute
 import com.frederikberg.mailverdict.maillist.MailListRoute
@@ -172,19 +173,30 @@ fun AppNavigation(
         }
         Unit
     }
+    val compose = remember(connection) { graph.composeArea(connection) }
+    val openComposer = { intent: ComposeIntent -> navController.navigate(intent.toRoute()) }
     // Collected rather than keyed on the pending value: consuming it must not cancel the lookup it started.
     LaunchedEffect(graph, connection) {
         graph.deepLinks.pending.filterNotNull().collect { link ->
             graph.deepLinks.consume(link)
-            when (val destination = link.resolve(graph.mailArea(connection).resolver, connection.api)) {
-                is PushDestination.Message -> openPlace(destination.place)
-                PushDestination.Alerts -> navController.navigate(Route.Alerts)
+            when (link) {
+                is LaunchTarget.Notification ->
+                    when (val destination = link.target.resolve(graph.mailArea(connection).resolver, connection.api)) {
+                        is PushDestination.Message -> openPlace(destination.place)
+                        PushDestination.Alerts -> navController.navigate(Route.Alerts)
+                    }
+                is LaunchTarget.Mailto -> openComposer(ComposeIntent(ComposeIntent.Kind.Mailto(link.url)))
+                LaunchTarget.NewMessage -> openComposer(ComposeIntent(ComposeIntent.Kind.New()))
+                LaunchTarget.OpenTickets ->
+                    navController.navigate(OrdersDestination(openTickets = true)) { popUpTo(Route.Mailboxes) }
+                LaunchTarget.NewAssistantChat -> {
+                    navController.navigate(AssistantRoutes.Chats) { popUpTo(Route.Mailboxes) }
+                    navController.navigate(AssistantRoutes.newChat(focusComposer = true))
+                }
             }
         }
     }
 
-    val compose = remember(connection) { graph.composeArea(connection) }
-    val openComposer = { intent: ComposeIntent -> navController.navigate(intent.toRoute()) }
     var accountNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
     LaunchedEffect(connection) {
         accountNames =
@@ -204,7 +216,7 @@ fun AppNavigation(
                     "orders",
                     ordersLabel,
                     Icons.Default.ShoppingCart,
-                    onClick = { navController.navigate(OrdersDestination) },
+                    onClick = { navController.navigate(OrdersDestination()) },
                 ),
             )
         }

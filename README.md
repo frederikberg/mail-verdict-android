@@ -10,8 +10,9 @@ server in a phone-sized app: a message list with sender avatars that holds still
 a reader that pages from message to message, through a folder, search results, the spam review or an
 order's mails, and answers calendar invitations, swipes, a selection and a spam review queue for triage, a composer with formatting and inline images for new mail, replies, forwards and drafts,
 a wallet of orders and tickets with codes that open offline, chats with the server's assistant,
-notifications with or without Google services, and the screens for accounts, rules, settings and
-signed-in devices.
+notifications with or without Google services that mark mail read from the notification itself, mailto
+links answered from other apps, launcher shortcuts and Quick Settings tiles, and the screens for
+accounts, rules, settings and signed-in devices.
 
 <p align="center"><img src="docs/images/maillist.png" alt="An inbox of mixed mail: a conversation with an attachment, a flagged newsletter, a message marked as spam, one with no subject" width="40%"></p>
 
