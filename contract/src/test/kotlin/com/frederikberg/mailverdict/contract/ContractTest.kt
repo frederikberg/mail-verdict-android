@@ -120,6 +120,15 @@ class ContractTest {
             "OrderCatchUpResponse" to OrderCatchUpResponse.serializer(),
             "SpamReviewItem" to SpamReviewItem.serializer(),
             "SpamReviewListResponse" to SpamReviewListResponse.serializer(),
+            "UnifiedViewCreate" to UnifiedViewCreate.serializer(),
+            "UnifiedViewUpdate" to UnifiedViewUpdate.serializer(),
+            "UnifiedFolderOrderResponse" to UnifiedFolderOrderResponse.serializer(),
+            "UnifiedFolderOrderUpdate" to UnifiedFolderOrderUpdate.serializer(),
+            "AccountOrderResponse" to AccountOrderResponse.serializer(),
+            "AccountOrderUpdate" to AccountOrderUpdate.serializer(),
+            "FolderOrderUpdate" to FolderOrderUpdate.serializer(),
+            "ImageExceptionResponse" to ImageExceptionResponse.serializer(),
+            "AccessKeyResponse" to AccessKeyResponse.serializer(),
         ) + AssistantContractModels.models
 
     /** Models the published schema cannot check: no schema of their own, or not a model at all. */
@@ -150,6 +159,7 @@ class ContractTest {
             "OrderMailOut.location" to OrderMailLocation.known,
             "OrderDocumentOut.source" to OrderDocumentSource.known,
             "OrderFileStatus.status" to OrderFileState.known,
+            "AccessKeyResponse.access" to AccessMode.known,
         ) + AssistantContractModels.enums
 
     private val schemas: JsonObject =
@@ -233,6 +243,7 @@ class ContractTest {
                 "OrderMailLocation",
                 "OrderDocumentSource",
                 "OrderFileState",
+                "AccessMode",
             ) + AssistantContractModels.enumClasses
         val unregistered = declared - models.keys - unchecked - enumClasses
         assertTrue("serializable types missing from ContractTest: $unregistered", unregistered.isEmpty())

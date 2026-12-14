@@ -45,6 +45,7 @@ object SettingsTags {
     const val ASSISTANT = "settings-assistant"
     const val MAIL_SETTINGS = "settings-mail"
     const val SIGN_INS = "settings-sign-ins"
+    const val ACCESS_KEYS = "settings-access-keys"
 }
 
 /** Theme, who is signed in to which server, sign-out, and the app's version. Each choice applies at once; nothing here has a Save button. */
@@ -61,6 +62,7 @@ fun SettingsScreen(
     onOpenRules: () -> Unit,
     onOpenMailSettings: () -> Unit,
     onOpenSignIns: () -> Unit,
+    onOpenAccessKeys: () -> Unit,
     /** Null where the server offers no assistant: the row is then not shown. */
     onOpenAssistant: (() -> Unit)? = null,
 ) {
@@ -132,6 +134,13 @@ fun SettingsScreen(
                     stringResource(R.string.settings_row_signins_text),
                     onOpenSignIns,
                     Modifier.testTag(SettingsTags.SIGN_INS),
+                    horizontalPadding = 0.dp,
+                )
+                NavigationRow(
+                    stringResource(R.string.settings_row_access_keys),
+                    stringResource(R.string.settings_row_access_keys_text),
+                    onOpenAccessKeys,
+                    Modifier.testTag(SettingsTags.ACCESS_KEYS),
                     horizontalPadding = 0.dp,
                 )
             }

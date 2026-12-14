@@ -21,7 +21,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,6 +42,7 @@ import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.signins.SignInDisplay
 import com.frederikberg.mailverdict.kit.signins.SignInsState
 import com.frederikberg.mailverdict.kit.signins.isRevoked
+import com.frederikberg.mailverdict.ui.StatusChip
 
 object SignInsTags {
     const val LIST = "signins-list"
@@ -189,13 +189,13 @@ private fun SignInLine(
                     modifier = Modifier.weight(1f, fill = false),
                 )
                 if (signIn.current) {
-                    Chip(
+                    StatusChip(
                         stringResource(R.string.signins_this_one),
                         false,
                         Modifier.testTag(SignInsTags.current(signIn.id)),
                     )
                 }
-                if (revoked) Chip(stringResource(R.string.signins_signed_out), true)
+                if (revoked) StatusChip(stringResource(R.string.signins_signed_out), true)
             }
             Text(
                 if (revoked) {
@@ -214,27 +214,6 @@ private fun SignInLine(
                 modifier = Modifier.testTag(SignInsTags.signOut(signIn.id)),
             ) { Text(stringResource(R.string.signins_sign_out)) }
         }
-    }
-}
-
-@Composable
-private fun Chip(
-    text: String,
-    error: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        shape = MaterialTheme.shapes.small,
-        color = if (error) colors.errorContainer else colors.secondaryContainer,
-        modifier = modifier,
-    ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelSmall,
-            color = if (error) colors.onErrorContainer else colors.onSecondaryContainer,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
-        )
     }
 }
 

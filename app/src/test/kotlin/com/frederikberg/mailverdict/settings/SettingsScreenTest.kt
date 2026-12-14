@@ -5,6 +5,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.frederikberg.mailverdict.contract.MeResponse
 import com.frederikberg.mailverdict.contract.UserRole
 import com.frederikberg.mailverdict.platform.ThemeChoice
@@ -45,6 +46,7 @@ class SettingsScreenTest {
                     onOpenRules = { calls += "rules" },
                     onOpenMailSettings = { calls += "mail-settings" },
                     onOpenSignIns = { calls += "sign-ins" },
+                    onOpenAccessKeys = { calls += "access-keys" },
                     onOpenAssistant = if (assistant) ({ calls += "assistant" }) else null,
                 )
             }
@@ -126,13 +128,14 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theRowsOpenRulesMailSettingsAndTheSignedInDevices() {
+    fun theRowsOpenRulesMailSettingsTheSignedInDevicesAndTheAccessKeys() {
         show()
 
         compose.onNodeWithTag(SettingsTags.RULES).performClick()
         compose.onNodeWithTag(SettingsTags.MAIL_SETTINGS).performClick()
         compose.onNodeWithTag(SettingsTags.SIGN_INS).performClick()
+        compose.onNodeWithTag(SettingsTags.ACCESS_KEYS).performScrollTo().performClick()
 
-        assertEquals(listOf("rules", "mail-settings", "sign-ins"), calls)
+        assertEquals(listOf("rules", "mail-settings", "sign-ins", "access-keys"), calls)
     }
 }

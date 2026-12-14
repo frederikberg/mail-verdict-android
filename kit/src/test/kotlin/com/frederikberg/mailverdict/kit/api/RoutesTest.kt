@@ -9,6 +9,7 @@ import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.FolderCreateRequest
+import com.frederikberg.mailverdict.contract.FolderPrefsUpdate
 import com.frederikberg.mailverdict.contract.IdentityCreate
 import com.frederikberg.mailverdict.contract.IdentityUpdate
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
@@ -32,6 +33,8 @@ import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.contract.StageReorderRequest
 import com.frederikberg.mailverdict.contract.StageUpdateRequest
+import com.frederikberg.mailverdict.contract.UnifiedViewCreate
+import com.frederikberg.mailverdict.contract.UnifiedViewUpdate
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -40,6 +43,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -186,6 +190,17 @@ class RoutesTest {
         call { api.listOwnSignIns() }
         call { api.revokeOwnSignIn(id) }
         call { api.listSpamReview(before = id, limit = 50) }
+        call { api.createUnifiedView(UnifiedViewCreate("Inboxes", "📥")) }
+        call { api.updateUnifiedView(id, UnifiedViewUpdate(name = "Inboxes", emoji = JsonNull)) }
+        call { api.deleteUnifiedView(id) }
+        call { api.setUnifiedFolderOrder(listOf("Inboxes", "Work")) }
+        call { api.updateFolderPrefs(id, FolderPrefsUpdate(isVisible = false, pipelineEnabled = true)) }
+        call { api.setFolderOrder(id, listOf(id)) }
+        call { api.getAccountOrder() }
+        call { api.setAccountOrder(listOf(id)) }
+        call { api.listImageExceptions(id) }
+        call { api.deleteImageException(id, id) }
+        call { api.listOwnAccessKeys() }
         call {
             api.createAccount(
                 AccountCreateRequest(name = "n", imapHost = "h", imapUser = "u", trashRetentionDays = 30),
