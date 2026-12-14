@@ -33,7 +33,6 @@ import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.push.PushDestination
 import com.frederikberg.mailverdict.kit.push.resolve
 import com.frederikberg.mailverdict.kit.search.MessagePlace
-import com.frederikberg.mailverdict.kit.search.MessageTarget
 import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
@@ -70,7 +69,9 @@ sealed interface Route {
 
     /**
      * One conversation, opened on the message [messageId]; [folderIds] are the folders its list shows.
-     * The `list` fields name the list it was opened from, which the reader pages through ([readerRoute]).
+     * The rest names the list it was opened from, which the reader pages through: a mail list (the `list`
+     * fields, [readerRoute]), search results (the search opened from [searchAccountId] / [searchFolderId]),
+     * the spam review queue, or an order's mails.
      */
     @Serializable
     data class Reader(
@@ -81,6 +82,11 @@ sealed interface Route {
         val listViewId: String? = null,
         val listViewName: String? = null,
         val listAroundId: String? = null,
+        val fromSearch: Boolean = false,
+        val searchAccountId: String? = null,
+        val searchFolderId: String? = null,
+        val fromSpamReview: Boolean = false,
+        val orderId: String? = null,
     ) : Route
 
     /** Search, optionally narrowed to where it was opened from; [scopeLabel] names that place. */
@@ -148,11 +154,8 @@ fun AppNavigation(
     val alertBadge by alerts.badge.collectAsState()
     LaunchedEffect(alerts) { alerts.refreshBadge() }
 
-    // A message named by search is opened as it is; one named only by its id (an alert, a notification)
-    // is first placed in the list it now belongs to, so Back lands there.
-    val openMessage = { target: MessageTarget ->
-        navController.navigate(Route.Reader(target.messageId, listOf(target.folderId)))
-    }
+    // A message named only by its id (an alert, a notification) is first placed in the list it now belongs
+    // to, so Back lands there.
     val openPlace = { place: MessagePlace ->
         val list = place.listRoute()
         navController.navigate(list)
@@ -191,9 +194,11 @@ fun AppNavigation(
     // Each area adds its own row to the overview here, one line per area.
     val assistantEntry = assistantMailboxesEntry(graph, connection) { navController.navigate(AssistantRoutes.Chats) }
     val ordersLabel = stringResource(R.string.orders_title)
+    val spamReviewEntry = spamReviewMailboxesEntry { navController.navigate(SpamReviewDestination) }
     val mailboxesEntries =
         buildList<MailboxesEntry> {
             add(assistantEntry)
+            add(spamReviewEntry)
             add(
                 MailboxesEntry(
                     "orders",
@@ -246,6 +251,7 @@ fun AppNavigation(
             }
             accountDestinations(graph, connection, navController, onSignOut)
             ordersDestinations(graph, connection, navController)
+            spamReviewDestinations(graph, connection, navController)
             assistantDestinations(graph, connection, navController, openMessageById, openComposer)
             composable<Route.Search> { entry ->
                 val route = entry.toRoute<Route.Search>()
@@ -255,7 +261,18 @@ fun AppNavigation(
                     accountId = route.accountId,
                     folderId = route.folderId,
                     scopeLabel = route.scopeLabel,
-                    onOpenMessage = openMessage,
+                    // The reader pages through these results, in their order.
+                    onOpenMessage = { target ->
+                        navController.navigate(
+                            Route.Reader(
+                                target.messageId,
+                                listOf(target.folderId),
+                                fromSearch = true,
+                                searchAccountId = route.accountId,
+                                searchFolderId = route.folderId,
+                            ),
+                        )
+                    },
                     onBack = { navController.popBackStack() },
                 )
             }

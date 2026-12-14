@@ -217,6 +217,35 @@ object MailFixtures {
                     "</blockquote></div>",
         )
 
+    /** One row of the spam review queue: [n] of [mails] with the reasoning that put it there. */
+    private fun reviewItem(
+        n: Int,
+        reasoning: String,
+        envelopeSender: String? = null,
+    ): String {
+        val mail = mails.single { it.n == n }
+        val verdictId = "00000000-0000-4000-8000-0000000040" + n.toString().padStart(2, '0')
+        val subject = nullable(mail.subject)
+        val from = quote(mail.from)
+        val envelope = nullable(envelopeSender)
+        val snippet = nullable(mail.snippet)
+        val why = quote(reasoning)
+        return """
+            {"message_id":"${id(n)}","account_id":"${Fixtures.PRIVATE_ACCOUNT}","folder_id":"${mail.folder}",
+             "is_junk":false,"subject":$subject,"from_addr":$from,"envelope_sender":$envelope,
+             "received_at":"${mail.receivedAt}","snippet":$snippet,"verdict_id":"$verdictId",
+             "model_used":"example-model","reasoning":$why,"verdict_created_at":"${mail.receivedAt}"}
+            """.trimIndent()
+    }
+
+    /** Three messages the filter called spam, so the queue has rows to rule and the reader neighbours to page to. */
+    private val spamReview =
+        listOf(
+            reviewItem(3, "Unsolicited prize offer asking for personal details.", "bounce@mailer.example"),
+            reviewItem(4, "No subject and no sender name; the body is a single tracking link."),
+            reviewItem(2, "Bulk mail from a sender this account never wrote to."),
+        )
+
     val routes: Map<String, String> =
         buildMap {
             put(
@@ -263,6 +292,20 @@ object MailFixtures {
                         "%PDF-1.4 fixture floor plan",
                     )
                 }
+            }
+            // Every search answers with the inbox, so the reader has results to page through.
+            put(
+                "GET /api/search",
+                """{"query":"fixture","results":[${mails.joinToString(",") { it.summary }}],
+                    "total":${mails.size},"has_more":false}""",
+            )
+            put("GET /api/verdicts/spam-review", """{"items":[${spamReview.joinToString(",")}],"has_more":false}""")
+            // Every ruling is accepted, so the queue's rows can be worked through.
+            listOf(2, 3, 4).forEach {
+                put(
+                    "POST /api/mails/${id(it)}/feedback",
+                    """{"success":true,"message_id":"${id(it)}","is_spam":true}""",
+                )
             }
             put(
                 "POST /api/accounts/${Fixtures.PRIVATE_ACCOUNT}/messages/bulk-action",

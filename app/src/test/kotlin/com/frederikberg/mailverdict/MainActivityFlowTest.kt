@@ -1,15 +1,22 @@
 package com.frederikberg.mailverdict
 
 import android.content.Intent
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
+import com.frederikberg.mailverdict.reader.ReaderTags
+import com.frederikberg.mailverdict.search.SearchTags
 import com.frederikberg.mailverdict.settings.SettingsTags
 import com.frederikberg.mailverdict.signin.SignInTags
+import com.frederikberg.mailverdict.spamreview.SpamReviewTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -81,6 +88,47 @@ class MainActivityFlowTest {
             waitForText("Quarterly planning")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitForText("Inboxes")
+        }
+    }
+
+    private fun waitForTag(tag: String) =
+        compose.waitUntil(timeoutMillis = 10_000) {
+            compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+    private fun fixtureMessage(n: Int) = "00000000-0000-4000-8000-0000000010" + n.toString().padStart(2, '0')
+
+    /** The reader's arrows follow the queue it was opened from: three rows, opened on the first. */
+    @Test
+    fun aSpamReviewRowOpensTheReaderPagingThroughTheQueue() {
+        launchFixture().use {
+            waitForText("Inboxes")
+            compose.onNodeWithTag(MailboxesTags.entry("spam-review")).performClick()
+            waitForTag(SpamReviewTags.row(fixtureMessage(3)))
+            compose.onNodeWithTag(SpamReviewTags.row(fixtureMessage(3))).performClick()
+            waitForTag(ReaderTags.PAGER)
+
+            compose.onNodeWithTag(ReaderTags.PREVIOUS).assertIsNotEnabled()
+            compose.onNodeWithTag(ReaderTags.NEXT).performClick()
+            compose.onNodeWithTag(ReaderTags.PREVIOUS).assertIsEnabled()
+            compose.onNodeWithTag(ReaderTags.NEXT).performClick()
+            compose.onNodeWithTag(ReaderTags.NEXT).assertIsNotEnabled()
+        }
+    }
+
+    @Test
+    fun aSearchResultOpensTheReaderPagingThroughTheResults() {
+        launchFixture().use {
+            waitForText("Inboxes")
+            compose.onNodeWithTag(MailboxesTags.SEARCH).performClick()
+            compose.onNodeWithTag(SearchTags.FIELD).performTextInput("planning")
+            waitForTag(SearchTags.row(fixtureMessage(1)))
+            compose.onNodeWithTag(SearchTags.row(fixtureMessage(1))).performClick()
+            waitForTag(ReaderTags.PAGER)
+
+            compose.onNodeWithTag(ReaderTags.PREVIOUS).assertIsNotEnabled()
+            compose.onNodeWithTag(ReaderTags.NEXT).performClick()
+            compose.onNodeWithTag(ReaderTags.PREVIOUS).assertIsEnabled()
         }
     }
 }

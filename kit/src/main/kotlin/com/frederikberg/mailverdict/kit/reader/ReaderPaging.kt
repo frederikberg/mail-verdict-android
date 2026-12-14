@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.reader
 
 import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.maillist.MailListStore
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -20,8 +21,14 @@ interface ReaderListSource {
     /** The folders a row's conversation is read within when the reader settles on it. */
     fun folderIds(messageId: String): Set<String>
 
+    /** Emits whenever [rowIds], [hasOlder] or [hasNewer] may have changed: the reader reads them again then. */
+    val changes: Flow<*>
+
     /** A row was settled on in the reader, the way opening it from the list would record it. */
     fun didOpen(messageId: String) {}
+
+    /** The server accepted a spam ruling on [messageId] made in the reader. */
+    fun didRule(messageId: String) {}
 }
 
 /** The mail list a reader was opened from, as a paging source. */
@@ -33,6 +40,7 @@ class MailListSource(
             .map { it.id }
     override val hasOlder: Boolean get() = store.state.value.hasOlder
     override val hasNewer: Boolean get() = store.state.value.hasNewer
+    override val changes: Flow<*> get() = store.state
 
     override suspend fun loadOlder() = store.loadOlder()
 

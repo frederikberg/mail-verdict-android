@@ -40,14 +40,13 @@ import com.frederikberg.mailverdict.kit.calendar.InvitationStore
 import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
-import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.reader.Canvas
-import com.frederikberg.mailverdict.kit.reader.MailListSource
 import com.frederikberg.mailverdict.kit.reader.PageDirection
 import com.frederikberg.mailverdict.kit.reader.ReaderAttachment
 import com.frederikberg.mailverdict.kit.reader.ReaderBody
 import com.frederikberg.mailverdict.kit.reader.ReaderDocument
+import com.frederikberg.mailverdict.kit.reader.ReaderListSource
 import com.frederikberg.mailverdict.kit.reader.ReaderMessage
 import com.frederikberg.mailverdict.kit.reader.ReaderNavigation
 import com.frederikberg.mailverdict.kit.reader.ReaderPagingStore
@@ -63,9 +62,10 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
- * The reader wired to its stores. Opened from a list ([list]), it pages sideways through that list's
- * messages, newer to the left; settling on a page marks it read, and taking the message out of its
- * folder moves on to the next one. Opened from anywhere else it shows the one conversation.
+ * The reader wired to its stores. Opened from a list ([source]: a folder, search results, the spam review
+ * queue, an order's mails), it pages sideways through that list's messages, the row above to the left;
+ * settling on a page marks it read, and taking the message out of its folder, or out of the list, moves on
+ * to the next one. Opened from anywhere else it shows the one conversation.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -74,8 +74,7 @@ fun ReaderRoute(
     connection: Connection,
     messageId: String,
     folderIds: Set<String>,
-    list: ListScope? = null,
-    listAroundId: String? = null,
+    source: ReaderListSource? = null,
     onBack: () -> Unit,
     onCompose: (ComposeIntent) -> Unit = {},
     /** Opens a chat about a message; null where the assistant cannot start one. */
@@ -86,9 +85,6 @@ fun ReaderRoute(
     val area = remember(connection) { graph.mailArea(connection) }
     val reader = remember(connection) { graph.readerArea(connection, context) }
     val scope = rememberCoroutineScope()
-    val listStore = remember(area, list, listAroundId) { list?.let { area.list(it, listAroundId) } }
-    LaunchedEffect(listStore) { listStore?.start() }
-    val source = remember(listStore) { listStore?.let(::MailListSource) }
 
     var currentId by rememberSaveable { mutableStateOf(messageId) }
     val paging = remember(source) { ReaderPagingStore(currentId, source) }
@@ -116,9 +112,9 @@ fun ReaderRoute(
     val loaded = remember { HashSet<String>() }
 
     // The list the reader pages through changing under it: a live delete, a move from another device, the list catching up with an action taken here.
-    LaunchedEffect(paging, listStore) {
-        val listStore = listStore ?: return@LaunchedEffect
-        listStore.state.collect { if (paging.refresh() == ReaderRemoval.Exhausted) onBack() }
+    LaunchedEffect(paging, source) {
+        val source = source ?: return@LaunchedEffect
+        source.changes.collect { if (paging.refresh() == ReaderRemoval.Exhausted) onBack() }
     }
     LaunchedEffect(pagingState.currentId) {
         currentId = pagingState.currentId
@@ -177,7 +173,11 @@ fun ReaderRoute(
             UiAction.MoveTo -> moving = true
             UiAction.DeleteForever -> confirmForever = true
             UiAction.ConfirmVerdict, UiAction.CorrectVerdict ->
-                scope.launch { current.sendVerdictFeedback(target, confirming = action == UiAction.ConfirmVerdict) }
+                scope.launch {
+                    if (current.sendVerdictFeedback(target, confirming = action == UiAction.ConfirmVerdict)) {
+                        source?.didRule(target)
+                    }
+                }
             else -> perform(action, target)
         }
     }

@@ -185,6 +185,7 @@ class RoutesTest {
         call { api.acknowledgeAllNotifications(id) }
         call { api.listOwnSignIns() }
         call { api.revokeOwnSignIn(id) }
+        call { api.listSpamReview(before = id, limit = 50) }
         call {
             api.createAccount(
                 AccountCreateRequest(name = "n", imapHost = "h", imapUser = "u", trashRetentionDays = 30),

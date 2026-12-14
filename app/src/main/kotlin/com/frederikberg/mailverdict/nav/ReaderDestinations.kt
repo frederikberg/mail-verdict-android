@@ -1,5 +1,9 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -10,10 +14,20 @@ import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.assistant.canChat
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.maillist.ListScope
+import com.frederikberg.mailverdict.kit.reader.MailListSource
+import com.frederikberg.mailverdict.kit.reader.OrderSource
+import com.frederikberg.mailverdict.kit.reader.ReaderListSource
+import com.frederikberg.mailverdict.kit.reader.SearchSource
+import com.frederikberg.mailverdict.kit.reader.SpamReviewSource
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.mailArea
+import com.frederikberg.mailverdict.orders.orderDetailStore
 import com.frederikberg.mailverdict.reader.ReaderRoute
+import com.frederikberg.mailverdict.search.SearchPreferences
+import com.frederikberg.mailverdict.search.searchStore
+import com.frederikberg.mailverdict.spamreview.spamReviewStore
 
-/** The reader, paging through the list it was opened from when the route names one. */
+/** The reader, paging through the list it was opened from when the route names one ([rememberReaderSource]). */
 fun NavGraphBuilder.readerDestinations(
     graph: AppGraph,
     connection: Connection,
@@ -28,8 +42,7 @@ fun NavGraphBuilder.readerDestinations(
             connection = connection,
             messageId = route.messageId,
             folderIds = route.folderIds.toSet(),
-            list = route.listScope(),
-            listAroundId = route.listAroundId,
+            source = rememberReaderSource(graph, connection, route),
             onBack = { navController.popBackStack() },
             onCompose = onCompose,
             onAskAssistant =
@@ -60,6 +73,49 @@ fun Route.MailList.readerRoute(
         listViewName = unifiedName ?: title,
         listAroundId = aroundMessageId,
     )
+
+/**
+ * The list [route] was opened from, as the store its screen shows: the same rows, window and place, so
+ * paging here and the list on Back agree. A store that is not loaded (the process was restarted) loads now;
+ * a search is not run again, so the reader shows the one message until the search is.
+ */
+@Composable
+private fun rememberReaderSource(
+    graph: AppGraph,
+    connection: Connection,
+    route: Route.Reader,
+): ReaderListSource? {
+    val context = LocalContext.current.applicationContext
+    val source =
+        remember(connection, route) {
+            val list = route.listScope()
+            when {
+                list != null -> MailListSource(graph.mailArea(connection).list(list, route.listAroundId))
+                route.fromSearch ->
+                    SearchSource(
+                        graph.searchStore(
+                            connection,
+                            route.searchAccountId,
+                            route.searchFolderId,
+                            SearchPreferences(context, graph.fixtureMode),
+                        ),
+                    )
+                route.fromSpamReview -> SpamReviewSource(graph.spamReviewStore(connection))
+                route.orderId != null -> OrderSource(graph.orderDetailStore(connection, route.orderId))
+                else -> null
+            }
+        }
+    LaunchedEffect(source) {
+        val list = route.listScope()
+        when {
+            list != null -> graph.mailArea(connection).list(list, route.listAroundId).start()
+            route.fromSpamReview -> graph.spamReviewStore(connection).let { if (!it.state.value.hasLoaded) it.load() }
+            route.orderId != null ->
+                graph.orderDetailStore(connection, route.orderId).let { if (it.state.value.order == null) it.load() }
+        }
+    }
+    return source
+}
 
 private fun Route.Reader.listScope(): ListScope? =
     when {

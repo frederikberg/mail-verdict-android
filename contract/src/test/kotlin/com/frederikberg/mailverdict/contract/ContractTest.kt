@@ -118,6 +118,8 @@ class ContractTest {
             "OrderDetachRequest" to OrderDetachRequest.serializer(),
             "OrderCatchUpRequest" to OrderCatchUpRequest.serializer(),
             "OrderCatchUpResponse" to OrderCatchUpResponse.serializer(),
+            "SpamReviewItem" to SpamReviewItem.serializer(),
+            "SpamReviewListResponse" to SpamReviewListResponse.serializer(),
         ) + AssistantContractModels.models
 
     /** Models the published schema cannot check: no schema of their own, or not a model at all. */

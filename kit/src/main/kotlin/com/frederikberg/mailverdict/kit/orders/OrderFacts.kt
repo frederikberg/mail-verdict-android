@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.kit.orders
 import com.frederikberg.mailverdict.contract.OrderDetail
 import com.frederikberg.mailverdict.contract.OrderFactKind
 import com.frederikberg.mailverdict.contract.OrderFactOut
+import com.frederikberg.mailverdict.contract.OrderMailOut
 import java.net.URI
 import java.net.URISyntaxException
 
@@ -50,6 +51,9 @@ val OrderFactOut.isIdentifier: Boolean
                 OrderFactKind.InvoiceNumber,
                 OrderFactKind.TrackingNumber,
             )
+
+/** A mail the reader can open: one that is gone keeps only its snapshot in the order. */
+val OrderMailOut.isOpenable: Boolean get() = messageId != null && !isGone
 
 /** The facts that carry a scannable code, in display order. */
 val OrderDetail.codeFacts: List<OrderFactOut> get() = facts.filter { it.code != null }

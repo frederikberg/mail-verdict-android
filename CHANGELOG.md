@@ -14,6 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Mailboxes shows each folder's and unified view's message count, dimmed, beside the unread count when the
   "show folder totals" setting is on; Drafts keeps showing its total as its badge.
 - Search results show the sender's avatar, with the photo where the contact list has one.
+- Spam review, a row on the overview: every message the filter calls spam that nobody has ruled on yet,
+  across all accounts and Junk, each with the reason it was flagged and the envelope sender when it differs
+  from the From address. Not spam and Spam rule one row, by button or swipe; All good and All spam in the
+  menu rule every listed row after asking. A row leaves once the server took its ruling.
+- The reader pages from message to message when opened from search results, the spam review or an order's
+  mails, as it does from a folder. Ruling a message Not spam or Spam in the reader opened from the spam
+  review moves on to the next one.
 
 ## [0.8.0] - 2026-12-12
 

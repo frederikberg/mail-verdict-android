@@ -81,6 +81,15 @@ object MailFormat {
         return if (open in 0 until close) from.substring(open + 1, close) else from
     }
 
+    /**
+     * The envelope sender (Return-Path) worth showing beside a From header: null when it is missing or is the
+     * From address itself, since then it says nothing new.
+     */
+    fun distinctEnvelopeSender(
+        envelopeSender: String?,
+        from: String?,
+    ): String? = envelopeSender?.takeUnless { it.isEmpty() || it.equals(email(from), ignoreCase = true) }
+
     /** "1.5 KB". */
     fun size(bytes: Long?): String {
         if (bytes == null || bytes <= 0) return "0 B"

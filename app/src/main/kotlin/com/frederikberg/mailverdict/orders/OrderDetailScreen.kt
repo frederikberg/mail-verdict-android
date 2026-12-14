@@ -95,6 +95,7 @@ import com.frederikberg.mailverdict.kit.orders.detailFacts
 import com.frederikberg.mailverdict.kit.orders.displayLabel
 import com.frederikberg.mailverdict.kit.orders.flags
 import com.frederikberg.mailverdict.kit.orders.isIdentifier
+import com.frederikberg.mailverdict.kit.orders.isOpenable
 import com.frederikberg.mailverdict.kit.orders.linkUrl
 import com.frederikberg.mailverdict.kit.orders.orderCountText
 import com.frederikberg.mailverdict.kit.search.SearchRowFormat
@@ -578,7 +579,7 @@ private fun LazyListScope.mails(
 ) {
     sectionTitle("mails") { stringResource(R.string.orders_mails) }
     items(mails, key = { "mail:${it.key}" }) { mail ->
-        val openable = mail.messageId != null && !mail.isGone
+        val openable = mail.isOpenable
         val locale = LocalConfiguration.current.locales[0]
         Row(
             Modifier
