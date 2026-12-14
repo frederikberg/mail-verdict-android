@@ -31,16 +31,28 @@ class AlertsStoreTest {
         server.close()
     }
 
-    private fun store(subscription: String? = null) =
-        AlertsStore(
-            ApiClient(
-                RequestFactory(server.baseUrl, "Test phone") {
-                    AuthMode.None
-                },
-                OkHttpClient(),
-            ),
-            scope,
-        ) { subscription }
+    private fun store(
+        subscription: String? = null,
+        onSubscriptionLost: suspend () -> Unit = {},
+    ) = store({ subscription }, onSubscriptionLost)
+
+    private fun store(
+        subscription: () -> String?,
+        onSubscriptionLost: suspend () -> Unit,
+    ) = AlertsStore(
+        ApiClient(
+            RequestFactory(server.baseUrl, "Test phone") {
+                AuthMode.None
+            },
+            OkHttpClient(),
+        ),
+        scope,
+        subscription,
+        onSubscriptionLost,
+    )
+
+    private fun badgeQueries() =
+        server.requestsTo("/api/alerts/badge").map { it.url.queryParameter("subscription_id") }
 
     private fun alert(
         id: String,
@@ -100,6 +112,71 @@ class AlertsStoreTest {
                     .url
                     .queryParameter("subscription_id"),
             )
+        }
+
+    @Test
+    fun aRegistrationTheServerForgotShowsTheServersNumberAndRegistersAgain() =
+        runBlocking {
+            for (status in listOf(404, 403)) {
+                server.script(
+                    "/api/alerts/badge",
+                    TestServer.jsonError(status, "gone"),
+                    TestServer.json("""{"count":2}"""),
+                    TestServer.json("""{"count":3}"""),
+                )
+                var current: String? = "sub-old"
+                val store =
+                    store({ current }) {
+                        current = "sub-new"
+                    }
+                store.refreshBadge()
+                assertEquals("after $status", 3, store.badge.value)
+                assertEquals(listOf("sub-old", null, "sub-new"), badgeQueries().takeLast(3))
+            }
+        }
+
+    @Test
+    fun aRegistrationThatCannotBeRenewedStillShowsTheServersNumber() =
+        runBlocking {
+            server.script(
+                "/api/alerts/badge",
+                TestServer.jsonError(404, "gone"),
+                TestServer.json("""{"count":2}"""),
+            )
+            var asked = 0
+            val store = store("sub-old") { asked++ }
+            store.refreshBadge()
+            assertEquals(2, store.badge.value)
+            assertEquals(1, asked)
+            assertEquals(listOf("sub-old", null), badgeQueries())
+        }
+
+    @Test
+    fun aServerErrorShowsTheUnscopedNumberWithoutRegisteringAgain() =
+        runBlocking {
+            server.script(
+                "/api/alerts/badge",
+                TestServer.jsonError(500, "boom"),
+                TestServer.json("""{"count":4}"""),
+            )
+            var asked = 0
+            val store = store("sub-old") { asked++ }
+            store.refreshBadge()
+            assertEquals(4, store.badge.value)
+            assertEquals(0, asked)
+        }
+
+    @Test
+    fun anUnreachableServerKeepsTheLastNumberAndAsksNothing() =
+        runBlocking {
+            server.script("/api/alerts/badge", TestServer.json("""{"count":5}"""))
+            var asked = 0
+            val store = store("sub-7") { asked++ }
+            store.refreshBadge()
+            server.close()
+            store.refreshBadge()
+            assertEquals(5, store.badge.value)
+            assertEquals(0, asked)
         }
 
     @Test
