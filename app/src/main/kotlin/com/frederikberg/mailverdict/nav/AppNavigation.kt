@@ -262,6 +262,7 @@ fun AppNavigation(
                     onOpenSignIns = { navController.navigate(Route.SignIns) },
                     onOpenAccessKeys = { navController.navigate(AccessKeysDestination) },
                     onOpenAssistant = assistant?.let { { navController.navigate(AssistantRoutes.Settings) } },
+                    onOpenAdmin = { navController.navigate(AdminSettingsDestination(it.id)) },
                 )
             }
             accountDestinations(graph, connection, navController, onSignOut)

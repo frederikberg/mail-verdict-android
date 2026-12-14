@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_group_admin">Administration</string>
+    <string name="adminsettings_error">Could not load these settings: %1$s</string>
+    <string name="adminsettings_retry">Try again</string>
+    <string name="adminsettings_empty">No settings in this category.</string>
+    <string name="adminsettings_admins_only">Only administrators can change these settings.</string>
+    <string name="adminsettings_unknown">This app and the server may be running different versions.</string>
+    <string name="adminsettings_not_set">Not set</string>
+    <string name="adminsettings_edit_json">Edit JSON</string>
+    <string name="adminsettings_json_invalid">This is not valid JSON.</string>
+    <string name="adminsettings_save">Save</string>
+    <string name="adminsettings_cancel">Cancel</string>
+    <string name="adminsettings_keys_title">API keys</string>
+    <string name="adminsettings_keys_footer">Keys are encrypted at rest and never shown again once saved. Clearing one falls back to the matching environment variable, if set.</string>
+    <string name="adminsettings_key_configured">configured (…%1$s)</string>
+    <string name="adminsettings_key_not_configured">not configured</string>
+    <string name="adminsettings_key_paste">Paste key</string>
+    <string name="adminsettings_key_replace">Replace key</string>
+    <string name="adminsettings_key_clear">Clear</string>
+    <string name="adminsettings_could_not_save_key">Could not save the %1$s key: %2$s</string>
+</resources>

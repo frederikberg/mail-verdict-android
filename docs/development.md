@@ -169,7 +169,7 @@ are checked.
 The stores are in `:kit` (`accounts/`, `rules/`, `settings/`, `signins/`), the screens in `:app` under
 the same names, each as a `Route` (a store wired to the screen) and a stateless `Screen`. The mailbox
 overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings, Signed-in
-devices and Access keys.
+devices and Access keys, and for an administrator an Administration section.
 
 - **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). A person
   with no mail account is asked for that address on the overview itself (`FirstOpenScreen`, which shares
@@ -198,6 +198,15 @@ devices and Access keys.
   notifications, undo send, orders) are written the moment they change and put back if the server
   refuses. A user-scoped key the server returns that no field names is shown as a plain control, from
   `GET /settings/schema`. The orders filter, a block of JSON, is edited on the web.
+- **Administration.** The categories `orders`, `ai`, `assistant`, `semantic`, `retry` and `pipeline`
+  (`AdminSettingsCategory`), listed in Settings for `MeResponse.isAdmin` only; the screen itself also
+  refuses a person who is not one. Each is a generic form (`AdminSettingsForm`): the keys the server
+  returns, labelled ones in the web's order and the rest alphabetically, typed by their JSON literal
+  (`1` and `1.0` stay different), minus what the server computes (the `ai` key status, the semantic
+  index's `active_*`). A change is one `PUT /settings/{category}` with that key alone; the answer is the
+  category as it now reads and replaces what shows. A provider key (`ai` only) is write-only and the answer
+  carries `{provider}_api_key_configured` and `_hint`. The orders category also returns the person's own
+  keys, which the form shows as well.
 - **Signed-in devices.** `GET /me/sign-ins` with the current sign-in marked. Signing out another one is
   `POST /me/sign-ins/{id}/revoke`; signing out the current one is the session's own sign-out, with its
   cleanup, never a request of its own.
@@ -250,7 +259,9 @@ The alert list's System tab holds every non-mail alert and the writes PostIMAP g
 row's own account (`POST /api/accounts/{id}/notifications/{n}/ack`, or `ack-all` per account for
 Dismiss all), and the server announces both a new row and an acknowledgement as `notification.new`,
 which refreshes the lists and the bell. The bell's number stays the server's own count
-(`GET /api/alerts/badge`), which includes these rows. A `501` from the list means the connected PostIMAP
+(`GET /api/alerts/badge`), which includes these rows. With a registered phone the count is that
+subscription's; when the server answers 404 or 403 for it the subscription is gone, so the bell shows
+the unscoped count and the push control registers the phone again. A `501` from the list means the connected PostIMAP
 is older than 1.3.0 and the tab shows alerts only.
 
 The Firebase project configuration is not in the repository. A build that has `app/google-services.json`

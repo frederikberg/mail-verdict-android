@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.frederikberg.mailverdict.contract.MeResponse
 import com.frederikberg.mailverdict.contract.UserRole
+import com.frederikberg.mailverdict.kit.settings.AdminSettingsCategory
 import com.frederikberg.mailverdict.platform.ThemeChoice
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -48,6 +49,7 @@ class SettingsScreenTest {
                     onOpenSignIns = { calls += "sign-ins" },
                     onOpenAccessKeys = { calls += "access-keys" },
                     onOpenAssistant = if (assistant) ({ calls += "assistant" }) else null,
+                    onOpenAdmin = { calls += "admin:${it.id}" },
                 )
             }
         }
@@ -78,6 +80,32 @@ class SettingsScreenTest {
         show(me.copy(role = UserRole.Admin))
 
         compose.onNodeWithText("Administrator").assertExists()
+    }
+
+    @Test
+    fun anAdminSeesTheServerWideCategoriesAndOpensOne() {
+        show(me.copy(role = UserRole.Admin))
+
+        compose.onNodeWithTag(SettingsTags.admin(AdminSettingsCategory.Ai)).performScrollTo().performClick()
+
+        compose.onNodeWithText("Administration").assertExists()
+        assertEquals(listOf("admin:ai"), calls)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/settings-admin.png")
+    }
+
+    @Test
+    fun aUserAndAPersonTheServerHasNotNamedYetSeeNoAdministration() {
+        show()
+        compose.onNodeWithText("Administration").assertDoesNotExist()
+        for (category in AdminSettingsCategory.entries) {
+            compose.onNodeWithTag(SettingsTags.admin(category)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun beforeTheServerSaysWhoTheyAreNoAdministrationShows() {
+        show(me = null)
+        compose.onNodeWithText("Administration").assertDoesNotExist()
     }
 
     @Test

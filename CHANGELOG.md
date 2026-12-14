@@ -49,6 +49,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   a model used has no price.
 - A notification for an assistant chat that waits for an answer opens that chat, is left out while the chat is
   on screen, and is withdrawn once the chat is answered elsewhere; the System tab's row for it opens the chat.
+- Administration, in Settings for an administrator only: the server-wide categories (Orders, Spam Verdicts,
+  Assistant Model, Semantic Search, Retry, Pipeline), each a form drawn from what the server sends, written as
+  each field changes and put back when the server refuses it. A task's provider is a choice between OpenAI,
+  Anthropic, Custom and Fake (no Anthropic for embeddings), and its reasoning effort follows when the new
+  provider does not accept it. The API keys of the three providers are saved or cleared under Spam Verdicts;
+  a saved key is never shown again.
 
 ### Changed
 
@@ -58,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The bell no longer keeps an old number when the server has forgotten this phone's notification
+  registration: it shows the server's count and registers the phone again. Any other answer from the
+  server shows the server's count too; only an unreachable server leaves the last number.
 - Rotating the phone, or Android restoring the app, no longer opens the notification's message again.
 
 ## [0.8.0] - 2026-12-12

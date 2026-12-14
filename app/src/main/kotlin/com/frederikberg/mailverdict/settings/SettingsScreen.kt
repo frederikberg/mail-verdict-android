@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.MeResponse
+import com.frederikberg.mailverdict.kit.settings.AdminSettingsCategory
 import com.frederikberg.mailverdict.platform.ThemeChoice
 import com.frederikberg.mailverdict.ui.NavigationRow
 
@@ -46,6 +47,8 @@ object SettingsTags {
     const val MAIL_SETTINGS = "settings-mail"
     const val SIGN_INS = "settings-sign-ins"
     const val ACCESS_KEYS = "settings-access-keys"
+
+    fun admin(category: AdminSettingsCategory) = "settings-admin-${category.id}"
 }
 
 /** Theme, who is signed in to which server, sign-out, and the app's version. Each choice applies at once; nothing here has a Save button. */
@@ -65,8 +68,12 @@ fun SettingsScreen(
     onOpenAccessKeys: () -> Unit,
     /** Null where the server offers no assistant: the row is then not shown. */
     onOpenAssistant: (() -> Unit)? = null,
+    /** Opens a server-wide category; offered to an administrator only. */
+    onOpenAdmin: (AdminSettingsCategory) -> Unit = {},
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
+    // Nothing is offered until the server has said who is signed in.
+    val adminCategories = AdminSettingsCategory.offeredTo(me?.isAdmin == true)
     Scaffold(
         topBar = {
             TopAppBar(
@@ -143,6 +150,19 @@ fun SettingsScreen(
                     Modifier.testTag(SettingsTags.ACCESS_KEYS),
                     horizontalPadding = 0.dp,
                 )
+            }
+            if (adminCategories.isNotEmpty()) {
+                Section(R.string.settings_group_admin) {
+                    adminCategories.forEach { category ->
+                        NavigationRow(
+                            category.title,
+                            category.summary,
+                            { onOpenAdmin(category) },
+                            Modifier.testTag(SettingsTags.admin(category)),
+                            horizontalPadding = 0.dp,
+                        )
+                    }
+                }
             }
             Section(R.string.settings_connection) {
                 Line(R.string.settings_server, serverUrl)

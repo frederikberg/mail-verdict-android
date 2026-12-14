@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -19,10 +21,13 @@ import com.frederikberg.mailverdict.kit.accounts.FolderOrderStore
 import com.frederikberg.mailverdict.kit.accounts.ImageExceptionsStore
 import com.frederikberg.mailverdict.kit.assistant.setsUpAccounts
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.kit.settings.AdminSettingsCategory
+import com.frederikberg.mailverdict.kit.settings.AdminSettingsStore
 import com.frederikberg.mailverdict.kit.signins.SignInsStore
 import com.frederikberg.mailverdict.rules.RulesRoute
 import com.frederikberg.mailverdict.rules.rulesStore
 import com.frederikberg.mailverdict.settings.AccessKeysRoute
+import com.frederikberg.mailverdict.settings.AdminSettingsRoute
 import com.frederikberg.mailverdict.settings.UserSettingsRoute
 import com.frederikberg.mailverdict.settings.accessKeysStore
 import com.frederikberg.mailverdict.settings.userSettingsStore
@@ -44,6 +49,12 @@ data class ImageExceptionsDestination(
 /** The agents, scripts and other clients that act as the person. */
 @Serializable
 data object AccessKeysDestination : Route
+
+/** One server-wide settings category, for an administrator. */
+@Serializable
+data class AdminSettingsDestination(
+    val category: String,
+) : Route
 
 /**
  * The screens for accounts, rules, mail settings and signed-in devices. Signing out the current device
@@ -113,6 +124,12 @@ fun NavGraphBuilder.accountDestinations(
         val accountId = entry.toRoute<ImageExceptionsDestination>().accountId
         val store = remember(connection, accountId) { ImageExceptionsStore(connection.api, accountId) }
         ImageExceptionsRoute(store = store, onBack = back)
+    }
+    composable<AdminSettingsDestination> { entry ->
+        val category = AdminSettingsCategory.byId(entry.toRoute<AdminSettingsDestination>().category)
+        val me by connection.me.me.collectAsState()
+        val store = remember(connection, category) { category?.let { AdminSettingsStore(connection.api, it) } }
+        AdminSettingsRoute(category = category, store = store, me = me, onBack = back)
     }
     composable<AccessKeysDestination> { AccessKeysRoute(store = graph.accessKeysStore(connection), onBack = back) }
     composable<Route.Rules> {

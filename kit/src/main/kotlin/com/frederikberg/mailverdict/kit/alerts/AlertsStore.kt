@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonPrimitive
 
 /** Which of the two lists an alert belongs to: new mail, or everything else the server raises. */
@@ -62,15 +63,21 @@ data class AlertsState(
 /**
  * The alert list and the number on the bell. The badge is never computed here: `GET /alerts/badge`
  * is the one source, asked again whenever the server says alerts changed, with the registered
- * device's own scope when this phone has one ([subscriptionId]).
+ * device's own scope when this phone has one ([subscriptionId]). When the server no longer knows that
+ * registration (404, or 403 for one that is not this person's), the bell shows the server's unscoped
+ * number instead of a stale one and [onSubscriptionLost] makes the phone register again.
  */
 class AlertsStore(
     private val api: ApiClient,
     private val scope: CoroutineScope,
     private val subscriptionId: () -> String? = { null },
+    private val onSubscriptionLost: suspend () -> Unit = {},
 ) {
     private val _state = MutableStateFlow(AlertsState())
     val state: StateFlow<AlertsState> = _state.asStateFlow()
+
+    /** One re-registration at a time, however many reads find the registration gone. */
+    private val recovering = Mutex()
 
     private val _badge = MutableStateFlow(0)
     val badge: StateFlow<Int> = _badge.asStateFlow()
@@ -128,12 +135,36 @@ class AlertsStore(
         }
 
     suspend fun refreshBadge() {
+        val id = subscriptionId()
         try {
-            _badge.value = api.getAlertBadge(subscriptionId()).count
+            _badge.value = api.getAlertBadge(id).count
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            // A server that cannot be reached keeps the last number; the list says why when it is opened.
+            if (id == null || e is ApiError.Transport) return
+            readBadge(null)
+            if (e.statusCode in LOST_REGISTRATION) reregister(id)
+        }
+    }
+
+    /** Sets the bell from a read that may fail; a failed read leaves the number as it is. */
+    private suspend fun readBadge(id: String?) {
+        try {
+            _badge.value = api.getAlertBadge(id).count
         } catch (e: CancellationException) {
             throw e
         } catch (_: ApiError) {
-            // A bell that cannot be counted keeps its last number; the list says why when it is opened.
+        }
+    }
+
+    private suspend fun reregister(lost: String) {
+        if (!recovering.tryLock()) return
+        try {
+            onSubscriptionLost()
+            subscriptionId()?.takeIf { it != lost }?.let { readBadge(it) }
+        } finally {
+            recovering.unlock()
         }
     }
 
@@ -250,5 +281,8 @@ class AlertsStore(
         /** The server's ceiling for one list. */
         const val NOTIFICATION_LIMIT = 500
         const val NOT_IMPLEMENTED = 501
+
+        /** Not found, or a subscription that belongs to someone else: this phone's registration is gone. */
+        val LOST_REGISTRATION = setOf(403, 404)
     }
 }
