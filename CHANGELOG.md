@@ -39,6 +39,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   account used last comes first; a file larger than the server takes is left out and named; a failed
   send can be tried again and sends only what did not arrive. A send that fails after the share screen
   was left posts a notification naming the files that did not arrive; tapping it opens the share again.
+- The reader's menu starts the assistant on a mail with Summarise, Draft a reply or Add to calendar; the chat
+  opens with that request already sent, so the assistant begins at once.
+- A secret typed into a chat can be removed again from the passwords and keys list while no account has used it.
+- The assistant's own Anthropic key: Settings, Assistant shows the key's last four characters, adds, replaces
+  or removes it, and says why a key was refused. Where the server's assistant runs on another provider no key
+  can be added and the allowance shows as usual.
+- This month's assistant use is shown in euros beside the allowance (or beside the own key), and says so when
+  a model used has no price.
+- A notification for an assistant chat that waits for an answer opens that chat, is left out while the chat is
+  on screen, and is withdrawn once the chat is answered elsewhere; the System tab's row for it opens the chat.
+
+### Changed
+
+- A mail chip in the assistant whose mail no longer exists says so in words, and opening a chip of a mail
+  deleted since it was drawn reports that instead of doing nothing.
+- The assistant tells a person whose own key can no longer be read how to fix it.
 
 ### Fixed
 

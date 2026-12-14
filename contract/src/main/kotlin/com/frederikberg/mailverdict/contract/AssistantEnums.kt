@@ -89,7 +89,9 @@ value class AssistantUnavailableReason(
         val NoProviderKey = AssistantUnavailableReason("no_provider_key")
         val ProviderUnsupported = AssistantUnavailableReason("provider_unsupported")
         val DisabledForUser = AssistantUnavailableReason("disabled_for_user")
-        val known: Set<String> = setOf(NoProviderKey, ProviderUnsupported, DisabledForUser).map { it.raw }.toSet()
+        val OwnKeyUnreadable = AssistantUnavailableReason("own_key_unreadable")
+        val known: Set<String> =
+            setOf(NoProviderKey, ProviderUnsupported, DisabledForUser, OwnKeyUnreadable).map { it.raw }.toSet()
     }
 }
 

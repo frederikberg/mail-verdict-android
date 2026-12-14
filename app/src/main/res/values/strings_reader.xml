@@ -4,6 +4,9 @@
     <string name="reader_next">Next message</string>
     <string name="reader_loading_more">Loading more messages…</string>
     <string name="reader_ask_assistant">Ask about this mail</string>
+    <string name="reader_summarise">Summarise this mail</string>
+    <string name="reader_draft_reply">Draft a reply with the assistant</string>
+    <string name="reader_add_to_calendar">Add to calendar with the assistant</string>
     <string name="reader_find">Find in message</string>
     <string name="reader_find_hint">Find in message</string>
     <string name="reader_find_previous">Previous match</string>

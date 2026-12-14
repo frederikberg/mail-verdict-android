@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.AssistantItem
 import com.frederikberg.mailverdict.contract.AssistantState
 import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatDetail
+import com.frederikberg.mailverdict.contract.ChatSecretState
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStatus
 import com.frederikberg.mailverdict.contract.ItemAnswerRequest
@@ -17,6 +18,7 @@ import com.frederikberg.mailverdict.kit.api.cancelPendingSend
 import com.frederikberg.mailverdict.kit.api.compactAssistantChat
 import com.frederikberg.mailverdict.kit.api.createAssistantChat
 import com.frederikberg.mailverdict.kit.api.deleteAssistantChat
+import com.frederikberg.mailverdict.kit.api.deleteAssistantSecret
 import com.frederikberg.mailverdict.kit.api.getAssistantAttachment
 import com.frederikberg.mailverdict.kit.api.getAssistantChat
 import com.frederikberg.mailverdict.kit.api.getAssistantItemDetails
@@ -368,6 +370,25 @@ class AssistantChatStore(
             _state.update { state ->
                 val chat = state.chat ?: return@update state
                 state.copy(chat = chat.copy(secrets = chat.secrets.filterNot { it.name == secret.name } + secret))
+            }
+        }
+
+    /** Forgets a stored value: the secret then reads `removed`. An account already using it keeps its own copy. */
+    suspend fun removeSecret(name: String): WriteOutcome =
+        AssistantRefusal.outcome {
+            val id = chatId ?: return@outcome
+            api.deleteAssistantSecret(id, name)
+            _state.update { state ->
+                val chat = state.chat ?: return@update state
+                state.copy(
+                    chat =
+                        chat.copy(
+                            secrets =
+                                chat.secrets.map {
+                                    if (it.name == name) it.copy(state = ChatSecretState.Removed) else it
+                                },
+                        ),
+                )
             }
         }
 

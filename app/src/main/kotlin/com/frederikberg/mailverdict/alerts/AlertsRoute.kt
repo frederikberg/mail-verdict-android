@@ -9,6 +9,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.kit.alerts.AlertsStore
+import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushStatus
 import com.frederikberg.mailverdict.push.PushNotifier
 import kotlinx.coroutines.launch
@@ -18,6 +19,7 @@ fun AlertsRoute(
     graph: AppGraph,
     store: AlertsStore,
     onOpenMessage: (messageId: String) -> Unit,
+    onOpenChat: (chatId: String) -> Unit,
     onOpenPushSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -48,6 +50,8 @@ fun AlertsRoute(
                         val messageId = store.open(alert)
                         notifier.cancel(alert.id)
                         if (messageId != null) onOpenMessage(messageId)
+                        // An alert of a chat waiting for its answer opens that chat.
+                        PushPayload.chatIdOf(alert.url)?.let(onOpenChat)
                     }
                 },
                 onDismiss = { alert ->

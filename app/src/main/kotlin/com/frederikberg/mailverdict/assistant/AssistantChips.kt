@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.Chip
 import com.frederikberg.mailverdict.contract.ChipKind
 import com.frederikberg.mailverdict.kit.assistant.AssistantMarkdown
@@ -80,6 +82,12 @@ fun chipGlyph(kind: ChipKind): String =
         else -> "•"
     }
 
+/** A chip's glyph and the server's label; a chip whose thing is gone says so, as the strike-through alone does not. */
+private fun chipText(
+    chip: Chip,
+    gone: String,
+): String = "${chipGlyph(chip.kind)} ${chip.label}" + if (chip.missing) " · $gone" else ""
+
 /**
  * One chip: its glyph and the server's label. A missing thing is greyed and struck through, and nothing
  * that cannot open looks pressable.
@@ -100,7 +108,7 @@ fun ChipView(
                 .then(if (opens) Modifier.clickable { actions.open(target) } else Modifier),
     ) {
         Text(
-            "${chipGlyph(chip.kind)} ${chip.label}",
+            chipText(chip, stringResource(R.string.assistant_chip_gone)),
             style = MaterialTheme.typography.labelLarge,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -152,15 +160,19 @@ fun AssistantMarkdownText(
 ) {
     val blocks = remember(text) { AssistantMarkdown.parse(text) }
     val placed = remember(blocks) { AssistantMarkdown.referencedChips(blocks) }
-    val linkColor = MaterialTheme.colorScheme.primary
-    val chipBackground = MaterialTheme.colorScheme.secondaryContainer
-    val codeBackground = MaterialTheme.colorScheme.surfaceVariant
+    val colours =
+        MarkdownColours(
+            link = MaterialTheme.colorScheme.primary,
+            chipBackground = MaterialTheme.colorScheme.secondaryContainer,
+            codeBackground = MaterialTheme.colorScheme.surfaceVariant,
+            gone = stringResource(R.string.assistant_chip_gone),
+        )
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         blocks.forEach { block ->
             when (block) {
                 is AssistantMarkdown.Block.Paragraph ->
                     Text(
-                        annotated(block.inlines, chips, actions, linkColor, chipBackground, codeBackground),
+                        annotated(block.inlines, chips, actions, colours),
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 is AssistantMarkdown.Block.BulletList ->
@@ -168,7 +180,7 @@ fun AssistantMarkdownText(
                         Text(
                             buildAnnotatedString {
                                 append("•  ")
-                                append(annotated(item, chips, actions, linkColor, chipBackground, codeBackground))
+                                append(annotated(item, chips, actions, colours))
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(start = 4.dp),
@@ -179,7 +191,7 @@ fun AssistantMarkdownText(
                         Text(
                             buildAnnotatedString {
                                 append("${block.start + index}.  ")
-                                append(annotated(item, chips, actions, linkColor, chipBackground, codeBackground))
+                                append(annotated(item, chips, actions, colours))
                             },
                             style = MaterialTheme.typography.bodyLarge,
                             modifier = Modifier.padding(start = 4.dp),
@@ -192,13 +204,19 @@ fun AssistantMarkdownText(
     }
 }
 
+/** What [annotated] draws with: the colours of links, chips and code, and the words for a chip that is gone. */
+private class MarkdownColours(
+    val link: Color,
+    val chipBackground: Color,
+    val codeBackground: Color,
+    val gone: String,
+)
+
 private fun annotated(
     inlines: List<AssistantMarkdown.Inline>,
     chips: List<Chip>,
     actions: ChipActions,
-    linkColor: Color,
-    chipBackground: Color,
-    codeBackground: Color,
+    colours: MarkdownColours,
 ): AnnotatedString =
     buildAnnotatedString {
         for (inline in inlines) {
@@ -206,10 +224,10 @@ private fun annotated(
                 is AssistantMarkdown.Inline.ChipRef -> {
                     val chip = chips.getOrNull(inline.index) ?: continue
                     val target = actions.target(chip)
-                    val label = " ${chipGlyph(chip.kind)} ${chip.label} "
+                    val label = " ${chipText(chip, colours.gone)} "
                     val style =
                         SpanStyle(
-                            background = chipBackground,
+                            background = colours.chipBackground,
                             textDecoration = if (chip.missing) TextDecoration.LineThrough else null,
                         )
                     if (target == ChipTarget.None) {
@@ -229,7 +247,7 @@ private fun annotated(
                             fontWeight = if (inline.strong) FontWeight.SemiBold else null,
                             fontStyle = if (inline.emphasis) FontStyle.Italic else null,
                             fontFamily = if (inline.code) FontFamily.Monospace else null,
-                            background = if (inline.code) codeBackground else Color.Unspecified,
+                            background = if (inline.code) colours.codeBackground else Color.Unspecified,
                         )
                     val link = inline.link
                     if (link == null) {
@@ -240,7 +258,7 @@ private fun annotated(
                                 "link:$link",
                                 TextLinkStyles(
                                     style.merge(
-                                        SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline),
+                                        SpanStyle(color = colours.link, textDecoration = TextDecoration.Underline),
                                     ),
                                 ),
                             ) { actions.openLink(link) },

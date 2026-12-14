@@ -28,7 +28,14 @@ data class PushPayload(
     /** New mail is the mail channel; every other kind of alert is the system one, as in the server's own split. */
     val channel: PushChannel get() = if (messageId != null) PushChannel.Mail else PushChannel.System
 
-    val target: PushTarget get() = messageId?.let { PushTarget.Message(it) } ?: PushTarget.Alerts
+    /** The assistant chat an `assistant_waiting` alert's link names (`/assistant?chat=<id>`); null for any other alert. */
+    val chatId: String? get() = chatIdOf(url)
+
+    val target: PushTarget
+        get() =
+            messageId?.let { PushTarget.Message(it) }
+                ?: chatId?.let { PushTarget.Chat(it) }
+                ?: PushTarget.Alerts
 
     /** A read-sync withdraws what it names and raises nothing; any other message is shown. */
     fun deliverTo(
@@ -51,7 +58,23 @@ data class PushPayload(
                 PushPayload()
             }
 
-        fun messageIdOf(url: String?): String? {
+        fun messageIdOf(url: String?): String? = queryValue(url, "message")
+
+        fun chatIdOf(url: String?): String? = if (pathOf(url) == ASSISTANT_PATH) queryValue(url, "chat") else null
+
+        private const val ASSISTANT_PATH = "/assistant"
+
+        private fun pathOf(url: String?): String? =
+            try {
+                URI(url ?: return null).path
+            } catch (_: java.net.URISyntaxException) {
+                null
+            }
+
+        private fun queryValue(
+            url: String?,
+            name: String,
+        ): String? {
             val query =
                 try {
                     URI(url ?: return null).rawQuery
@@ -61,7 +84,7 @@ data class PushPayload(
             return query
                 .split('&')
                 .map { it.substringBefore('=') to it.substringAfter('=', "") }
-                .firstOrNull { it.first == "message" }
+                .firstOrNull { it.first == name }
                 ?.second
                 ?.takeIf { it.isNotEmpty() }
         }
@@ -72,6 +95,11 @@ data class PushPayload(
 sealed interface PushTarget {
     data class Message(
         val messageId: String,
+    ) : PushTarget
+
+    /** A chat of the assistant that waits for the person's answer. */
+    data class Chat(
+        val chatId: String,
     ) : PushTarget
 
     /** An alert that names no message: the alerts list shows it with its context. */

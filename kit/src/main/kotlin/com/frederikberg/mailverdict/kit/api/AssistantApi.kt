@@ -1,6 +1,8 @@
 package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.AssistantItem
+import com.frederikberg.mailverdict.contract.AssistantKeyStatus
+import com.frederikberg.mailverdict.contract.AssistantKeyUpdate
 import com.frederikberg.mailverdict.contract.AssistantNotes
 import com.frederikberg.mailverdict.contract.AssistantNotesUpdate
 import com.frederikberg.mailverdict.contract.AssistantState
@@ -159,6 +161,28 @@ suspend fun ApiClient.setAssistantSecret(
         method = "PUT",
         body = encode(SecretSetRequest.serializer(), SecretSetRequest(value)),
     )
+
+/** Forgets a chat secret's value; the secret then reads `removed`. An account already using it keeps its own copy. */
+suspend fun ApiClient.deleteAssistantSecret(
+    chatId: String,
+    name: String,
+) = sendNoContent(
+    "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20")}",
+    "DELETE",
+)
+
+/** Stores the person's own Anthropic key after the provider accepted it; their chats are billed to it from then on. */
+suspend fun ApiClient.putAssistantKey(key: String): AssistantKeyStatus =
+    send(
+        AssistantKeyStatus.serializer(),
+        "/me/assistant-key",
+        method = "PUT",
+        body = encode(AssistantKeyUpdate.serializer(), AssistantKeyUpdate(key)),
+    )
+
+/** Removes the person's own key: their chats go back to the server's key and the monthly allowance. */
+suspend fun ApiClient.deleteAssistantKey(): AssistantKeyStatus =
+    send(AssistantKeyStatus.serializer(), "/me/assistant-key", method = "DELETE")
 
 suspend fun ApiClient.getAssistantNotes(): AssistantNotes = send(AssistantNotes.serializer(), "/assistant/notes")
 

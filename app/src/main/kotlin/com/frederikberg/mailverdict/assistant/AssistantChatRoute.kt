@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ChatStarter
@@ -23,10 +24,14 @@ import com.frederikberg.mailverdict.kit.api.getEvent
 import com.frederikberg.mailverdict.kit.assistant.AssistantRefusal
 import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsStore
 import com.frederikberg.mailverdict.kit.assistant.ChipTarget
+import com.frederikberg.mailverdict.kit.assistant.openingText
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
+import com.frederikberg.mailverdict.kit.push.OnScreenChat
+import com.frederikberg.mailverdict.kit.reader.PlaceResolution
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.mailArea
 import com.frederikberg.mailverdict.orders.rememberFilePicker
 import com.frederikberg.mailverdict.ui.openDownloadedFile
 import kotlinx.coroutines.CancellationException
@@ -80,6 +85,14 @@ fun AssistantChatRoute(
     var link by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(store) { if (chatId != null) store.load() }
+    // Pushes about this chat stay quiet while it is on screen.
+    val shownChatId = state.chat?.id ?: chatId
+    if (shownChatId != null) {
+        LifecycleResumeEffect(shownChatId) {
+            OnScreenChat.show(shownChatId)
+            onPauseOrDispose { OnScreenChat.hide(shownChatId) }
+        }
+    }
     LaunchedEffect(settings) { settings.load() }
     // The kinds and size of file the server takes, for the picker and for refusing a file when picked.
     LaunchedEffect(chats) { if (chats.state.value.assistant == null) chats.refreshState() }
@@ -96,6 +109,23 @@ fun AssistantChatRoute(
         scope.launch { snackbar.showSnackbar(message) }
     }
 
+    // A mail starter that asks for something specific sends it as the first message, so the assistant begins at
+    // once. Marked done only once the answer is in: an interrupted attempt repeats under the same client id.
+    var opened by rememberSaveable(draftKey) { mutableStateOf(false) }
+    LaunchedEffect(store) {
+        val opening = starter.openingText
+        if (chatId == null && opening != null && !opened) {
+            val outcome = store.send(opening, clientId)
+            opened = true
+            if (outcome.isDone) {
+                clientId = UUID.randomUUID().toString()
+            } else {
+                text = opening
+                report(outcome)
+            }
+        }
+    }
+
     val pickFiles =
         rememberFilePicker(
             limits?.attachmentContentTypes.orEmpty(),
@@ -110,7 +140,14 @@ fun AssistantChatRoute(
                 canOpen = { it !is ChipTarget.Order || navigation.onOpenOrder != null },
                 onOpen = { target ->
                     when (target) {
-                        is ChipTarget.Message -> navigation.onOpenMessage(target.messageId)
+                        is ChipTarget.Message ->
+                            scope.launch {
+                                // A mail deleted since the chip was drawn says so instead of opening nothing.
+                                when (val place = graph.mailArea(connection).resolver.resolve(target.messageId)) {
+                                    is PlaceResolution.Found -> navigation.onOpenMessage(target.messageId)
+                                    is PlaceResolution.NotFound -> tell(place.message)
+                                }
+                            }
                         is ChipTarget.Folder -> navigation.onOpenFolder(target.accountId, target.folderId, target.name)
                         is ChipTarget.Account -> navigation.onOpenAccount(target.accountId)
                         is ChipTarget.Order -> navigation.onOpenOrder?.invoke(target.orderId)
@@ -264,6 +301,7 @@ fun AssistantChatRoute(
                     }
                 },
                 onKey = { name, value -> scope.launch { report(store.setSecret(name, value)) } },
+                onRemoveKey = { name -> scope.launch { report(store.removeSecret(name)) } },
                 // A setup chat not opened yet would start the moment it exists, before its first message.
                 onAttach = pickFiles.takeIf { state.chat != null || starter.kind !in SETUP_KINDS },
                 onRemoveFile = store::removeFile,

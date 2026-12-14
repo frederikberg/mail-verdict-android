@@ -11,6 +11,10 @@ sealed interface PushDestination {
         val place: MessagePlace,
     ) : PushDestination
 
+    data class Chat(
+        val chatId: String,
+    ) : PushDestination
+
     data object Alerts : PushDestination
 }
 
@@ -25,6 +29,7 @@ suspend fun PushTarget.resolve(
 ): PushDestination =
     when (this) {
         PushTarget.Alerts -> PushDestination.Alerts
+        is PushTarget.Chat -> PushDestination.Chat(chatId)
         is PushTarget.Message ->
             resolver.place(api, messageId)?.let { PushDestination.Message(it) }
                 ?: PushDestination.Alerts

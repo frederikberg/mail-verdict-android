@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.assistant
 
 import com.frederikberg.mailverdict.contract.AssistantAllowance
+import com.frederikberg.mailverdict.contract.AssistantKeyStatus
 import com.frederikberg.mailverdict.contract.AssistantSetupUnavailable
 import com.frederikberg.mailverdict.contract.AssistantState
 import org.junit.Assert.assertFalse
@@ -23,6 +24,7 @@ class AssistantAvailabilityTest {
         attachmentContentTypes = emptyList(),
         available = available,
         maxAttachmentBytes = 1,
+        ownKey = AssistantKeyStatus(configured = false, applies = true),
         setupUnavailable = setupUnavailable,
         waitingChats = 0,
         webLookup = false,

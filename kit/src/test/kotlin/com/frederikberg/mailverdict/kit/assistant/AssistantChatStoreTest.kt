@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.assistant
 
 import com.frederikberg.mailverdict.contract.AssistantItem
 import com.frederikberg.mailverdict.contract.AssistantTextItem
+import com.frederikberg.mailverdict.contract.ChatSecretState
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.ChatStatus
@@ -329,7 +330,8 @@ class AssistantChatStoreTest {
                     .serializer(),
                 """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
                     """"used_fraction":0},"attachment_content_types":["application/pdf"],"available":true,""" +
-                    """"max_attachment_bytes":4,"waiting_chats":0,"web_lookup":false}""",
+                    """"max_attachment_bytes":4,"waiting_chats":0,"web_lookup":false,""" +
+                    """"own_key":{"configured":false,"applies":true,"hint":null,"used_eur":null}}""",
             )
 
         assertTrue(store.attach(OrderUploadFile("a.zip", "application/zip", byteArrayOf(1)), limits) != null)
@@ -473,5 +475,29 @@ class AssistantChatStoreTest {
 
             assertEquals("POST", server.requestsTo("/api/outbox/pending/o1/cancel").single().method)
             assertEquals(SendPreviewState.Cancelled, (store.state.value.transcript["p"] as SendPreviewItem).state)
+        }
+
+    @Test
+    fun aRemovedSecretReadsRemovedAndANeighbourIsLeftAlone() =
+        runBlocking {
+            val withSecrets =
+                detail().dropLast(1) +
+                    ""","secrets":[{"name":"password","state":"set","created_at":"2026-12-10T09:00:00+00:00",""" +
+                    """"expires_at":"2026-12-11T09:00:00+00:00"},{"name":"token","state":"set",""" +
+                    """"created_at":"2026-12-10T09:00:00+00:00","expires_at":"2026-12-11T09:00:00+00:00"}]}"""
+            server.script(base, TestServer.json(withSecrets))
+            server.script("$base/items", TestServer.json(page(2)))
+            val store = store().also { it.load() }
+            server.script("$base/secrets/password", TestServer.status(204))
+
+            assertEquals(WriteOutcome.Done, store.removeSecret("password"))
+
+            assertEquals("DELETE", server.requestsTo("$base/secrets/password").single().method)
+            assertEquals(
+                listOf(ChatSecretState.Removed, ChatSecretState.Set),
+                store.state.value.chat!!
+                    .secrets
+                    .map { it.state },
+            )
         }
 }

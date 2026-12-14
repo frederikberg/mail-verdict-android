@@ -16,6 +16,8 @@ object AssistantRefusal {
     const val DISABLED = "assistant_disabled"
     const val NO_ENCRYPTION_KEY = "no_encryption_key"
     const val TOO_MANY_ATTACHMENTS = "too_many_attachments"
+    const val KEY_REFUSED = "key_refused"
+    const val OWN_KEY_NOT_USED = "own_key_not_used"
 
     fun message(error: ApiError): String =
         when ((error as? ApiError.Detail)?.detail) {
@@ -41,14 +43,30 @@ object AssistantRefusal {
             message(error)
         }
 
-    /** Runs [block] and words a refusal for the person; cancellation is never swallowed. */
-    suspend inline fun outcome(block: () -> Unit): WriteOutcome =
+    /** The words for a refused attempt to store the person's own key: it says that nothing was stored. */
+    fun keyMessage(error: ApiError): String =
+        when ((error as? ApiError.Detail)?.detail) {
+            KEY_REFUSED ->
+                "Anthropic refused this key" +
+                    (error.providerSaid?.let { ": $it" } ?: "") +
+                    ". Nothing was stored."
+            OWN_KEY_NOT_USED -> "This server's assistant does not use a personal key. Nothing was stored."
+            NO_ENCRYPTION_KEY ->
+                "This server cannot store keys: it has no encryption key. Your administrator can set one."
+            else -> message(error)
+        }
+
+    /** Runs [block] and words a refusal for the person ([words] says how); cancellation is never swallowed. */
+    suspend inline fun outcome(
+        words: (ApiError) -> String = ::message,
+        block: () -> Unit,
+    ): WriteOutcome =
         try {
             block()
             WriteOutcome.Done
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
-            WriteOutcome.Failed(message(e), e.statusCode)
+            WriteOutcome.Failed(words(e), e.statusCode)
         }
 }

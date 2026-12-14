@@ -1,8 +1,10 @@
 package com.frederikberg.mailverdict.kit.assistant
 
 import com.frederikberg.mailverdict.contract.AssistantNotes
+import com.frederikberg.mailverdict.kit.api.deleteAssistantKey
 import com.frederikberg.mailverdict.kit.api.getAssistantNotes
 import com.frederikberg.mailverdict.kit.api.getSettings
+import com.frederikberg.mailverdict.kit.api.putAssistantKey
 import com.frederikberg.mailverdict.kit.api.updateAssistantNotes
 import com.frederikberg.mailverdict.kit.api.updateSettings
 import com.frederikberg.mailverdict.kit.live.LiveEvent
@@ -114,6 +116,17 @@ class AssistantSettingsStore(
             val notes = api.updateAssistantNotes(body, assistantBody)
             _state.update { it.copy(notes = notes) }
         }
+
+    /**
+     * Stores the person's own Anthropic key. The server asks Anthropic first and keeps nothing a provider
+     * refuses, so a refusal leaves the earlier key in place. The key is held nowhere here; the status it
+     * leaves is read from the assistant's state.
+     */
+    suspend fun saveOwnKey(key: String): WriteOutcome =
+        AssistantRefusal.outcome(AssistantRefusal::keyMessage) { api.putAssistantKey(key.trim()) }
+
+    /** Removes the own key: chats go back to the server's key and the monthly allowance. */
+    suspend fun removeOwnKey(): WriteOutcome = AssistantRefusal.outcome { api.deleteAssistantKey() }
 
     fun follow(events: Flow<List<LiveEvent>>) {
         scope.launch {
