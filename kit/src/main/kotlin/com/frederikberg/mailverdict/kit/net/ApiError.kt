@@ -21,6 +21,8 @@ sealed class ApiError(
     class Detail(
         val detail: String,
         override val statusCode: Int,
+        /** The words of an upstream service that refused what the request carried, where the answer names them. */
+        val providerSaid: String? = null,
     ) : ApiError(detail)
 
     /** The server answered with a body that is not JSON, or has no `detail`; the status line is all there is. */
@@ -105,19 +107,17 @@ sealed class ApiError(
             statusCode: Int,
             body: ByteArray,
         ): ApiError {
-            val detail = detailOf(body)
-            return if (detail != null) Detail(detail, statusCode) else Http(statusCode, reasonPhrase(statusCode))
+            val json = runCatching { ContractJson.parseToJsonElement(body.decodeToString()) }.getOrNull() as? JsonObject
+            val detail = json?.string("detail")
+            return if (detail != null) {
+                Detail(detail, statusCode, json.string("provider_said"))
+            } else {
+                Http(statusCode, reasonPhrase(statusCode))
+            }
         }
 
-        private fun detailOf(body: ByteArray): String? =
-            runCatching { ContractJson.parseToJsonElement(body.decodeToString()) }
-                .getOrNull()
-                .let { it as? JsonObject }
-                ?.get("detail")
-                .let { it as? JsonPrimitive }
-                ?.takeIf { it.isString }
-                ?.contentOrNull
-                ?.takeIf { it.isNotEmpty() }
+        private fun JsonObject.string(name: String): String? =
+            (get(name) as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull?.takeIf { it.isNotEmpty() }
 
         private fun reasonPhrase(statusCode: Int): String =
             when (statusCode) {

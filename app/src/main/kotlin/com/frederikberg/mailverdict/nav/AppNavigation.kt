@@ -183,6 +183,8 @@ fun AppNavigation(
                 is LaunchTarget.Notification ->
                     when (val destination = link.target.resolve(graph.mailArea(connection).resolver, connection.api)) {
                         is PushDestination.Message -> openPlace(destination.place)
+                        is PushDestination.Chat ->
+                            navController.navigate(AssistantRoutes.Chat(chatId = destination.chatId))
                         PushDestination.Alerts -> navController.navigate(Route.Alerts)
                     }
                 is LaunchTarget.Mailto -> openComposer(ComposeIntent(ComposeIntent.Kind.Mailto(link.url)))
@@ -294,6 +296,7 @@ fun AppNavigation(
                     graph = graph,
                     store = alerts,
                     onOpenMessage = { openMessageById(it) },
+                    onOpenChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
                     onOpenPushSettings = { navController.navigate(Route.PushSettings) },
                     onBack = { navController.popBackStack() },
                 )

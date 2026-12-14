@@ -96,6 +96,8 @@ object AssistantChatTags {
     fun refused(name: String) = "assistant-secret-refused:$name"
 
     fun example(index: Int) = "assistant-example:$index"
+
+    fun removeSecret(name: String) = "assistant-secret-remove:$name"
 }
 
 class AssistantChatCallbacks(
@@ -109,6 +111,8 @@ class AssistantChatCallbacks(
     val onCompact: () -> Unit,
     val onDelete: () -> Unit,
     val onKey: (name: String, value: String) -> Unit,
+    /** Forgets a stored value, offered for a secret no account has used yet. */
+    val onRemoveKey: (name: String) -> Unit = {},
     /** Null where files cannot go with the next message. */
     val onAttach: (() -> Unit)? = null,
     val onRemoveFile: (id: String) -> Unit = {},
@@ -303,7 +307,13 @@ fun AssistantChatScreen(
         )
     }
     keyName?.let { initial ->
-        KeyDialog(state.chat?.secrets.orEmpty(), initial, onDismiss = { keyName = null }, onSave = callbacks.onKey)
+        KeyDialog(
+            state.chat?.secrets.orEmpty(),
+            initial,
+            onDismiss = { keyName = null },
+            onSave = callbacks.onKey,
+            onRemove = callbacks.onRemoveKey,
+        )
     }
 }
 
@@ -561,6 +571,7 @@ private fun KeyDialog(
     initialName: String,
     onDismiss: () -> Unit,
     onSave: (String, String) -> Unit,
+    onRemove: (String) -> Unit,
 ) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     var value by remember { mutableStateOf("") }
@@ -569,27 +580,7 @@ private fun KeyDialog(
         title = { Text(stringResource(R.string.assistant_key_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                secrets.forEach { secret ->
-                    val tone =
-                        if (secret.state == ChatSecretState.Refused) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    Column(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable { name = secret.name }
-                            .testTag(AssistantChatTags.secret(secret.name)),
-                    ) {
-                        Text("🔑 " + secret.name, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            secretStateWords(secret),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = tone,
-                        )
-                    }
-                }
+                SecretRows(secrets, onPick = { name = it }, onRemove = onRemove)
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -622,4 +613,44 @@ private fun KeyDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.assistant_cancel)) } },
     )
+}
+
+/** One row per secret of the chat: what became of it, tapping picks its name, and a stored value can be removed. */
+@Composable
+internal fun SecretRows(
+    secrets: List<ChatSecret>,
+    onPick: (String) -> Unit,
+    onRemove: (String) -> Unit,
+) {
+    secrets.forEach { secret ->
+        val tone =
+            if (secret.state == ChatSecretState.Refused) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onPick(secret.name) }
+                .testTag(AssistantChatTags.secret(secret.name)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("🔑 " + secret.name, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    secretStateWords(secret),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = tone,
+                )
+            }
+            // A value no account has taken yet can be forgotten; a used one is the account's own copy.
+            if (secret.state == ChatSecretState.Set) {
+                TextButton(
+                    onClick = { onRemove(secret.name) },
+                    modifier = Modifier.testTag(AssistantChatTags.removeSecret(secret.name)),
+                ) { Text(stringResource(R.string.assistant_secret_remove)) }
+            }
+        }
+    }
 }

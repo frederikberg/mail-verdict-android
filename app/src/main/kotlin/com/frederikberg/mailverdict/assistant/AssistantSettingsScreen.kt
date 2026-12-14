@@ -9,21 +9,25 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,10 +42,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AssistantAllowance
+import com.frederikberg.mailverdict.contract.AssistantKeyStatus
+import com.frederikberg.mailverdict.kit.assistant.AssistantCost
 import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsState
 import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsStore
 import com.frederikberg.mailverdict.kit.format.MailFormat
@@ -59,6 +67,15 @@ object AssistantSettingsTags {
     const val NOTES = "assistant-settings-notes"
     const val ASSISTANT_NOTES = "assistant-settings-assistant-notes"
     const val NOTES_SAVE = "assistant-settings-notes-save"
+    const val COST = "assistant-settings-cost"
+    const val KEY_STATUS = "assistant-settings-key-status"
+    const val KEY_EDIT = "assistant-settings-key-edit"
+    const val KEY_FIELD = "assistant-settings-key-field"
+    const val KEY_SAVE = "assistant-settings-key-save"
+    const val KEY_ERROR = "assistant-settings-key-error"
+    const val KEY_NOT_USED = "assistant-settings-key-not-used"
+    const val KEY_REMOVE = "assistant-settings-key-remove"
+    const val KEY_REMOVE_CONFIRM = "assistant-settings-key-remove-confirm"
 }
 
 /**
@@ -74,11 +91,12 @@ fun AssistantSettingsRoute(
     val store = remember(connection) { graph.assistantSettingsStore(connection) }
     val chats = remember(connection) { graph.assistantChatsStore(connection) }
     val state by store.state.collectAsState()
-    val allowance =
+    val assistant =
         chats.state
             .collectAsState()
             .value.assistant
-            ?.allowance
+    var keyBusy by remember { mutableStateOf(false) }
+    var keyError by remember { mutableStateOf<String?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val saved = stringResource(R.string.assistant_settings_notes_saved)
@@ -93,10 +111,34 @@ fun AssistantSettingsRoute(
     }
     AssistantSettingsScreen(
         state = state,
-        allowance = allowance,
+        allowance = assistant?.allowance,
+        ownKey = assistant?.ownKey,
+        keyBusy = keyBusy,
+        keyError = keyError,
         snackbar = snackbar,
         onBack = onBack,
         onSet = { key, on -> scope.launch { report(store.set(key, on)) } },
+        onSaveKey = { key, onStored ->
+            keyBusy = true
+            keyError = null
+            scope.launch {
+                when (val outcome = store.saveOwnKey(key)) {
+                    WriteOutcome.Done -> {
+                        chats.refreshState()
+                        onStored()
+                    }
+                    is WriteOutcome.Failed -> keyError = outcome.message
+                }
+                keyBusy = false
+            }
+        },
+        onDismissKeyError = { keyError = null },
+        onRemoveKey = {
+            scope.launch {
+                val outcome = store.removeOwnKey()
+                if (outcome.isDone) chats.refreshState() else report(outcome)
+            }
+        },
         onSaveNotes = { body, assistantBody ->
             scope.launch {
                 val outcome = store.saveNotes(body, assistantBody)
@@ -113,9 +155,16 @@ private val resetDay = DateTimeFormatter.ofPattern("d MMMM", Locale.ENGLISH)
 fun AssistantSettingsScreen(
     state: AssistantSettingsState,
     allowance: AssistantAllowance?,
+    ownKey: AssistantKeyStatus?,
+    keyBusy: Boolean,
+    keyError: String?,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
     onSet: (String, Boolean) -> Unit,
+    /** Stores the key typed; [onStored] runs once the server kept it, which is when the field is put away. */
+    onSaveKey: (key: String, onStored: () -> Unit) -> Unit,
+    onDismissKeyError: () -> Unit,
+    onRemoveKey: () -> Unit,
     /** Each part of the notes only when it was edited here (null keeps the server's). */
     onSaveNotes: (String?, String?) -> Unit,
 ) {
@@ -165,7 +214,8 @@ fun AssistantSettingsScreen(
                 ) { onSet(AssistantSettingsStore.SHOW_TECHNICAL_DETAILS, it) }
             }
             state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            allowance?.let { Allowance(it) }
+            allowance?.let { Allowance(it, ownKey) }
+            ownKey?.let { OwnKey(it, keyBusy, keyError, onSaveKey, onDismissKeyError, onRemoveKey) }
             SectionTitle(stringResource(R.string.assistant_settings_notes))
             Text(
                 stringResource(R.string.assistant_settings_notes_help),
@@ -235,10 +285,19 @@ private fun SwitchLine(
 }
 
 @Composable
-private fun Allowance(allowance: AssistantAllowance) {
+private fun Allowance(
+    allowance: AssistantAllowance,
+    ownKey: AssistantKeyStatus?,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         SectionTitle(stringResource(R.string.assistant_settings_allowance))
-        if (!allowance.limited) {
+        val ownKeyPays = ownKey?.let { it.configured && it.applies } == true
+        if (ownKeyPays) {
+            Text(
+                stringResource(R.string.assistant_settings_allowance_own_key),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else if (!allowance.limited) {
             Text(
                 stringResource(R.string.assistant_settings_allowance_unlimited),
                 style = MaterialTheme.typography.bodyMedium,
@@ -260,5 +319,158 @@ private fun Allowance(allowance: AssistantAllowance) {
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
+        CostLine(if (ownKeyPays) ownKey?.usedEur else allowance.usedEur, ownKeyPays)
+    }
+}
+
+/** What the month cost in euros, or why it is not known: a model used has no price on this server. */
+@Composable
+private fun CostLine(
+    eur: Double?,
+    onOwnKey: Boolean,
+) {
+    val where =
+        stringResource(
+            if (onOwnKey) R.string.assistant_settings_cost_own_key else R.string.assistant_settings_cost_server,
+        )
+    Text(
+        if (eur == null) {
+            stringResource(R.string.assistant_settings_cost_unknown, where)
+        } else {
+            stringResource(R.string.assistant_settings_cost, AssistantCost.euros(eur), where)
+        },
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(AssistantSettingsTags.COST),
+    )
+}
+
+/**
+ * The person's own Anthropic key: whether one is stored and its last four characters, never the key. The
+ * field holds what is typed until the server has accepted it; a refused key says so and stays to be fixed.
+ */
+@Composable
+private fun OwnKey(
+    status: AssistantKeyStatus,
+    busy: Boolean,
+    error: String?,
+    onSave: (key: String, onStored: () -> Unit) -> Unit,
+    onDismissError: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    var value by remember { mutableStateOf("") }
+    var confirmingRemove by remember { mutableStateOf(false) }
+
+    fun close() {
+        editing = false
+        value = ""
+        onDismissError()
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        SectionTitle(stringResource(R.string.assistant_settings_key))
+        Text(
+            stringResource(R.string.assistant_settings_key_help),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val hint = status.hint
+        Text(
+            when {
+                !status.configured -> stringResource(R.string.assistant_settings_key_none)
+                hint == null -> stringResource(R.string.assistant_settings_key_unreadable)
+                else -> stringResource(R.string.assistant_settings_key_ending, hint)
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag(AssistantSettingsTags.KEY_STATUS),
+        )
+        if (!status.applies) {
+            Text(
+                stringResource(R.string.assistant_settings_key_not_used),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.testTag(AssistantSettingsTags.KEY_NOT_USED),
+            )
+        }
+        if (editing) {
+            OutlinedTextField(
+                value = value,
+                onValueChange = { value = it },
+                label = { Text(stringResource(R.string.assistant_settings_key_field)) },
+                singleLine = true,
+                enabled = !busy,
+                visualTransformation = PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                modifier = Modifier.fillMaxWidth().testTag(AssistantSettingsTags.KEY_FIELD),
+            )
+            error?.let {
+                Text(
+                    it,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag(AssistantSettingsTags.KEY_ERROR),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    onClick = { onSave(value.trim(), ::close) },
+                    enabled = value.isNotBlank() && !busy,
+                    modifier = Modifier.testTag(AssistantSettingsTags.KEY_SAVE),
+                ) {
+                    Text(
+                        stringResource(if (busy) R.string.assistant_settings_key_checking else R.string.assistant_save),
+                    )
+                }
+                TextButton(onClick = ::close, enabled = !busy) { Text(stringResource(R.string.assistant_cancel)) }
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (status.applies) {
+                    OutlinedButton(
+                        onClick = { editing = true },
+                        modifier = Modifier.testTag(AssistantSettingsTags.KEY_EDIT),
+                    ) {
+                        Text(
+                            stringResource(
+                                if (status.configured) {
+                                    R.string.assistant_settings_key_replace
+                                } else {
+                                    R.string.assistant_settings_key_add
+                                },
+                            ),
+                        )
+                    }
+                }
+                if (status.configured) {
+                    TextButton(
+                        onClick = { confirmingRemove = true },
+                        modifier = Modifier.testTag(AssistantSettingsTags.KEY_REMOVE),
+                    ) { Text(stringResource(R.string.assistant_secret_remove)) }
+                }
+            }
+        }
+    }
+    if (confirmingRemove) {
+        AlertDialog(
+            onDismissRequest = { confirmingRemove = false },
+            title = { Text(stringResource(R.string.assistant_settings_key_remove_title)) },
+            text = { Text(stringResource(R.string.assistant_settings_key_remove_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmingRemove = false
+                        onRemove()
+                    },
+                    modifier = Modifier.testTag(AssistantSettingsTags.KEY_REMOVE_CONFIRM),
+                ) {
+                    Text(
+                        stringResource(R.string.assistant_settings_key_remove_confirm),
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmingRemove = false }) { Text(stringResource(R.string.assistant_cancel)) }
+            },
+        )
     }
 }

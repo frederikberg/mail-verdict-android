@@ -29,6 +29,20 @@ class PushPayloadTest {
     }
 
     @Test
+    fun aWaitingChatAlertNamesItsChatIsTheSystemChannelAndOpensTheChat() {
+        val payload =
+            parse(
+                """{"title":"Waiting for your answer: Loose ends","body":"Send it?","url":"/assistant?chat=c-1","tag":"a"}""",
+            )
+        assertEquals("c-1", payload.chatId)
+        assertNull(payload.messageId)
+        assertEquals(PushChannel.System, payload.channel)
+        assertEquals(PushTarget.Chat("c-1"), payload.target)
+        assertNull(PushPayload.chatIdOf("/settings?chat=c-1"))
+        assertNull(PushPayload.chatIdOf("/assistant"))
+    }
+
+    @Test
     fun theMessageIdIsFoundAmongOtherQueryParameters() {
         assertEquals("abc", PushPayload.messageIdOf("/?folder=f&message=abc&x=1"))
         assertNull(PushPayload.messageIdOf("/?message="))

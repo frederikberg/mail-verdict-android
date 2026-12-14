@@ -298,6 +298,9 @@ class RoutesTest {
         call { api.undoAssistantReceipt(id, id, ItemUndoRequest(listOf(id))) }
         call { api.getAssistantItemDetails(id, id) }
         call { api.setAssistantSecret(id, "password", "x") }
+        call { api.deleteAssistantSecret(id, "password") }
+        call { api.putAssistantKey("sk-ant-example") }
+        call { api.deleteAssistantKey() }
         call { api.getAssistantNotes() }
         call { api.updateAssistantNotes("notes") }
         call { api.getContact(id) }

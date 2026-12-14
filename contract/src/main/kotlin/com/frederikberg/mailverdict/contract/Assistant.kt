@@ -6,14 +6,41 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 
-/** How much of this month's allowance the person has used; [limited] false means there is none to run out of. */
+/**
+ * How much of this month's allowance the person has used; [limited] false means there is none to run out of
+ * (no limit is set, or their own key pays). [usedEur] is what the chats counted against the allowance cost this
+ * month, for display only; null where a model used has no price.
+ */
 @Serializable
 data class AssistantAllowance(
     val exhausted: Boolean,
     val limited: Boolean,
     @SerialName("resets_at") val resetsAt: String,
     @SerialName("used_fraction") val usedFraction: Double,
+    @SerialName("used_eur") val usedEur: Double? = null,
 )
+
+/**
+ * The person's own Anthropic key, never the key itself: whether one is stored and its last four characters
+ * ([hint] is null when it is stored but can no longer be read). [usedEur] is what chats billed to it cost this
+ * month, null where a model used has no price. [applies] false means the server's assistant runs on another
+ * provider than Anthropic: a stored key is kept but not used, the allowance applies, and none can be added.
+ */
+@Serializable
+data class AssistantKeyStatus(
+    val configured: Boolean,
+    val applies: Boolean,
+    val hint: String? = null,
+    @SerialName("used_eur") val usedEur: Double? = null,
+)
+
+/** `PUT /me/assistant-key`: the key travels only in this request. */
+@Serializable
+data class AssistantKeyUpdate(
+    val key: String,
+) {
+    override fun toString(): String = "AssistantKeyUpdate(key=…)"
+}
 
 /** Why accounts cannot be added through the assistant although it answers; [text] is the notice to show. */
 @Serializable
@@ -32,6 +59,7 @@ data class AssistantState(
     @SerialName("attachment_content_types") val attachmentContentTypes: List<String>,
     val available: Boolean,
     @SerialName("max_attachment_bytes") val maxAttachmentBytes: Long,
+    @SerialName("own_key") val ownKey: AssistantKeyStatus,
     val provider: String? = null,
     @SerialName("setup_unavailable") val setupUnavailable: AssistantSetupUnavailable? = null,
     @SerialName("unavailable_reason") val unavailableReason: AssistantUnavailableReason? = null,

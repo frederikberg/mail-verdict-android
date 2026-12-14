@@ -73,4 +73,36 @@ class AssistantSettingsStoreTest {
             }
             assertEquals(2, server.requestsTo(path).size)
         }
+
+    @Test
+    fun anOwnKeyIsSentTrimmedAndARefusedOneSaysWhatTheProviderSaidAndThatNothingWasStored() =
+        runBlocking {
+            val path = "/api/me/assistant-key"
+            server.script(path, TestServer.json("""{"configured":true,"applies":true,"hint":"a1b2","used_eur":null}"""))
+            assertEquals(WriteOutcome.Done, store.saveOwnKey("  sk-ant-example \n"))
+            assertEquals(
+                """{"key":"sk-ant-example"}""",
+                server
+                    .requestsTo(path)
+                    .single()
+                    .body
+                    ?.utf8(),
+            )
+
+            server.script(
+                path,
+                TestServer.json("""{"detail":"key_refused","provider_said":"invalid x-api-key"}""", code = 422),
+            )
+            val refused = store.saveOwnKey("sk-ant-wrong") as WriteOutcome.Failed
+            assertTrue(refused.message.contains("invalid x-api-key"))
+            assertTrue(refused.message.contains("Nothing was stored"))
+
+            server.script(path, TestServer.jsonError(409, "own_key_not_used"))
+            val unused = store.saveOwnKey("sk-ant-example") as WriteOutcome.Failed
+            assertTrue(unused.message.contains("personal key"))
+
+            server.script(path, TestServer.json("""{"configured":false,"applies":true,"hint":null,"used_eur":null}"""))
+            assertEquals(WriteOutcome.Done, store.removeOwnKey())
+            assertEquals("DELETE", server.requestsTo(path).last().method)
+        }
 }

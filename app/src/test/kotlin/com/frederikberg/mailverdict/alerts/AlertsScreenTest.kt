@@ -102,6 +102,33 @@ class AlertsScreenTest {
         assertEquals(listOf("dismiss-all:system"), events)
     }
 
+    @Test
+    fun theAdminsMissingKeyAlertAndAWaitingChatAreSystemRowsThatSayWhatTheyAreAbout() {
+        val system =
+            AlertsState(
+                systemAlerts =
+                    listOf(
+                        alert(
+                            "4",
+                            "encryption_key_missing",
+                            "Accounts cannot be added through the assistant",
+                            "This server has no encryption key, so adding an account falls back to the form.",
+                        ),
+                        alert("5", "assistant_waiting", "Waiting for your answer: Loose ends", "Send it to Ada?"),
+                    ),
+                hasLoaded = true,
+            )
+        show(system)
+
+        compose.onNodeWithText("Mail (0)").assertIsDisplayed()
+        compose.onNodeWithTag(AlertsTags.TAB_SYSTEM).performClick()
+        compose.onNodeWithText("Accounts cannot be added through the assistant").assertIsDisplayed()
+        compose.onNodeWithText("Waiting for your answer: Loose ends").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/alerts-system-assistant.png")
+        compose.onNodeWithTag(AlertsTags.row("5")).performClick()
+        assertEquals(listOf("open:5"), events)
+    }
+
     private fun notification(
         id: Int,
         action: String,

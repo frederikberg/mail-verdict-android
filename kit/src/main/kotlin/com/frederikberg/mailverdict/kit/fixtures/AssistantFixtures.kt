@@ -260,7 +260,8 @@ object AssistantFixtures {
         mapOf(
             "GET /api/assistant" to
                 """{"available":true,"unavailable_reason":null,"provider":"Example AI","web_lookup":true,
-                |"allowance":{"limited":true,"used_fraction":0.34,"exhausted":false,"resets_at":"2027-01-01T00:00:00+00:00"},
+                |"allowance":{"limited":true,"used_fraction":0.34,"exhausted":false,"resets_at":"2027-01-01T00:00:00+00:00","used_eur":1.27},
+                |"own_key":{"configured":false,"applies":true,"hint":null,"used_eur":null},
                 |"waiting_chats":1,"attachment_content_types":["image/png","image/jpeg","application/pdf"],
                 |"max_attachment_bytes":10000000}
                 """.trimMargin(),

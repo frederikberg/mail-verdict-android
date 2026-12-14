@@ -18,6 +18,8 @@ object AssistantContractModels {
         mapOf(
             "AssistantAllowance" to AssistantAllowance.serializer(),
             "AssistantState" to AssistantState.serializer(),
+            "AssistantKeyStatus" to AssistantKeyStatus.serializer(),
+            "AssistantKeyUpdate" to AssistantKeyUpdate.serializer(),
             "AssistantSetupUnavailable" to AssistantSetupUnavailable.serializer(),
             "ChatStarter" to ChatStarter.serializer(),
             "ChatSummary" to ChatSummary.serializer(),
@@ -253,8 +255,9 @@ class AssistantContractTest {
             ContractJson.decodeFromString(
                 AssistantState.serializer(),
                 """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
-                    """"used_fraction":0.1},"attachment_content_types":[],"available":true,""" +
+                    """"used_fraction":0.1,"used_eur":0.42},"attachment_content_types":[],"available":true,""" +
                     """"max_attachment_bytes":1,"waiting_chats":0,"web_lookup":false,""" +
+                    """"own_key":{"configured":true,"applies":true,"hint":"a1b2","used_eur":null},""" +
                     """"setup_unavailable":{"reason":"no_encryption_key","text":"Set it"}}""",
             )
         val row =
@@ -265,6 +268,8 @@ class AssistantContractTest {
             )
 
         assertEquals("Set it", state.setupUnavailable?.text)
+        assertEquals("a1b2", state.ownKey.hint)
+        assertEquals(0.42, state.allowance.usedEur!!, 0.0)
         assertEquals("2026-12-11T09:00:20+00:00", row.undoUntil)
     }
 

@@ -30,6 +30,7 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
+import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
 import com.frederikberg.mailverdict.kit.actions.UiAction
@@ -77,8 +78,8 @@ fun ReaderRoute(
     source: ReaderListSource? = null,
     onBack: () -> Unit,
     onCompose: (ComposeIntent) -> Unit = {},
-    /** Opens a chat about a message; null where the assistant cannot start one. */
-    onAskAssistant: ((messageId: String) -> Unit)? = null,
+    /** Opens a chat about a message for an intent (ask, summarise, draft a reply, add to the calendar); null where the assistant cannot start one. */
+    onAssistant: ((messageId: String, intent: ChatStarterIntent) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -392,7 +393,7 @@ fun ReaderRoute(
                     findIndex = 0
                     findCount = 0
                 },
-                onAskAssistant = onAskAssistant?.let { ask -> { ask(pagingState.currentId) } },
+                onAssistant = onAssistant?.let { start -> { intent -> start(pagingState.currentId, intent) } },
                 canvasTarget = canvasShown?.let { if (it == Canvas.Dark) Canvas.Light else Canvas.Dark },
                 onToggleCanvas = {
                     if (opened != null &&

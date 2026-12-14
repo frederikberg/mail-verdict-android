@@ -18,8 +18,9 @@
     <string name="assistant_unavailable_no_key">The assistant cannot answer: this server has no AI provider key.</string>
     <string name="assistant_unavailable_provider">The assistant cannot answer: this server\'s AI provider does not support it.</string>
     <string name="assistant_unavailable_disabled">The assistant is switched off for you.</string>
+    <string name="assistant_unavailable_own_key">Your own Anthropic key can no longer be read on this server. Enter it again under Settings, Assistant, or remove it to use the shared one.</string>
     <string name="assistant_unavailable_other">The assistant cannot answer right now.</string>
-    <string name="assistant_allowance_used_up">This month\'s allowance is used up. It starts again on %1$s.</string>
+    <string name="assistant_allowance_used_up">This month\'s allowance is used up. It starts again on %1$s. You can use your own key under Settings, Assistant.</string>
 
     <string name="assistant_ask_before_changes">Ask before changes</string>
     <string name="assistant_ask_before_changes_help">Every change waits for your yes. Sending, deleting for good and changing rules always ask.</string>
@@ -45,6 +46,7 @@
     <string name="assistant_example_4">Find the invoice from the hosting company</string>
     <string name="assistant_example_5">File my receipts into a Receipts folder</string>
 
+    <string name="assistant_chip_gone">no longer exists</string>
     <string name="assistant_key_title">Passwords and keys</string>
     <string name="assistant_secret_state_set">Entered, not used by an account yet</string>
     <string name="assistant_secret_state_used">Used for an account</string>
@@ -56,6 +58,7 @@
     <string name="assistant_attach">Attach an image or a PDF</string>
     <string name="assistant_attach_remove">Remove %1$s</string>
     <string name="assistant_attachment_failed">Could not open %1$s: %2$s</string>
+    <string name="assistant_secret_remove">Remove</string>
     <string name="assistant_key_name">Name</string>
     <string name="assistant_key_value">Value</string>
     <string name="assistant_key_stored">Stored encrypted. The assistant can use it but never sees it.</string>
@@ -135,6 +138,24 @@
     <string name="assistant_settings_allowance">This month</string>
     <string name="assistant_settings_allowance_text">%1$d%% of this month\'s allowance used. It starts again on %2$s.</string>
     <string name="assistant_settings_allowance_unlimited">No monthly limit.</string>
+    <string name="assistant_settings_allowance_own_key">Your own Anthropic key pays for your chats, so there is no monthly limit.</string>
+    <string name="assistant_settings_cost_server">on this server</string>
+    <string name="assistant_settings_cost_own_key">on your key</string>
+    <string name="assistant_settings_cost">%1$s used this month %2$s, estimated from the tokens.</string>
+    <string name="assistant_settings_cost_unknown">What this month cost %1$s is unknown: a model used has no price on this server.</string>
+    <string name="assistant_settings_key">Your own Anthropic key</string>
+    <string name="assistant_settings_key_help">With a key of your own your chats are billed to it and the monthly allowance no longer applies. It is stored encrypted and never shown again.</string>
+    <string name="assistant_settings_key_not_used">This server\'s assistant runs on another provider, which does not use a personal key of yours.</string>
+    <string name="assistant_settings_key_none">No key of your own</string>
+    <string name="assistant_settings_key_ending">Your key ending …%1$s</string>
+    <string name="assistant_settings_key_unreadable">Your key, which can no longer be read</string>
+    <string name="assistant_settings_key_add">Add key</string>
+    <string name="assistant_settings_key_replace">Replace key</string>
+    <string name="assistant_settings_key_field">Anthropic API key</string>
+    <string name="assistant_settings_key_checking">Checking</string>
+    <string name="assistant_settings_key_remove_title">Remove your key?</string>
+    <string name="assistant_settings_key_remove_text">Your chats go back to this server\'s key, and your monthly allowance applies again. The key is deleted from this server.</string>
+    <string name="assistant_settings_key_remove_confirm">Remove key</string>
     <string name="assistant_settings_notes">Notes the assistant keeps about you</string>
     <string name="assistant_settings_notes_help">Plain text the assistant reads in every chat. What you write here, it follows.</string>
     <string name="assistant_settings_notes_yours">Your notes</string>

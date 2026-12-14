@@ -16,7 +16,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import com.frederikberg.mailverdict.contract.AssistantItem
 import com.frederikberg.mailverdict.contract.ChatDetail
+import com.frederikberg.mailverdict.contract.ChatSecret
+import com.frederikberg.mailverdict.contract.ChatSecretState
 import com.frederikberg.mailverdict.contract.Chip
 import com.frederikberg.mailverdict.contract.ChipKind
 import com.frederikberg.mailverdict.contract.ContractJson
@@ -99,6 +102,7 @@ class AssistantChatScreenTest {
                             onCompact = {},
                             onDelete = {},
                             onKey = { _, _ -> },
+                            onRemoveKey = { events += "remove-key:$it" },
                             onAttach = { events += "attach" },
                             onRemoveFile = { events += "remove-file:$it" },
                         ),
@@ -317,5 +321,72 @@ class AssistantChatScreenTest {
         scrollTo(AssistantItemTags.details(id(1002)))
         compose.onNodeWithTag(AssistantItemTags.details(id(1002))).performClick()
         assertEquals("details:${id(1002)}", events.last())
+    }
+
+    @Test
+    fun aChipOfAGoneThingSaysSoInWordsAndNotOnlyByItsStrikeThrough() {
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                ChipView(Chip(ChipKind.Mail, "m1", "Invoice March", missing = true), ChipActions.None)
+            }
+        }
+
+        compose.onNodeWithText("no longer exists", substring = true).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chip_gone.png")
+    }
+
+    @Test
+    fun theNoticeThatKeptATypedPasswordOffersToDropItAndAnswersWithItsAction() {
+        val notice =
+            ContractJson.decodeFromString(
+                AssistantItem.serializer(),
+                """{"id":"n1","chat_id":"c","seq":9,"version":9,"created_at":"2026-12-10T09:00:00+00:00",
+                |"updated_at":"2026-12-10T09:00:00+00:00","fallback_text":"kept","kind":"notice",
+                |"code":"secret_in_message","level":"info",
+                |"text":"What you just sent looked like the password, so it was kept in the key field.",
+                |"actions":[{"id":"not_password","label":"That was not the password","style":"secondary"}]}
+                """.trimMargin(),
+            )
+        show(
+            AssistantChatState(chat = chat, transcript = AssistantTranscript().merge(listOf(notice)), hasLoaded = true),
+        )
+
+        compose.onNodeWithTag(AssistantItemTags.action("n1", "not_password")).performClick()
+
+        assertEquals("answer:n1:not_password:null:null", events.last())
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chat_not_password.png")
+    }
+
+    @Test
+    fun aStoredSecretCanBeRemovedFromTheKeyListAndAUsedOneCannot() {
+        val secrets =
+            listOf(
+                ChatSecret(
+                    "token",
+                    ChatSecretState.Set,
+                    null,
+                    "2026-12-10T09:00:00+00:00",
+                    "2026-12-11T09:00:00+00:00",
+                ),
+                ChatSecret(
+                    "password",
+                    ChatSecretState.Used,
+                    "Personal",
+                    "2026-12-10T09:00:00+00:00",
+                    "2026-12-11T09:00:00+00:00",
+                ),
+            )
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                androidx.compose.foundation.layout.Column {
+                    SecretRows(secrets, onPick = { events += "pick:$it" }, onRemove = { events += "remove-key:$it" })
+                }
+            }
+        }
+
+        compose.onNodeWithTag(AssistantChatTags.removeSecret("password"), useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(AssistantChatTags.removeSecret("token"), useUnmergedTree = true).performClick()
+
+        assertEquals("remove-key:token", events.last())
     }
 }

@@ -9,7 +9,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
-import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.assistant.canChat
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
@@ -45,12 +44,10 @@ fun NavGraphBuilder.readerDestinations(
             source = rememberReaderSource(graph, connection, route),
             onBack = { navController.popBackStack() },
             onCompose = onCompose,
-            onAskAssistant =
+            onAssistant =
                 if (assistant.canChat) {
-                    { messageId ->
-                        navController.navigate(
-                            AssistantRoutes.newChat(ChatStarterKind.Mail, messageId, ChatStarterIntent.Ask),
-                        )
+                    { messageId, intent ->
+                        navController.navigate(AssistantRoutes.newChat(ChatStarterKind.Mail, messageId, intent))
                     }
                 } else {
                     null

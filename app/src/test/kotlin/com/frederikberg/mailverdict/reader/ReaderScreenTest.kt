@@ -84,13 +84,20 @@ class ReaderScreenTest {
     }
 
     @Test
-    fun theMenuOffersAskingTheAssistantAboutTheMailWhereItCanStartAChat() {
-        show(loaded(conversation), tools = ReaderTools(onAskAssistant = { events += "ask" }))
+    fun theMenuOffersTheAssistantsMailStartersWhereItCanStartAChat() {
+        show(loaded(conversation), tools = ReaderTools(onAssistant = { events += it.raw }))
 
-        compose.onNodeWithTag(ReaderTags.MENU).performClick()
-        compose.onNodeWithTag(ReaderTags.ASK_ASSISTANT).performClick()
+        listOf(
+            ReaderTags.ASK_ASSISTANT,
+            ReaderTags.SUMMARISE,
+            ReaderTags.DRAFT_REPLY,
+            ReaderTags.ADD_TO_CALENDAR,
+        ).forEach { tag ->
+            compose.onNodeWithTag(ReaderTags.MENU).performClick()
+            compose.onNodeWithTag(tag).performClick()
+        }
 
-        assertEquals(listOf("ask"), events)
+        assertEquals(listOf("ask", "summarise", "draft_reply", "add_to_calendar"), events)
     }
 
     @Test

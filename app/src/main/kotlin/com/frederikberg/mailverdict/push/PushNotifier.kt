@@ -14,6 +14,7 @@ import androidx.core.content.ContextCompat
 import com.frederikberg.mailverdict.MainActivity
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.PushChannel
+import com.frederikberg.mailverdict.kit.push.OnScreenChat
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushTarget
 import com.frederikberg.mailverdict.kit.push.ShownNotifications
@@ -53,6 +54,8 @@ class PushNotifier(
 
     fun show(payload: PushPayload) {
         if (!isAllowed()) return
+        // The chat a push is about is open on this phone: the banner would only repeat the screen.
+        if (payload.chatId?.let(OnScreenChat::isShowing) == true) return
         createChannels()
         val notification =
             NotificationCompat
@@ -91,6 +94,7 @@ class PushNotifier(
                 .addFlags(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP,
                 ).putExtra(EXTRA_MESSAGE_ID, payload.messageId)
+                .putExtra(EXTRA_CHAT_ID, payload.chatId)
         val code = (payload.tag ?: payload.url ?: "").hashCode()
         return PendingIntent.getActivity(
             context,
@@ -120,6 +124,7 @@ class PushNotifier(
         const val ACTION_OPEN = "com.frederikberg.mailverdict.OPEN_NOTIFICATION"
         const val EXTRA_MESSAGE_ID = "message_id"
         const val EXTRA_TAG = "notification_tag"
+        const val EXTRA_CHAT_ID = "chat_id"
         private const val NOTIFICATION_ID = 1
 
         fun channelId(channel: PushChannel) = "alerts-${channel.raw}"
@@ -127,7 +132,9 @@ class PushNotifier(
         /** Where a launch intent from a notification leads; null for any other launch. */
         fun targetOf(intent: Intent?): PushTarget? {
             if (intent?.action != ACTION_OPEN) return null
-            return intent.getStringExtra(EXTRA_MESSAGE_ID)?.let { PushTarget.Message(it) } ?: PushTarget.Alerts
+            return intent.getStringExtra(EXTRA_MESSAGE_ID)?.let { PushTarget.Message(it) }
+                ?: intent.getStringExtra(EXTRA_CHAT_ID)?.let { PushTarget.Chat(it) }
+                ?: PushTarget.Alerts
         }
     }
 }

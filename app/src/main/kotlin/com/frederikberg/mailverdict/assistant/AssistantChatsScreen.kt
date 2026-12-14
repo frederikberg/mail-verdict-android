@@ -252,6 +252,7 @@ private fun unavailableLine(assistant: AssistantState): (@Composable () -> Strin
                             AssistantUnavailableReason.NoProviderKey -> R.string.assistant_unavailable_no_key
                             AssistantUnavailableReason.ProviderUnsupported -> R.string.assistant_unavailable_provider
                             AssistantUnavailableReason.DisabledForUser -> R.string.assistant_unavailable_disabled
+                            AssistantUnavailableReason.OwnKeyUnreadable -> R.string.assistant_unavailable_own_key
                             else -> R.string.assistant_unavailable_other
                         },
                     )

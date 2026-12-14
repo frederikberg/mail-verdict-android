@@ -85,4 +85,12 @@ class PushDestinationTest {
         runBlocking {
             assertNull(resolver { throw ApiError.Detail("gone", 404) }.place(api, "m1"))
         }
+
+    @Test
+    fun aChatNotificationOpensItsChatWithoutAskingTheServer() =
+        runBlocking {
+            val destination = PushTarget.Chat("c-1").resolve(resolver { error("no lookup for a chat") }, api)
+
+            assertEquals(PushDestination.Chat("c-1"), destination)
+        }
 }

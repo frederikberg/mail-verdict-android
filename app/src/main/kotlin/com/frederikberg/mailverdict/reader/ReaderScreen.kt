@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.reader
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.ActionMenuItems
 import com.frederikberg.mailverdict.actions.CollectQueueNotices
+import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
@@ -98,6 +100,9 @@ object ReaderTags {
     const val LIST = "reader-list"
     const val MENU = "reader-menu"
     const val ASK_ASSISTANT = "reader-ask-assistant"
+    const val SUMMARISE = "reader-summarise"
+    const val DRAFT_REPLY = "reader-draft-reply"
+    const val ADD_TO_CALENDAR = "reader-add-to-calendar"
     const val PAGER = "reader-pager"
     const val PREVIOUS = "reader-previous"
     const val NEXT = "reader-next"
@@ -246,10 +251,12 @@ private fun ReaderMenu(
                     onFind()
                 }
             }
-            tools.onAskAssistant?.let { onAsk ->
-                Entry(stringResource(R.string.reader_ask_assistant), ReaderTags.ASK_ASSISTANT) {
-                    open = false
-                    onAsk()
+            tools.onAssistant?.let { onAssistant ->
+                ASSISTANT_STARTERS.forEach { starter ->
+                    Entry(stringResource(starter.label), starter.tag) {
+                        open = false
+                        onAssistant(starter.intent)
+                    }
                 }
             }
             tools.canvasTarget?.let { target ->
@@ -269,6 +276,21 @@ private fun ReaderMenu(
         }
     }
 }
+
+private class AssistantStarter(
+    val intent: ChatStarterIntent,
+    @StringRes val label: Int,
+    val tag: String,
+)
+
+/** The assistant's entries of the menu, in the order shown. */
+private val ASSISTANT_STARTERS =
+    listOf(
+        AssistantStarter(ChatStarterIntent.Ask, R.string.reader_ask_assistant, ReaderTags.ASK_ASSISTANT),
+        AssistantStarter(ChatStarterIntent.Summarise, R.string.reader_summarise, ReaderTags.SUMMARISE),
+        AssistantStarter(ChatStarterIntent.DraftReply, R.string.reader_draft_reply, ReaderTags.DRAFT_REPLY),
+        AssistantStarter(ChatStarterIntent.AddToCalendar, R.string.reader_add_to_calendar, ReaderTags.ADD_TO_CALENDAR),
+    )
 
 @Composable
 private fun Entry(
@@ -776,10 +798,10 @@ class ReaderTools(
     /** The canvas the toggle switches the opened message to; null when its body is not HTML. */
     val canvasTarget: Canvas? = null,
     val onToggleCanvas: () -> Unit = {},
-    /** Opens a chat about the opened message; null where the assistant cannot start one. */
-    val onAskAssistant: (() -> Unit)? = null,
+    /** Opens a chat about the opened message for the intent chosen; null where the assistant cannot start one. */
+    val onAssistant: ((ChatStarterIntent) -> Unit)? = null,
 ) {
-    val hasMenuEntries: Boolean get() = onFind != null || canvasTarget != null || onAskAssistant != null
+    val hasMenuEntries: Boolean get() = onFind != null || canvasTarget != null || onAssistant != null
 
     companion object {
         val None = ReaderTools()
