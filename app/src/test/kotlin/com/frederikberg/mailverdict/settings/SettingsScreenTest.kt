@@ -48,6 +48,8 @@ class SettingsScreenTest {
                     onOpenMailSettings = { calls += "mail-settings" },
                     onOpenSignIns = { calls += "sign-ins" },
                     onOpenAccessKeys = { calls += "access-keys" },
+                    onOpenUnifiedViews = { calls += "unified-views" },
+                    onOpenAccountOrder = { calls += "account-order" },
                     onOpenAssistant = if (assistant) ({ calls += "assistant" }) else null,
                     onOpenAdmin = { calls += "admin:${it.id}" },
                 )
@@ -156,14 +158,19 @@ class SettingsScreenTest {
     }
 
     @Test
-    fun theRowsOpenRulesMailSettingsTheSignedInDevicesAndTheAccessKeys() {
+    fun theRowsOpenTheSettingsScreensInOrder() {
         show()
 
         compose.onNodeWithTag(SettingsTags.RULES).performClick()
         compose.onNodeWithTag(SettingsTags.MAIL_SETTINGS).performClick()
+        compose.onNodeWithTag(SettingsTags.UNIFIED_VIEWS).performClick()
+        compose.onNodeWithTag(SettingsTags.ACCOUNT_ORDER).performClick()
         compose.onNodeWithTag(SettingsTags.SIGN_INS).performClick()
         compose.onNodeWithTag(SettingsTags.ACCESS_KEYS).performScrollTo().performClick()
 
-        assertEquals(listOf("rules", "mail-settings", "sign-ins", "access-keys"), calls)
+        assertEquals(
+            listOf("rules", "mail-settings", "unified-views", "account-order", "sign-ins", "access-keys"),
+            calls,
+        )
     }
 }

@@ -49,6 +49,9 @@ object SettingsTags {
     const val ACCESS_KEYS = "settings-access-keys"
 
     fun admin(category: AdminSettingsCategory) = "settings-admin-${category.id}"
+
+    const val UNIFIED_VIEWS = "settings-unified-views"
+    const val ACCOUNT_ORDER = "settings-account-order"
 }
 
 /** Theme, who is signed in to which server, sign-out, and the app's version. Each choice applies at once; nothing here has a Save button. */
@@ -66,6 +69,8 @@ fun SettingsScreen(
     onOpenMailSettings: () -> Unit,
     onOpenSignIns: () -> Unit,
     onOpenAccessKeys: () -> Unit,
+    onOpenUnifiedViews: () -> Unit,
+    onOpenAccountOrder: () -> Unit,
     /** Null where the server offers no assistant: the row is then not shown. */
     onOpenAssistant: (() -> Unit)? = null,
     /** Opens a server-wide category; offered to an administrator only. */
@@ -136,6 +141,20 @@ fun SettingsScreen(
                         horizontalPadding = 0.dp,
                     )
                 }
+                NavigationRow(
+                    stringResource(R.string.settings_row_unified_views),
+                    stringResource(R.string.settings_row_unified_views_text),
+                    onOpenUnifiedViews,
+                    Modifier.testTag(SettingsTags.UNIFIED_VIEWS),
+                    horizontalPadding = 0.dp,
+                )
+                NavigationRow(
+                    stringResource(R.string.settings_row_account_order),
+                    stringResource(R.string.settings_row_account_order_text),
+                    onOpenAccountOrder,
+                    Modifier.testTag(SettingsTags.ACCOUNT_ORDER),
+                    horizontalPadding = 0.dp,
+                )
                 NavigationRow(
                     stringResource(R.string.settings_row_signins),
                     stringResource(R.string.settings_row_signins_text),
