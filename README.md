@@ -11,8 +11,8 @@ a reader that pages from message to message, through a folder, search results, t
 order's mails, and answers calendar invitations, swipes, a selection and a spam review queue for triage, a composer with formatting and inline images for new mail, replies, forwards and drafts,
 a wallet of orders and tickets with codes that open offline, chats with the server's assistant,
 notifications with or without Google services that mark mail read from the notification itself, mailto
-links answered from other apps, launcher shortcuts and Quick Settings tiles, and the screens for
-accounts, rules, settings and signed-in devices.
+links answered from other apps, files shared from other apps into Orders or a new draft, launcher
+shortcuts and Quick Settings tiles, and the screens for accounts, rules, settings and signed-in devices.
 
 <p align="center"><img src="docs/images/maillist.png" alt="An inbox of mixed mail: a conversation with an attachment, a flagged newsletter, a message marked as spam, one with no subject" width="40%"></p>
 
@@ -95,7 +95,7 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
 
 - Folders can be created and deleted on the server, never renamed or re-nested; the app follows.
 - No calendar or contacts screens: a calendar invitation inside a message is answered and added to a
-  calendar from its card. No widgets, no share sheet.
+  calendar from its card. No widgets.
 - Select All covers a whole folder; in a unified view it selects the loaded messages only. Moves across
   accounts in one selection are not supported.
 - The assistant needs a server that offers it. Chat messages carry images and PDFs only, whatever kinds

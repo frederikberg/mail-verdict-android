@@ -179,5 +179,8 @@ object OrderFixtures {
             "GET /api/orders" to activityPage,
             "GET /api/orders?kind=ticket" to ticketPage,
             "GET /api/orders/$TRAIN" to trainDetail,
+            // Stored and waiting to be read, as the server answers every added file at first.
+            "POST /api/orders/files" to
+                """{"file_id":"00000000-0000-4000-8000-0000000007f9","order_id":null,"status":"pending","last_error":null}""",
         )
 }

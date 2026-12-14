@@ -295,6 +295,15 @@ tickets still open on the timeline at today) and New assistant chat (a blank cha
 over the chat list). The shortcut actions are written in `shortcuts.xml` and in `ExternalLaunch`;
 `ExternalLaunchTest` reads the XML against the code.
 
+Files shared from another app open `share/ShareActivity` (`SEND` and `SEND_MULTIPLE`, any type), which runs
+in the sharing app's task and finishes back into it. `SharedItemReader` copies every shared item into the
+app's cache first, because the read grant ends with the activity; it refuses anything but another app's
+`content:` URI, and a non-image over the server's file limit is left out before it is copied. The kit's
+`ShareStore` sends from a scope that outlives the screen: each file to `POST /orders/files`, or all of them
+as one draft through `POST /outbox` with one idempotency key per share. `ShareImageFit` re-encodes images
+by `ShareImagePlan` (JPEG for Orders, scaled down when large; HEIC to JPEG for a draft) on Android
+9 and later; below that an image goes out as it is. A share with no sign-in asks to open the app.
+
 ## Fixture mode
 
 A debug build started with the launch flag serves canned data from `:kit`'s `Fixtures` instead of

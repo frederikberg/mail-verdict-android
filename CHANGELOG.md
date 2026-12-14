@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   each removable.
 - Access keys, from Settings: the agents and scripts that act as the person, what each may do in plain
   words (a full-access key marked in red), and signing one out.
+- MailVerdict in the share sheet: files, photos, text and links shared from another app are added to
+  Orders, or saved as a draft with the files attached in a chosen account, without opening the app. The
+  account used last comes first; a file larger than the server takes is left out and named; a failed
+  send can be tried again and sends only what did not arrive.
 
 ### Fixed
 

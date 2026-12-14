@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_cancel">Cancel</string>
+    <string name="share_reading">Reading what you shared</string>
+    <string name="share_previous_died">The last share stopped before it finished, so some files may be missing.</string>
+    <string name="share_add_to_orders">Add to Orders</string>
+    <string name="share_orders_help">Reads the files and files them under an order or ticket.</string>
+    <string name="share_new_mail_in">New mail in</string>
+    <string name="share_draft_help">Saves a draft with the files attached. Open it later from Drafts.</string>
+    <string name="share_no_accounts">No mail account to save a draft in.</string>
+    <string name="share_adding">Adding %1$d of %2$d</string>
+    <string name="share_saving_draft">Saving the draft</string>
+    <string name="share_done">Done</string>
+    <string name="share_sent_orders">Added to Orders &amp; Tickets. It is being read now.</string>
+    <string name="share_sent_draft">Saved to Drafts in %1$s.</string>
+    <string name="share_failed">Not everything arrived</string>
+    <string name="share_retry">Try again</string>
+    <string name="share_not_signed_in">Not signed in</string>
+    <string name="share_not_signed_in_help">Open MailVerdict and sign in, then share again.</string>
+    <string name="share_open_app">Open MailVerdict</string>
+</resources>
