@@ -4,6 +4,10 @@ import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.FolderOrderItem
 import com.frederikberg.mailverdict.contract.UnifiedFolderResponse
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import java.util.Locale
 
 /** What a batch of live invalidations asks the overview to re-read. Plans from successive batches merge, so a reload already running costs at most one more. */
 data class MailboxesReloadPlan(
@@ -14,6 +18,8 @@ data class MailboxesReloadPlan(
     val countAccountIds: Set<String> = emptySet(),
     val countsForAllAccounts: Boolean = false,
     val deadOutbox: Boolean = false,
+    /** The `mail` settings, which say whether rows show their totals. */
+    val settings: Boolean = false,
 ) {
     val isEmpty: Boolean get() = this == MailboxesReloadPlan()
 
@@ -24,6 +30,7 @@ data class MailboxesReloadPlan(
             countAccountIds + other.countAccountIds,
             countsForAllAccounts || other.countsForAllAccounts,
             deadOutbox || other.deadOutbox,
+            settings || other.settings,
         )
 }
 
@@ -74,6 +81,25 @@ object MailboxesSupport {
         unreadCount: Int,
         totalCount: Int,
     ): Int = if (specialUse == "drafts") totalCount else unreadCount
+
+    /** The total a row shows beside its badge, or null for none: never for Drafts, whose badge already is its total. */
+    fun shownTotal(
+        specialUse: String?,
+        totalCount: Int,
+        showTotals: Boolean,
+    ): Int? = if (showTotals && specialUse != "drafts") totalCount else null
+
+    /** `show_folder_totals` out of the `mail` settings; absent reads as off. */
+    fun showFolderTotals(mailSettings: JsonObject): Boolean =
+        (mailSettings["show_folder_totals"] as? JsonPrimitive)?.booleanOrNull == true
+
+    /** A count short enough for a row's trailing column: 1240 is "1.2k", 12400 is "12k". */
+    fun shortCount(count: Int): String =
+        when {
+            count < 1_000 -> count.toString()
+            count < 10_000 -> String.format(Locale.ROOT, "%.1f", count / 1_000.0).removeSuffix(".0") + "k"
+            else -> "${Math.round(count / 1_000.0)}k"
+        }
 
     /** Which accounts feed a merged unified view, in first-seen order, each once. */
     fun contributingAccounts(
@@ -139,6 +165,10 @@ object MailboxesSupport {
                         countsChanged(invalidation.accountId, invalidation.folderId)
                     }
                 is LiveInvalidation.OutboxUpdated -> plan = plan.copy(deadOutbox = true)
+                is LiveInvalidation.SettingsChanged ->
+                    if (invalidation.category == null || invalidation.category == "mail") {
+                        plan = plan.copy(settings = true)
+                    }
                 else -> Unit
             }
         }

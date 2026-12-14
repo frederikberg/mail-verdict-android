@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -39,7 +40,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
@@ -70,6 +75,7 @@ object MailboxesTags {
     const val SETTINGS = "mailboxes-settings"
     const val SEARCH = "mailboxes-search"
     const val ACCOUNTS = "mailboxes-accounts"
+    const val TOTAL = "mailboxes-total"
 
     fun entry(id: String) = "entry:$id"
 
@@ -225,6 +231,7 @@ private fun LazyListScope.unifiedSection(
             title = row.name,
             trailing = row.contributingAccountEmojis.takeIf { it.size > 1 }?.joinToString(""),
             badge = row.unreadCount,
+            total = MailboxesSupport.shownTotal(null, row.totalCount, state.showFolderTotals),
             modifier = Modifier.testTag(MailboxesTags.unified(row.id)).clickable { onOpen(row) },
         )
     }
@@ -289,6 +296,7 @@ private fun LazyListScope.accountSection(
                 title = folder.displayName,
                 trailing = null,
                 badge = folder.badgeCount,
+                total = MailboxesSupport.shownTotal(folder.specialUse, folder.totalCount, state.showFolderTotals),
                 modifier =
                     Modifier.testTag(MailboxesTags.folder(folder.id)).combinedClickable(
                         onClick = { onOpenFolder(folder) },
@@ -404,6 +412,7 @@ private fun RowLine(
     trailing: String?,
     badge: Int,
     modifier: Modifier = Modifier,
+    total: Int? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -415,7 +424,26 @@ private fun RowLine(
         trailing?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
         Box(Modifier.weight(1f))
         if (badge > 0) Chip("$badge", false)
+        if (total != null) FolderTotal(total)
     }
+}
+
+/** A row's total message count, dimmed, in a column of one width so the totals of every row line up with or without a badge before them. */
+@Composable
+private fun FolderTotal(total: Int) {
+    val description = pluralStringResource(R.plurals.mailboxes_total_description, total, total)
+    Text(
+        MailboxesSupport.shortCount(total),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.End,
+        maxLines = 1,
+        modifier =
+            Modifier
+                .widthIn(min = 40.dp)
+                .semantics { contentDescription = description }
+                .testTag(MailboxesTags.TOTAL),
+    )
 }
 
 @Composable

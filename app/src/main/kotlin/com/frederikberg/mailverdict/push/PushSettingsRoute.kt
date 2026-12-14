@@ -39,9 +39,13 @@ fun PushSettingsRoute(
     val notifier = remember { PushNotifier(context.applicationContext) }
     val status by graph.push.status.collectAsState()
     val notice by graph.push.notice.collectAsState()
+    val folderGroups by graph.push.folderGroups.collectAsState()
     var systemAllowed by remember { mutableStateOf(notifier.isAllowed()) }
 
-    LaunchedEffect(Unit) { graph.push.refresh() }
+    LaunchedEffect(Unit) {
+        graph.push.refresh()
+        graph.push.loadFolderGroups()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { systemAllowed = notifier.isAllowed() }
 
     var enableAfterPermission by remember { mutableStateOf(false) }
@@ -83,6 +87,7 @@ fun PushSettingsRoute(
         status = status,
         systemAllowed = systemAllowed,
         notice = notice,
+        folderGroups = folderGroups,
         callbacks =
             PushSettingsCallbacks(
                 onBack = onBack,
@@ -108,6 +113,7 @@ fun PushSettingsRoute(
                 },
                 onAllowSystem = ::requestSystemPermission,
                 onMuted = { channel, muted -> scope.launch { graph.push.setMuted(channel, muted) } },
+                onFolderScope = { folders -> scope.launch { graph.push.setFolderScope(folders) } },
             ),
     )
 }

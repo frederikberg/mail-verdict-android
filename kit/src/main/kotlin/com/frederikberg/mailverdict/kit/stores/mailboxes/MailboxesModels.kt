@@ -52,6 +52,7 @@ data class MailboxesUnifiedRow(
     val name: String,
     val emoji: String?,
     val unreadCount: Int,
+    val totalCount: Int,
     val contributingAccountEmojis: List<String>,
 )
 
@@ -66,6 +67,8 @@ data class MailboxesState(
     val hasAnyAccount: Boolean = true,
     /** Keys of the collapsed sections ([MailboxesSupport.UNIFIED_KEY], [MailboxesSupport.accountKey]). */
     val collapsedKeys: Set<String> = emptySet(),
+    /** The person's `mail.show_folder_totals`: rows show their total beside the unread count. */
+    val showFolderTotals: Boolean = false,
 ) {
     fun isCollapsed(key: String): Boolean = key in collapsedKeys
 }

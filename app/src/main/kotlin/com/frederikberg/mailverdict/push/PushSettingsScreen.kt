@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -26,10 +28,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.PushChannel
+import com.frederikberg.mailverdict.kit.format.folderDisplayName
 import com.frederikberg.mailverdict.kit.push.PushBackend
+import com.frederikberg.mailverdict.kit.push.PushFolderGroup
+import com.frederikberg.mailverdict.kit.push.PushFolderScope
 import com.frederikberg.mailverdict.kit.push.PushStatus
 
 object PushTags {
@@ -41,7 +47,13 @@ object PushTags {
     const val ALLOW_SYSTEM = "push-allow-system"
     const val TEST = "push-test"
 
+    const val SELECT_ALL = "push-folders-select-all"
+
     fun channel(channel: PushChannel) = "push-channel:${channel.raw}"
+
+    fun folder(id: String) = "push-folder:$id"
+
+    fun account(id: String) = "push-folder-account:$id"
 }
 
 class PushSettingsCallbacks(
@@ -53,6 +65,8 @@ class PushSettingsCallbacks(
     val onChooseDistributor: () -> Unit,
     val onAllowSystem: () -> Unit,
     val onMuted: (PushChannel, Boolean) -> Unit,
+    /** The folders that should notify; `null` is the default, every folder mail arrives in. */
+    val onFolderScope: (List<String>?) -> Unit,
 )
 
 /**
@@ -66,6 +80,7 @@ fun PushSettingsScreen(
     status: PushStatus,
     systemAllowed: Boolean,
     notice: String?,
+    folderGroups: List<PushFolderGroup>,
     callbacks: PushSettingsCallbacks,
 ) {
     Scaffold(
@@ -126,6 +141,9 @@ fun PushSettingsScreen(
                     Text(stringResource(R.string.push_allow_system))
                 }
             }
+            if (status is PushStatus.Registered) {
+                FolderChecklist(status.subscription.alertFolderIds, folderGroups, callbacks.onFolderScope)
+            }
             notice?.let {
                 Text(
                     it,
@@ -176,6 +194,77 @@ private fun Registered(
     }
     OutlinedButton(onClick = callbacks.onDisable, modifier = Modifier.testTag(PushTags.DISABLE)) {
         Text(stringResource(R.string.push_disable))
+    }
+}
+
+/** Which folders notify on this phone: one checklist per account, each with a switch for the whole account. */
+@Composable
+private fun FolderChecklist(
+    scope: List<String>?,
+    groups: List<PushFolderGroup>,
+    onScope: (List<String>?) -> Unit,
+) {
+    if (groups.isEmpty()) return
+    val enabled = PushFolderScope.enabledIds(scope, groups)
+    HorizontalDivider()
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            stringResource(R.string.push_folders_title),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f),
+        )
+        val all = PushFolderScope.allEnabled(scope, groups)
+        OutlinedButton(
+            onClick = { onScope(PushFolderScope.togglingAll(scope, groups)) },
+            modifier = Modifier.testTag(PushTags.SELECT_ALL),
+        ) {
+            Text(stringResource(if (all) R.string.push_folders_deselect_all else R.string.push_folders_select_all))
+        }
+    }
+    Text(
+        stringResource(R.string.push_folders_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    groups.forEach { group ->
+        Text(group.accountName, style = MaterialTheme.typography.titleSmall)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                stringResource(R.string.push_folders_account),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = PushFolderScope.isAccountEnabled(group.accountId, scope, groups),
+                onCheckedChange = { onScope(PushFolderScope.settingAccount(group.accountId, it, scope, groups)) },
+                modifier = Modifier.testTag(PushTags.account(group.accountId)),
+            )
+        }
+        group.folders.forEach { folder ->
+            val on = folder.id in enabled
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = on,
+                        role = Role.Checkbox,
+                        onValueChange = { onScope(PushFolderScope.toggling(folder.id, it, scope, groups)) },
+                    ).testTag(PushTags.folder(folder.id)),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Checkbox(checked = on, onCheckedChange = null)
+                Text(
+                    folderDisplayName(folder.imapName, folder.displayName, folder.specialUse),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(vertical = 10.dp),
+                )
+            }
+        }
     }
 }
 

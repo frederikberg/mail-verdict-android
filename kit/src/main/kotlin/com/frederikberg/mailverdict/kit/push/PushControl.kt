@@ -3,6 +3,8 @@ package com.frederikberg.mailverdict.kit.push
 import com.frederikberg.mailverdict.contract.PushChannel
 import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
 import com.frederikberg.mailverdict.kit.api.deletePushSubscription
+import com.frederikberg.mailverdict.kit.api.listAccounts
+import com.frederikberg.mailverdict.kit.api.listFolders
 import com.frederikberg.mailverdict.kit.api.sendTestPush
 import com.frederikberg.mailverdict.kit.api.updatePushSubscription
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -11,6 +13,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Which way notifications reach this phone. */
 enum class PushBackend {
@@ -40,6 +44,9 @@ interface PushControl {
     /** The outcome of the last test push or settings change, in words; null when there is nothing to say. */
     val notice: StateFlow<String?>
 
+    /** Every account's folders, as the folder checklist lists them; empty until [loadFolderGroups] has read them. */
+    val folderGroups: StateFlow<List<PushFolderGroup>>
+
     /** The server-side id of this phone's subscription, for the bell's own badge scope. */
     val subscriptionId: String?
 
@@ -64,6 +71,12 @@ interface PushControl {
         muted: Boolean,
     )
 
+    /** Reads the accounts and their folders for the checklist; what could not be read keeps the previous list. */
+    suspend fun loadFolderGroups()
+
+    /** Sets which folders notify on this phone; `null` is the default, every folder mail arrives in. */
+    suspend fun setFolderScope(scope: List<String>?)
+
     suspend fun sendTest()
 
     fun clearNotice()
@@ -78,6 +91,12 @@ abstract class SubscriptionPushControl(
 
     protected val mutableNotice = MutableStateFlow<String?>(null)
     override val notice: StateFlow<String?> = mutableNotice.asStateFlow()
+
+    private val mutableFolderGroups = MutableStateFlow<List<PushFolderGroup>>(emptyList())
+    override val folderGroups: StateFlow<List<PushFolderGroup>> = mutableFolderGroups.asStateFlow()
+
+    /** Scope changes go out one at a time, in the order they were made. */
+    private val scopeWrites = Mutex()
 
     override fun ownSubscriptionRemoval(): suspend (ApiClient) -> Unit {
         val id = subscriptionId ?: return {}
@@ -112,6 +131,41 @@ abstract class SubscriptionPushControl(
             throw e
         } catch (e: ApiError) {
             mutableNotice.value = e.userMessage
+        }
+    }
+
+    override suspend fun loadFolderGroups() {
+        val current = session() ?: return
+        try {
+            val accounts = current.api.listAccounts()
+            val folders = accounts.associate { it.id to current.api.listFolders(it.id) }
+            mutableFolderGroups.value = PushFolderScope.groups(accounts, folders)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            mutableNotice.value = e.userMessage
+        }
+    }
+
+    /** Shown at once and put back if the server refuses it. */
+    override suspend fun setFolderScope(scope: List<String>?) {
+        val current = session() ?: return
+        scopeWrites.withLock {
+            val before = (mutableStatus.value as? PushStatus.Registered)?.subscription ?: return
+            mutableStatus.value = PushStatus.Registered(before.copy(alertFolderIds = scope))
+            try {
+                val updated =
+                    current.api.updatePushSubscription(
+                        before.id,
+                        PushSubscriptionUpdate(alertFolderIds = PushSubscriptionUpdate.folderScope(scope)),
+                    )
+                mutableStatus.value = PushStatus.Registered(updated)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                mutableStatus.value = PushStatus.Registered(before)
+                mutableNotice.value = e.userMessage
+            }
         }
     }
 

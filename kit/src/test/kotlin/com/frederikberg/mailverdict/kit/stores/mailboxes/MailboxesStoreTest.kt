@@ -120,6 +120,44 @@ class MailboxesStoreTest {
     }
 
     @Test
+    fun theTotalsSettingIsReadWithTheOverviewAndAFailedReadKeepsWhatWasShown() {
+        serveTwoAccounts()
+        server.script("/api/settings/mail", TestServer.json("""{"show_folder_totals":true}"""))
+        val store = store()
+
+        runBlocking { store.load() }
+        assertTrue(store.state.value.showFolderTotals)
+
+        server.script("/api/settings/mail", TestServer.jsonError(500, "boom"))
+        runBlocking { store.load() }
+        assertTrue(store.state.value.showFolderTotals)
+
+        server.script("/api/settings/mail", TestServer.json("""{"show_folder_totals":false}"""))
+        runBlocking { store.load() }
+        assertFalse(store.state.value.showFolderTotals)
+    }
+
+    @Test
+    fun aMailSettingsChangeRereadsTheTotalsSettingAndNothingElse() {
+        serveTwoAccounts()
+        server.script("/api/settings/mail", TestServer.json("""{"show_folder_totals":false}"""))
+        val events = MutableSharedFlow<List<LiveEvent>>()
+        val store = store()
+        runBlocking { store.load() }
+        store.follow(events, emptyFlow())
+        val accountReads = server.requestsTo("/api/accounts").size
+        server.script("/api/settings/mail", TestServer.json("""{"show_folder_totals":true}"""))
+
+        runBlocking {
+            events.subscriptionCount.first { it > 0 }
+            events.emit(listOf(LiveEvent(LiveInvalidation.SettingsChanged("mail"), 0)))
+            eventually { store.state.value.showFolderTotals }
+        }
+
+        assertEquals(accountReads, server.requestsTo("/api/accounts").size)
+    }
+
+    @Test
     fun aSavedFolderOrderIsFollowedWithTheInboxPromoted() {
         server.script("/api/accounts", TestServer.json("[${account(a1, "Private", customOrder = true)}]"))
         server.script("/api/unified/folders", TestServer.json("[]"))

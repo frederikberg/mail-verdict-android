@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.search
 
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneId
@@ -21,7 +22,14 @@ data class SearchRowData(
     val hasAttachments: Boolean,
     val isSpam: Boolean,
     val threadCount: Int?,
-)
+    /** The sender's display name: what the avatar's initials come from. */
+    val avatarName: String,
+    /** The sender's lower-cased address; empty when the message carries none. Keys the photo index. */
+    val avatarEmail: String,
+) {
+    /** What the avatar's colour is derived from: the address where there is one, the name otherwise. */
+    val avatarIdentity: String get() = avatarEmail.ifEmpty { avatarName }
+}
 
 /** A stretch of a snippet; [matched] marks the words the query found. */
 data class SnippetRun(
@@ -50,6 +58,8 @@ object SearchRowFormat {
         hasAttachments = hit.hasAttachments,
         isSpam = hit.verdictIsSpam == true,
         threadCount = hit.threadCount?.takeIf { it > 1 },
+        avatarName = MailFormat.senderName(hit.fromAddr),
+        avatarEmail = MailFormat.email(hit.fromAddr).trim().lowercase(),
     )
 
     /**
