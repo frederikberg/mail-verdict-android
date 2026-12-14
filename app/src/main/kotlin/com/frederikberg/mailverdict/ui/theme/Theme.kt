@@ -10,6 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import com.frederikberg.mailverdict.platform.ThemeChoice
 
 private val LightColors =
     lightColorScheme(
@@ -41,3 +42,12 @@ fun MailVerdictTheme(
         }
     MaterialTheme(colorScheme = colors, content = content)
 }
+
+/** Whether [this] draws dark; [ThemeChoice.System] follows the device. */
+@Composable
+fun ThemeChoice.isDark(): Boolean =
+    when (this) {
+        ThemeChoice.System -> isSystemInDarkTheme()
+        ThemeChoice.Light -> false
+        ThemeChoice.Dark -> true
+    }

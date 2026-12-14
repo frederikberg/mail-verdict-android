@@ -8,15 +8,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.frederikberg.mailverdict.kit.session.SessionState
 import com.frederikberg.mailverdict.launch.ExternalLaunch
 import com.frederikberg.mailverdict.nav.AppNavigation
-import com.frederikberg.mailverdict.platform.ThemeChoice
 import com.frederikberg.mailverdict.signin.SignInRoute
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
+import com.frederikberg.mailverdict.ui.theme.isDark
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -31,14 +30,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             val theme by graph.preferences.theme.collectAsState()
             val sessionState by graph.session.state.collectAsState()
-            MailVerdictTheme(
-                darkTheme =
-                    when (theme) {
-                        ThemeChoice.System -> isSystemInDarkTheme()
-                        ThemeChoice.Light -> false
-                        ThemeChoice.Dark -> true
-                    },
-            ) {
+            MailVerdictTheme(darkTheme = theme.isDark()) {
                 when (val state = sessionState) {
                     is SessionState.SignedOut ->
                         SignInRoute(

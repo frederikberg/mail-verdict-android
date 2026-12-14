@@ -3,6 +3,8 @@ package com.frederikberg.mailverdict.platform
 import android.content.Context
 import android.content.SharedPreferences
 import com.frederikberg.mailverdict.kit.session.ServerAddressStore
+import com.frederikberg.mailverdict.kit.share.ShareAccountMemory
+import com.frederikberg.mailverdict.kit.share.ShareAttemptMark
 import com.frederikberg.mailverdict.kit.stores.mailboxes.CollapseStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,9 @@ class AppPreferences(
     context: Context,
     fixtureMode: Boolean,
 ) : ServerAddressStore,
-    CollapseStore {
+    CollapseStore,
+    ShareAttemptMark,
+    ShareAccountMemory {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(if (fixtureMode) FIXTURE_FILE else FILE, Context.MODE_PRIVATE)
 
@@ -53,11 +57,27 @@ class AppPreferences(
         prefs.edit().putStringSet(COLLAPSED, keys).apply()
     }
 
+    override fun isShareAttemptSet(): Boolean = prefs.getBoolean(SHARE_ATTEMPT, false)
+
+    /** Setting it is written at once: the mark has to be on disk before the process can die in the send it guards. */
+    override fun setShareAttempt(inProgress: Boolean) {
+        val edit = prefs.edit().putBoolean(SHARE_ATTEMPT, inProgress)
+        if (inProgress) edit.commit() else edit.apply()
+    }
+
+    override fun lastDraftAccount(): String? = prefs.getString(SHARE_DRAFT_ACCOUNT, null)
+
+    override fun rememberDraftAccount(accountId: String) {
+        prefs.edit().putString(SHARE_DRAFT_ACCOUNT, accountId).apply()
+    }
+
     private companion object {
         const val FILE = "mailverdict"
         const val FIXTURE_FILE = "mailverdict_fixture"
         const val SERVER = "server_url"
         const val COLLAPSED = "mailboxes_collapsed"
         const val THEME = "theme"
+        const val SHARE_ATTEMPT = "share_attempt_in_progress"
+        const val SHARE_DRAFT_ACCOUNT = "share_last_draft_account"
     }
 }
