@@ -302,7 +302,9 @@ app's cache first, because the read grant ends with the activity; it refuses any
 `ShareStore` sends from a scope that outlives the screen: each file to `POST /orders/files`, or all of them
 as one draft through `POST /outbox` with one idempotency key per share. `ShareImageFit` re-encodes images
 by `ShareImagePlan` (JPEG for Orders, scaled down when large; HEIC to JPEG for a draft) on Android
-9 and later; below that an image goes out as it is. A share with no sign-in asks to open the app.
+9 and later; below that an image goes out as it is. A share with no sign-in asks to open the app. A failure
+while the screen is not started goes to `ShareFailureNotifier` on the System channel, whose tap reopens
+`ShareActivity` on the same share (`ACTION_REOPEN`) while its store still lives, else the app.
 
 ## Fixture mode
 

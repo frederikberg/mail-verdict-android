@@ -68,6 +68,7 @@ private class Prefs(
 class ShareStoreTest {
     private val backend = StubShareBackend()
     private val prefs = Prefs()
+    private val notices = mutableListOf<ShareFailureNotice>()
 
     private fun file(
         name: String,
@@ -79,7 +80,14 @@ class ShareStoreTest {
         vararg items: ShareItem,
         preferences: Prefs = prefs,
     ): ShareStore =
-        ShareStore(backend, preferences, preferences, this, StandardTestDispatcher(testScheduler)).also {
+        ShareStore(
+            backend,
+            preferences,
+            preferences,
+            this,
+            { notices += it },
+            StandardTestDispatcher(testScheduler),
+        ).also {
             it.start { SharedFiles(items.toList(), null) }!!.join()
         }
 
@@ -104,6 +112,27 @@ class ShareStoreTest {
             store.send(ShareDestination.Orders).join()
             assertEquals(SharePhase.Sent(ShareDestination.Orders), store.state.value.phase)
             assertEquals(listOf("a.pdf", "b.pdf", "c.pdf"), backend.orderUploads)
+        }
+
+    @Test
+    fun aFailureAfterThePersonLeftTheScreenIsNotifiedWithTheFilesThatDidNotArrive() =
+        runTest {
+            backend.orderErrors["b.pdf"] = ApiError.Http(413, "Payload Too Large")
+            val store = store(file("a.pdf"), file("b.pdf"), file("c.pdf"))
+
+            store.send(ShareDestination.Orders).join()
+            assertEquals("seen on the screen, so not notified", emptyList<ShareFailureNotice>(), notices)
+
+            store.setAttended(false)
+            store.send(ShareDestination.Orders).join()
+            val notice = notices.single()
+            assertEquals(ShareDestination.Orders, notice.destination)
+            assertEquals(listOf("b.pdf"), notice.missing)
+
+            backend.draftError = ApiError.Transport("offline")
+            val draft = ShareDestination.Draft("acc-1", "Home")
+            store(file("x.pdf"), file("y.pdf")).apply { setAttended(false) }.send(draft).join()
+            assertEquals(ShareFailureNotice(draft, listOf("x.pdf", "y.pdf"), "offline"), notices.last())
         }
 
     @Test

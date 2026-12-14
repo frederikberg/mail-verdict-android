@@ -29,6 +29,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,6 +45,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AccountResponse
@@ -70,22 +74,53 @@ private const val DONE_MILLIS = 1_200L
 
 /**
  * The share screen of one share, [shareId], kept across a recreated screen for as long as the sign-in
- * lasts. Its sending outlives the screen, so leaving it does not stop files already on their way.
+ * lasts. Its sending outlives the screen, so leaving it does not stop files already on their way; a
+ * failure after the screen was left becomes a notification. [reopened] is a tap on that notification,
+ * and [onGone] runs when the share it names no longer exists.
  */
 @Composable
 fun ShareRoute(
     graph: AppGraph,
     connection: Connection,
     shareId: String,
+    reopened: Boolean,
+    notifier: ShareFailureNotifier,
     read: () -> SharedFiles,
+    onGone: () -> Unit,
     onClose: () -> Unit,
 ) {
+    val key = "share:$shareId"
+    if (reopened && remember(connection) { graph.connectionStores.find<ShareStore>(connection, key) } == null) {
+        LaunchedEffect(Unit) { onGone() }
+        return
+    }
     val store =
         remember(connection, shareId) {
-            graph.connectionStores.get(connection, "share:$shareId") { scope ->
-                ShareStore(ApiShareBackend(connection.api), graph.preferences, graph.preferences, scope)
+            graph.connectionStores.get(connection, key) { scope ->
+                ShareStore(
+                    ApiShareBackend(connection.api),
+                    graph.preferences,
+                    graph.preferences,
+                    scope,
+                    onUnattendedFailure = { notifier.show(shareId, it) },
+                )
             }
         }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(store, lifecycle) {
+        val observer =
+            LifecycleEventObserver {
+                _,
+                _,
+                ->
+                store.setAttended(lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+            }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            store.setAttended(false)
+        }
+    }
     LaunchedEffect(store) { store.start(read) }
     val state by store.state.collectAsState()
     if (state.phase is SharePhase.Sent) {

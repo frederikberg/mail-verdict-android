@@ -1,5 +1,8 @@
 package com.frederikberg.mailverdict.share
 
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Intent
@@ -12,12 +15,18 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.FixtureMode
 import com.frederikberg.mailverdict.MailVerdictApp
+import com.frederikberg.mailverdict.contract.PushChannel
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
+import com.frederikberg.mailverdict.kit.session.SessionState
+import com.frederikberg.mailverdict.kit.share.ShareDestination
+import com.frederikberg.mailverdict.kit.share.ShareStore
+import com.frederikberg.mailverdict.push.PushNotifier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -26,6 +35,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
@@ -146,6 +156,40 @@ class ShareFlowTest {
             assertTrue(body, body.contains("\"subject\":\"a.pdf and 1 more\""))
             assertTrue(body, body.contains("filename=\"a.pdf\"") && body.contains("%PDF-1.4 a"))
             assertTrue(body, body.contains("filename=\"b.txt\"") && body.contains("bee"))
+        }
+    }
+
+    @Test
+    fun aFailureAfterLeavingTheScreenIsNotifiedAndItsTapReopensTheShare() {
+        shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val intent =
+            Intent(Intent.ACTION_SEND_MULTIPLE)
+                .putParcelableArrayListExtra(Intent.EXTRA_STREAM, arrayListOf(shared("a.pdf"), shared("b.txt")))
+        launch(intent).use { scenario ->
+            waitForTag(ShareTags.ORDERS)
+            val copies = File(app.cacheDir, "shared").listFiles()!!.single()
+            // The copy of b.txt goes missing, so it cannot be sent.
+            File(copies, "1/b.txt").delete()
+            scenario.moveToState(Lifecycle.State.CREATED)
+
+            val graph = app.graphFor(fixtureMode = true)
+            val connection = (graph.session.state.value as SessionState.SignedIn).connection
+            graph.connectionStores
+                .find<ShareStore>(connection, "share:${copies.name}")!!
+                .send(ShareDestination.Orders)
+
+            val manager = shadowOf(app.getSystemService(NotificationManager::class.java))
+            compose.waitUntil(timeoutMillis = 10_000) { manager.allNotifications.isNotEmpty() }
+            val notification = manager.allNotifications.single()
+            assertEquals(PushNotifier.channelId(PushChannel.System), notification.channelId)
+            val text = notification.extras.getCharSequence(Notification.EXTRA_TEXT).toString()
+            assertEquals("Did not arrive: b.txt", text)
+            assertEquals(1, requestsTo("POST /api/orders/files").size)
+
+            val tap = shadowOf(notification.contentIntent).savedIntent
+            ActivityScenario.launch<ShareActivity>(tap).use {
+                waitForTag(ShareTags.RETRY)
+            }
         }
     }
 

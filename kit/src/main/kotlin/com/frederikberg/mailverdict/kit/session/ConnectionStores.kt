@@ -57,6 +57,14 @@ class ConnectionStores(
         return stores.getOrPut(key) { create(storeScope) } as T
     }
 
+    /** The store for [key] under [connection] if one was built and still lives, without building one. */
+    @Synchronized
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> find(
+        connection: Connection,
+        key: Any,
+    ): T? = if (owner === connection) stores[key] as T? else null
+
     @Synchronized
     private fun release() {
         scope?.cancel()
