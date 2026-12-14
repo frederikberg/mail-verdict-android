@@ -1,10 +1,15 @@
 package com.frederikberg.mailverdict.search
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -13,14 +18,20 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoLoader
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.search.SearchContext
 import com.frederikberg.mailverdict.kit.search.SearchField
 import com.frederikberg.mailverdict.kit.search.SearchHit
 import com.frederikberg.mailverdict.kit.search.SearchMode
 import com.frederikberg.mailverdict.kit.search.SearchState
 import com.frederikberg.mailverdict.kit.search.SemanticState
+import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -76,13 +87,30 @@ class SearchScreenTest {
     private fun show(
         state: SearchState,
         scopeLabel: String? = null,
+        photos: Map<String, Map<String, AvatarPhotoSource>> = emptyMap(),
+        loader: AvatarPhotoLoader<ImageBitmap>? = null,
     ) {
         compose.setContent {
-            MailVerdictTheme(dynamicColor = false) {
-                SearchScreen(state, initialQuery = state.context.query, scopeLabel, callbacks(), focusOnOpen = false)
+            CompositionLocalProvider(LocalAvatarPhotos provides loader) {
+                MailVerdictTheme(dynamicColor = false) {
+                    SearchScreen(
+                        state,
+                        initialQuery = state.context.query,
+                        scopeLabel,
+                        callbacks(),
+                        focusOnOpen = false,
+                        photos = photos,
+                    )
+                }
             }
         }
     }
+
+    private fun avatarInitials(id: String) =
+        compose.onNode(
+            hasText("AL") and hasAnyAncestor(hasTestTag(SearchTags.avatar(id))),
+            useUnmergedTree = true,
+        )
 
     private fun results(
         hits: List<SearchHit>,
@@ -99,6 +127,32 @@ class SearchScreenTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/search-text-results.png")
         compose.onNodeWithTag(SearchTags.row("h2")).performClick()
         assertEquals(listOf("h2"), opened)
+    }
+
+    @Test
+    fun everyResultRowShowsTheSendersInitialsAsAnAvatar() {
+        show(results(listOf(hit(1, unread = true), hit(2), hit(3))))
+        listOf("h1", "h2", "h3").forEach { avatarInitials(it).assertExists() }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/search-avatars.png")
+    }
+
+    @Test
+    fun aSenderWithAPhotoInTheIndexShowsItInPlaceOfTheInitials() {
+        // The index is keyed by the sender's lower-cased address; the hit carries it mixed-case.
+        val source = AvatarPhotoSource.Embedded("c1")
+        val scope = CoroutineScope(Dispatchers.Default)
+        val loader = AvatarPhotoLoader<ImageBitmap>(scope, { byteArrayOf(1) }, { ImageBitmap(8, 8) }, { 256 })
+        val mixedCase = hit(1).copy(fromAddr = "Ada Lovelace <Ada@Example.com>")
+        show(
+            results(listOf(mixedCase, hit(2).copy(fromAddr = "Ada Lovelace <other@example.com>"))),
+            photos = mapOf("a" to mapOf("ada@example.com" to source)),
+            loader = loader,
+        )
+        compose.waitUntil(5_000) { loader.cached(source) != null }
+        compose.waitForIdle()
+        avatarInitials("h1").assertDoesNotExist()
+        avatarInitials("h2").assertExists()
+        scope.cancel()
     }
 
     @Test

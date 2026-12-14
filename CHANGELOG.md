@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Notifications settings: a checklist of folders per account chooses which folders notify this phone, with a
+  switch per account and Select all. Until a choice is made, every folder mail arrives in notifies, as before.
+- Mailboxes shows each folder's and unified view's message count, dimmed, beside the unread count when the
+  "show folder totals" setting is on; Drafts keeps showing its total as its badge.
+- Search results show the sender's avatar, with the photo where the contact list has one.
+
 ## [0.8.0] - 2026-12-12
 
 ### Changed

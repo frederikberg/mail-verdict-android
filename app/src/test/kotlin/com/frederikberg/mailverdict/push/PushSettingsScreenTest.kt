@@ -10,10 +10,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import com.frederikberg.mailverdict.contract.FolderResponse
 import com.frederikberg.mailverdict.contract.PushChannel
 import com.frederikberg.mailverdict.contract.PushSubscriptionResponse
 import com.frederikberg.mailverdict.contract.PushTransport
 import com.frederikberg.mailverdict.kit.push.PushBackend
+import com.frederikberg.mailverdict.kit.push.PushFolderGroup
 import com.frederikberg.mailverdict.kit.push.PushStatus
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -34,7 +37,34 @@ class PushSettingsScreenTest {
 
     private val events = mutableListOf<String>()
 
-    private fun registered(muted: List<PushChannel> = emptyList()) =
+    private fun folder(
+        id: String,
+        name: String,
+        specialUse: String? = null,
+    ) = FolderResponse(id = id, accountId = "a", imapName = name, specialUse = specialUse)
+
+    private val groups =
+        listOf(
+            PushFolderGroup(
+                "a",
+                "Private",
+                listOf(
+                    folder("f-inbox", "INBOX", "inbox"),
+                    folder("f-sent", "Sent", "sent"),
+                    folder("f-news", "Newsletters"),
+                ),
+            ),
+            PushFolderGroup(
+                "b",
+                "Work",
+                listOf(folder("f-work", "INBOX", "inbox"), folder("f-trash", "Trash", "trash")),
+            ),
+        )
+
+    private fun registered(
+        muted: List<PushChannel> = emptyList(),
+        folderIds: List<String>? = null,
+    ) =
         PushStatus.Registered(
             PushSubscriptionResponse(
                 id = "s1",
@@ -42,6 +72,7 @@ class PushSettingsScreenTest {
                 label = "Android · Pixel 6",
                 mutedChannels = muted,
                 remindersEnabled = true,
+                alertFolderIds = folderIds,
                 createdAt = "2026-11-14T08:00:00Z",
             ),
         )
@@ -51,6 +82,7 @@ class PushSettingsScreenTest {
         systemAllowed: Boolean = true,
         notice: String? = null,
         backend: PushBackend = PushBackend.UnifiedPush,
+        folderGroups: List<PushFolderGroup> = groups,
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -59,6 +91,7 @@ class PushSettingsScreenTest {
                     status,
                     systemAllowed,
                     notice,
+                    folderGroups,
                     PushSettingsCallbacks(
                         onBack = { events += "back" },
                         onEnable = { events += "enable" },
@@ -68,6 +101,7 @@ class PushSettingsScreenTest {
                         onChooseDistributor = { events += "choose" },
                         onAllowSystem = { events += "allow" },
                         onMuted = { channel, muted -> events += "muted:${channel.raw}:$muted" },
+                        onFolderScope = { events += "folders:${it?.joinToString(",")}" },
                     ),
                 )
             }
@@ -117,6 +151,43 @@ class PushSettingsScreenTest {
         compose.onNodeWithTag(PushTags.channel(PushChannel.Mail)).performClick()
         compose.onNodeWithTag(PushTags.channel(PushChannel.System)).performClick()
         assertEquals(listOf("muted:mail:true", "muted:system:false"), events)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w390dp-h1400dp-xxhdpi")
+    fun withoutAChoiceTheFoldersMailArrivesInAreTicked() {
+        show(registered())
+        compose.onNodeWithTag(PushTags.folder("f-inbox")).assertIsOn()
+        compose.onNodeWithTag(PushTags.folder("f-news")).assertIsOn()
+        compose.onNodeWithTag(PushTags.folder("f-sent")).assertIsOff()
+        compose.onNodeWithTag(PushTags.folder("f-trash")).assertIsOff()
+        compose.onNodeWithTag(PushTags.account("a")).assertIsOn()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/push-folders-default.png")
+    }
+
+    @Test
+    fun tickingAFolderAsksForTheScopeThatHasItToo() {
+        show(registered())
+        compose.onNodeWithTag(PushTags.folder("f-sent")).performScrollTo().performClick()
+        assertEquals(listOf("folders:f-inbox,f-sent,f-news,f-work"), events)
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w390dp-h1400dp-xxhdpi")
+    fun anAccountWithNothingTickedHasItsSwitchOffAndSelectAllBecomesDeselectAll() {
+        show(registered(folderIds = listOf("f-work")))
+        compose.onNodeWithTag(PushTags.account("a")).assertIsOff()
+        compose.onNodeWithTag(PushTags.account("b")).assertIsOn()
+        compose.onNodeWithText("Select all").assertIsDisplayed()
+        compose.onNodeWithTag(PushTags.SELECT_ALL).performClick()
+        assertEquals(listOf("folders:f-inbox,f-sent,f-news,f-work,f-trash"), events)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/push-folders-chosen.png")
+    }
+
+    @Test
+    fun theFolderChecklistIsAbsentWhileNotificationsAreOff() {
+        show(PushStatus.Off)
+        compose.onNodeWithTag(PushTags.SELECT_ALL).assertDoesNotExist()
     }
 
     @Test

@@ -58,6 +58,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.search.SearchContext
 import com.frederikberg.mailverdict.kit.search.SearchField
 import com.frederikberg.mailverdict.kit.search.SearchHit
@@ -69,6 +70,7 @@ import com.frederikberg.mailverdict.kit.search.SearchRowFormat
 import com.frederikberg.mailverdict.kit.search.SearchState
 import com.frederikberg.mailverdict.kit.search.SemanticState
 import com.frederikberg.mailverdict.kit.search.TimeWindow
+import com.frederikberg.mailverdict.ui.Avatar
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
@@ -87,6 +89,8 @@ object SearchTags {
     fun field(field: SearchField) = "search-chip:${field.wire}"
 
     fun row(id: String) = "search-row:$id"
+
+    fun avatar(id: String) = "search-avatar:$id"
 }
 
 class SearchCallbacks(
@@ -110,6 +114,7 @@ fun SearchScreen(
     scopeLabel: String?,
     callbacks: SearchCallbacks,
     focusOnOpen: Boolean = true,
+    photos: Map<String, Map<String, AvatarPhotoSource>> = emptyMap(),
 ) {
     val focus = remember { FocusRequester() }
     // The field is authoritative while typing: it writes out on every change and never reads back.
@@ -160,7 +165,7 @@ fun SearchScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             Chips(state.context, scopeLabel, callbacks.onContext)
             HorizontalDivider()
-            Box(Modifier.fillMaxSize()) { Results(state, callbacks) }
+            Box(Modifier.fillMaxSize()) { Results(state, photos, callbacks) }
         }
     }
 }
@@ -280,6 +285,7 @@ private fun WindowChip(
 @Composable
 private fun Results(
     state: SearchState,
+    photos: Map<String, Map<String, AvatarPhotoSource>>,
     callbacks: SearchCallbacks,
 ) {
     when (val results = state.resultsState) {
@@ -290,7 +296,7 @@ private fun Results(
         SearchResultsState.SearchingByMeaning -> Message(stringResource(R.string.search_by_meaning))
         is SearchResultsState.Error -> Message(stringResource(R.string.search_error, results.message))
         SearchResultsState.NoResults -> Message(stringResource(R.string.search_no_results))
-        SearchResultsState.Results -> ResultList(state, callbacks)
+        SearchResultsState.Results -> ResultList(state, photos, callbacks)
     }
 }
 
@@ -304,6 +310,7 @@ private fun Message(text: String) {
 @Composable
 private fun ResultList(
     state: SearchState,
+    photos: Map<String, Map<String, AvatarPhotoSource>>,
     callbacks: SearchCallbacks,
 ) {
     // Which list this is: any change to it is a new list, and a new list starts at the top.
@@ -335,7 +342,7 @@ private fun ResultList(
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag(SearchTags.LIST)) {
                 items(rows, key = { it.key }, contentType = { it::class }) { row ->
                     when (row) {
-                        is SearchRow.Hit -> HitRow(row.hit) { callbacks.onOpen(row.hit) }
+                        is SearchRow.Hit -> HitRow(row.hit, photos) { callbacks.onOpen(row.hit) }
                         SearchRow.LessLikelyDivider ->
                             Text(
                                 stringResource(R.string.search_less_likely),
@@ -374,6 +381,7 @@ private fun snippetText(data: SearchRowData) =
 @Composable
 private fun HitRow(
     hit: SearchHit,
+    photos: Map<String, Map<String, AvatarPhotoSource>>,
     onClick: () -> Unit,
 ) {
     val data: SearchRowData =
@@ -392,6 +400,12 @@ private fun HitRow(
                 if (data.isUnread) MaterialTheme.colorScheme.primary else Color.Transparent,
                 CircleShape,
             ),
+        )
+        Avatar(
+            identity = data.avatarIdentity,
+            displayName = data.avatarName,
+            photo = photos[hit.accountId]?.get(data.avatarEmail),
+            modifier = Modifier.testTag(SearchTags.avatar(hit.id)),
         )
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -28,6 +28,10 @@
     <string name="mailboxes_expand">Expand</string>
     <string name="mailboxes_collapse">Collapse</string>
     <string name="mailboxes_settings">Settings</string>
+    <plurals name="mailboxes_total_description">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
     <string name="back">Back</string>
 
     <string name="settings_title">Settings</string>

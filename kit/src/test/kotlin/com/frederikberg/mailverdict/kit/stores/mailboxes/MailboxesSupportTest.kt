@@ -2,7 +2,10 @@ package com.frederikberg.mailverdict.kit.stores.mailboxes
 
 import com.frederikberg.mailverdict.contract.FolderOrderItem
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -115,6 +118,27 @@ class MailboxesSupportTest {
         )
     }
 
+    @Test
+    fun aTotalShowsOnlyWithTheSettingOnAndNeverForDrafts() {
+        assertEquals(40, MailboxesSupport.shownTotal("inbox", 40, showTotals = true))
+        assertEquals(null, MailboxesSupport.shownTotal("inbox", 40, showTotals = false))
+        assertEquals(null, MailboxesSupport.shownTotal("drafts", 40, showTotals = true))
+    }
+
+    @Test
+    fun theShowFolderTotalsSettingReadsAsOffWhenAbsent() {
+        fun read(json: String) = MailboxesSupport.showFolderTotals(Json.parseToJsonElement(json).jsonObject)
+        assertTrue(read("""{"show_folder_totals":true}"""))
+        assertFalse(read("""{"show_folder_totals":false}"""))
+        assertFalse(read("""{"other":true}"""))
+    }
+
+    @Test
+    fun countsShortenAtTheThousandsLikeTheWeb() {
+        val shown = listOf(0, 999, 1_000, 1_240, 9_949, 12_400, 12_600).map(MailboxesSupport::shortCount)
+        assertEquals(listOf("0", "999", "1k", "1.2k", "9.9k", "12k", "13k"), shown)
+    }
+
     private fun plan(vararg events: LiveInvalidation) =
         MailboxesSupport.reloadPlan(events.toList()) { folder -> if (folder == "f-known") "acc-1" else null }
 
@@ -174,6 +198,12 @@ class MailboxesSupportTest {
     @Test
     fun eventsThisScreenDoesNotShowChangeNothing() {
         assertTrue(plan(LiveInvalidation.AlertsChanged, LiveInvalidation.SettingsChanged("x")).isEmpty)
+    }
+
+    @Test
+    fun onlyAChangeOfTheMailSettingsRereadsThem() {
+        assertEquals(MailboxesReloadPlan(settings = true), plan(LiveInvalidation.SettingsChanged("mail")))
+        assertEquals(MailboxesReloadPlan(settings = true), plan(LiveInvalidation.SettingsChanged(null)))
     }
 
     @Test

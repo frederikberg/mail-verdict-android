@@ -9,6 +9,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -16,6 +17,7 @@ import mockwebserver3.MockResponse
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -202,6 +204,56 @@ class PushControllerTest {
             controller.refresh()
             assertTrue(controller.status.value is PushStatus.Registered)
             assertEquals(1, platform.registered.size)
+        }
+
+    private fun sentBody(path: String) =
+        Json
+            .parseToJsonElement(
+                server
+                    .requestsTo(path)
+                    .last()
+                    .body!!
+                    .utf8(),
+            ).jsonObject
+
+    @Test
+    fun choosingFoldersSendsTheListAndGoingBackToTheDefaultSendsAnExplicitNull() =
+        runBlocking {
+            server.script("/api/alerts/subscriptions", TestServer.json(subscription("s1"), 201))
+            val controller = controller()
+            controller.onNewEndpoint(endpoint)
+            val path = "/api/alerts/subscriptions/s1"
+
+            server.script(path, TestServer.json(subscription("s1").replace("null,", """["f1","f2"],""")))
+            controller.setFolderScope(listOf("f1", "f2"))
+            assertEquals(
+                listOf("f1", "f2"),
+                sentBody(path).getValue("alert_folder_ids").jsonArray.map { it.jsonPrimitive.content },
+            )
+            assertEquals(
+                listOf("f1", "f2"),
+                (controller.status.value as PushStatus.Registered).subscription.alertFolderIds,
+            )
+
+            server.script(path, TestServer.json(subscription("s1")))
+            controller.setFolderScope(null)
+            // Left out would mean "leave as it is"; only an explicit null restores the default.
+            assertEquals(JsonNull, sentBody(path)["alert_folder_ids"])
+            assertNull((controller.status.value as PushStatus.Registered).subscription.alertFolderIds)
+        }
+
+    @Test
+    fun aRefusedFolderChoiceIsPutBackAndSaid() =
+        runBlocking {
+            server.script("/api/alerts/subscriptions", TestServer.json(subscription("s1"), 201))
+            val controller = controller()
+            controller.onNewEndpoint(endpoint)
+            server.script("/api/alerts/subscriptions/s1", TestServer.jsonError(500, "boom"))
+
+            controller.setFolderScope(listOf("f1"))
+
+            assertNull((controller.status.value as PushStatus.Registered).subscription.alertFolderIds)
+            assertNotNull(controller.notice.value)
         }
 
     @Test

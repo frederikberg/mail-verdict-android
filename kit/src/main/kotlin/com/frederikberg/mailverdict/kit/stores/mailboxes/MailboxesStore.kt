@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.stores.mailboxes
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.kit.api.getFolderOrder
+import com.frederikberg.mailverdict.kit.api.getSettings
 import com.frederikberg.mailverdict.kit.api.getSyncStatus
 import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.api.listOutbox
@@ -131,6 +132,7 @@ class MailboxesStore(
         if (plan.everything) return loadEverything()
         val applied = if (plan.counts) reloadCounts(plan) else true
         if (plan.deadOutbox) reloadDeadOutbox()
+        if (plan.settings) reloadFolderTotalsSetting()
         // Counts for a screen not fully loaded yet, or an account it does not show, need the rest.
         if (!applied) loadEverything()
     }
@@ -145,6 +147,7 @@ class MailboxesStore(
         try {
             val (accounts, unified, dead) =
                 coroutineScope {
+                    val totals = async { reloadFolderTotalsSetting() }
                     val accounts = async { api.listAccounts() }
                     val unified = async { api.listUnifiedFolders() }
                     // The banner is a courtesy: the overview still loads without it.
@@ -156,6 +159,7 @@ class MailboxesStore(
                                 null
                             }
                         }
+                    totals.await()
                     Triple(accounts.await(), unified.await(), dead.await())
                 }
             accounts.forEach { hasCustomFolderOrder[it.id] = !it.folderOrder.isNullOrEmpty() }
@@ -171,6 +175,7 @@ class MailboxesStore(
                                 view.unifiedName,
                                 view.emoji,
                                 view.unreadCount,
+                                view.totalCount,
                                 MailboxesSupport.contributingAccounts(view, accounts).map { a -> a.emoji ?: "✉️" },
                             )
                         },
@@ -281,12 +286,19 @@ class MailboxesStore(
                             view.unifiedName,
                             view.emoji,
                             view.unreadCount,
+                            view.totalCount,
                             previous[view.id]?.contributingAccountEmojis.orEmpty(),
                         )
                     },
             )
         }
         return true
+    }
+
+    /** A failed read keeps the value already shown: a dropped request must not hide the totals. */
+    private suspend fun reloadFolderTotalsSetting() {
+        val settings = optional { api.getSettings("mail") } ?: return
+        _state.update { it.copy(showFolderTotals = MailboxesSupport.showFolderTotals(settings)) }
     }
 
     private suspend fun reloadDeadOutbox() {

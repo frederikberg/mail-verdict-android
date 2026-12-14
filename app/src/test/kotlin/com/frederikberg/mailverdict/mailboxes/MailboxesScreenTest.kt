@@ -3,11 +3,13 @@ package com.frederikberg.mailverdict.mailboxes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Star
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -106,6 +108,24 @@ class MailboxesScreenTest {
         compose.onNodeWithText("12").assertIsDisplayed()
         compose.onNodeWithText("15").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes.png")
+    }
+
+    @Test
+    fun totalsShowDimmedBesideTheUnreadCountsOnlyWhenTheSettingIsOn() {
+        val state = fixtureState()
+        show(state)
+        compose.onAllNodesWithTag(MailboxesTags.TOTAL, useUnmergedTree = true).assertCountEquals(0)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-totals-off.png")
+    }
+
+    @Test
+    fun withTheSettingOnEveryRowButDraftsShowsItsTotal() {
+        val state = fixtureState().copy(showFolderTotals = true)
+        show(state)
+        val rows =
+            state.unifiedRows.size + state.accountSections.sumOf { it.folders.count { f -> f.specialUse != "drafts" } }
+        compose.onAllNodesWithTag(MailboxesTags.TOTAL, useUnmergedTree = true).assertCountEquals(rows)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-totals-on.png")
     }
 
     @Test

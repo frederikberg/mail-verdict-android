@@ -30,5 +30,10 @@
     <string name="push_channels_title">What to be notified about</string>
     <string name="push_channel_mail_summary">Every new message that stays in a folder you watch</string>
     <string name="push_channel_system_summary">Mail that could not be sent and other things the server needs you to know</string>
+    <string name="push_folders_title">Notify for these folders</string>
+    <string name="push_folders_hint">Unless you choose otherwise, every folder mail arrives in notifies — not Sent, Drafts, Trash or Junk.</string>
+    <string name="push_folders_select_all">Select all</string>
+    <string name="push_folders_deselect_all">Deselect all</string>
+    <string name="push_folders_account">Notify for this account</string>
     <string name="push_device_label">This phone: %1$s</string>
 </resources>
