@@ -28,7 +28,7 @@ data class OrderCodeDestination(
     val factId: String,
 ) : Route
 
-/** The wallet's screens; a mail of an order opens in the ordinary reader. */
+/** The wallet's screens; a mail of an order opens in the ordinary reader, paging through the order's mails. */
 fun NavGraphBuilder.ordersDestinations(
     graph: AppGraph,
     connection: Connection,
@@ -52,7 +52,7 @@ fun NavGraphBuilder.ordersDestinations(
             onBack = back,
             onOpenCode = { navController.navigate(OrderCodeDestination(orderId, it)) },
             onOpenMail = { messageId, folderId ->
-                navController.navigate(Route.Reader(messageId, listOfNotNull(folderId)))
+                navController.navigate(Route.Reader(messageId, listOfNotNull(folderId), orderId = orderId))
             },
         )
     }

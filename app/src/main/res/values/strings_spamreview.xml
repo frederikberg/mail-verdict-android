@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="spamreview_title">Spam review</string>
+    <string name="spamreview_count">%1$s to review</string>
+    <string name="spamreview_empty">Nothing to review</string>
+    <string name="spamreview_error">Could not load the spam review: %1$s</string>
+    <string name="spamreview_retry">Try again</string>
+    <string name="spamreview_options">Options</string>
+    <string name="spamreview_not_spam">Not spam</string>
+    <string name="spamreview_spam">Spam</string>
+    <string name="spamreview_all_good">All good</string>
+    <string name="spamreview_all_spam">All spam</string>
+    <string name="spamreview_junk">Junk</string>
+    <string name="spamreview_no_subject">(no subject)</string>
+    <string name="spamreview_envelope_sender">Envelope sender: %1$s</string>
+    <string name="spamreview_decide_failed">Could not rule it: %1$s</string>
+    <plurals name="spamreview_confirm_spam_title">
+        <item quantity="one">Mark %1$d message as spam?</item>
+        <item quantity="other">Mark %1$d messages as spam?</item>
+    </plurals>
+    <plurals name="spamreview_confirm_not_spam_title">
+        <item quantity="one">Mark %1$d message as not spam?</item>
+        <item quantity="other">Mark %1$d messages as not spam?</item>
+    </plurals>
+    <string name="spamreview_confirm_spam_text">Rules every message currently listed spam and moves it to Junk.</string>
+    <string name="spamreview_confirm_not_spam_text">Rules every message currently listed not spam, and moves any of them sitting in Junk back to the inbox.</string>
+    <plurals name="spamreview_bulk_spam_done">
+        <item quantity="one">%1$d message marked as spam</item>
+        <item quantity="other">%1$d messages marked as spam</item>
+    </plurals>
+    <plurals name="spamreview_bulk_not_spam_done">
+        <item quantity="one">%1$d message marked as not spam</item>
+        <item quantity="other">%1$d messages marked as not spam</item>
+    </plurals>
+    <string name="spamreview_bulk_spam_failed">%1$d of %2$d could not be marked as spam</string>
+    <string name="spamreview_bulk_not_spam_failed">%1$d of %2$d could not be marked as not spam</string>
+</resources>

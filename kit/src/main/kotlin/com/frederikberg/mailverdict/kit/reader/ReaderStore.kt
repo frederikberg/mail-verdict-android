@@ -322,21 +322,23 @@ class ReaderStore(
         return request.action.removesFromList
     }
 
-    /** Confirms the spam filter's verdict on [messageId], or corrects it. */
+    /** Confirms the spam filter's verdict on [messageId], or corrects it. Returns whether the server took the ruling. */
     suspend fun sendVerdictFeedback(
         messageId: String,
         confirming: Boolean,
-    ) {
-        val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return
-        val verdict = message.isSpam ?: return
-        val accountId = accountOf(messageId) ?: return
-        try {
+    ): Boolean {
+        val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return false
+        val verdict = message.isSpam ?: return false
+        val accountId = accountOf(messageId) ?: return false
+        return try {
             backend.sendFeedback(accountId, messageId, if (confirming) verdict else !verdict)
             _state.update { it.copy(notice = if (confirming) "Verdict confirmed" else "Verdict corrected") }
+            true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _state.update { it.copy(notice = "Could not send feedback: ${e.userMessage()}") }
+            false
         }
     }
 

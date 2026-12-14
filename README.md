@@ -7,8 +7,8 @@
 Native Android client for [MailVerdict](https://github.com/frederikberg/mail-verdict), a
 self-hosted mail client with an AI spam layer. Your mail, folders and the spam verdicts of your own
 server in a phone-sized app: a message list with sender avatars that holds still while mail arrives,
-a reader that pages from message to message and answers calendar invitations, swipes and a selection
-for triage, a composer with formatting and inline images for new mail, replies, forwards and drafts,
+a reader that pages from message to message, through a folder, search results, the spam review or an
+order's mails, and answers calendar invitations, swipes, a selection and a spam review queue for triage, a composer with formatting and inline images for new mail, replies, forwards and drafts,
 a wallet of orders and tickets with codes that open offline, chats with the server's assistant,
 notifications with or without Google services, and the screens for accounts, rules, settings and
 signed-in devices.
@@ -93,8 +93,6 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
 ## Known limitations
 
 - Folders can be created and deleted on the server, never renamed or re-nested; the app follows.
-- The reader pages through the list it was opened from, also when opened from a notification. A message
-  opened from search or from an order is read on its own.
 - No calendar or contacts screens: a calendar invitation inside a message is answered and added to a
   calendar from its card. No widgets, no share sheet.
 - Select All covers a whole folder; in a unified view it selects the loaded messages only. Moves across

@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.reader
 
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -14,6 +15,7 @@ class ReaderPagingTest {
     ) : ReaderListSource {
         override val hasOlder: Boolean get() = olderPages.isNotEmpty()
         override val hasNewer = false
+        override val changes = emptyFlow<Unit>()
 
         override suspend fun loadOlder() {
             if (olderPages.isNotEmpty()) rowIds = rowIds + olderPages.removeAt(0)
