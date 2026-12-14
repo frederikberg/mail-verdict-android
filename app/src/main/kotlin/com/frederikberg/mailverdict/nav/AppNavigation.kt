@@ -261,6 +261,8 @@ fun AppNavigation(
                     onOpenMailSettings = { navController.navigate(Route.MailSettings) },
                     onOpenSignIns = { navController.navigate(Route.SignIns) },
                     onOpenAccessKeys = { navController.navigate(AccessKeysDestination) },
+                    onOpenUnifiedViews = { navController.navigate(UnifiedViewsDestination) },
+                    onOpenAccountOrder = { navController.navigate(AccountOrderDestination) },
                     onOpenAssistant = assistant?.let { { navController.navigate(AssistantRoutes.Settings) } },
                     onOpenAdmin = { navController.navigate(AdminSettingsDestination(it.id)) },
                 )
@@ -268,6 +270,7 @@ fun AppNavigation(
             accountDestinations(graph, connection, navController, onSignOut)
             ordersDestinations(graph, connection, navController)
             spamReviewDestinations(graph, connection, navController)
+            setupDestinations(connection, navController)
             assistantDestinations(graph, connection, navController, openMessageById, openComposer)
             composable<Route.Search> { entry ->
                 val route = entry.toRoute<Route.Search>()

@@ -55,6 +55,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Anthropic, Custom and Fake (no Anthropic for embeddings), and its reasoning effort follows when the new
   provider does not accept it. The API keys of the three providers are saved or cleared under Spam Verdicts;
   a saved key is never shown again.
+- Settings > Unified views: create a view, rename it, give it an icon from the palette the web and the iPhone
+  offer, delete it (its folders and mail stay), put it in the order the sidebar shows by dragging its handle,
+  and choose per folder, from any account, which views show it.
+- Settings > Account order: drag an account by its handle; the order is the one every device lists.
 
 ### Changed
 

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -59,7 +60,7 @@ class MainActivityFlowTest {
             compose.onNodeWithTag(MailboxesTags.SETTINGS).performClick()
             waitForText("Alex Example")
 
-            compose.onNodeWithTag(SettingsTags.SIGN_OUT).performClick()
+            compose.onNodeWithTag(SettingsTags.SIGN_OUT).performScrollTo().performClick()
             compose.onNodeWithTag(SettingsTags.CONFIRM_SIGN_OUT).performClick()
 
             compose.waitUntil(timeoutMillis = 10_000) {

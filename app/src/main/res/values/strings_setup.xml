@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="emoji_picker_remove">Remove</string>
+
+    <string name="unified_views_title">Unified views</string>
+    <string name="unified_views_intro">A unified view shows the folders you choose, from any account, as one list. Drag a view by its handle to change its place in the sidebar.</string>
+    <string name="unified_views_error">Could not load your views: %1$s</string>
+    <string name="unified_views_retry">Try again</string>
+    <string name="unified_views_none">No views yet. Add one below, then choose its folders.</string>
+    <plurals name="unified_views_folder_count">
+        <item quantity="one">%d folder</item>
+        <item quantity="other">%d folders</item>
+    </plurals>
+    <string name="unified_views_icon_for">Icon for %1$s</string>
+    <string name="unified_views_pick_icon">Choose an icon</string>
+    <string name="unified_views_name_label">New view name</string>
+    <string name="unified_views_add">Add</string>
+    <string name="unified_views_exists">A view named \"%1$s\" already exists.</string>
+    <string name="unified_views_menu">More for %1$s</string>
+    <string name="unified_views_rename">Rename</string>
+    <string name="unified_views_rename_title">Rename the view</string>
+    <string name="unified_views_rename_save">Save</string>
+    <string name="unified_views_move">Move %1$s</string>
+    <string name="unified_views_move_up">Move up</string>
+    <string name="unified_views_move_down">Move down</string>
+    <string name="unified_views_delete">Delete</string>
+    <string name="unified_views_delete_title">Delete the \"%1$s\" view?</string>
+    <string name="unified_views_delete_text">Only the view goes. Its folders and every message in them stay exactly where they are.</string>
+    <string name="unified_views_delete_confirm">Delete view</string>
+    <string name="unified_views_folders_heading">Folders of %1$s</string>
+    <string name="unified_views_no_folders">No folders synced yet.</string>
+    <string name="unified_views_no_view">No view</string>
+    <string name="unified_views_not_saved">Could not save: %1$s</string>
+
+    <string name="account_order_title">Account order</string>
+    <string name="account_order_intro">The order your accounts appear in, on every device. Drag an account by its handle to a new place.</string>
+    <string name="account_order_error">Could not load your accounts: %1$s</string>
+    <string name="account_order_retry">Try again</string>
+    <string name="account_order_single">With a single account there is nothing to order.</string>
+    <string name="account_order_not_saved">Could not save the order: %1$s</string>
+    <string name="account_order_move">Move %1$s</string>
+    <string name="account_order_move_up">Move up</string>
+    <string name="account_order_move_down">Move down</string>
+
+    <string name="settings_row_unified_views">Unified views</string>
+    <string name="settings_row_unified_views_text">Name, icon and order of the views, and which folders each shows</string>
+    <string name="settings_row_account_order">Account order</string>
+    <string name="settings_row_account_order_text">The order your accounts are listed in</string>
+</resources>

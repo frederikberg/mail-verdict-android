@@ -168,8 +168,8 @@ are checked.
 
 The stores are in `:kit` (`accounts/`, `rules/`, `settings/`, `signins/`), the screens in `:app` under
 the same names, each as a `Route` (a store wired to the screen) and a stateless `Screen`. The mailbox
-overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings, Signed-in
-devices and Access keys, and for an administrator an Administration section.
+overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings, Unified views,
+Account order, Signed-in devices and Access keys, and for an administrator an Administration section.
 
 - **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). A person
   with no mail account is asked for that address on the overview itself (`FirstOpenScreen`, which shares
@@ -207,6 +207,13 @@ devices and Access keys, and for an administrator an Administration section.
   category as it now reads and replaces what shows. A provider key (`ai` only) is write-only and the answer
   carries `{provider}_api_key_configured` and `_hint`. The orders category also returns the person's own
   keys, which the form shows as well.
+- **Unified views and account order.** `UnifiedSetupStore` and `AccountOrderStore` (`:kit`, `settings/`), the
+  screens in `:app` under `setup/`. A view's icon, rename and delete are `PATCH`/`DELETE /unified/views`, its
+  place in the sidebar `PUT /unified/folder-order` (by view name), and a folder's views
+  `PATCH /folders/{id}/prefs` with the folder's whole set; the store reads the set inside a lock, so two quick
+  taps never save from the same stale one. The account order is `PUT /account-order`, the order the server
+  lists accounts in. Rows reorder by dragging a handle (`ui/ReorderableList.kt`, shared with the folder order),
+  saved once on release, with move up and down as accessibility actions.
 - **Signed-in devices.** `GET /me/sign-ins` with the current sign-in marked. Signing out another one is
   `POST /me/sign-ins/{id}/revoke`; signing out the current one is the session's own sign-out, with its
   cleanup, never a request of its own.

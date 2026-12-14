@@ -79,6 +79,7 @@ object Fixtures {
                     {"folder_id":"00000000-0000-4000-8000-0000000002f1","account_id":"$WORK_ACCOUNT",
                      "account_name":"Work","account_emoji":"💼","imap_name":"INBOX","special_use":"inbox"}]}]
                 """.trimIndent(),
+            "GET /api/account-order" to """{"order":["$WORK_ACCOUNT","$PRIVATE_ACCOUNT"]}""",
             "GET /api/outbox" to "[]",
             "GET /api/outbox/pending" to "[]",
             "GET /api/identities" to

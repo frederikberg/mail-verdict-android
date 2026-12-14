@@ -77,6 +77,7 @@ fun <T> ReorderableList(
     moveDownLabel: String,
     modifier: Modifier = Modifier,
     header: @Composable () -> Unit = {},
+    footer: @Composable () -> Unit = {},
     row: @Composable (item: T, reorder: ReorderRow) -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -191,6 +192,7 @@ fun <T> ReorderableList(
                 ) { row(item, ReorderRow(handle, holding)) }
             }
         }
+        footer()
     }
 }
 
