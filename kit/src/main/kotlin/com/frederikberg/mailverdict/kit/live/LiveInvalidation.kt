@@ -58,6 +58,8 @@ sealed interface LiveInvalidation {
 
     data object AccountsChanged : LiveInvalidation
 
+    data object AccessKeysChanged : LiveInvalidation
+
     data class OutboxUpdated(
         val payload: OutboxEventPayload,
     ) : LiveInvalidation
@@ -166,8 +168,8 @@ sealed interface LiveInvalidation {
                 SseEventName.PipelineDocumentChanged,
                 SseEventName.PipelineNotify,
                 SseEventName.PipelineRunFinished,
-                SseEventName.AccessKeyChanged,
                 -> Ignored(name)
+                SseEventName.AccessKeyChanged -> AccessKeysChanged
                 else -> Unknown(record.name)
             }
         }

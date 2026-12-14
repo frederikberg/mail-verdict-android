@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_row_access_keys">Access keys</string>
+    <string name="settings_row_access_keys_text">Agents and scripts that act as you, and what each may do</string>
+
+    <string name="access_keys_title">Access keys</string>
+    <string name="access_keys_hint">Agents, scripts and other clients that act as you. What a key may do is changed on the web.</string>
+    <string name="access_keys_error">Could not load your access keys: %1$s</string>
+    <string name="access_keys_retry">Try again</string>
+    <string name="access_keys_empty">No access key acts as you.</string>
+    <string name="access_keys_full">Full access</string>
+    <string name="access_keys_limited">Limited</string>
+    <string name="access_keys_signed_out_chip">signed out</string>
+    <string name="access_keys_sign_out">Sign out</string>
+    <string name="access_keys_confirm_title">Sign out %1$s?</string>
+</resources>

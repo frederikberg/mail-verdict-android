@@ -168,8 +168,8 @@ are checked.
 
 The stores are in `:kit` (`accounts/`, `rules/`, `settings/`, `signins/`), the screens in `:app` under
 the same names, each as a `Route` (a store wired to the screen) and a stateless `Screen`. The mailbox
-overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings and Signed-in
-devices.
+overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings, Signed-in
+devices and Access keys.
 
 - **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). A person
   with no mail account is asked for that address on the overview itself (`FirstOpenScreen`, which shares
@@ -201,6 +201,12 @@ devices.
 - **Signed-in devices.** `GET /me/sign-ins` with the current sign-in marked. Signing out another one is
   `POST /me/sign-ins/{id}/revoke`; signing out the current one is the session's own sign-out, with its
   cleanup, never a request of its own.
+- **Folders and image exceptions.** Both open from an account's page. Folders: `GET`/`PUT
+  /accounts/{id}/folder-order` and `PATCH /folders/{id}/prefs` (`is_visible`, `pipeline_enabled`); each
+  change is shown at once and put back when the server refuses. Image exceptions: `GET` and `DELETE
+  /accounts/{id}/image-exceptions`; they are added from the reader.
+- **Access keys.** `GET /me/access-keys`, kept current by `access_key.changed`. Signing one out ends its
+  sign-in (`POST /me/sign-ins/{id}/revoke`); attaching a key and changing its scopes are on the web.
 
 ## Search, alerts and notifications
 

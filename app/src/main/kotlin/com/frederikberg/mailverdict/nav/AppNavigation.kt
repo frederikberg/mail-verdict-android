@@ -258,6 +258,7 @@ fun AppNavigation(
                     onOpenRules = { navController.navigate(Route.Rules) },
                     onOpenMailSettings = { navController.navigate(Route.MailSettings) },
                     onOpenSignIns = { navController.navigate(Route.SignIns) },
+                    onOpenAccessKeys = { navController.navigate(AccessKeysDestination) },
                     onOpenAssistant = assistant?.let { { navController.navigate(AssistantRoutes.Settings) } },
                 )
             }

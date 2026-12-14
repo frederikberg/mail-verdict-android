@@ -27,6 +27,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   recipients, subject and text the link or the sending app names.
 - Launcher shortcuts and Quick Settings tiles for New message, Open tickets (the tickets still open,
   on the timeline at today) and New assistant chat (a blank chat with the keyboard up).
+- Folders of an account, from its page: drag a folder by its handle to put the folders in order, show or
+  hide each in the sidebar, and switch the AI on or off for a folder (Sent, Drafts, Trash, Junk, Archive
+  and All Mail have none). TalkBack gets Move up and Move down on each handle.
+- Image exceptions of an account, from its page: the senders and domains whose images load without asking,
+  each removable.
+- Access keys, from Settings: the agents and scripts that act as the person, what each may do in plain
+  words (a full-access key marked in red), and signing one out.
 
 ### Fixed
 

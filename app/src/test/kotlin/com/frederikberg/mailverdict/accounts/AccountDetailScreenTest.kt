@@ -57,6 +57,8 @@ class AccountDetailScreenTest {
                     AccountDetailCallbacks(
                         onBack = { events += "back" },
                         onEdit = { events += "edit" },
+                        onOpenFolders = { events += "folders" },
+                        onOpenImageExceptions = { events += "image-exceptions" },
                         onFixWithAssistant = if (fixable) ({ events += "fix" }) else null,
                         onSyncNow = { events += "sync" },
                         onSetActive = { events += "active:$it" },
@@ -115,6 +117,16 @@ class AccountDetailScreenTest {
         compose.onNodeWithTag(AccountDetailTags.ORDERS).performClick()
 
         assertEquals(listOf("sync", "edit", "active:false", "spam:false", "orders:true"), events)
+    }
+
+    @Test
+    fun theFolderOrderAndTheImageExceptionsOpenFromTheAccount() {
+        show()
+
+        compose.onNodeWithTag(AccountDetailTags.FOLDERS).performScrollTo().performClick()
+        compose.onNodeWithTag(AccountDetailTags.IMAGE_EXCEPTIONS).performScrollTo().performClick()
+
+        assertEquals(listOf("folders", "image-exceptions"), events)
     }
 
     @Test

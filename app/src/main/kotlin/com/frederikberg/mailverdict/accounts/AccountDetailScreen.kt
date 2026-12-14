@@ -45,6 +45,7 @@ import com.frederikberg.mailverdict.kit.accounts.IdentitiesState
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.stores.mailboxes.AccountConnectionState
 import com.frederikberg.mailverdict.ui.FormTextField
+import com.frederikberg.mailverdict.ui.NavigationRow
 import com.frederikberg.mailverdict.ui.SectionTitle
 
 object AccountDetailTags {
@@ -54,6 +55,8 @@ object AccountDetailTags {
     const val ACTIVE = "account-detail-active"
     const val SPAM = "account-detail-spam"
     const val ORDERS = "account-detail-orders"
+    const val FOLDERS = "account-detail-folders"
+    const val IMAGE_EXCEPTIONS = "account-detail-image-exceptions"
     const val DELETE = "account-detail-delete"
     const val CONFIRM_DELETE = "account-detail-delete-confirm"
     const val EMOJI = "account-detail-emoji"
@@ -75,6 +78,8 @@ object AccountDetailTags {
 class AccountDetailCallbacks(
     val onBack: () -> Unit,
     val onEdit: () -> Unit,
+    val onOpenFolders: () -> Unit,
+    val onOpenImageExceptions: () -> Unit,
     /** Opens a chat to fix the account; null where the assistant cannot do it. */
     val onFixWithAssistant: (() -> Unit)? = null,
     val onSyncNow: () -> Unit,
@@ -158,6 +163,21 @@ fun AccountDetailScreen(
                 row.account.ordersEnabled,
                 AccountDetailTags.ORDERS,
                 callbacks.onSetOrders,
+            )
+            HorizontalDivider()
+            NavigationRow(
+                stringResource(R.string.account_detail_folders),
+                stringResource(R.string.account_detail_folders_text),
+                callbacks.onOpenFolders,
+                Modifier.testTag(AccountDetailTags.FOLDERS),
+                horizontalPadding = 0.dp,
+            )
+            NavigationRow(
+                stringResource(R.string.account_detail_image_exceptions),
+                stringResource(R.string.account_detail_image_exceptions_text),
+                callbacks.onOpenImageExceptions,
+                Modifier.testTag(AccountDetailTags.IMAGE_EXCEPTIONS),
+                horizontalPadding = 0.dp,
             )
             HorizontalDivider()
             IdentitiesBlock(identities, callbacks)

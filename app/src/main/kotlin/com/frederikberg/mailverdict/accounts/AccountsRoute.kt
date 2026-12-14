@@ -116,6 +116,8 @@ fun AccountDetailRoute(
     accountId: String,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onOpenFolders: () -> Unit,
+    onOpenImageExceptions: () -> Unit,
     /** Null where the assistant cannot fix accounts: the button is then not offered. */
     onFixWithAssistant: (() -> Unit)? = null,
 ) {
@@ -143,6 +145,8 @@ fun AccountDetailRoute(
             AccountDetailCallbacks(
                 onBack = onBack,
                 onEdit = onEdit,
+                onOpenFolders = onOpenFolders,
+                onOpenImageExceptions = onOpenImageExceptions,
                 onFixWithAssistant = onFixWithAssistant,
                 onSyncNow = { run { store.syncNow(accountId) } },
                 onSetActive = { run { store.update(accountId, AccountUpdateRequest(isActive = it)) } },

@@ -10,17 +10,40 @@ import com.frederikberg.mailverdict.accounts.AccountDetailRoute
 import com.frederikberg.mailverdict.accounts.AccountsRoute
 import com.frederikberg.mailverdict.accounts.AddAccountRoute
 import com.frederikberg.mailverdict.accounts.EditAccountRoute
+import com.frederikberg.mailverdict.accounts.FolderOrderRoute
+import com.frederikberg.mailverdict.accounts.ImageExceptionsRoute
 import com.frederikberg.mailverdict.accounts.accountsStore
 import com.frederikberg.mailverdict.accounts.identitiesStore
 import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.kit.accounts.FolderOrderStore
+import com.frederikberg.mailverdict.kit.accounts.ImageExceptionsStore
 import com.frederikberg.mailverdict.kit.assistant.setsUpAccounts
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.signins.SignInsStore
 import com.frederikberg.mailverdict.rules.RulesRoute
 import com.frederikberg.mailverdict.rules.rulesStore
+import com.frederikberg.mailverdict.settings.AccessKeysRoute
 import com.frederikberg.mailverdict.settings.UserSettingsRoute
+import com.frederikberg.mailverdict.settings.accessKeysStore
 import com.frederikberg.mailverdict.settings.userSettingsStore
 import com.frederikberg.mailverdict.signins.SignInsRoute
+import kotlinx.serialization.Serializable
+
+/** One account's folders: their order, which show in the sidebar, and which the AI looks at. */
+@Serializable
+data class FolderOrderDestination(
+    val accountId: String,
+) : Route
+
+/** The senders and domains of one account whose remote images load without asking. */
+@Serializable
+data class ImageExceptionsDestination(
+    val accountId: String,
+) : Route
+
+/** The agents, scripts and other clients that act as the person. */
+@Serializable
+data object AccessKeysDestination : Route
 
 /**
  * The screens for accounts, rules, mail settings and signed-in devices. Signing out the current device
@@ -60,6 +83,8 @@ fun NavGraphBuilder.accountDestinations(
             accountId = accountId,
             onBack = back,
             onEdit = { navController.navigate(Route.EditAccount(accountId)) },
+            onOpenFolders = { navController.navigate(FolderOrderDestination(accountId)) },
+            onOpenImageExceptions = { navController.navigate(ImageExceptionsDestination(accountId)) },
             onFixWithAssistant =
                 if (assistant.setsUpAccounts) {
                     {
@@ -79,6 +104,17 @@ fun NavGraphBuilder.accountDestinations(
             onBack = back,
         )
     }
+    composable<FolderOrderDestination> { entry ->
+        val accountId = entry.toRoute<FolderOrderDestination>().accountId
+        val store = remember(connection, accountId) { FolderOrderStore(connection.api, accountId) }
+        FolderOrderRoute(store = store, onBack = back)
+    }
+    composable<ImageExceptionsDestination> { entry ->
+        val accountId = entry.toRoute<ImageExceptionsDestination>().accountId
+        val store = remember(connection, accountId) { ImageExceptionsStore(connection.api, accountId) }
+        ImageExceptionsRoute(store = store, onBack = back)
+    }
+    composable<AccessKeysDestination> { AccessKeysRoute(store = graph.accessKeysStore(connection), onBack = back) }
     composable<Route.Rules> {
         RulesRoute(
             store = graph.rulesStore(connection),
