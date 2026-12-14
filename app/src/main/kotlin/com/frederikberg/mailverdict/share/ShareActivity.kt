@@ -30,7 +30,13 @@ class ShareActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         graph = (application as MailVerdictApp).graphFor(FixtureMode.requested(intent))
-        shareId = savedInstanceState?.getString(SHARE_ID) ?: UUID.randomUUID().toString()
+        val reopened = savedInstanceState == null && intent.action == ACTION_REOPEN
+        shareId =
+            savedInstanceState?.getString(SHARE_ID)
+                ?: intent.getStringExtra(EXTRA_SHARE_ID)?.takeIf { reopened }
+                ?: UUID.randomUUID().toString()
+        val notifier = ShareFailureNotifier(applicationContext, graph.fixtureMode)
+        if (reopened) notifier.cancel(shareId)
         val shared = Intent(intent)
         val reader = SharedItemReader(applicationContext, SharedItemReader.directoryFor(applicationContext, shareId))
         setContent {
@@ -40,7 +46,16 @@ class ShareActivity : ComponentActivity() {
                 when (val state = sessionState) {
                     is SessionState.SignedOut -> ShareNotSignedInScreen(onOpenApp = ::openApp, onClose = ::finish)
                     is SessionState.SignedIn ->
-                        ShareRoute(graph, state.connection, shareId, read = { reader.read(shared) }, onClose = ::finish)
+                        ShareRoute(
+                            graph,
+                            state.connection,
+                            shareId,
+                            reopened,
+                            notifier,
+                            read = { reader.read(shared) },
+                            onGone = ::openApp,
+                            onClose = ::finish,
+                        )
                 }
             }
         }
@@ -56,7 +71,10 @@ class ShareActivity : ComponentActivity() {
         finish()
     }
 
-    private companion object {
-        const val SHARE_ID = "share_id"
+    companion object {
+        /** A tap on a share's failure notification: the same share again, by [EXTRA_SHARE_ID]. */
+        const val ACTION_REOPEN = "com.frederikberg.mailverdict.REOPEN_SHARE"
+        const val EXTRA_SHARE_ID = "share_id"
+        private const val SHARE_ID = "share_id"
     }
 }

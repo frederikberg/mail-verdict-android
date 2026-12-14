@@ -71,17 +71,25 @@ data class ShareState(
         }
 }
 
+/** A send that failed while nobody was looking at the share screen; [missing] names the files that did not arrive. */
+data class ShareFailureNotice(
+    val destination: ShareDestination,
+    val missing: List<String>,
+    val message: String,
+)
+
 /**
  * Everything the share screen shows and does, from reading what was shared to the last upload.
  *
  * Work runs in [scope], which outlives the screen: leaving the screen while files go out does not
- * stop them.
+ * stop them, and a failure nobody is looking at goes to [onUnattendedFailure] instead.
  */
 class ShareStore(
     private val backend: ShareBackend,
     private val attemptMark: ShareAttemptMark,
     private val accountMemory: ShareAccountMemory,
     private val scope: CoroutineScope,
+    private val onUnattendedFailure: (ShareFailureNotice) -> Unit,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val _state = MutableStateFlow(ShareState(previousAttemptDied = attemptMark.isShareAttemptSet()))
@@ -90,6 +98,9 @@ class ShareStore(
     private val started = AtomicBoolean(false)
     private val busy = AtomicBoolean(false)
     private val delivered = mutableSetOf<String>()
+
+    @Volatile
+    private var attended = true
 
     /** One key per share, so a draft whose answer was lost is the same row when sent again. */
     private val draftKey = UUID.randomUUID().toString()
@@ -125,6 +136,11 @@ class ShareStore(
         } catch (e: Exception) {
             _state.update { it.copy(accountsError = message(e), accountsLoaded = true) }
         }
+    }
+
+    /** Whether the share screen is in front of the person, so a failure is seen there rather than notified. */
+    fun setAttended(onScreen: Boolean) {
+        attended = onScreen
     }
 
     /** Sends everything to [destination]. A retry after a failure sends only what is missing; a second tap does nothing. */
@@ -164,27 +180,23 @@ class ShareStore(
                 throw e
             } catch (e: Exception) {
                 if (endsTheRun(e)) {
-                    setPhase(SharePhase.Failed(destination, message(e)))
+                    fail(destination, message(e), items.filter { it.id !in delivered })
                     return
                 }
                 failures += "${item.name}: ${message(e)}"
             }
         }
-        setPhase(
-            if (failures.isEmpty()) {
-                SharePhase.Sent(
-                    destination,
-                )
-            } else {
-                SharePhase.Failed(destination, failures.joinToString("\n"))
-            },
-        )
+        if (failures.isEmpty()) {
+            setPhase(SharePhase.Sent(destination))
+        } else {
+            fail(destination, failures.joinToString("\n"), items.filter { it.id !in delivered })
+        }
     }
 
     private suspend fun sendDraft(destination: ShareDestination.Draft) {
         val state = _state.value
         state.draftRefusal?.let {
-            setPhase(SharePhase.Failed(destination, it))
+            fail(destination, it, state.items)
             return
         }
         setPhase(SharePhase.Sending(destination, 0, state.items.size))
@@ -207,8 +219,17 @@ class ShareStore(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            setPhase(SharePhase.Failed(destination, message(e)))
+            fail(destination, message(e), state.items)
         }
+    }
+
+    private fun fail(
+        destination: ShareDestination,
+        message: String,
+        missing: List<ShareItem>,
+    ) {
+        setPhase(SharePhase.Failed(destination, message))
+        if (!attended) onUnattendedFailure(ShareFailureNotice(destination, missing.map { it.name }, message))
     }
 
     private fun setPhase(phase: SharePhase) = _state.update { it.copy(phase = phase) }

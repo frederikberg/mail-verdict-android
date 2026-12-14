@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.platform
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import com.frederikberg.mailverdict.kit.session.ServerAddressStore
@@ -60,6 +61,7 @@ class AppPreferences(
     override fun isShareAttemptSet(): Boolean = prefs.getBoolean(SHARE_ATTEMPT, false)
 
     /** Setting it is written at once: the mark has to be on disk before the process can die in the send it guards. */
+    @SuppressLint("ApplySharedPref")
     override fun setShareAttempt(inProgress: Boolean) {
         val edit = prefs.edit().putBoolean(SHARE_ATTEMPT, inProgress)
         if (inProgress) edit.commit() else edit.apply()
