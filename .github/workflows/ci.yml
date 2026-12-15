@@ -47,6 +47,7 @@ jobs:
               - 'gradlew'
               - 'gradlew.bat'
               - '.editorconfig'
+              - 'tooling/gradle-retry.sh'
               - '.github/workflows/ci.yml'
             scripts:
               - 'tooling/**'
@@ -77,9 +78,12 @@ jobs:
 
       # The record task runs every unit test of :app and writes the screenshots; a separate
       # testDebugUnitTest would run them twice.
+      #
+      # A dependency download that fails (a repository answering 429, a plugin "not found" after one)
+      # is run again; any other failure ends the step at once.
       - name: Lint, test, build
         run: >
-          ./gradlew --console=plain
+          tooling/gradle-retry.sh ./gradlew --console=plain
           ktlintCheck
           :contract:test
           :kit:test

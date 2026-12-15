@@ -16,9 +16,10 @@ import com.frederikberg.mailverdict.kit.orders.OrderStoreFixtures.page
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -50,7 +51,9 @@ class OrderListStoreTest {
 
     @After
     fun stop() {
-        scope.cancel()
+        // Joined, not just cancelled: an offline write already running cannot be interrupted, and left to
+        // finish after the temporary folder is gone its failure reaches whichever test runs next.
+        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         server.close()
     }
 
