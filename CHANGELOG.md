@@ -68,6 +68,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- The reader's menu for a message already read now offers Not junk, and Delete forever, when the message sits
+  in Junk or Trash; it used to show Move to Junk and Delete until something else redrew it.
 - The bell no longer keeps an old number when the server has forgotten this phone's notification
   registration: it shows the server's count and registers the phone again. Any other answer from the
   server shows the server's count too; only an unreachable server leaves the last number.

@@ -11,10 +11,12 @@ import com.frederikberg.mailverdict.kit.actions.IntentPhase
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.cache.FileOfflineCache
 import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -73,6 +75,7 @@ class ReaderStoreTest {
         var failure: Exception? = null
         val feedback = mutableListOf<Triple<String, String, Boolean>>()
         var roles = mapOf("f1" to "inbox", "trash1" to "trash", "junk1" to "junk")
+        var rolesGate: CompletableDeferred<Unit>? = null
 
         override suspend fun thread(messageId: String): ThreadResponse {
             failure?.let { throw it }
@@ -85,7 +88,10 @@ class ReaderStoreTest {
                     it.id == messageId
                 }.copy(hasBlockedImages = false, bodyHtml = "<img src=\"x\">")
 
-        override suspend fun folderRoles(accountId: String) = roles
+        override suspend fun folderRoles(accountId: String): Map<String, String?> {
+            rolesGate?.await()
+            return roles
+        }
 
         override suspend fun sendFeedback(
             accountId: String,
@@ -349,6 +355,23 @@ class ReaderStoreTest {
             val context = store.actionContext("m2")!!
             assertTrue(context.isInTrash)
             assertEquals(null, context.verdictIsSpam)
+        }
+
+    @Test
+    fun theStateChangesWhenTheFolderRolesArriveAfterThePage() =
+        runBlocking {
+            val backend = Backend(listOf(detail(2, seen = true, folder = "junk1")))
+            backend.rolesGate = CompletableDeferred()
+            val store = store(backend)
+            val loading = scope.launch { store.load() }
+            withTimeout(5_000) {
+                while (store.state.value.phase != ReaderPhase.Loaded) kotlinx.coroutines.delay(5)
+            }
+            assertFalse(store.actionContext("m2")!!.isInJunk)
+            backend.rolesGate!!.complete(Unit)
+            loading.join()
+            assertEquals("junk", store.state.value.folderRoles["junk1"])
+            assertTrue(store.actionContext("m2")!!.isInJunk)
         }
 
     @Test
