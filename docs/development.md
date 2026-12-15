@@ -123,9 +123,10 @@ it never follows a message somewhere else. What a list or the reader shows is th
 the outstanding intents applied (`IntentProjection`). Tests drive the queue in virtual time against
 `FakeTransport`.
 
-The offline cache keeps the newest page of each list visited and each conversation opened under
+The offline cache keeps the overview (unified views, accounts and folders) as last read, the newest page of
+each list visited and each conversation opened under
 the app's cache directory, one directory per server, and is emptied on sign-out. Fixture mode keeps
-nothing.
+nothing. A cold start with the server unreachable shows the saved overview under the load error, whatever its age.
 
 ## Writing mail
 

@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.stores.mailboxes
 
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.auth.AuthMode
+import com.frederikberg.mailverdict.kit.cache.FileOfflineCache
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.live.LiveEvent
@@ -27,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.nio.file.Files
 
 class MailboxesStoreTest {
     private val server = TestServer()
@@ -135,6 +137,69 @@ class MailboxesStoreTest {
         server.script("/api/settings/mail", TestServer.json("""{"show_folder_totals":false}"""))
         runBlocking { store.load() }
         assertFalse(store.state.value.showFolderTotals)
+    }
+
+    private fun unreachableApi(): ApiClient {
+        val gone = TestServer()
+        val baseUrl = gone.baseUrl
+        gone.close()
+        return ApiClient(RequestFactory(baseUrl, "Test phone") { AuthMode.None }, OkHttpClient())
+    }
+
+    @Test
+    fun aColdStoreWithTheServerUnreachableShowsTheSavedOverviewUnderTheError() {
+        serveTwoAccounts()
+        val dir = Files.createTempDirectory("mailboxes-cache").toFile()
+        try {
+            runBlocking { MailboxesStore(api(), scope, cache = FileOfflineCache(dir)).load() }
+
+            val cold = MailboxesStore(unreachableApi(), scope, cache = FileOfflineCache(dir))
+            runBlocking { cold.load() }
+
+            val state = cold.state.value
+            assertEquals(listOf("Private", "Work"), state.accountSections.map { it.name })
+            assertEquals(
+                listOf("Inbox", "Zeta"),
+                state.accountSections
+                    .first()
+                    .folders
+                    .map { it.displayName },
+            )
+            assertNotNull(state.loadError)
+            assertFalse(state.isLoading)
+
+            runBlocking { FileOfflineCache(dir).clear() }
+            val afterSignOut = MailboxesStore(unreachableApi(), scope, cache = FileOfflineCache(dir))
+            runBlocking { afterSignOut.load() }
+            assertTrue(
+                afterSignOut.state.value.accountSections
+                    .isEmpty(),
+            )
+            assertNotNull(afterSignOut.state.value.loadError)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun aServerAnswerThatIsAnErrorNeverFallsBackToTheSavedOverview() {
+        serveTwoAccounts()
+        val dir = Files.createTempDirectory("mailboxes-cache").toFile()
+        try {
+            runBlocking { MailboxesStore(api(), scope, cache = FileOfflineCache(dir)).load() }
+            server.script("/api/accounts", TestServer.jsonError(500, "boom"))
+
+            val cold = MailboxesStore(api(), scope, cache = FileOfflineCache(dir))
+            runBlocking { cold.load() }
+
+            assertTrue(
+                cold.state.value.accountSections
+                    .isEmpty(),
+            )
+            assertNotNull(cold.state.value.loadError)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

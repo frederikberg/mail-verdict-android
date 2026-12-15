@@ -331,6 +331,7 @@ class AssistantChatStoreTest {
                 """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
                     """"used_fraction":0},"attachment_content_types":["application/pdf"],"available":true,""" +
                     """"max_attachment_bytes":4,"waiting_chats":0,"web_lookup":false,""" +
+                    """"provider_notice_pending":false,""" +
                     """"own_key":{"configured":false,"applies":true,"hint":null,"used_eur":null}}""",
             )
 

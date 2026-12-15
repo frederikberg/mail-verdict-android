@@ -259,7 +259,7 @@ object AssistantFixtures {
     val routes: Map<String, String> by lazy {
         mapOf(
             "GET /api/assistant" to
-                """{"available":true,"unavailable_reason":null,"provider":"Example AI","web_lookup":true,
+                """{"available":true,"unavailable_reason":null,"provider":"Example AI","provider_notice_pending":false,"web_lookup":true,
                 |"allowance":{"limited":true,"used_fraction":0.34,"exhausted":false,"resets_at":"2027-01-01T00:00:00+00:00","used_eur":1.27},
                 |"own_key":{"configured":false,"applies":true,"hint":null,"used_eur":null},
                 |"waiting_chats":1,"attachment_content_types":["image/png","image/jpeg","application/pdf"],
@@ -274,7 +274,7 @@ object AssistantFixtures {
                 |"updated_at":"2026-12-01T10:00:00+00:00"}
                 """.trimMargin(),
             "GET /api/settings/assistant" to
-                """{"ask_before_changes":false,"show_technical_details":false,"provider_notice_acknowledged":true}""",
+                """{"ask_before_changes":false,"show_technical_details":false,"provider_notice_acknowledged_provider":"Example AI"}""",
             "GET /api/calendar/events/$EVENT" to
                 """{"object_id":"$EVENT","recurrence_id":null,"calendar_id":"00000000-0000-4000-8000-0000000007f1",
                 |"uid":"climbing-1@example.com","summary":"Climbing with Lena","dtstart":"2026-12-12T09:00:00+00:00",

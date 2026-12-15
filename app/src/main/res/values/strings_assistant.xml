@@ -13,7 +13,6 @@
     <string name="assistant_working">Working…</string>
     <string name="assistant_failed">Last run failed</string>
     <string name="assistant_provider_notice">What you ask, and the mail the assistant reads to answer it, goes to %1$s.</string>
-    <string name="assistant_provider_notice_unnamed">What you ask, and the mail the assistant reads to answer it, goes to the server\'s AI provider.</string>
     <string name="assistant_provider_notice_ok">Got it</string>
     <string name="assistant_unavailable_no_key">The assistant cannot answer: this server has no AI provider key.</string>
     <string name="assistant_unavailable_provider">The assistant cannot answer: this server\'s AI provider does not support it.</string>

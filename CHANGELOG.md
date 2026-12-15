@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Own key: a key containing whitespace or a control character is refused with the usual "nothing was stored"
+  words, and a check refused for rate says to wait a minute.
+
+### Changed
+
+- The assistant's provider notice follows the server's answer: it shows again after the administrator changes
+  the provider, and one device's OK turns it off on the others.
+
+### Fixed
+
+- The overview opens from its saved copy when the server cannot be reached, instead of only "Could not load
+  your mailboxes"; the saved lists stay reachable that way.
+
 ## [0.9.0] - 2026-12-15
 
 ### Added

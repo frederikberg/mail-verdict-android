@@ -105,4 +105,37 @@ class AssistantSettingsStoreTest {
             assertEquals(WriteOutcome.Done, store.removeOwnKey())
             assertEquals("DELETE", server.requestsTo(path).last().method)
         }
+
+    @Test
+    fun theAcknowledgedProviderIsWrittenByName() =
+        runBlocking {
+            server.script(path, TestServer.json("""{"provider_notice_acknowledged_provider":"OpenAI"}"""))
+            assertEquals(WriteOutcome.Done, store.acknowledgeProvider("OpenAI"))
+            val put = server.requestsTo(path).single()
+            assertEquals("PUT", put.method)
+            assertEquals("""{"data":{"provider_notice_acknowledged_provider":"OpenAI"}}""", put.body?.utf8())
+
+            server.script(path, TestServer.jsonError(500, "boom"))
+            assertTrue(store.acknowledgeProvider("OpenAI") is WriteOutcome.Failed)
+        }
+
+    @Test
+    fun aKeyCheckRefusedForRateSaysToWaitAndThatNothingWasStored() =
+        runBlocking {
+            server.script("/api/me/assistant-key", TestServer.jsonError(429, "rate_limited"))
+            val refused = store.saveOwnKey("sk-ant-example") as WriteOutcome.Failed
+            assertTrue(refused.message.contains("Wait a minute"))
+            assertTrue(refused.message.contains("Nothing was stored"))
+        }
+
+    @Test
+    fun aKeyRefusedWithoutAProviderAnswerStillSaysNothingWasStored() =
+        runBlocking {
+            server.script(
+                "/api/me/assistant-key",
+                TestServer.json("""{"detail":"key_refused","provider_said":null}""", code = 422),
+            )
+            val refused = store.saveOwnKey("sk ant") as WriteOutcome.Failed
+            assertTrue(refused.message.contains("Nothing was stored"))
+        }
 }

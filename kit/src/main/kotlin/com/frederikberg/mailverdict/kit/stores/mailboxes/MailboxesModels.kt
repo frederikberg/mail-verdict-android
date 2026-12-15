@@ -1,8 +1,10 @@
 package com.frederikberg.mailverdict.kit.stores.mailboxes
 
 import com.frederikberg.mailverdict.contract.FolderKind
+import kotlinx.serialization.Serializable
 
 /** Whether an account's `error` state is terminal or still retrying: one that synced at least once before erroring is still working through its retry loop. */
+@Serializable
 enum class AccountConnectionState {
     Ok,
     Retrying,
@@ -23,6 +25,7 @@ enum class AccountConnectionState {
     }
 }
 
+@Serializable
 data class MailboxesFolderRow(
     val id: String,
     val accountId: String,
@@ -36,6 +39,7 @@ data class MailboxesFolderRow(
     val isGlacier: Boolean get() = kind == FolderKind.Glacier
 }
 
+@Serializable
 data class MailboxesAccountSection(
     val id: String,
     val name: String,
@@ -47,6 +51,7 @@ data class MailboxesAccountSection(
     val collapseKey: String get() = MailboxesSupport.accountKey(id)
 }
 
+@Serializable
 data class MailboxesUnifiedRow(
     val id: String,
     val name: String,

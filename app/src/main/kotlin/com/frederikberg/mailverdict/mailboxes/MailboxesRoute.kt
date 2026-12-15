@@ -16,6 +16,7 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesStore
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
+import com.frederikberg.mailverdict.maillist.mailArea
 import kotlinx.coroutines.launch
 
 private fun MailboxesFolderRow.target() = FolderTarget(accountId, id, displayName, totalCount)
@@ -41,7 +42,12 @@ fun MailboxesRoute(
 ) {
     val store =
         remember(connection) {
-            MailboxesStore(connection.api, graph.appScope, graph.preferences).also {
+            MailboxesStore(
+                connection.api,
+                graph.appScope,
+                graph.preferences,
+                cache = graph.mailArea(connection).cache,
+            ).also {
                 it.follow(connection.liveEventHub.events, connection.liveEventHub.pathRestored)
             }
         }

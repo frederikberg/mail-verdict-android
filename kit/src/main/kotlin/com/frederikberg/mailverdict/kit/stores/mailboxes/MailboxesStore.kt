@@ -7,6 +7,8 @@ import com.frederikberg.mailverdict.kit.api.getSyncStatus
 import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.api.listOutbox
 import com.frederikberg.mailverdict.kit.api.listUnifiedFolders
+import com.frederikberg.mailverdict.kit.cache.NoOfflineCache
+import com.frederikberg.mailverdict.kit.cache.OfflineCache
 import com.frederikberg.mailverdict.kit.format.folderDisplayName
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -29,13 +31,16 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Everything the overview needs: the unified views and one collapsible section per account with its
  * folders and counts, plus the banner for mail that could not be sent. It reads the whole picture on
- * [load] and then, as live events arrive, only what each event can have changed.
+ * [load] and then, as live events arrive, only what each event can have changed. Each full read is
+ * saved to [cache]; when the server cannot be reached and nothing is on screen, that copy is shown
+ * under the error, so the saved lists stay reachable.
  */
 class MailboxesStore(
     private val api: ApiClient,
     private val scope: CoroutineScope,
     private val collapse: CollapseStore = InMemoryCollapseStore(),
     private val syncPollIntervalMs: Long = SYNC_POLL_INTERVAL_MS,
+    private val cache: OfflineCache = NoOfflineCache,
 ) {
     private val _state = MutableStateFlow(MailboxesState(collapsedKeys = collapse.collapsedKeys()))
     val state: StateFlow<MailboxesState> = _state.asStateFlow()
@@ -183,12 +188,26 @@ class MailboxesStore(
                     deadOutboxBanner = dead?.let { rows -> deadBanner(rows.map { r -> r.accountId }, names) },
                 )
             }
+            if (accounts.isNotEmpty()) cache.saveMailboxes(_state.value.unifiedRows, _state.value.accountSections)
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
             _state.update { it.copy(loadError = e.userMessage) }
+            if (e is ApiError.Transport) showSaved()
         }
         _state.update { it.copy(isLoading = false) }
+    }
+
+    /** The overview as last saved, whatever its age: an old one still leads to the lists saved for reading offline. */
+    private suspend fun showSaved() {
+        val saved = cache.mailboxes() ?: return
+        _state.update {
+            if (it.unifiedRows.isNotEmpty() || it.accountSections.isNotEmpty()) {
+                it
+            } else {
+                it.copy(unifiedRows = saved.unifiedRows, accountSections = saved.accountSections)
+            }
+        }
     }
 
     private fun accountNames(accounts: List<AccountResponse>): (String) -> String? =

@@ -51,7 +51,9 @@ data class AssistantSetupUnavailable(
 
 /**
  * `GET /assistant`: what the app needs before it shows the assistant at all. [provider] names the company
- * the person's words and mail go to, for the notice shown before the first chat.
+ * the person's words and mail go to, for the notice shown before the first chat; [providerNoticePending]
+ * is the server's answer to whether that notice is due (the person has not acknowledged this provider), always false
+ * while [provider] is null.
  */
 @Serializable
 data class AssistantState(
@@ -61,6 +63,7 @@ data class AssistantState(
     @SerialName("max_attachment_bytes") val maxAttachmentBytes: Long,
     @SerialName("own_key") val ownKey: AssistantKeyStatus,
     val provider: String? = null,
+    @SerialName("provider_notice_pending") val providerNoticePending: Boolean,
     @SerialName("setup_unavailable") val setupUnavailable: AssistantSetupUnavailable? = null,
     @SerialName("unavailable_reason") val unavailableReason: AssistantUnavailableReason? = null,
     @SerialName("waiting_chats") val waitingChats: Int,

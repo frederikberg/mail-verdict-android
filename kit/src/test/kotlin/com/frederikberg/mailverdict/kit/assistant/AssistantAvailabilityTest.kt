@@ -25,6 +25,7 @@ class AssistantAvailabilityTest {
         available = available,
         maxAttachmentBytes = 1,
         ownKey = AssistantKeyStatus(configured = false, applies = true),
+        providerNoticePending = false,
         setupUnavailable = setupUnavailable,
         waitingChats = 0,
         webLookup = false,

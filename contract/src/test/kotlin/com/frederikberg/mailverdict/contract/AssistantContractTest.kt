@@ -256,7 +256,8 @@ class AssistantContractTest {
                 AssistantState.serializer(),
                 """{"allowance":{"exhausted":false,"limited":false,"resets_at":"2026-12-31T00:00:00+00:00",""" +
                     """"used_fraction":0.1,"used_eur":0.42},"attachment_content_types":[],"available":true,""" +
-                    """"max_attachment_bytes":1,"waiting_chats":0,"web_lookup":false,""" +
+                    """"max_attachment_bytes":1,"waiting_chats":0,"web_lookup":false,"provider":"OpenAI",""" +
+                    """"provider_notice_pending":true,""" +
                     """"own_key":{"configured":true,"applies":true,"hint":"a1b2","used_eur":null},""" +
                     """"setup_unavailable":{"reason":"no_encryption_key","text":"Set it"}}""",
             )
@@ -268,6 +269,7 @@ class AssistantContractTest {
             )
 
         assertEquals("Set it", state.setupUnavailable?.text)
+        assertTrue(state.providerNoticePending)
         assertEquals("a1b2", state.ownKey.hint)
         assertEquals(0.42, state.allowance.usedEur!!, 0.0)
         assertEquals("2026-12-11T09:00:20+00:00", row.undoUntil)
