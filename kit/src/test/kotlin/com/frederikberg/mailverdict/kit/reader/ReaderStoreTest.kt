@@ -365,7 +365,7 @@ class ReaderStoreTest {
             val store = store(backend)
             val loading = scope.launch { store.load() }
             withTimeout(5_000) {
-                while (store.state.value.phase != ReaderPhase.Loaded) kotlinx.coroutines.delay(5)
+                while (store.actionContext("m2") == null) kotlinx.coroutines.delay(5)
             }
             assertFalse(store.actionContext("m2")!!.isInJunk)
             backend.rolesGate!!.complete(Unit)
