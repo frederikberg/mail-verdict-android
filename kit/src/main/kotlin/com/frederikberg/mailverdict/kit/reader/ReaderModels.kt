@@ -79,6 +79,8 @@ data class ReaderState(
     val savedCopyAtMs: Long? = null,
     /** A one-off message (an attachment that would not download); cleared by [ReaderStore.dismissNotice]. */
     val notice: String? = null,
+    /** Special-use role by folder id; part of the state so a menu built from it follows when the roles arrive after the page. */
+    val folderRoles: Map<String, String?> = emptyMap(),
 )
 
 object ReaderMessages {

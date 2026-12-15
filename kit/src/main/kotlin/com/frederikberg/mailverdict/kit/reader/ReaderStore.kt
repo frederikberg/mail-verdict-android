@@ -129,7 +129,6 @@ class ReaderStore(
     private var readAt = 0
     private var imagesLoaded: Set<String> = emptySet()
     private var explicitlyUnreadId: String? = null
-    private var folderRoles: Map<String, String?> = emptyMap()
     private var settled = settled
     private var loadedFromServer: ThreadResponse? = null
 
@@ -253,7 +252,8 @@ class ReaderStore(
 
     private suspend fun loadFolderRoles(response: ThreadResponse) {
         val accountId = response.messages.firstOrNull()?.accountId ?: return
-        runCatching { backend.folderRoles(accountId) }.getOrNull()?.let { synchronized(lock) { folderRoles = it } }
+        val roles = runCatching { backend.folderRoles(accountId) }.getOrNull() ?: return
+        _state.update { it.copy(folderRoles = roles) }
     }
 
     private fun markRead(response: ThreadResponse) {
@@ -282,7 +282,7 @@ class ReaderStore(
     /** What the menu offers for [messageId]. */
     fun actionContext(messageId: String): ActionContext? {
         val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return null
-        val roles = synchronized(lock) { folderRoles }
+        val roles = _state.value.folderRoles
         return ActionContext(
             isRead = !message.isUnread,
             isStarred = message.isFlagged,
