@@ -1,0 +1,56 @@
+name: Warm Gradle cache
+
+# Pull-request runs only restore the Gradle cache, and a pull_request run may read only what the
+# default branch wrote. CI runs on pull requests alone, so nothing ever writes it: every PR would
+# download its dependencies from the repositories. This workflow builds on `main` when the
+# dependency inputs change, and weekly, so the cache exists and does not expire (entries last
+# 7 days without a hit).
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'gradle/**'
+      - 'build.gradle.kts'
+      - '*/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradlew'
+      - 'tooling/gradle-retry.sh'
+      - '.github/workflows/warm-cache.yml'
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  warm:
+    name: Warm cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v4
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Resolves every configuration the CI build resolves (compile, test runtime, lint models)
+      # without running tests: the same downloads, none of the waiting.
+      - name: Resolve dependencies
+        run: >
+          tooling/gradle-retry.sh ./gradlew --console=plain
+          :contract:testClasses
+          :kit:testClasses
+          :app:compileDebugUnitTestKotlin
+          :app:generateDebugUnitTestLintModel
+          :app:assembleDebug

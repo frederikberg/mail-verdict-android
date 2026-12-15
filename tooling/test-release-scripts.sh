@@ -111,6 +111,37 @@ else
 fi
 expect fail "play notes, unknown version" play play 9.9.9
 
+# The Gradle retry wrapper: a failed download is run again, any other failure is not, and the wrapper
+# gives up after three attempts.
+retry() { GRADLE_RETRY_PAUSE_S=0 "$here/gradle-retry.sh" "$@"; }
+flaky="$tmp/flaky.sh"
+cat > "$flaky" << 'SH'
+#!/usr/bin/env bash
+# <counter file> <message> <succeed on this attempt>
+n=$(( $(cat "$1" 2>/dev/null || echo 0) + 1 ))
+echo "$n" > "$1"
+if [ "$n" -ge "$3" ]; then exit 0; fi
+echo "$2" >&2
+exit 1
+SH
+chmod +x "$flaky"
+expect pass "retry, a 429 from the repository is run again" retry "$flaky" "$tmp/c1" "Received status code 429 from server: Too Many Requests" 2
+expect pass "retry, a plugin not found is run again" retry "$flaky" "$tmp/c2" "Plugin [id: 'x'] was not found in any of the following sources" 3
+expect fail "retry, a test failure is not run again" retry "$flaky" "$tmp/c3" "SomeTest > aCase FAILED" 2
+if [ "$(cat "$tmp/c3")" != 1 ]; then
+    echo "FAIL retry ran a test failure again"
+    failures=$((failures + 1))
+else
+    echo "ok   retry stops at the first failure that is not a download"
+fi
+expect fail "retry, a download that keeps failing ends after three attempts" retry "$flaky" "$tmp/c4" "Received status code 429 from server" 9
+if [ "$(cat "$tmp/c4")" != 3 ]; then
+    echo "FAIL retry did not stop after three attempts"
+    failures=$((failures + 1))
+else
+    echo "ok   retry makes three attempts at most"
+fi
+
 if [ "$failures" -gt 0 ]; then
     echo "$failures check(s) failed" >&2
     exit 1
