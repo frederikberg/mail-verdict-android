@@ -89,7 +89,6 @@ class AssistantChatsCallbacks(
 fun AssistantChatsScreen(
     state: AssistantChatsState,
     /** Null until read, so the notice never flashes for someone who has seen it. */
-    providerNoticeAcknowledged: Boolean?,
     callbacks: AssistantChatsCallbacks,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
@@ -180,8 +179,9 @@ fun AssistantChatsScreen(
                     }
                 }
             }
-            if (assistant != null && providerNoticeAcknowledged == false) {
-                item(key = "provider-notice") { ProviderNotice(assistant, callbacks.onAcknowledgeNotice) }
+            val noticeProvider = assistant?.provider?.takeIf { assistant.providerNoticePending }
+            if (noticeProvider != null) {
+                item(key = "provider-notice") { ProviderNotice(noticeProvider, callbacks.onAcknowledgeNotice) }
             }
             if (assistant != null) {
                 unavailableLine(assistant)?.let { line ->
@@ -221,14 +221,13 @@ fun AssistantChatsScreen(
 
 @Composable
 private fun ProviderNotice(
-    assistant: AssistantState,
+    provider: String,
     onOk: () -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
-                assistant.provider?.let { stringResource(R.string.assistant_provider_notice, it) }
-                    ?: stringResource(R.string.assistant_provider_notice_unnamed),
+                stringResource(R.string.assistant_provider_notice, provider),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSecondaryContainer,
             )

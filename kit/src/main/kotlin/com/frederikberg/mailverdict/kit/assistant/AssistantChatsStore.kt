@@ -9,6 +9,7 @@ import com.frederikberg.mailverdict.kit.api.getAssistantState
 import com.frederikberg.mailverdict.kit.api.listAssistantChats
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.LiveEvent
+import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CancellationException
@@ -124,7 +125,19 @@ class AssistantChatsStore(
         }
 
     fun follow(events: Flow<List<LiveEvent>>) {
-        scope.launch { events.collect { apply(AssistantBatch.of(it)) } }
+        scope.launch {
+            events.collect { batch ->
+                apply(AssistantBatch.of(batch))
+                // The acknowledged provider is a setting: another device's OK turns the notice off here too.
+                val settings =
+                    batch.any {
+                        val invalidation = it.invalidation
+                        invalidation is LiveInvalidation.SettingsChanged &&
+                            invalidation.category in setOf(null, "assistant")
+                    }
+                if (settings && _state.value.hasLoaded) refreshState()
+            }
+        }
     }
 
     internal suspend fun apply(batch: AssistantBatch) {

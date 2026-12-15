@@ -5,6 +5,10 @@ import com.frederikberg.mailverdict.contract.ThreadResponse
 import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.maillist.message
 import com.frederikberg.mailverdict.kit.maillist.rows
+import com.frederikberg.mailverdict.kit.stores.mailboxes.AccountConnectionState
+import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesAccountSection
+import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
+import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
@@ -52,6 +56,31 @@ class FileOfflineCacheTest {
             assertEquals(rows(30 downTo 1).map { it.id }, saved.rows.map { it.id })
             assertTrue(saved.hasOlder)
             assertEquals(1_000L, saved.savedAtMs)
+        }
+
+    @Test
+    fun aSavedOverviewComesBackWholeAndGoesWithTheCache() =
+        runBlocking {
+            val cache = cache()
+            val unified = listOf(MailboxesUnifiedRow("u1", "Inboxes", "📥", 4, 20, listOf("🏠")))
+            val sections =
+                listOf(
+                    MailboxesAccountSection(
+                        "a1",
+                        "Private",
+                        "🏠",
+                        AccountConnectionState.Retrying,
+                        "slow",
+                        listOf(MailboxesFolderRow("f1", "a1", "Inbox", "inbox", 4, 20)),
+                    ),
+                )
+            assertNull(cache.mailboxes())
+            cache.saveMailboxes(unified, sections)
+            val saved = cache.mailboxes()!!
+            assertEquals(unified, saved.unifiedRows)
+            assertEquals(sections, saved.accountSections)
+            cache.clear()
+            assertNull(cache.mailboxes())
         }
 
     @Test

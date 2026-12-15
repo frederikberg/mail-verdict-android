@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.contract.ChatSummary
-import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsStore
+import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.launch
 
@@ -27,13 +27,10 @@ fun AssistantChatsRoute(
     val store = remember(connection) { graph.assistantChatsStore(connection) }
     val settings = remember(connection) { graph.assistantSettingsStore(connection) }
     val state by store.state.collectAsState()
-    val settingsState by settings.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(store) { store.load() }
-    LaunchedEffect(settings) { settings.load() }
     AssistantChatsScreen(
         state = state,
-        providerNoticeAcknowledged = settingsState.providerNoticeAcknowledged,
         callbacks =
             AssistantChatsCallbacks(
                 onBack = onBack,
@@ -44,7 +41,17 @@ fun AssistantChatsRoute(
                 onDescribeRule = onDescribeRule,
                 onOpenSettings = onOpenSettings,
                 onAcknowledgeNotice = {
-                    scope.launch { settings.set(AssistantSettingsStore.PROVIDER_NOTICE_ACKNOWLEDGED, true) }
+                    val provider = state.assistant?.provider
+                    if (provider != null) {
+                        scope.launch {
+                            if (settings.acknowledgeProvider(
+                                    provider,
+                                ) is WriteOutcome.Done
+                            ) {
+                                store.refreshState()
+                            }
+                        }
+                    }
                 },
                 onLoadMore = { scope.launch { store.loadMore() } },
             ),

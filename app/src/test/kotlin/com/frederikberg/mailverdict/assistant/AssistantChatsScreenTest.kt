@@ -42,14 +42,18 @@ class AssistantChatsScreenTest {
             ).chats
 
     private fun show(
-        state: AssistantChatsState = AssistantChatsState(assistant = assistant, chats = chats, hasLoaded = true),
-        noticeAcknowledged: Boolean? = true,
+        noticePending: Boolean = false,
+        state: AssistantChatsState =
+            AssistantChatsState(
+                assistant = assistant.copy(providerNoticePending = noticePending),
+                chats = chats,
+                hasLoaded = true,
+            ),
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
                 AssistantChatsScreen(
                     state = state,
-                    providerNoticeAcknowledged = noticeAcknowledged,
                     callbacks =
                         AssistantChatsCallbacks(
                             onBack = {},
@@ -69,7 +73,7 @@ class AssistantChatsScreenTest {
 
     @Test
     fun aWaitingChatIsMarkedAndOpens() {
-        show(noticeAcknowledged = false)
+        show(noticePending = true)
         compose.onNodeWithText("● Waiting for you").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/assistant_chats.png")
 
@@ -82,10 +86,11 @@ class AssistantChatsScreenTest {
     @Test
     fun anAssistantThatCannotAnswerSaysWhyAndOffersNoNewChat() {
         show(
-            AssistantChatsState(
-                assistant = assistant.copy(available = false, unavailableReason = null),
-                hasLoaded = true,
-            ),
+            state =
+                AssistantChatsState(
+                    assistant = assistant.copy(available = false, unavailableReason = null),
+                    hasLoaded = true,
+                ),
         )
         compose.onNodeWithTag(AssistantChatsTags.UNAVAILABLE).assertIsDisplayed()
         compose.onNodeWithTag(AssistantChatsTags.NEW).assertDoesNotExist()

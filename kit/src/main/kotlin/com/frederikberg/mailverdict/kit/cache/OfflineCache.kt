@@ -4,6 +4,8 @@ import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.MessageSummary
 import com.frederikberg.mailverdict.contract.ThreadResponse
 import com.frederikberg.mailverdict.kit.maillist.ListScope
+import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesAccountSection
+import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,6 +38,13 @@ data class SavedConversation(
     val savedAtMs: Long,
 )
 
+/** The overview as it was last read: the unified views and the account sections with their folders. */
+data class SavedMailboxes(
+    val unifiedRows: List<MailboxesUnifiedRow>,
+    val accountSections: List<MailboxesAccountSection>,
+    val savedAtMs: Long,
+)
+
 /** An inline image a saved conversation showed. */
 class SavedResource(
     val data: ByteArray,
@@ -62,6 +71,13 @@ interface OfflineCache {
     )
 
     suspend fun conversation(openedMessageId: String): SavedConversation?
+
+    suspend fun saveMailboxes(
+        unifiedRows: List<MailboxesUnifiedRow>,
+        accountSections: List<MailboxesAccountSection>,
+    )
+
+    suspend fun mailboxes(): SavedMailboxes?
 
     suspend fun saveResource(
         key: String,
@@ -91,6 +107,13 @@ object NoOfflineCache : OfflineCache {
     ) = Unit
 
     override suspend fun conversation(openedMessageId: String): SavedConversation? = null
+
+    override suspend fun saveMailboxes(
+        unifiedRows: List<MailboxesUnifiedRow>,
+        accountSections: List<MailboxesAccountSection>,
+    ) = Unit
+
+    override suspend fun mailboxes(): SavedMailboxes? = null
 
     override suspend fun saveResource(
         key: String,
@@ -139,10 +162,19 @@ class FileOfflineCache(
         val thread: ThreadResponse,
     )
 
+    @Serializable
+    private class MailboxesFile(
+        val version: Int,
+        val savedAtMs: Long,
+        val unifiedRows: List<MailboxesUnifiedRow>,
+        val accountSections: List<MailboxesAccountSection>,
+    )
+
     private val lock = Mutex()
     private val lists = File(directory, "lists")
     private val conversations = File(directory, "conversations")
     private val resources = File(directory, "resources")
+    private val mailboxesFile = File(directory, "mailboxes.json")
 
     override suspend fun saveList(
         key: OfflineListKey,
@@ -187,6 +219,23 @@ class FileOfflineCache(
                     ?.let {
                         SavedConversation(it.thread, it.savedAtMs)
                     }
+            }
+        }
+
+    override suspend fun saveMailboxes(
+        unifiedRows: List<MailboxesUnifiedRow>,
+        accountSections: List<MailboxesAccountSection>,
+    ) = io {
+        val file = MailboxesFile(VERSION, nowMs(), unifiedRows, accountSections)
+        write(mailboxesFile, ContractJson.encodeToString(MailboxesFile.serializer(), file).toByteArray())
+    }
+
+    override suspend fun mailboxes(): SavedMailboxes? =
+        io {
+            readJson(mailboxesFile) { text ->
+                ContractJson.decodeFromString(MailboxesFile.serializer(), text).takeIf { it.version == VERSION }?.let {
+                    SavedMailboxes(it.unifiedRows, it.accountSections, it.savedAtMs)
+                }
             }
         }
 
