@@ -103,8 +103,6 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
 - Find in message highlights a match in an HTML message but does not scroll to it; plain-text messages
   scroll to the match.
 - Orders & Tickets cannot move a mail to another order or merge two orders.
-- A phone using a UnifiedPush helper app keeps a notification of mail read elsewhere until the app is
-  opened: the server withdraws those through Google's push service only.
 - The app is not in Google Play.
 
 ## Docs

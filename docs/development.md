@@ -256,8 +256,9 @@ Google's push service (`NativePushController`, `:kit`, `push/`) is the registrat
   dismissed, and `resolved` ids inside an alert withdraw theirs directly.
 - The app also withdraws stale banners itself: `withdrawOnAlertChanges` runs the same lookup whenever
   the live stream reports an alert change or a resync while signed in, and `MainActivity.onStart` runs
-  it each time the app comes to the front. A phone on the helper-app path (Web Push) gets only these
-  triggers, because the server sends it no background push and no resolved ids.
+  it each time the app comes to the front. A phone on the helper-app path (Web Push) registers with
+  `read_sync`, so the server also sends it a `read-sync` message, `{"type": "read-sync", "resolved":
+  [alert ids]}`, which withdraws the named notifications and shows nothing.
 - Google's service starts only when notifications are turned on (`firebase_messaging_auto_init_enabled`
   is off in the manifest), so a phone that never does contacts nobody.
 
