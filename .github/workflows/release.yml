@@ -86,7 +86,7 @@ jobs:
         env:
           RELEASE_KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
-        run: ./gradlew --console=plain --no-configuration-cache :app:assembleRelease :app:bundleRelease
+        run: tooling/gradle-retry.sh ./gradlew --console=plain --no-configuration-cache :app:assembleRelease :app:bundleRelease
 
       - name: Check the APK
         run: |
