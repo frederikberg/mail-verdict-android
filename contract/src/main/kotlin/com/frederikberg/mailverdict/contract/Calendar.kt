@@ -126,11 +126,30 @@ data class OwnReplyOut(
     @SerialName("updated_at") val updatedAt: String,
 )
 
-/** One display alarm: exactly one of [offsetMinutes] (negative is before the start) and [at] is set. */
+/**
+ * One display alarm: exactly one of [offsetMinutes] (negative is before the start) and [at] is set. On a
+ * read, [id] names this firing of this occurrence (the key plus `@` and [firesAt] in UTC), the name a
+ * reminder notification carries; both are null on an absolute reminder of every occurrence but the one it
+ * belongs to, and on a series answered as a whole (a create's or a whole-series write's answer). A write
+ * that sends them back is accepted and they are ignored.
+ */
 @Serializable
 data class EventReminder(
     @SerialName("offset_minutes") val offsetMinutes: Int? = null,
     val at: String? = null,
+    val id: String? = null,
+    @SerialName("fires_at") val firesAt: String? = null,
+)
+
+/** Another event an undecided invitation overlaps: busy, timed, not declined or cancelled, in a shown calendar. */
+@Serializable
+data class EventOverlapOut(
+    @SerialName("object_id") val objectId: String,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+    val summary: String,
+    val start: String,
+    val end: String,
+    @SerialName("calendar_id") val calendarId: String,
 )
 
 /** One event: the master, or one named occurrence ([recurrenceId] set). */
@@ -163,6 +182,21 @@ data class EventInstanceOut(
     @SerialName("read_only") val readOnly: Boolean,
     val reminders: List<EventReminder> = emptyList(),
     val transparency: String,
+    /** The event's own link, only ever http or https. */
+    val url: String? = null,
+    /** Whether this occurrence reminds the person at all, as the server's reminder alerts decide it. */
+    val reminds: Boolean = false,
+    /**
+     * Up to three events this one overlaps, while the person's own answer is undecided (no answer yet, or
+     * tentative); null otherwise.
+     */
+    val overlaps: List<EventOverlapOut>? = null,
+)
+
+/** `GET /calendar/invitations/count`: what waits for the person and is neither set aside nor from mail marked as spam. */
+@Serializable
+data class InvitationCountResponse(
+    val count: Int,
 )
 
 /** `GET /calendar/invitations/{message_id}`: the parsed invitation and what the intake did with it. */
@@ -233,6 +267,11 @@ data class CalendarResponse(
     @SerialName("default_reminder_minutes") val defaultReminderMinutes: Int? = null,
     @SerialName("reminders_enabled") val remindersEnabled: Boolean? = null,
     @SerialName("resolved_default_reminder_minutes") val resolvedDefaultReminderMinutes: Int? = null,
+    /**
+     * Whether this calendar's events remind the person at all, on every device. The server always sends
+     * it; null only in a copy saved from an older server, where nothing is decided in its place.
+     */
+    @SerialName("notify_reminders") val notifyReminders: Boolean? = null,
 )
 
 /**
@@ -274,6 +313,10 @@ data class EventCreateRequest(
     val reminders: List<EventReminder>? = null,
     /** `opaque` or `transparent`. */
     val transparency: String? = null,
+    /** An http or https link of the event's own. */
+    val url: String? = null,
+    /** The mail the event is made from, shown on its page. */
+    @SerialName("source_message_id") val sourceMessageId: String? = null,
 )
 
 /**
@@ -298,6 +341,8 @@ data class EventUpdateRequest(
     val reminders: List<EventReminder>? = null,
     /** `opaque` or `transparent`. */
     val transparency: String? = null,
+    /** An http or https link; an empty one removes it. */
+    val url: String? = null,
 )
 
 /** The optional body of `DELETE /calendar/events/{object_id}`; none deletes the whole event or series. */
@@ -316,10 +361,10 @@ data class CalendarCreateRequest(
 )
 
 /**
- * `PATCH /calendars/{id}`: a field left out stays as it is. The four that fall back to an inherited
+ * `PATCH /calendars/{id}`: a field left out stays as it is. The five that fall back to an inherited
  * value when cleared are [JsonElement]s, because the server reads a clear only from an explicit `null`:
  * left out (Kotlin null), cleared ([JsonNull]) and set are three values, built by [color], [identity],
- * [reminderMinutes] and [remindersOn]. [intake] is `none`, `import` or `import_and_link`.
+ * [reminderMinutes], [remindersOn] and [notify]. [intake] is `none`, `import` or `import_and_link`.
  */
 @Serializable
 data class CalendarUpdateRequest(
@@ -331,6 +376,7 @@ data class CalendarUpdateRequest(
     val intake: String? = null,
     @SerialName("default_reminder_minutes") val defaultReminderMinutes: JsonElement? = null,
     @SerialName("reminders_enabled") val remindersEnabled: JsonElement? = null,
+    @SerialName("notify_reminders") val notifyReminders: JsonElement? = null,
 ) {
     companion object {
         /** A colour to set, or `null` to go back to the server's own. */
@@ -344,6 +390,9 @@ data class CalendarUpdateRequest(
 
         /** Reminders on or off for this calendar, or `null` to follow the person's own default. */
         fun remindersOn(value: Boolean?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+
+        /** Whether this calendar's events remind the person, or `null` for the server's default (off for a read-only calendar). */
+        fun notify(value: Boolean?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
     }
 }
 

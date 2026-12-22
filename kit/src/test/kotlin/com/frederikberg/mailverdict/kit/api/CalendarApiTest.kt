@@ -12,7 +12,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
-import java.time.YearMonth
+import java.time.LocalDate
 import java.time.ZoneId
 
 class CalendarApiTest {
@@ -22,16 +22,23 @@ class CalendarApiTest {
     @After
     fun stop() = server.close()
 
-    /** The month is the device zone's local month, so the zone goes with every list, and the chosen calendars as one list. */
+    /** The days are the device zone's local days, so the zone goes with every list, and the chosen calendars as one list. */
     @Test
-    fun anEventListAsksForTheMonthInTheDevicesZone() =
+    fun anEventListAsksForItsDaysInTheDevicesZone() =
         runBlocking {
             server.script("/api/calendar/events", TestServer.json("""{"events":[]}"""))
 
-            val answer = api.listEvents(YearMonth.of(2026, 3), ZoneId.of("Europe/Berlin"), listOf("a", "b"))
+            val answer =
+                api.listEvents(
+                    LocalDate.of(2026, 3, 1),
+                    LocalDate.of(2026, 6, 1),
+                    ZoneId.of("Europe/Berlin"),
+                    listOf("a", "b"),
+                )
 
             val url = server.requestsTo("/api/calendar/events").single().url
-            assertEquals("2026-03", url.queryParameter("month"))
+            assertEquals("2026-03-01", url.queryParameter("start"))
+            assertEquals("2026-06-01", url.queryParameter("end"))
             assertEquals("Europe/Berlin", url.queryParameter("tz"))
             assertEquals("a,b", url.queryParameter("calendars"))
             assertEquals(false, answer.truncated)
@@ -42,7 +49,7 @@ class CalendarApiTest {
         runBlocking {
             server.script("/api/calendar/events", TestServer.json("""{"events":[],"truncated":true}"""))
 
-            val answer = api.listEvents(YearMonth.of(2026, 3), ZoneId.of("UTC"))
+            val answer = api.listEvents(LocalDate.of(2026, 3, 1), LocalDate.of(2026, 4, 1), ZoneId.of("UTC"))
 
             assertNull(
                 server

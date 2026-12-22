@@ -108,6 +108,8 @@ class ContractTest {
             "OwnReplyOut" to OwnReplyOut.serializer(),
             "EventReminder" to EventReminder.serializer(),
             "EventInstanceOut" to EventInstanceOut.serializer(),
+            "EventOverlapOut" to EventOverlapOut.serializer(),
+            "InvitationCountResponse" to InvitationCountResponse.serializer(),
             "InvitationResponse" to InvitationResponse.serializer(),
             "RespondRequest" to RespondRequest.serializer(),
             "ImportInvitationRequest" to ImportInvitationRequest.serializer(),

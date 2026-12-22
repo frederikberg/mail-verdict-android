@@ -25,6 +25,7 @@ import com.frederikberg.mailverdict.kit.api.getContact
 import com.frederikberg.mailverdict.kit.api.getContactPhoto
 import com.frederikberg.mailverdict.kit.api.getDavAccount
 import com.frederikberg.mailverdict.kit.api.getEvent
+import com.frederikberg.mailverdict.kit.api.getInvitationCount
 import com.frederikberg.mailverdict.kit.api.listAddressbooks
 import com.frederikberg.mailverdict.kit.api.listCalendars
 import com.frederikberg.mailverdict.kit.api.listContactGroups
@@ -82,8 +83,10 @@ class CalendarContactFixturesTest {
             api.createCalendar(CalendarCreateRequest(EventFixtures.SERVER, "Climbing"))
             api.updateCalendar(calendar, CalendarUpdateRequest(isVisible = false))
             api.deleteCalendar(calendar, 42)
-            api.listEvents(YearMonth.now(), ZoneId.systemDefault())
+            val month = YearMonth.now()
+            api.listEvents(month.atDay(1), month.plusMonths(3).atDay(1), ZoneId.systemDefault())
             api.getEvent(event)
+            assertEquals(EventFixtures.OPEN_INVITATIONS, api.getInvitationCount())
             api.createEvent(EventCreateRequest(calendar, "Lunch", "2026-12-21T12:30:00", "2026-12-21T13:30:00"))
             api.updateEvent(event, EventUpdateRequest(summary = "Lunch"))
             api.deleteEvent(event)
@@ -127,7 +130,7 @@ class CalendarContactFixturesTest {
             val events =
                 api(
                     EventFixtures.routes(now, berlin) + ContactFixtures.routes(today),
-                ).listEvents(YearMonth.of(2026, 12), berlin).events
+                ).listEvents(LocalDate.of(2026, 12, 1), LocalDate.of(2027, 1, 1), berlin).events
             val byId = events.groupBy { it.objectId }
 
             fun start(id: String) = OffsetDateTime.parse(byId.getValue(id).first().dtstart).toInstant()
@@ -177,8 +180,11 @@ class CalendarContactFixturesTest {
             fun haircutDay(at: Instant) =
                 runBlocking {
                     api(EventFixtures.routes(at, berlin))
-                        .listEvents(YearMonth.from(at.atZone(berlin)), berlin)
-                        .events
+                        .listEvents(
+                            YearMonth.from(at.atZone(berlin)).atDay(1),
+                            YearMonth.from(at.atZone(berlin)).plusMonths(1).atDay(1),
+                            berlin,
+                        ).events
                         .first { it.objectId == EventFixtures.HAIRCUT }
                         .dtstart
                         .take(10)
@@ -188,14 +194,29 @@ class CalendarContactFixturesTest {
             assertEquals("2027-03-03", haircutDay(Instant.parse("2027-03-01T10:00:00Z")))
         }
 
-    /** The List runs 24 months each way, so each of those months has an answer; the one after has none. */
+    /** The List runs 24 months each way, so a span from each of those months has an answer; one after has none. */
     @Test
     fun everyMonthOfTheListsRangeIsAnswered() {
         val routes = EventFixtures.routes(now, berlin)
         for (offset in -24L..24L) {
             val month = YearMonth.from(today).plusMonths(offset)
-            assertTrue("$month", "GET /api/calendar/events?month=$month" in routes)
+            assertTrue("$month", "GET /api/calendar/events?start=${month.atDay(1)}" in routes)
         }
-        assertTrue("GET /api/calendar/events?month=${YearMonth.from(today).plusMonths(25)}" !in routes)
+        assertTrue("GET /api/calendar/events?start=${YearMonth.from(today).plusMonths(25).atDay(1)}" !in routes)
     }
+
+    /** The event page's pictures need what only the page shows: a link, the mail it came from, reminder names, overlaps. */
+    @Test
+    fun thePageEventsCarryWhatThePageShows() =
+        runBlocking {
+            val api = api(EventFixtures.routes(now, berlin, pageEvents = true))
+            val train = api.getEvent(EventFixtures.TRAIN)
+            assertEquals("https://www.ns.nl/en/journeyplanner", train.url)
+            assertEquals(EventFixtures.TRAIN_MAIL, train.sourceMessageId)
+            assertTrue(train.reminds && train.reminders.all { it.id != null && it.firesAt != null })
+            val planning = api.getEvent(EventFixtures.PLANNING)
+            assertEquals(listOf(EventFixtures.DENTIST), planning.overlaps?.map { it.objectId })
+            assertNull("only an undecided answer has overlaps", api.getEvent(EventFixtures.DESIGN_REVIEW).overlaps)
+            assertTrue(api.getEvent(EventFixtures.FAMILY_DINNER).let { it.isException && it.ownReply != null })
+        }
 }

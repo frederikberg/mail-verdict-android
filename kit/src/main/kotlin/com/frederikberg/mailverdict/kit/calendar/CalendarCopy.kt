@@ -29,6 +29,8 @@ data class SavedMonth(
 data class SavedDirectory(
     val calendars: List<CalendarResponse>,
     @SerialName("own_addresses") val ownAddresses: Set<String>,
+    /** Each mail identity's address by its id; empty in a copy saved before it was kept. */
+    @SerialName("identity_addresses") val identityAddresses: Map<String, String> = emptyMap(),
 )
 
 /** Everything the phone kept of the calendar. */

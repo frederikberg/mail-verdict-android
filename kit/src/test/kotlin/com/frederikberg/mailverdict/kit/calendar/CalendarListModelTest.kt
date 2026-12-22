@@ -223,7 +223,7 @@ class CalendarListModelTest {
     }
 
     @Test
-    fun theStripKnowsUpToThreeColoursADayAndCountsEachInvitationOnce() {
+    fun theStripKnowsUpToThreeColoursADay() {
         val state =
             state(
                 event("a", "2026-12-23T08:00:00Z", "2026-12-23T09:00:00Z", calendar = "c1"),
@@ -257,7 +257,6 @@ class CalendarListModelTest {
             )
 
         assertEquals(listOf("#111111", "#222222", "#333333"), model(state).dayColors[LocalDate.of(2026, 12, 23)])
-        assertEquals(1, model(state).openInvitations)
     }
 
     @Test

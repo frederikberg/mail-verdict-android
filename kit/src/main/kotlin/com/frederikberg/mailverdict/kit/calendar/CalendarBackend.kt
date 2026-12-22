@@ -6,6 +6,8 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.kit.api.createEvent
 import com.frederikberg.mailverdict.kit.api.getCalendarLinks
+import com.frederikberg.mailverdict.kit.api.getEvent
+import com.frederikberg.mailverdict.kit.api.getInvitationCount
 import com.frederikberg.mailverdict.kit.api.listCalendars
 import com.frederikberg.mailverdict.kit.api.listEvents
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -19,9 +21,8 @@ import java.time.ZoneId
 /** What the calendar store reads from and writes to: the server, or a stand-in in tests. */
 interface CalendarBackend {
     /**
-     * The events of each of [months], read as the phone's [zone] sees them, all or nothing. Reading by
-     * month is what the server offers today; a route for any span of days answers the same question in
-     * one request and replaces the body of [ApiCalendarBackend.months], nothing else.
+     * The events of each of [months], read as the phone's [zone] sees them, all or nothing. A month the
+     * server could not finish is [EventListResponse.truncated].
      */
     suspend fun months(
         months: List<YearMonth>,
@@ -30,8 +31,20 @@ interface CalendarBackend {
 
     suspend fun calendars(): List<CalendarResponse>
 
-    /** The person's own addresses, lower-cased: an event organized from one of them is theirs. */
-    suspend fun ownAddresses(): Set<String>
+    /**
+     * Each of the person's mail identities by id, with its address lower-cased: an event organized from one
+     * of them is theirs, and a calendar answers invitations as the address of its identity.
+     */
+    suspend fun identityAddresses(): Map<String, String>
+
+    /** One event, or one occurrence of a series, as the server holds it now; 404 when it is gone. */
+    suspend fun event(
+        key: EventKey,
+        zone: ZoneId,
+    ): EventInstanceOut
+
+    /** How many things wait for the person, as the invitations line shows it. */
+    suspend fun invitationCount(): Int
 
     /** Creates an event; the server answers a [EventCreateRequest.uid] it already holds with that event. */
     suspend fun create(request: EventCreateRequest): EventInstanceOut
@@ -54,22 +67,40 @@ data class CalendarChanges(
 class ApiCalendarBackend(
     private val api: ApiClient,
 ) : CalendarBackend {
+    /**
+     * One request per run of months ([CalendarRanges.runs]), split back into months. The server cannot
+     * say which part of an unfinished request is incomplete, so every month of it is marked truncated.
+     */
     override suspend fun months(
         months: List<YearMonth>,
         zone: ZoneId,
     ): Map<YearMonth, EventListResponse> =
         coroutineScope {
-            months.map { month -> async { month to api.listEvents(month, zone) } }.awaitAll().toMap()
+            CalendarRanges
+                .runs(months)
+                .map { run ->
+                    async {
+                        val (start, end) = CalendarRanges.span(run)
+                        val answer = api.listEvents(start, end, zone)
+                        CalendarRanges.split(answer.events, run, zone).mapValues { (_, events) ->
+                            EventListResponse(events, answer.truncated)
+                        }
+                    }
+                }.awaitAll()
+                .fold(emptyMap()) { all, part -> all + part }
         }
 
     override suspend fun calendars(): List<CalendarResponse> = api.listCalendars()
 
-    override suspend fun ownAddresses(): Set<String> =
-        api
-            .getCalendarLinks()
-            .rows
-            .map { it.identityAddress.lowercase() }
-            .toSet()
+    override suspend fun identityAddresses(): Map<String, String> =
+        api.getCalendarLinks().rows.associate { it.identityId to it.identityAddress.lowercase() }
+
+    override suspend fun event(
+        key: EventKey,
+        zone: ZoneId,
+    ): EventInstanceOut = api.getEvent(key.objectId, key.recurrenceId, zone)
+
+    override suspend fun invitationCount(): Int = api.getInvitationCount()
 
     override suspend fun create(request: EventCreateRequest): EventInstanceOut = api.createEvent(request)
 

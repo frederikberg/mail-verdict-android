@@ -69,13 +69,28 @@ data class CalendarState(
     /** Null until read once, from the server or the copy. */
     val calendars: List<CalendarResponse>? = null,
     val ownAddresses: Set<String> = emptySet(),
+    /** Each of the person's mail identities by id, its address lower-cased. */
+    val identityAddresses: Map<String, String> = emptyMap(),
     val queue: List<QueuedCreate> = emptyList(),
     val viewport: CalendarViewport? = null,
     val online: Boolean = true,
+    /** How many things wait for the person, as the server counts them; null until it has answered. */
+    val invitations: Int? = null,
+    /** Declined events are drawn too, struck through, for as long as this store lives. */
+    val showDeclined: Boolean = false,
 ) {
     val loadedMonths: Set<YearMonth> get() = months.filterValues { it is MonthStatus.Loaded }.keys
 
     fun status(month: YearMonth): MonthStatus? = months[month]
+
+    /** The event under [key] in the known months, as the server last answered it. */
+    fun event(key: EventKey): EventInstanceOut? =
+        events.values.firstNotNullOfOrNull { month -> month.firstOrNull { EventKey.of(it) == key } }
+
+    fun calendar(id: String): CalendarResponse? = calendars?.firstOrNull { it.id == id }
+
+    /** The address [calendarId] answers invitations as: its identity's; null when none is linked. */
+    fun answerAddress(calendarId: String): String? = calendar(calendarId)?.identityId?.let(identityAddresses::get)
 }
 
 /**
@@ -118,6 +133,7 @@ class CalendarStore(
     suspend fun open() {
         restore()
         readDirectory()
+        readInvitations()
         val around = state.value.window.rangeOf(YearMonth.from(state.value.selectedDay))
         read(around, force = true)
         // Offline, the current month and the two after it are always on the phone.
@@ -173,6 +189,7 @@ class CalendarStore(
     fun refresh() {
         scope.launch {
             readDirectory()
+            readInvitations()
             read(_state.value.loadedMonths.toList(), force = true)
             drain()
         }
@@ -191,6 +208,41 @@ class CalendarStore(
 
     fun saveViewport(viewport: CalendarViewport?) {
         _state.update { it.copy(viewport = viewport) }
+    }
+
+    /** Draws declined events too, struck through, from now on. */
+    fun showDeclined() {
+        _state.update { it.copy(showDeclined = true) }
+    }
+
+    /**
+     * The server's copy of one event, read on its own: it replaces the copy in every known month and goes
+     * into each known month it touches now, so the List shows what the event's page shows. The same copy
+     * again changes nothing.
+     */
+    suspend fun take(event: EventInstanceOut) {
+        val key = EventKey.of(event)
+        var touched = emptySet<YearMonth>()
+        _state.update { state ->
+            val holding = monthsHolding(state, key)
+            val belongs = monthsOf(event) intersect state.loadedMonths
+            val same =
+                holding == belongs &&
+                    holding.all { month -> state.events[month].orEmpty().all { EventKey.of(it) != key || it == event } }
+            touched = if (same) emptySet() else holding + belongs
+            if (same) state else state.copy(events = state.events + merged(state, listOf(event), emptySet()))
+        }
+        saveMonths(touched)
+    }
+
+    /** The server no longer has the event under [key]: it leaves every known month. */
+    suspend fun forget(key: EventKey) {
+        var touched = emptySet<YearMonth>()
+        _state.update { state ->
+            touched = monthsHolding(state, key)
+            if (touched.isEmpty()) state else state.copy(events = state.events + merged(state, emptyList(), setOf(key)))
+        }
+        saveMonths(touched)
     }
 
     /**
@@ -266,6 +318,12 @@ class CalendarStore(
                     events = state.events + unknown.mapValues { it.value.events },
                     calendars = state.calendars ?: saved.directory?.calendars,
                     ownAddresses = state.ownAddresses.ifEmpty { saved.directory?.ownAddresses.orEmpty() },
+                    identityAddresses =
+                        state.identityAddresses.ifEmpty {
+                            saved.directory
+                                ?.identityAddresses
+                                .orEmpty()
+                        },
                     queue = saved.queue + state.queue.filter { entry -> saved.queue.none { it.uid == entry.uid } },
                 )
             }
@@ -275,12 +333,19 @@ class CalendarStore(
     private suspend fun readDirectory() {
         val directory =
             try {
-                SavedDirectory(backend.calendars(), backend.ownAddresses())
+                val identities = backend.identityAddresses()
+                SavedDirectory(backend.calendars(), identities.values.toSet(), identities)
             } catch (e: ApiError) {
                 return
             }
         val before = _state.value.calendars
-        _state.update { it.copy(calendars = directory.calendars, ownAddresses = directory.ownAddresses) }
+        _state.update {
+            it.copy(
+                calendars = directory.calendars,
+                ownAddresses = directory.ownAddresses,
+                identityAddresses = directory.identityAddresses,
+            )
+        }
         copy.saveDirectory(directory)
         // The months the server lists depend on which calendars are enabled.
         val enabled = { calendars: List<CalendarResponse>? ->
@@ -352,6 +417,20 @@ class CalendarStore(
         for ((month, answer) in fresh) copy.saveMonth(month, SavedMonth(answer.events, answer.truncated, now))
     }
 
+    /**
+     * The server's count of what waits for the person. A read that fails keeps the last number: the count
+     * is absent only until the server has answered once.
+     */
+    private suspend fun readInvitations() {
+        val count =
+            try {
+                backend.invitationCount()
+            } catch (e: ApiError) {
+                return
+            }
+        _state.update { it.copy(invitations = count) }
+    }
+
     /** What a failed read says: the server's own words, or for a bare status line, that it could not answer. */
     private fun failureText(error: ApiError): String =
         if (error is ApiError.Http) {
@@ -362,10 +441,13 @@ class CalendarStore(
 
     private suspend fun onLive(invalidations: List<LiveInvalidation>) {
         var everything = false
+        var invitations = false
         val months = mutableSetOf<YearMonth>()
         for (invalidation in invalidations) {
             when (invalidation) {
-                is LiveInvalidation.CalendarObjectChanged ->
+                is LiveInvalidation.CalendarObjectChanged -> {
+                    // An answer given in another calendar app reaches MailVerdict only as an event change.
+                    invitations = true
                     when (
                         val targets =
                             CalendarLiveTargets.of(invalidation, monthsHolding(invalidation.objectId), zone())
@@ -373,6 +455,8 @@ class CalendarStore(
                         CalendarLiveTargets.Everything -> everything = true
                         is CalendarLiveTargets.Months -> months += targets.months
                     }
+                }
+                is LiveInvalidation.CalendarInvitationsChanged -> invitations = true
                 is LiveInvalidation.CalendarsChanged,
                 is LiveInvalidation.CalendarServersChanged,
                 LiveInvalidation.CalendarLinksChanged,
@@ -384,6 +468,7 @@ class CalendarStore(
                 else -> Unit
             }
         }
+        if (invitations) readInvitations()
         val loaded = _state.value.loadedMonths
         read((if (everything) loaded else months intersect loaded).toList(), force = true)
     }
@@ -394,6 +479,7 @@ class CalendarStore(
      */
     private suspend fun catchUp() {
         readDirectory()
+        readInvitations()
         val changes =
             try {
                 backend.changesSince(changesToken)
@@ -439,6 +525,11 @@ class CalendarStore(
         val last = YearMonth.from(maxOf(start, end.minusMillis(1)).atZone(zone()))
         return generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= last }.toSet()
     }
+
+    private fun monthsHolding(
+        state: CalendarState,
+        key: EventKey,
+    ): Set<YearMonth> = state.events.filterValues { events -> events.any { EventKey.of(it) == key } }.keys
 
     private fun monthsHolding(objectId: String?): Set<YearMonth> {
         val id = objectId?.lowercase() ?: return emptySet()
