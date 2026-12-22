@@ -77,6 +77,8 @@ class AppGraph private constructor(
     val composeRoot: File,
     /** The address book kept on the phone, one directory per server; outside the cache, removed on sign-out. */
     val contactsRoot: File,
+    /** The calendar kept on the phone and its queue of events made offline, one directory per server; outside the cache, removed on sign-out. */
+    val calendarRoot: File,
     /** The canned server of a fixture run, which also records what was sent to it; null otherwise. */
     val fixtures: FixtureInterceptor?,
     /** Whichever way notifications reach this phone, as the screens and the alert list see it. */
@@ -197,6 +199,7 @@ class AppGraph private constructor(
             val actionsRoot = File(context.filesDir, "actions")
             val composeRoot = File(context.filesDir, "compose")
             val contactsRoot = File(context.filesDir, "contacts")
+            val calendarRoot = File(context.filesDir, "calendar")
             val connectionStores =
                 ConnectionStores(scope, session.state) {
                     if (!fixtureMode) {
@@ -204,6 +207,7 @@ class AppGraph private constructor(
                         actionsRoot.deleteRecursively()
                         composeRoot.deleteRecursively()
                         contactsRoot.deleteRecursively()
+                        calendarRoot.deleteRecursively()
                     }
                 }
             val wiring = createPush(context, fixtureMode, client, session, scope)
@@ -222,6 +226,7 @@ class AppGraph private constructor(
                 actionsRoot,
                 composeRoot,
                 contactsRoot,
+                calendarRoot,
                 fixtures,
                 wiring.control,
                 wiring.backend,

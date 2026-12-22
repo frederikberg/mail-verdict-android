@@ -326,6 +326,20 @@ by `ShareImagePlan` (JPEG for Orders, scaled down when large; HEIC to JPEG for a
 while the screen is not started goes to `ShareFailureNotifier` on the System channel, whose tap reopens
 `ShareActivity` on the same share (`ACTION_REOPEN`) while its store still lives, else the app.
 
+## The calendar
+
+The calendar is kept on the phone by month (`kit/calendar`, `CalendarStore`): it opens from a copy in the app's
+files directory (one per server, removed on sign-out, nothing in fixture mode) and reads again quietly. Months
+are read in ranges of three around the reader, as far as 24 months either side of the day the List is centred
+on; a day is shown with its events, as free, or as not known (loading, not saved on the phone, failed), never
+as free when its month is not known. A `calendar.object` event reads again only the months it touches (a series
+reads every known month), and a reconnect or resync reads every known month again. Events created offline wait
+in a queue with a uid of their own, so a send repeated after a lost answer creates one event; one the server
+refuses stays with its reason. What the List guarantees while it scrolls is measured in `CalendarScrollTest`:
+every row lays out at the height it was given before layout, a range landing above the reader leaves the row
+they read where it was, and the selected day follows only the reader's own scrolling. A fixture run reaches the
+calendar from a Calendar row on Mailboxes.
+
 ## Fixture mode
 
 A debug build started with the launch flag serves canned data from `:kit`'s `Fixtures` instead of
