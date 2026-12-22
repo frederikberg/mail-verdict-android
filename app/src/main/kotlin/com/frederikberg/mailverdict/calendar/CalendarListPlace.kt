@@ -13,8 +13,10 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarViewport
 import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -82,7 +84,8 @@ fun rememberCalendarListState(
  * then the first row still on screen that survives the change is held at the pixel it had, worked out
  * from the rows' known heights, in the frame the change is drawn.
  *
- * A pending jump wins: once its day is listed the List goes there in one write.
+ * A pending jump wins: once its day is listed the List goes there in one write, and the jump stays pending
+ * until a layout has applied it, so rows landing in between cannot move what it points at.
  */
 @Composable
 fun HoldPlace(
@@ -108,7 +111,12 @@ fun HoldPlace(
         val day = jumpTo ?: return@LaunchedEffect
         val target = jumpTarget(rows, day) ?: return@LaunchedEffect
         listState.requestScrollToItem(target.index)
-        if (target.resolved) jumped()
+        if (target.resolved) {
+            // The request is an index, applied by the next layout. Rows changing before then move the day to
+            // another index and restart this effect, so the jump is over only once a layout has applied it.
+            snapshotFlow { listState.layoutInfo }.drop(1).first()
+            jumped()
+        }
     }
     // A gesture of the reader's own ends any jump still waiting for its month.
     LaunchedEffect(listState) {
