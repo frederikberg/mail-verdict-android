@@ -7,26 +7,41 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OUT="${PROBE_OUT:-probe-out}"
 APK="${PROBE_APK:-app/build/outputs/apk/debug/app-debug.apk}"
 PKG=com.frederikberg.mailverdict
+FIXTURES="${PROBE_FIXTURES:-contract/src/test/resources/api-contract/appearance-fixtures.json}"
 mkdir -p "$OUT"
 exec > >(tee -a "$OUT/run.log") 2>&1
 
 id() { printf '00000000-0000-4000-8000-0000000080%02d' "$1"; }
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
-ui() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null 2>&1; }
+ui() { adb shell rm -f /sdcard/ui.xml; adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb pull /sdcard/ui.xml "$OUT/$1.xml" > /dev/null 2>&1; }
+find_ui() { python3 "$HERE/ui_find.py" "$OUT/$3.xml" "$1" "$2" 2> /dev/null; }
 tap_text() {
   for _ in 1 2 3; do
     ui "$2"
-    xy=$(python3 "$HERE/ui_find.py" "$OUT/$2.xml" "$1" 2> /dev/null)
+    xy=$(find_ui centre "$1" "$2")
     if [ -n "$xy" ]; then adb shell input tap $xy; echo "tapped '$1' at $xy"; return 0; fi
     sleep 2
   done
   echo "NOT FOUND: '$1'"; return 1
 }
+# Opens fixture $1 and returns once its subject and the reply buttons are on screen, then lets the web view paint.
 open_message() {
-  adb shell am force-stop $PKG
-  adb shell am start -n $PKG/.MainActivity --ez fixture_mode true \
-    -a com.frederikberg.mailverdict.OPEN_NOTIFICATION --es message_id "$(id "$1")" > /dev/null
-  sleep 9
+  local subject
+  subject=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))[int(sys.argv[2]) - 1]["name"])' "$FIXTURES" "$1")
+  for _ in 1 2 3; do
+    adb shell am force-stop $PKG
+    adb shell am start -n $PKG/.MainActivity --ez fixture_mode true \
+      -a com.frederikberg.mailverdict.OPEN_NOTIFICATION --es message_id "$(id "$1")" > /dev/null
+    for _ in $(seq 1 20); do
+      sleep 2
+      ui ui-wait
+      if [ -n "$(find_ui has "$subject" ui-wait)" ] && [ -n "$(find_ui has Reply ui-wait)" ]; then
+        sleep 4
+        return 0
+      fi
+    done
+  done
+  echo "NOT OPENED: $subject"
 }
 night() { adb shell cmd uimode night "$1"; sleep 4; }
 
@@ -84,7 +99,10 @@ adb shell am start -n $PKG/.MainActivity --ez fixture_mode true > /dev/null
 sleep 9
 shot setting-0-mailboxes
 tap_text Settings ui-mailboxes && sleep 3 && shot setting-1-settings
-tap_text "Dark theme also darkens mail" ui-settings && sleep 2 && shot setting-2-off
+ui ui-settings
+xy=$(find_ui switch "Dark theme also darkens mail" ui-settings)
+[ -n "$xy" ] && adb shell input tap $xy && sleep 2
+shot setting-2-off
 open_message 18
 shot setting-3-mail-18-off
 open_message 5
