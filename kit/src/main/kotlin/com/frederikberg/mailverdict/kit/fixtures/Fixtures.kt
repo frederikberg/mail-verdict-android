@@ -106,7 +106,7 @@ object Fixtures {
                 """.trimIndent(),
         ) + MailFixtures.routes + AccountFixtures.routes + ReaderFixtures.routes + OrderFixtures.routes +
             AssistantFixtures.routes + AppearanceFixtures.routes +
-                calendarAndContactRoutes(Instant.now(), ZoneId.systemDefault())
+            calendarAndContactRoutes(Instant.now(), ZoneId.systemDefault())
 
     /** The calendar and contacts areas' canned answers, placed around [now] and read in [zone]. */
     fun calendarAndContactRoutes(
