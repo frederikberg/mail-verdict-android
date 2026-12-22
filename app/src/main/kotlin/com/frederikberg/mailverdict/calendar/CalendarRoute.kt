@@ -67,7 +67,7 @@ fun CalendarRoute(
             value = Instant.now()
         }
     }
-    val today = LocalDate.ofInstant(now, zone)
+    val today = now.atZone(zone).toLocalDate()
     val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today) }
     CalendarScreen(
         calendarScreenState(state, model, now, zone, today, reachability),

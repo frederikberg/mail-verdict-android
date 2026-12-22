@@ -147,7 +147,7 @@ class OidcClient(
                 .associate { part ->
                     val name = part.substringBefore("=")
                     // A literal `+` in a query is a space under form rules; the provider escapes a real plus as %2B.
-                    name to URLDecoder.decode(part.substringAfter("=", ""), Charsets.UTF_8)
+                    name to URLDecoder.decode(part.substringAfter("=", ""), "UTF-8")
                 }
         items["error"]?.let { throw OidcError.CallbackRejected(items["error_description"] ?: it) }
         if (items["state"] !=
@@ -302,7 +302,7 @@ class OidcClient(
             URLEncoder
                 .encode(
                     text,
-                    Charsets.UTF_8,
+                    "UTF-8",
                 ).replace("+", "%20")
                 .replace("*", "%2A")
                 .replace("%7E", "~")

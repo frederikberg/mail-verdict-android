@@ -156,7 +156,7 @@ suspend fun ApiClient.setAssistantSecret(
 ): ChatSecret =
     send(
         ChatSecret.serializer(),
-        "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20")}",
+        "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}",
         method = "PUT",
         body = encode(SecretSetRequest.serializer(), SecretSetRequest(value)),
     )
@@ -166,7 +166,7 @@ suspend fun ApiClient.deleteAssistantSecret(
     chatId: String,
     name: String,
 ) = sendNoContent(
-    "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, Charsets.UTF_8).replace("+", "%20")}",
+    "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}",
     "DELETE",
 )
 

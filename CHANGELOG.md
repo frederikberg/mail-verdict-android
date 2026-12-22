@@ -18,6 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The invitation card no longer offers Accept, Tentative and Decline for an event in a read-only calendar; it
   says the calendar is read-only instead.
+- Sign-in, assistant secrets, order file names, compose links and the calendar's day arithmetic no longer call
+  Java methods that Android 12 and older lack, which crashed those paths there.
 
 ## [0.10.0] - 2026-12-15
 
