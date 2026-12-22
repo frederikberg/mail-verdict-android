@@ -141,6 +141,7 @@ class LiveEventHubTest {
             map("calendar.account", """{"dav_account_id":"d"}"""),
         )
         assertEquals(LiveInvalidation.CalendarLinksChanged, map("calendar.links_changed"))
+        assertEquals(LiveInvalidation.CalendarInvitationsChanged(3), map("calendar.invitations", """{"count":3}"""))
         assertEquals(
             LiveInvalidation.ContactChanged("p", "b", "insert"),
             map("contact.object", """{"id":"p","dav_account_id":"d","op":"insert","addressbook_id":"b"}"""),

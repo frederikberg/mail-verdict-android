@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.fixtures
 
+import java.security.MessageDigest
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -19,9 +20,15 @@ import java.time.temporal.ChronoUnit
  * calendar in another time zone, free time, a write the server has not confirmed and one it replaced;
  * further out a haircut, and near the List's far edge a passport expiring and a climbing evening.
  *
- * `GET /calendar/events` answers the 49 months around today, an event once per month it overlaps in UTC;
- * the request's own `tz` and `calendars` are not looked at. A write answers a canned result and its body
- * is what [FixtureInterceptor.recorded] keeps.
+ * `GET /calendar/events` answers a span from the first of each of the 49 months around today, for three
+ * months from there in the routes' zone (the longest span the List asks for; the client keeps what it
+ * asked for); the request's own `end`, `tz` and `calendars` are not looked at. A write answers a canned
+ * result and its body is what [FixtureInterceptor.recorded] keeps.
+ *
+ * [routes] with `pageEvents` adds the events the iPhone app draws its event page's pictures from: an
+ * invitation to a monthly series tomorrow, a train journey of the person's own in two days, and a weekly
+ * dinner whose occurrence in five days was moved, declined, the answer not sent and the last change not
+ * kept.
  */
 object EventFixtures {
     const val PERSONAL = ReaderFixtures.CALENDAR
@@ -76,6 +83,22 @@ object EventFixtures {
     val LATER_HAIRCUT = id('e', 17)
     val PASSPORT_EXPIRES = id('e', 18)
     val EDGE_BOULDERING = id('e', 19)
+
+    /** An invitation to a monthly series from Mira, tomorrow, not answered yet. */
+    val BUDGET_REVIEW = id('e', 20)
+
+    /** The person's own train journey, made from a mail, with two reminders and the booking's link. */
+    val TRAIN = id('e', 21)
+
+    /** One moved occurrence of Ben's weekly dinner: declined, the answer not sent, the last change not kept. */
+    val FAMILY_DINNER = id('e', 22)
+
+    /** The mails the page events came from. */
+    val BUDGET_REVIEW_MAIL = id('m', 1)
+    val TRAIN_MAIL = id('m', 2)
+
+    /** What `GET /calendar/invitations/count` answers, as the iPhone's fixture server does. */
+    const val OPEN_INVITATIONS = 4
 
     /** Months before and after the launch month that have a route. */
     const val MONTHS_AROUND = 24
@@ -173,8 +196,18 @@ object EventFixtures {
         val pending: Boolean = false,
         val syncError: String? = null,
         val readOnly: Boolean = false,
-        val reminder: Int? = null,
+        /** Minutes before the start. */
+        val reminders: List<Int> = emptyList(),
         val transparency: String = "opaque",
+        val url: String? = null,
+        val sourceMessageId: String? = null,
+        val isException: Boolean = false,
+        val sequence: Int = 0,
+        val ownReply: String? = null,
+        /** The undecided invitation's overlaps, as the server works them out. */
+        val overlaps: List<Item> = emptyList(),
+        /** The occurrence's original start, when it was moved: what names it. */
+        val recurrenceStart: Instant? = null,
     ) {
         val allDay: Boolean get() = day != null
 
@@ -183,19 +216,56 @@ object EventFixtures {
         val finish: Instant
             get() = day?.plusDays(days.toLong())?.atStartOfDay()?.toInstant(ZoneOffset.UTC) ?: end!!.toInstant()
 
-        /** An occurrence is named by its start in UTC, an all-day one by its day. */
+        /** An occurrence is named by its start in UTC (its original start, when it was moved), an all-day one by its day. */
         val recurrenceId: String?
             get() =
                 when {
                     rrule == null -> null
                     allDay -> dayText.format(day!!)
-                    else -> recurrenceText.format(begin.atOffset(ZoneOffset.UTC))
+                    else -> recurrenceText.format((recurrenceStart ?: begin).atOffset(ZoneOffset.UTC))
                 }
+
+        /** Whether the occurrence reminds at all: it has reminders and is neither cancelled nor declined. */
+        private val reminds: Boolean get() = reminders.isNotEmpty() && status != "cancelled" && partstat != "declined"
+
+        /** The server's recipe for a reminder's key: `mvr-` and 32 hex characters of SHA-256 over the event, occurrence and trigger. */
+        private fun reminderKey(offset: Int): String {
+            val digest =
+                MessageDigest
+                    .getInstance(
+                        "SHA-256",
+                    ).digest("$id|${recurrenceId ?: "-"}|o$offset".toByteArray())
+            return "mvr-" + digest.joinToString("") { "%02x".format(it) }.take(32)
+        }
+
+        val overlapJson: String
+            get() =
+                fields(
+                    "object_id" to quoted(id),
+                    "recurrence_id" to quoted(recurrenceId),
+                    "summary" to quoted(summary),
+                    "start" to quoted(instantText.format(begin.atOffset(ZoneOffset.UTC))),
+                    "end" to quoted(instantText.format(finish.atOffset(ZoneOffset.UTC))),
+                    "calendar_id" to quoted(calendar),
+                )
 
         val json: String
             get() {
                 val zone = if (allDay) ZoneOffset.UTC else madeIn ?: start!!.zone
-                val reminders = reminder?.let { """[{"offset_minutes":-$it}]""" } ?: "[]"
+                val reminders =
+                    reminders.joinToString(",", "[", "]") { minutes ->
+                        val firesAt = recurrenceText.format(begin.minusSeconds(minutes * 60L).atOffset(ZoneOffset.UTC))
+                        val name = if (reminds) "\"${reminderKey(-minutes)}@$firesAt\"" else "null"
+                        val time =
+                            if (reminds) {
+                                quoted(
+                                    instantText.format(begin.minusSeconds(minutes * 60L).atOffset(ZoneOffset.UTC)),
+                                )
+                            } else {
+                                "null"
+                            }
+                        """{"offset_minutes":-$minutes,"id":$name,"fires_at":$time}"""
+                    }
                 return fields(
                     "object_id" to quoted(id),
                     "recurrence_id" to quoted(recurrenceId),
@@ -209,20 +279,28 @@ object EventFixtures {
                     "location" to quoted(location),
                     "description" to quoted(description),
                     "status" to quoted(status),
-                    "sequence" to "0",
+                    "sequence" to "$sequence",
                     "rrule" to quoted(rrule),
                     "organizer" to (organizer ?: "null"),
                     "attendees" to attendees.joinToString(",", "[", "]"),
                     "partstat" to quoted(partstat),
                     "is_recurring" to "${rrule != null}",
-                    "is_exception" to "false",
+                    "is_exception" to "$isException",
                     "pending" to "$pending",
                     "sync_error" to quoted(syncError),
-                    "own_reply" to "null",
-                    "source_message_id" to "null",
+                    "own_reply" to (ownReply ?: "null"),
+                    "source_message_id" to quoted(sourceMessageId),
                     "read_only" to "$readOnly",
                     "reminders" to reminders,
                     "transparency" to quoted(transparency),
+                    "url" to quoted(url),
+                    "reminds" to "$reminds",
+                    "overlaps" to
+                        if (partstat == "needs-action" || partstat == "tentative") {
+                            overlaps.joinToString(",", "[", "]") { it.overlapJson }
+                        } else {
+                            "null"
+                        },
                 )
             }
     }
@@ -230,6 +308,7 @@ object EventFixtures {
     private fun items(
         now: Instant,
         zone: ZoneId,
+        pageEvents: Boolean,
     ): List<Item> {
         val minute = now.truncatedTo(ChronoUnit.MINUTES).atZone(zone)
         val today = minute.toLocalDate()
@@ -241,7 +320,8 @@ object EventFixtures {
 
         fun weekday(days: Long) = today.plusDays(days).dayOfWeek !in setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 
-        fun friday(days: Long) = today.plusDays(days).dayOfWeek == DayOfWeek.FRIDAY
+        // On today's weekday, so today always has an evening still to come.
+        fun boulderingDay(days: Long) = Math.floorMod(days, 7L) == 0L
 
         val standup = { days: Long ->
             Item(
@@ -262,15 +342,25 @@ object EventFixtures {
                 at(days, "18:00"),
                 at(days, "20:00"),
                 location = "Kletterhalle Aachen",
-                rrule = "FREQ=WEEKLY;BYDAY=FR",
+                rrule = "FREQ=WEEKLY;BYDAY=${today.dayOfWeek.name.take(2)}",
             )
         }
         val running = minute.minusMinutes(32)
         val next = minute.plusMinutes(58)
         val planning = minute.plusMinutes(88)
         val edge = today.plusMonths(MONTHS_AROUND.toLong())
+        val dentist =
+            Item(
+                DENTIST,
+                PERSONAL,
+                "Dentist",
+                next,
+                next.plusMinutes(45),
+                location = "Praxis Dr. Weber, Theaterstr. 12",
+                reminders = listOf(30),
+            )
         return (-7L..60L).filter(::weekday).map(standup) +
-            (-7L..60L).filter(::friday).map(bouldering) +
+            (-7L..60L).filter(::boulderingDay).map(bouldering) +
             listOf(
                 Item(
                     DESIGN_REVIEW,
@@ -292,7 +382,7 @@ object EventFixtures {
                             guest("ada@example.org", "Ada Lovelace", "needs-action"),
                         ),
                     partstat = "accepted",
-                    reminder = 15,
+                    reminders = listOf(15),
                 ),
                 Item(
                     ONE_ON_ONE,
@@ -309,15 +399,7 @@ object EventFixtures {
                         ),
                     partstat = "accepted",
                 ),
-                Item(
-                    DENTIST,
-                    PERSONAL,
-                    "Dentist",
-                    next,
-                    next.plusMinutes(45),
-                    location = "Praxis Dr. Weber, Theaterstr. 12",
-                    reminder = 30,
-                ),
+                dentist,
                 Item(
                     PLANNING,
                     WORK,
@@ -332,6 +414,7 @@ object EventFixtures {
                             guest("alex@example.com", "Alex Example", "needs-action"),
                         ),
                     partstat = "needs-action",
+                    overlaps = listOf(dentist),
                 ),
                 Item(HAIRCUT, PERSONAL, "Haircut", at(2, "17:30"), at(2, "18:15"), location = "Salon Nord"),
                 Item(
@@ -377,7 +460,7 @@ object EventFixtures {
                     "Team wrap-up",
                     at(3, "16:00"),
                     at(3, "16:30"),
-                    madeIn = ZoneId.of("Europe/Lisbon"),
+                    madeIn = otherZone(at(3, "16:00")),
                     status = "cancelled",
                     organizer = ada,
                     attendees = listOf(guest("ada@example.org", "Ada Lovelace", "accepted")),
@@ -413,7 +496,7 @@ object EventFixtures {
                     PERSONAL,
                     "Passport expires",
                     day = edge.minusMonths(2),
-                    reminder = 7 * 1440,
+                    reminders = listOf(7 * 1440),
                 ),
             ) +
             (0L..2L).map { weeks ->
@@ -427,20 +510,100 @@ object EventFixtures {
                     location = "Kletterhalle Aachen",
                     rrule = "FREQ=WEEKLY",
                 )
-            }
+            } +
+            if (pageEvents) pageEvents(today, ::at) else emptyList()
     }
 
-    private fun month(
+    /**
+     * A zone other than the phone's for the event made elsewhere: Lisbon, or New York on a phone whose zone has
+     * Lisbon's offset then, so its page always has a second time.
+     */
+    private fun otherZone(at: ZonedDateTime): ZoneId {
+        val lisbon = ZoneId.of("Europe/Lisbon")
+        val instant = at.toInstant()
+        val sameOffset = lisbon.rules.getOffset(instant) == at.zone.rules.getOffset(instant)
+        return if (sameOffset) ZoneId.of("America/New_York") else lisbon
+    }
+
+    private fun pageEvents(
+        today: LocalDate,
+        at: (Long, String) -> ZonedDateTime,
+    ): List<Item> {
+        val budget = at(1, "15:30")
+        val dinner = at(5, "19:00")
+        return listOf(
+            Item(
+                BUDGET_REVIEW,
+                WORK,
+                "Budget review",
+                budget,
+                budget.plusHours(1),
+                location = "Room Kopenhagen, 3rd floor",
+                description = "Numbers for Q1 first, then hiring.\nJoin: https://meet.google.com/abc-defg-hij",
+                rrule = "FREQ=MONTHLY;BYMONTHDAY=${today.plusDays(1).dayOfMonth}",
+                organizer = mira,
+                attendees =
+                    listOf(
+                        guest("mira.klein@example.com", "Mira Klein", "accepted"),
+                        guest("alex@example.com", "Alex Example", "needs-action"),
+                        guest("ben@example.com", "Ben Fischer", "needs-action"),
+                        guest("ada@example.org", "Ada Lovelace", "needs-action"),
+                    ),
+                partstat = "needs-action",
+                sequence = 2,
+                sourceMessageId = BUDGET_REVIEW_MAIL,
+            ),
+            Item(
+                TRAIN,
+                PERSONAL,
+                "Aachen Hbf → Utrecht Centraal",
+                at(2, "08:12"),
+                at(2, "10:47"),
+                location = "Aachen Hbf\nBahnhofplatz 2a, 52064 Aachen",
+                description = "Seat 54, coach 7. Change in Venlo, 9 minutes. Service: +49 30 2970",
+                reminders = listOf(60, 1440),
+                url = "https://www.ns.nl/en/journeyplanner",
+                sourceMessageId = TRAIN_MAIL,
+            ),
+            Item(
+                FAMILY_DINNER,
+                PERSONAL,
+                "Family dinner",
+                dinner,
+                dinner.plusHours(2),
+                location = "Pontstraße 40, Aachen",
+                rrule = "FREQ=WEEKLY",
+                organizer = ben,
+                attendees =
+                    listOf(
+                        guest("ben@example.com", "Ben Fischer", "accepted"),
+                        guest("alex@example.com", "Alex Example", "declined"),
+                    ),
+                partstat = "declined",
+                isException = true,
+                sequence = 3,
+                syncError = "The calendar server kept its own version.",
+                ownReply =
+                    """{"partstat":"declined","outbox_id":"${id('o', 1)}","outbox_status":"dead",""" +
+                        """"error":"Connection refused","updated_at":"${instantText.format(dinner.minusDays(5))}"}""",
+                recurrenceStart = at(5, "18:00").toInstant(),
+            ),
+        )
+    }
+
+    /** The events of the three months from [month], from midnight to midnight in [zone]. */
+    private fun span(
         month: YearMonth,
+        zone: ZoneId,
         items: List<Item>,
     ): String {
-        val from = month.atDay(1).atStartOfDay().toInstant(ZoneOffset.UTC)
+        val from = month.atDay(1).atStartOfDay(zone).toInstant()
         val to =
             month
-                .plusMonths(1)
+                .plusMonths(SPAN_MONTHS)
                 .atDay(1)
-                .atStartOfDay()
-                .toInstant(ZoneOffset.UTC)
+                .atStartOfDay(zone)
+                .toInstant()
         val events =
             items
                 .filter { it.begin < to && it.finish > from }
@@ -449,13 +612,14 @@ object EventFixtures {
         return """{"events":[$events],"truncated":false}"""
     }
 
-    /** The routes with the story placed around [now], its days and times read in [zone]. */
+    /** The routes with the story placed around [now], its days and times read in [zone]; [pageEvents] adds the event page's own. */
     fun routes(
         now: Instant,
         zone: ZoneId,
+        pageEvents: Boolean = false,
     ): Map<String, String> =
         buildMap {
-            val items = items(now, zone)
+            val items = items(now, zone, pageEvents)
             put("GET /api/calendars", "[${calendars.joinToString(",") { it.json }}]")
             put("POST /api/calendars", calendars.first().json)
             for (calendar in calendars) {
@@ -465,9 +629,10 @@ object EventFixtures {
             val current = YearMonth.from(now.atZone(zone))
             for (offset in -MONTHS_AROUND..MONTHS_AROUND) {
                 val month = current.plusMonths(offset.toLong())
-                put("GET /api/calendar/events?month=$month", month(month, items))
+                put("GET /api/calendar/events?start=${month.atDay(1)}", span(month, zone, items))
             }
             put("POST /api/calendar/events", items.first { it.id == DENTIST }.json)
+            put("GET /api/calendar/invitations/count", """{"count":$OPEN_INVITATIONS}""")
             for ((id, occurrences) in items.groupBy { it.id }) {
                 val page = (occurrences.firstOrNull { it.rrule == null } ?: occurrences.first()).json
                 put("GET /api/calendar/events/$id", page)
@@ -520,6 +685,8 @@ object EventFixtures {
                 put("POST /api/dav-accounts/$id/sync", """{"status":"sync_requested","dav_account_id":"$id"}""")
             }
         }
+
+    private const val SPAN_MONTHS = 3L
 
     /** A calendar server, polled a minute and a half before [now]. */
     private fun server(

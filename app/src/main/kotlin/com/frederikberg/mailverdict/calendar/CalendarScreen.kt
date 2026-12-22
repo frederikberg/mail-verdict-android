@@ -122,6 +122,8 @@ data class CalendarScreenState(
     /** Nothing is known and the first read failed: the whole List is this message. */
     val error: CalendarError?,
     val viewport: CalendarViewport?,
+    /** How many things wait for the person, as the server counts them; null while that is not known. */
+    val invitations: Int? = null,
 )
 
 sealed interface CalendarError {
@@ -323,8 +325,9 @@ private fun Banners(
 ) {
     val model = state.model
     val month = YearMonth.from(state.selectedDay)
+    val invitations = state.invitations ?: 0
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
-        if (model.openInvitations > 0) {
+        if (invitations > 0) {
             val open = callbacks.onOpenInvitations
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -350,8 +353,8 @@ private fun Banners(
                     Text(
                         pluralStringResource(
                             R.plurals.calendar_invitations_wait,
-                            model.openInvitations,
-                            model.openInvitations,
+                            invitations,
+                            invitations,
                         ),
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,

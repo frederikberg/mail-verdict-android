@@ -139,7 +139,7 @@ class CalendarScreenTest {
     @Test
     fun atTheLargestTextTimesSitAboveTitlesWholeAndTheHeaderStaysReadable() {
         show(CalendarTestData.screenState(CalendarTestData.opened().state.value), fontScale = 2f)
-        compose.onNodeWithText("07:30 – 08:30").assertIsDisplayed()
+        compose.onNodeWithText("13:30 – 14:30").assertIsDisplayed()
         capture("c1-2-large")
     }
 
@@ -185,7 +185,7 @@ class CalendarScreenTest {
         awaitRefreshFailed(store)
         show(CalendarTestData.screenState(store.state.value))
 
-        compose.onNodeWithText("Could not refresh · copy from 07:47").assertIsDisplayed()
+        compose.onNodeWithText("Could not refresh · copy from 13:47").assertIsDisplayed()
         compose.onNodeWithTag(CalendarTags.RETRY_REFRESH).performClick()
         assertEquals("refresh", events.last())
         capture("c1-failed")
@@ -251,7 +251,7 @@ class CalendarScreenTest {
     private fun offlineWithAWaitingAndARefusedEvent(): CalendarScreenState {
         val backend = Backend()
         val store = CalendarTestData.opened(CalendarTestData.store(backend))
-        backend.createFailures += ApiError.Detail("Work (shared) is read-only", 400)
+        backend.createFailures += ApiError.Detail("This calendar is read-only", 400)
         backend.createFailures += ApiError.Transport("offline")
         runBlocking {
             store.enqueue(
@@ -269,9 +269,9 @@ class CalendarScreenTest {
     fun offlineTheCopyShowsWithAWaitingAndARefusedEvent() {
         show(offlineWithAWaitingAndARefusedEvent())
 
-        compose.onNodeWithText("Offline · saved 07:47 · 1 waiting").assertIsDisplayed()
+        compose.onNodeWithText("Offline · saved 13:47 · 1 waiting").assertIsDisplayed()
         compose.onNodeWithText("Not sent yet · on this phone only").assertExists()
-        compose.onNodeWithText("Not saved: Work (shared) is read-only").assertExists()
+        compose.onNodeWithText("Not saved: This calendar is read-only").assertExists()
         capture("c9-3")
     }
 
@@ -310,7 +310,8 @@ class CalendarScreenTest {
     @Test
     fun aMonthTheServerCouldNotFinishSaysSo() {
         val routes = CalendarTestData.routes().toMutableMap()
-        val key = "GET /api/calendar/events?month=2026-12"
+        // The range around December, from November, is one request: the server marks the whole span.
+        val key = "GET /api/calendar/events?start=2026-11-01"
         routes[key] = routes.getValue(key).replace("\"truncated\":false", "\"truncated\":true")
         val store = CalendarTestData.opened(CalendarTestData.store(ApiCalendarBackend(CalendarTestData.api(routes))))
         store.select(LocalDate.of(2026, 12, 29))

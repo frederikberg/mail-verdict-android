@@ -4,6 +4,7 @@ package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.EventAttendeeIn
 import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -468,5 +469,90 @@ class CalendarStoreTest {
             store.arrive()
             assertEquals(day, store.state.value.selectedDay)
             assertNull(store.state.value.viewport)
+        }
+
+    /** The invitations line shows the server's own count, never one counted from the months the phone holds. */
+    @Test
+    fun theInvitationCountIsTheServersAndFollowsItsChanges() =
+        runTest {
+            backend.events[dec] =
+                listOf(
+                    event(
+                        "inv",
+                        "2026-12-22T09:00:00Z",
+                        "2026-12-22T10:00:00Z",
+                        partstat = Partstat.NeedsAction,
+                        organizer = "olga@example.com",
+                    ),
+                )
+            backend.invitations = 4
+            val store = store()
+            assertNull("not known before the server answered", store.state.value.invitations)
+            store.open()
+            assertEquals(4, store.state.value.invitations)
+
+            backend.invitations = 3
+            change(LiveInvalidation.CalendarInvitationsChanged(3))
+            runCurrent()
+            assertEquals(3, store.state.value.invitations)
+
+            // An answer given in another calendar app reaches MailVerdict only as an event change.
+            backend.invitations = 2
+            change(LiveInvalidation.CalendarObjectChanged("inv", "cal-1", "update", null, null, false))
+            runCurrent()
+            assertEquals(2, store.state.value.invitations)
+
+            backend.readFailure = ApiError.Transport("offline")
+            store.refresh()
+            runCurrent()
+            assertEquals("a failed read keeps the last count", 2, store.state.value.invitations)
+        }
+
+    @Test
+    fun anEventReadOnItsOwnReplacesTheListsCopyAndAGoneOneLeavesIt() =
+        runTest {
+            val first = event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Planning")
+            backend.events[dec] = listOf(first)
+            val store = store()
+            store.open()
+
+            // Moved into January by another device: it leaves December and appears in January.
+            store.take(
+                first.copy(
+                    summary = "Planning, moved",
+                    dtstart = "2027-01-05T09:00:00Z",
+                    dtend = "2027-01-05T10:00:00Z",
+                ),
+            )
+            assertEquals(listOf("2027-01-05 Planning, moved"), titles(store))
+            assertEquals(
+                listOf("Planning, moved"),
+                copy.months
+                    .getValue(YearMonth.of(2027, 1))
+                    .events
+                    .map { it.summary },
+            )
+            assertTrue(
+                copy.months
+                    .getValue(dec)
+                    .events
+                    .isEmpty(),
+            )
+
+            store.forget(EventKey.of(first))
+            assertEquals(emptyList<String>(), titles(store))
+            assertNull(store.state.value.event(EventKey.of(first)))
+        }
+
+    @Test
+    fun aCalendarAnswersAsTheAddressOfItsIdentity() =
+        runTest {
+            backend.calendars = listOf(calendar("cal-1").copy(identityId = "id-1"), calendar("cal-2"))
+            val store = store()
+            store.open()
+
+            assertEquals("alex@example.com", store.state.value.answerAddress("cal-1"))
+            assertNull("no identity linked", store.state.value.answerAddress("cal-2"))
+            assertEquals(setOf("alex@example.com"), copy.directory?.ownAddresses)
         }
 }

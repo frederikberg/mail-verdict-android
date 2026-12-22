@@ -117,6 +117,29 @@ class CalendarPartsTest {
         assertEquals(listOf("mvl-u2|o540@20261224T080000Z"), EventReminderIds.queued(allDay, BERLIN).map { it.id })
     }
 
+    /** The server names each firing it will remind of; an occurrence that does not remind names none, and a reminder without a firing is skipped. */
+    @Test
+    fun theServersReminderNamesAreTakenAsTheyCome() {
+        val reminded =
+            event("e1", "2026-12-22T11:15:00Z", "2026-12-22T12:00:00Z").copy(
+                reminds = true,
+                reminders =
+                    listOf(
+                        EventReminder(
+                            offsetMinutes = -15,
+                            id = "mvr-abc@20261222T110000Z",
+                            firesAt = "2026-12-22T11:00:00Z",
+                        ),
+                        EventReminder(at = "2026-12-01T09:00:00Z"),
+                    ),
+            )
+        assertEquals(
+            listOf(ReminderFiring("mvr-abc@20261222T110000Z", Instant.parse("2026-12-22T11:00:00Z"))),
+            EventReminderIds.server(reminded),
+        )
+        assertEquals(emptyList<ReminderFiring>(), EventReminderIds.server(reminded.copy(reminds = false)))
+    }
+
     @Test
     fun theCopyOnDiskComesBackWholeAndAnUnreadableFileCountsAsAbsent() =
         runBlocking {

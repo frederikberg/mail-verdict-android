@@ -2823,6 +2823,10 @@
             "title": "Is Visible",
             "type": "boolean"
           },
+          "notify_reminders": {
+            "title": "Notify Reminders",
+            "type": "boolean"
+          },
           "read_only": {
             "title": "Read Only",
             "type": "boolean"
@@ -2891,7 +2895,8 @@
           "total_count",
           "default_reminder_minutes",
           "reminders_enabled",
-          "resolved_default_reminder_minutes"
+          "resolved_default_reminder_minutes",
+          "notify_reminders"
         ],
         "title": "CalendarResponse",
         "type": "object"
@@ -2980,6 +2985,17 @@
               }
             ],
             "title": "Is Visible"
+          },
+          "notify_reminders": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Notify Reminders"
           },
           "reminders_enabled": {
             "anyOf": [
@@ -5571,6 +5587,11 @@
             ],
             "title": "Location"
           },
+          "notify": {
+            "default": true,
+            "title": "Notify",
+            "type": "boolean"
+          },
           "reminders": {
             "anyOf": [
               {
@@ -5595,6 +5616,18 @@
               }
             ],
             "title": "Rrule"
+          },
+          "source_message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Message Id"
           },
           "summary": {
             "title": "Summary",
@@ -5639,6 +5672,19 @@
               }
             ],
             "title": "Uid"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "pattern": "^https?://\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -5652,6 +5698,11 @@
       },
       "EventDeleteRequest": {
         "properties": {
+          "notify": {
+            "default": true,
+            "title": "Notify",
+            "type": "boolean"
+          },
           "recurrence_id": {
             "anyOf": [
               {
@@ -5741,6 +5792,16 @@
             ],
             "title": "Location"
           },
+          "mailed": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventMailOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "object_id": {
             "format": "uuid",
             "title": "Object Id",
@@ -5755,6 +5816,20 @@
                 "type": "null"
               }
             ]
+          },
+          "overlaps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EventOverlapOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlaps"
           },
           "own_reply": {
             "anyOf": [
@@ -5808,6 +5883,11 @@
             },
             "title": "Reminders",
             "type": "array"
+          },
+          "reminds": {
+            "default": false,
+            "title": "Reminds",
+            "type": "boolean"
           },
           "rrule": {
             "anyOf": [
@@ -5882,6 +5962,17 @@
           "uid": {
             "title": "Uid",
             "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "required": [
@@ -5936,6 +6027,39 @@
         "title": "EventListResponse",
         "type": "object"
       },
+      "EventMailOut": {
+        "description": "Who a write mailed, by kind of mail, as addresses. Empty lists when\nit mailed nobody: notify was false, there were no guests, or the\nchange was only the person's own (reminders, Busy/Free, calendar).",
+        "properties": {
+          "cancelled": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cancelled",
+            "type": "array"
+          },
+          "invited": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Invited",
+            "type": "array"
+          },
+          "updated": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Updated",
+            "type": "array"
+          }
+        },
+        "required": [
+          "invited",
+          "updated",
+          "cancelled"
+        ],
+        "title": "EventMailOut",
+        "type": "object"
+      },
       "EventOrganizerOut": {
         "properties": {
           "cn": {
@@ -5961,8 +6085,58 @@
         "title": "EventOrganizerOut",
         "type": "object"
       },
+      "EventOverlapOut": {
+        "description": "One event an invitation overlaps (calendar/overlaps.py has the rule).",
+        "properties": {
+          "calendar_id": {
+            "format": "uuid",
+            "title": "Calendar Id",
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "object_id": {
+            "format": "uuid",
+            "title": "Object Id",
+            "type": "string"
+          },
+          "recurrence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence Id"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "object_id",
+          "recurrence_id",
+          "summary",
+          "start",
+          "end",
+          "calendar_id"
+        ],
+        "title": "EventOverlapOut",
+        "type": "object"
+      },
       "EventReminder": {
-        "description": "One DISPLAY alarm -- exactly one of the two is set. offset_minutes\nkeeps iCalendar's own sign convention (negative = before the start,\npositive = after) rather than inventing \"minutes before\"; a positive\noffset is a legitimate after-the-start reminder. The same shape both\nways: a reminder read back is exactly what a client would send to\nrecreate it.",
+        "description": "One DISPLAY alarm -- exactly one of the two is set. offset_minutes\nkeeps iCalendar's own sign convention (negative = before the start,\npositive = after) rather than inventing \"minutes before\"; a positive\noffset is a legitimate after-the-start reminder. The same shape both\nways: a reminder read back is exactly what a client would send to\nrecreate it.\n\nRead back, each also carries the firing this occurrence gives it\n(calendar/reminders.py has the recipe): `id` names one firing --\n`mvr-<32 hex>@YYYYMMDDTHHMMSSZ` -- and changes when the event moves;\n`fires_at` is when, in UTC. Both are null where the reminder does not\nfire on this instance (an absolute reminder on another occurrence of\nits series, or a series' master read as a whole). They are read-only:\nsent back on a write, they are ignored.",
         "properties": {
           "at": {
             "anyOf": [
@@ -5975,6 +6149,29 @@
               }
             ],
             "title": "At"
+          },
+          "fires_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fires At"
+          },
+          "id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Id"
           },
           "offset_minutes": {
             "anyOf": [
@@ -5989,6 +6186,17 @@
           }
         },
         "title": "EventReminder",
+        "type": "object"
+      },
+      "EventRevertRequest": {
+        "properties": {
+          "notify": {
+            "default": true,
+            "title": "Notify",
+            "type": "boolean"
+          }
+        },
+        "title": "EventRevertRequest",
         "type": "object"
       },
       "EventUpdateRequest": {
@@ -6075,6 +6283,11 @@
               }
             ],
             "title": "Location"
+          },
+          "notify": {
+            "default": true,
+            "title": "Notify",
+            "type": "boolean"
           },
           "recurrence_id": {
             "anyOf": [
@@ -6164,6 +6377,19 @@
               }
             ],
             "title": "Tz"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "maxLength": 2048,
+                "pattern": "^$|^https?://\\S+$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
           }
         },
         "title": "EventUpdateRequest",
@@ -6845,6 +7071,266 @@
         "title": "ImportInvitationRequest",
         "type": "object"
       },
+      "InvitationCountResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "title": "InvitationCountResponse",
+        "type": "object"
+      },
+      "InvitationItemOut": {
+        "description": "One thing that waits for the person.\n\n`needs_answer`: an event whose own answer is needs-action, once per\nevent (a series once, at its next unanswered occurrence).\n`pending_review`: a change (REQUEST) or cancellation (CANCEL) that came\nby mail for an event already held and is not applied; confirmed with\nPOST /calendar/invitations/{message_id}/import.\n`unfiled`: an invitation that reached no calendar (`unlinked`) or whose\nimport the server refused (`failed`), imported by the same route.",
+        "properties": {
+          "all_day": {
+            "title": "All Day",
+            "type": "boolean"
+          },
+          "calendar_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Calendar Id"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "from_addr": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "From Addr"
+          },
+          "from_spam": {
+            "title": "From Spam",
+            "type": "boolean"
+          },
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "needs_answer",
+              "pending_review",
+              "unfiled"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "message_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message Id"
+          },
+          "method": {
+            "anyOf": [
+              {
+                "enum": [
+                  "REQUEST",
+                  "CANCEL"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Method"
+          },
+          "object_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
+          },
+          "old_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old End"
+          },
+          "old_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Start"
+          },
+          "organizer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EventOrganizerOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "overlaps": {
+            "items": {
+              "$ref": "#/components/schemas/EventOverlapOut"
+            },
+            "title": "Overlaps",
+            "type": "array"
+          },
+          "recurrence_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recurrence Id"
+          },
+          "rrule": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rrule"
+          },
+          "set_aside": {
+            "title": "Set Aside",
+            "type": "boolean"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "enum": [
+                  "pending_review",
+                  "unlinked",
+                  "failed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "uid": {
+            "title": "Uid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "kind",
+          "status",
+          "message_id",
+          "method",
+          "uid",
+          "summary",
+          "start",
+          "end",
+          "all_day",
+          "old_start",
+          "old_end",
+          "organizer",
+          "from_addr",
+          "object_id",
+          "recurrence_id",
+          "calendar_id",
+          "rrule",
+          "error",
+          "overlaps",
+          "set_aside",
+          "from_spam"
+        ],
+        "title": "InvitationItemOut",
+        "type": "object"
+      },
+      "InvitationListResponse": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/InvitationItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items",
+          "count"
+        ],
+        "title": "InvitationListResponse",
+        "type": "object"
+      },
       "InvitationResponse": {
         "properties": {
           "all_day": {
@@ -6961,6 +7447,20 @@
               }
             ]
           },
+          "overlaps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EventOverlapOut"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overlaps"
+          },
           "own_address": {
             "anyOf": [
               {
@@ -7033,6 +7533,29 @@
           "from_addr"
         ],
         "title": "InvitationResponse",
+        "type": "object"
+      },
+      "InvitationSetAsideRequest": {
+        "properties": {
+          "items": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "set_aside": {
+            "title": "Set Aside",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "set_aside"
+        ],
+        "title": "InvitationSetAsideRequest",
         "type": "object"
       },
       "ItemAction": {
@@ -8221,7 +8744,7 @@
         "type": "object"
       },
       "NativeSubscriptionCreate": {
-        "description": "A native app registering, or refreshing, itself: the ticket its\npush relay issued for the device and the key the device decrypts\nnotifications with, generated on the device. Both are stored encrypted\nand never returned. label and muted_channels of null leave an already\nregistered device's own values alone.",
+        "description": "A native app registering, or refreshing, itself: the ticket its\npush relay issued for the device and the key the device decrypts\nnotifications with, generated on the device. Both are stored encrypted\nand never returned. label, muted_channels and time_zone of null leave\nan already registered device's own values alone.",
         "properties": {
           "content_key": {
             "description": "Standard base64 of exactly 32 random bytes",
@@ -8274,6 +8797,19 @@
             "minLength": 1,
             "title": "Ticket",
             "type": "string"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device's IANA time zone (e.g. Europe/Berlin); null or omitted leaves the stored zone alone. The zone a user's devices reported most recently as a change places all-day reminder times.",
+            "title": "Time Zone"
           }
         },
         "required": [
@@ -10456,7 +10992,7 @@
         "type": "object"
       },
       "PushSubscriptionCreate": {
-        "description": "What a browser's `PushSubscription.toJSON()` provides, plus a\nlabel this application adds -- never the alert/reminder preferences,\nwhich start at their column defaults (every folder, reminders on) and\nare changed afterward through PATCH.",
+        "description": "What a browser's `PushSubscription.toJSON()` provides, plus a\nlabel and the device's zone this application adds -- never the alert\npreferences, which start at their column defaults (every arrival\nfolder, reminders and invitations off) and are changed afterward\nthrough PATCH.",
         "properties": {
           "endpoint": {
             "title": "Endpoint",
@@ -10481,6 +11017,19 @@
             "description": "True from an app that handles the silent `read-sync` message (`{\"type\": \"read-sync\", \"resolved\": [alert ids]}`); a browser leaves it false and is never sent one.",
             "title": "Read Sync",
             "type": "boolean"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device's IANA time zone (e.g. Europe/Berlin); null or omitted leaves the stored zone alone. The zone a user's devices reported most recently as a change places all-day reminder times.",
+            "title": "Time Zone"
           }
         },
         "required": [
@@ -10549,6 +11098,11 @@
             "title": "Id",
             "type": "string"
           },
+          "invitations_enabled": {
+            "default": false,
+            "title": "Invitations Enabled",
+            "type": "boolean"
+          },
           "label": {
             "anyOf": [
               {
@@ -10582,6 +11136,17 @@
           "reminders_enabled": {
             "title": "Reminders Enabled",
             "type": "boolean"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Time Zone"
           },
           "transport": {
             "enum": [
@@ -10624,6 +11189,18 @@
             ],
             "title": "Alert Folder Ids"
           },
+          "invitations_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Whether this device is pushed `invitation` alerts, which stand in for the mail alert of an invitation mail",
+            "title": "Invitations Enabled"
+          },
           "label": {
             "anyOf": [
               {
@@ -10662,7 +11239,21 @@
                 "type": "null"
               }
             ],
+            "description": "Whether this device is pushed `reminder` alerts",
             "title": "Reminders Enabled"
+          },
+          "time_zone": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The device's IANA time zone (e.g. Europe/Berlin); null or omitted leaves the stored zone alone. The zone a user's devices reported most recently as a change places all-day reminder times.",
+            "title": "Time Zone"
           }
         },
         "title": "PushSubscriptionUpdate",
@@ -11150,6 +11741,20 @@
               }
             ],
             "title": "Recurrence Id"
+          },
+          "reminders": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/EventReminder"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminders"
           },
           "send_reply": {
             "default": true,
@@ -18125,16 +18730,23 @@
     },
     "/calendar/events": {
       "get": {
-        "description": "Every instance (recurring series expanded) in one calendar-month\nwindow, across every enabled calendar unless `calendars` narrows it.\nA disabled calendar's instances are never returned; a hidden one's\nare -- is_visible is a client-side view concept, filtered by the\nclient from each instance's own calendar_id, so toggling it never\nchanges what this endpoint returns or invalidates this response's\ncache.\n\ntz (an IANA zone name, e.g. \"Europe/Berlin\") builds the window\nagainst local-month boundaries rather than UTC ones -- see\n_parse_month's own docstring for why that matters. tz must stay the\nlast request parameter here, ahead of the caller's scope:\nmcp_tools.py's list_events calls this positionally and a parameter\ninserted earlier silently reassigns calendar_ids onto it instead.",
+        "description": "Every instance (recurring series expanded) in one calendar-month\nwindow -- or in the days from `start` up to, not including, `end` --\nacross every enabled calendar unless `calendars` narrows it.\nA disabled calendar's instances are never returned; a hidden one's\nare -- is_visible is a client-side view concept, filtered by the\nclient from each instance's own calendar_id, so toggling it never\nchanges what this endpoint returns or invalidates this response's\ncache.\n\ntz (an IANA zone name, e.g. \"Europe/Berlin\") builds the window\nagainst local-month boundaries rather than UTC ones -- see\n_parse_month's own docstring for why that matters. tz must stay the\nlast request parameter here, ahead of the caller's scope:\nmcp_tools.py's list_events calls this positionally and a parameter\ninserted earlier silently reassigns calendar_ids onto it instead;\nstart and end are keyword-only for the same reason.",
         "operationId": "list_events_calendar_events_get",
         "parameters": [
           {
             "in": "query",
             "name": "month",
-            "required": true,
+            "required": false,
             "schema": {
-              "title": "Month",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Month"
             }
           },
           {
@@ -18168,6 +18780,40 @@
               ],
               "title": "Tz"
             }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
           }
         ],
         "responses": {
@@ -18198,7 +18844,7 @@
         ]
       },
       "post": {
-        "description": "Create an event. With attendees, the calendar needs a linked\nidentity -- MailVerdict sends the invitations itself over its outbox\nrather than leaving the server's own scheduling engine to do it.\n\nWith a `uid` the create is idempotent per calendar: an event already\nholding that uid is answered as it is, with 200 instead of 201 and\nnothing sent or changed, so a retry never makes a second one. `response`\nis filled in by FastAPI; a direct call (the MCP tool) leaves it out.",
+        "description": "Create an event. With attendees, the calendar needs a linked\nidentity -- MailVerdict sends the invitations itself over its outbox\nrather than leaving the server's own scheduling engine to do it --\nunless `notify` is false, which stores the guests and mails nobody.\n\nWith a `uid` the create is idempotent per calendar: an event already\nholding that uid is answered as it is, with 200 instead of 201 and\nnothing sent or changed, so a retry never makes a second one. `response`\nis filled in by FastAPI; a direct call (the MCP tool) leaves it out.\n\n`source_message_id` names the mail the event is made from, which must\nbe in one of the caller's mail accounts (404 when no such message\nexists); it is stored with the new event and read back as the event's\nsource. All-day reminder times in the answer use the zone the caller's\ndevices reported, else UTC: a create names no zone of its own.",
         "operationId": "create_event_calendar_events_post",
         "requestBody": {
           "content": {
@@ -18240,7 +18886,7 @@
     },
     "/calendar/events/{object_id}": {
       "delete": {
-        "description": "Delete an event. scope=\"all\" (or no scope, non-recurring) removes it\nfrom the calendar; scope=\"this\" marks that one occurrence cancelled\ninstead, since the event still exists for every other occurrence.\nAn event this identity organizes with attendees sends CANCEL first.",
+        "description": "Delete an event. scope=\"all\" (or no scope, non-recurring) removes it\nfrom the calendar; scope=\"this\" marks that one occurrence cancelled\ninstead, since the event still exists for every other occurrence.\nAn event this identity organizes with attendees sends CANCEL first,\nunless `notify` is false.",
         "operationId": "delete_event_calendar_events__object_id__delete",
         "parameters": [
           {
@@ -18292,7 +18938,7 @@
         ]
       },
       "get": {
-        "description": "One event instance -- the master, or one named occurrence.",
+        "description": "One event instance -- the master, or one named occurrence. tz (an\nIANA zone name) is the person's zone for all-day reminder times, as on\nthe list; keyword-only, since the assistant's tool calls this\npositionally.",
         "operationId": "get_event_calendar_events__object_id__get",
         "parameters": [
           {
@@ -18319,6 +18965,22 @@
                 }
               ],
               "title": "Recurrence Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "tz",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Tz"
             }
           }
         ],
@@ -18350,7 +19012,7 @@
         ]
       },
       "patch": {
-        "description": "Edit an event. scope=\"all\" edits the whole series (or the only edit\npath for a non-recurring event); scope=\"this\" edits one occurrence\nwithout touching the others; scope=\"following\" is not implemented.\nattendees and tz are refused outright (422) rather than accepted and\nsilently dropped -- neither is applied by this endpoint.",
+        "description": "Edit an event. scope=\"all\" edits the whole series (or the only edit\npath for a non-recurring event); scope=\"this\" edits one occurrence\nwithout touching the others; scope=\"following\" is not implemented.\ntz is refused outright (422) rather than accepted and silently\ndropped -- it is not applied by this endpoint.\n\n`attendees` replaces the guest list of the whole series (422 with\nscope=\"this\"), and only on an event this calendar's identity\norganizes or that has no organizer yet, which it then gets (409\notherwise). An edit that changes what guests see mails the added an\ninvitation, the removed a cancellation and the rest an update, unless\n`notify` is false; `mailed` in the answer names who got what.",
         "operationId": "update_event_calendar_events__object_id__patch",
         "parameters": [
           {
@@ -18402,9 +19064,79 @@
         ]
       }
     },
+    "/calendar/events/{object_id}/occurrences/{recurrence_id}/revert": {
+      "post": {
+        "description": "Drop the stored exception of one occurrence, so it follows its series\nagain -- everything the exception held goes with it, which is why a\nclient undoing a move uses this only when the occurrence was no\nexception before. An occurrence that already follows its series is\nanswered as it is, with nothing written or mailed. On an event this\ncalendar's identity organizes, the guests who see a difference are\nmailed an update unless `notify` is false.",
+        "operationId": "revert_occurrence_calendar_events__object_id__occurrences__recurrence_id__revert_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "object_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Object Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recurrence_id",
+            "required": true,
+            "schema": {
+              "title": "Recurrence Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/EventRevertRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Request"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventInstanceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revert Occurrence",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
     "/calendar/events/{object_id}/respond": {
       "post": {
-        "description": "Accept, decline or tentatively accept an invitation: updates PARTSTAT\non the stored object immediately, and sends the REPLY over the\nidentity's own outbox unless `send_reply` is false. The note travels\nboth as the REPLY's COMMENT and in the mail's text, which is what a\nperson reading the reply sees. A failing send does not roll the\nPARTSTAT back -- calling respond again inserts a fresh outbox row,\nmatching how a failed send already behaves everywhere else in this\napplication.",
+        "description": "Accept, decline or tentatively accept an invitation: updates PARTSTAT\non the stored object immediately, and sends the REPLY over the\nidentity's own outbox unless `send_reply` is false. `reminders`, when\ngiven, replace the person's own reminders on what they answered (the\noccurrence, or the series); they are stored on their copy only and\nnever reach the reply, which carries nothing but the answer. The note travels\nboth as the REPLY's COMMENT and in the mail's text, which is what a\nperson reading the reply sees. A failing send does not roll the\nPARTSTAT back -- calling respond again inserts a fresh outbox row,\nmatching how a failed send already behaves everywhere else in this\napplication.",
         "operationId": "respond_to_event_calendar_events__object_id__respond_post",
         "parameters": [
           {
@@ -18451,6 +19183,92 @@
           }
         },
         "summary": "Respond To Event",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/calendar/invitations": {
+      "get": {
+        "description": "Everything that waits for the person: invitations to answer, changes\nand cancellations by mail not applied, invitations in no calendar --\nwith `count`, what is neither set aside nor from spam.",
+        "operationId": "list_invitations_calendar_invitations_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationListResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "List Invitations",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/calendar/invitations/count": {
+      "get": {
+        "description": "The list's `count` alone, without working out any overlap.",
+        "operationId": "count_invitations_calendar_invitations_count_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Count Invitations",
+        "tags": [
+          "calendar"
+        ]
+      }
+    },
+    "/calendar/invitations/set-aside": {
+      "post": {
+        "description": "\"Not now\" for items of the list (`set_aside` true), or back (false),\nfor the person on every device; answers the new count, which is also\nannounced as `calendar.invitations`. An item that no longer waits is\naccepted as it is: whether it waits is the list's to say.\n\nRaises:\n    HTTPException: 422 for a key the list never names, 404 for an event\n        that does not exist, 403 for an event or mail account that is\n        not the caller's",
+        "operationId": "set_invitations_aside_calendar_invitations_set_aside_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvitationSetAsideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvitationCountResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Set Invitations Aside",
         "tags": [
           "calendar"
         ]
@@ -18737,7 +19555,7 @@
         ]
       },
       "patch": {
-        "description": "Rename/recolour on the server, or change the local prefs (colour\noverride, visibility, identity link, intake).",
+        "description": "Rename/recolour on the server, or change the local prefs (colour\noverride, visibility, identity link, intake, reminder defaults, and\nwhether its events remind at all).",
         "operationId": "update_calendar_calendars__collection_id__patch",
         "parameters": [
           {

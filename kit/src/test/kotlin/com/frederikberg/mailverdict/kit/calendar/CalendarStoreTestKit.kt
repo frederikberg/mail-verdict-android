@@ -88,7 +88,14 @@ internal class FakeCalendarBackend : CalendarBackend {
     val events = mutableMapOf<YearMonth, List<EventInstanceOut>>()
     val truncated = mutableSetOf<YearMonth>()
     var calendars = listOf(calendar("cal-1"))
-    var ownAddresses = setOf("alex@example.com")
+    var identities = mapOf("id-1" to "alex@example.com")
+
+    /** What `GET /calendar/invitations/count` answers. */
+    var invitations = 0
+    var invitationsAsked = 0
+
+    /** What a single event read answers, by key; a key missing is a 404. */
+    val single = mutableMapOf<EventKey, EventInstanceOut>()
 
     /** Every months request, in order. */
     val asked = mutableListOf<List<YearMonth>>()
@@ -116,9 +123,23 @@ internal class FakeCalendarBackend : CalendarBackend {
         return calendars
     }
 
-    override suspend fun ownAddresses(): Set<String> {
+    override suspend fun identityAddresses(): Map<String, String> {
         readFailure?.let { throw it }
-        return ownAddresses
+        return identities
+    }
+
+    override suspend fun event(
+        key: EventKey,
+        zone: ZoneId,
+    ): EventInstanceOut {
+        readFailure?.let { throw it }
+        return single[key] ?: throw ApiError.Http(404, "Event not found")
+    }
+
+    override suspend fun invitationCount(): Int {
+        invitationsAsked++
+        readFailure?.let { throw it }
+        return invitations
     }
 
     override suspend fun create(request: EventCreateRequest): EventInstanceOut {

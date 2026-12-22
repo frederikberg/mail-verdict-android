@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 
 /**
  * What one event means for the app's stores, never what a store should do about it: the effect (a
@@ -109,6 +110,15 @@ sealed interface LiveInvalidation {
     /** `calendar.links_changed`: the identity-to-calendar mapping was replaced. */
     data object CalendarLinksChanged : LiveInvalidation
 
+    /**
+     * `calendar.invitations`: what waits for the person changed by something MailVerdict did itself (an
+     * answer, a confirmed mail, Not now). [count] is the new number; a change made elsewhere comes as
+     * `calendar.object` instead.
+     */
+    data class CalendarInvitationsChanged(
+        val count: Int?,
+    ) : LiveInvalidation
+
     /** `contact.object`: one contact changed, whoever wrote it; [op] is `insert`, `update` or `delete`. */
     data class ContactChanged(
         val contactId: String?,
@@ -210,6 +220,7 @@ sealed interface LiveInvalidation {
                     )
                 SseEventName.CalendarAccount -> CalendarServersChanged(body.string("dav_account_id"))
                 SseEventName.CalendarLinksChanged -> CalendarLinksChanged
+                SseEventName.CalendarInvitations -> CalendarInvitationsChanged(body.int("count"))
                 SseEventName.ContactObject ->
                     ContactChanged(body.string("id"), body.string("addressbook_id"), body.string("op"))
                 SseEventName.ContactCollection ->
@@ -248,6 +259,8 @@ internal class SseBody private constructor(
     fun string(key: String): String? = (fields[key] as? JsonPrimitive)?.takeIf { it.isString }?.contentOrNull
 
     fun bool(key: String): Boolean? = (fields[key] as? JsonPrimitive)?.booleanOrNull
+
+    fun int(key: String): Int? = (fields[key] as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
 
     fun strings(key: String): List<String> =
         (fields[key] as? JsonArray)

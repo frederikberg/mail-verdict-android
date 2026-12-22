@@ -34,6 +34,7 @@ value class SseEventName(
         val CalendarCollection = SseEventName("calendar.collection")
         val CalendarLinksChanged = SseEventName("calendar.links_changed")
         val CalendarObject = SseEventName("calendar.object")
+        val CalendarInvitations = SseEventName("calendar.invitations")
         val ContactCollection = SseEventName("contact.collection")
         val ContactObject = SseEventName("contact.object")
         val PipelineDocumentChanged = SseEventName("pipeline.document_changed")
@@ -69,6 +70,7 @@ value class SseEventName(
                 CalendarCollection,
                 CalendarLinksChanged,
                 CalendarObject,
+                CalendarInvitations,
                 ContactCollection,
                 ContactObject,
                 PipelineDocumentChanged,

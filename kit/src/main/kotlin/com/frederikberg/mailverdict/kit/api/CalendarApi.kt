@@ -14,11 +14,12 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
+import com.frederikberg.mailverdict.contract.InvitationCountResponse
 import com.frederikberg.mailverdict.contract.InvitationResponse
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import kotlinx.serialization.builtins.ListSerializer
-import java.time.YearMonth
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** The invitation a message carries; 404 when it carries none the server could read. */
@@ -40,11 +41,24 @@ suspend fun ApiClient.importInvitation(
 suspend fun ApiClient.listCalendars(): List<CalendarResponse> =
     send(ListSerializer(CalendarResponse.serializer()), "/calendars")
 
+/**
+ * One event, or one occurrence of a series. [zone], the device's, places the reminders of an all-day event
+ * the way the event list does, so their ids agree with the list's.
+ */
 suspend fun ApiClient.getEvent(
     objectId: String,
     recurrenceId: String? = null,
+    zone: ZoneId? = null,
 ): EventInstanceOut =
-    send(EventInstanceOut.serializer(), "/calendar/events/$objectId", query = query("recurrence_id" to recurrenceId))
+    send(
+        EventInstanceOut.serializer(),
+        "/calendar/events/$objectId",
+        query = query("recurrence_id" to recurrenceId, "tz" to zone?.id),
+    )
+
+/** How many things wait for the person: the number the calendar's invitations line shows. */
+suspend fun ApiClient.getInvitationCount(): Int =
+    send(InvitationCountResponse.serializer(), "/calendar/invitations/count").count
 
 /** Answers an event; [RespondRequest.sendReply] false records the answer without mailing the organizer. */
 suspend fun ApiClient.respondToEvent(
@@ -59,21 +73,31 @@ suspend fun ApiClient.respondToEvent(
     )
 
 /**
- * The events overlapping [month] in [zone], the device's own: the month is that zone's local month, not
- * the UTC one, and an all-day event has no zone of its own. [calendarIds] narrows the answer to those
- * calendars, hidden ones included; null is every enabled calendar. An event spanning a month edge comes
- * back in both months.
+ * The events overlapping the days [start] up to, not including, [end] (at most [MAX_RANGE_DAYS] days), read
+ * from midnight to midnight in [zone], the device's own; an all-day event has no zone of its own.
+ * [calendarIds] narrows the answer to those calendars, hidden ones included; null is every enabled
+ * calendar.
  */
 suspend fun ApiClient.listEvents(
-    month: YearMonth,
+    start: LocalDate,
+    end: LocalDate,
     zone: ZoneId,
     calendarIds: Collection<String>? = null,
 ): EventListResponse =
     send(
         EventListResponse.serializer(),
         "/calendar/events",
-        query = query("month" to month, "calendars" to calendarIds?.joinToString(","), "tz" to zone.id),
+        query =
+            query(
+                "start" to start,
+                "end" to end,
+                "calendars" to calendarIds?.joinToString(","),
+                "tz" to zone.id,
+            ),
     )
+
+/** The longest span of days one event list may cover; the server refuses a longer one. */
+const val MAX_RANGE_DAYS = 100
 
 /** Creates an event; a [EventCreateRequest.uid] already in the calendar answers that event instead. */
 suspend fun ApiClient.createEvent(request: EventCreateRequest): EventInstanceOut =

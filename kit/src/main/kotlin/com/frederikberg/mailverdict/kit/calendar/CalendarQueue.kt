@@ -87,17 +87,26 @@ data class ReminderFiring(
 )
 
 /**
- * The names the phone's own reminder copies go by. The server names each firing of an event it knows;
- * the events route does not carry those names yet, so [server] has none to give, and the reminder ids
- * on the events route fill it in. An event made offline has no server name before the queue is answered
- * and goes by a phone-only one instead.
+ * The names the phone's own reminder copies go by. The server names each firing of an event it knows
+ * on the events route; an event made offline has no server name before the queue is answered and goes
+ * by a phone-only one instead.
  */
 object EventReminderIds {
     private val utc = DateTimeFormatter.ofPattern("uuuuMMdd'T'HHmmss'Z'").withZone(ZoneOffset.UTC)
 
-    /** The server's names for [event]'s firings. */
-    @Suppress("UNUSED_PARAMETER")
-    fun server(event: EventInstanceOut): List<ReminderFiring> = emptyList()
+    /**
+     * The server's names for [event]'s firings: none when the occurrence does not remind at all
+     * ([EventInstanceOut.reminds]), and none for a reminder the server names no firing for (an absolute
+     * one on another occurrence, or a series answered as a whole, which the next list read names).
+     */
+    fun server(event: EventInstanceOut): List<ReminderFiring> {
+        if (!event.reminds) return emptyList()
+        return event.reminders.mapNotNull { reminder ->
+            val id = reminder.id ?: return@mapNotNull null
+            val firesAt = MailFormat.parseInstant(reminder.firesAt) ?: return@mapNotNull null
+            ReminderFiring(id, firesAt)
+        }
+    }
 
     /**
      * `mvl-<uid>|<trigger>@<time>` for each reminder of [entry]'s first occurrence. The trigger is `o`

@@ -108,9 +108,11 @@ object Fixtures {
             AssistantFixtures.routes + AppearanceFixtures.routes +
             calendarAndContactRoutes(Instant.now(), ZoneId.systemDefault())
 
-    /** The calendar and contacts areas' canned answers, placed around [now] and read in [zone]. */
+    /** The calendar and contacts areas' canned answers, placed around [now] and read in [zone]; [pageEvents] adds the event page's own events. */
     fun calendarAndContactRoutes(
         now: Instant,
         zone: ZoneId,
-    ): Map<String, String> = EventFixtures.routes(now, zone) + ContactFixtures.routes(now.atZone(zone).toLocalDate())
+        pageEvents: Boolean = false,
+    ): Map<String, String> =
+        EventFixtures.routes(now, zone, pageEvents) + ContactFixtures.routes(now.atZone(zone).toLocalDate())
 }

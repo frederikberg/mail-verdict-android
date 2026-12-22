@@ -69,7 +69,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
-import java.time.YearMonth
+import java.time.LocalDate
 import java.time.ZoneId
 
 /**
@@ -278,7 +278,7 @@ class RoutesTest {
         call { api.getInvitation(id) }
         call { api.importInvitation(id, ImportInvitationRequest(calendarId = id, link = true)) }
         call { api.listCalendars() }
-        call { api.getEvent(id, recurrenceId = "20260101T090000Z") }
+        call { api.getEvent(id, recurrenceId = "20260101T090000Z", zone = ZoneId.of("Europe/Berlin")) }
         call { api.respondToEvent(id, RespondRequest(id, Partstat.Accepted, comment = "c", sendReply = false)) }
         call { api.listOrders("open", favorites = true, kind = "ticket", sort = "event", query = "rail", before = id) }
         call { api.getOrder(id) }
@@ -320,7 +320,15 @@ class RoutesTest {
         call { api.getAssistantNotes() }
         call { api.updateAssistantNotes("notes") }
         call { api.getContact(id) }
-        call { api.listEvents(YearMonth.of(2026, 12), ZoneId.of("Europe/Berlin"), listOf(id, id)) }
+        call {
+            api.listEvents(
+                LocalDate.of(2026, 12, 1),
+                LocalDate.of(2027, 3, 1),
+                ZoneId.of("Europe/Berlin"),
+                listOf(id, id),
+            )
+        }
+        call { api.getInvitationCount() }
         call {
             api.createEvent(
                 EventCreateRequest(id, "Dentist", "2026-12-21T15:30:00", "2026-12-21T16:30:00", tz = "Europe/Berlin"),

@@ -182,11 +182,6 @@ data class CalendarListModel(
     val firstSync: Boolean,
     /** Events created on the phone that wait for a connection; a refused one does not wait. */
     val waiting: Int,
-    /**
-     * Events waiting for the person's answer, from now on, among the known months: one per event, a
-     * series once. The server's own list of open invitations replaces this count where it has one.
-     */
-    val openInvitations: Int,
 ) {
     /** Whether [day]'s events are known, as a strip draws it. */
     fun isKnown(day: LocalDate): Boolean = YearMonth.from(day) in knownMonths
@@ -312,13 +307,6 @@ data class CalendarListModel(
                             .distinct()
                             .take(3)
                     }.filterValues { it.isNotEmpty() }
-            val openInvitations =
-                drawn
-                    .filter { EventLook.of(it).needsAnswer }
-                    .filter { event -> CalendarOccurrence.of(event)?.let { it.end > now } ?: false }
-                    .map { it.objectId.lowercase() }
-                    .toSet()
-                    .size
             return CalendarListModel(
                 rows = rows,
                 dayColors = dayColors,
@@ -329,7 +317,6 @@ data class CalendarListModel(
                         .keys,
                 firstSync = firstSync,
                 waiting = state.queue.count { it.isWaiting },
-                openInvitations = openInvitations,
             )
         }
 
