@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="shell_mail">Mail</string>
+    <plurals name="shell_invitations_waiting">
+        <item quantity="one">%1$d invitation waits</item>
+        <item quantity="other">%1$d invitations wait</item>
+    </plurals>
+    <string name="shell_announcement">Calendar and Contacts are now at the bottom of this screen.</string>
+    <string name="shell_compose">Compose</string>
+    <string name="shell_setup_row">Calendar and contacts</string>
+    <string name="shell_setup_row_action">Set up</string>
+    <string name="shell_settings_row_setup">Connect a calendar and contacts server</string>
+    <string name="shell_settings_row_servers">Your calendar servers and how they are</string>
+
+    <string name="areas_setup_title">Calendar and contacts</string>
+    <string name="areas_setup_text">MailVerdict shows the calendars and address books of your own server, for example Nextcloud. Connect it once; both then appear here, with their own tabs, and on the web.</string>
+    <string name="areas_setup_assistant">Set up with the assistant</string>
+    <string name="areas_setup_assistant_hint">Or connect the server in MailVerdict on the web, under Settings.</string>
+    <string name="areas_setup_web">Open MailVerdict on the web</string>
+    <string name="areas_setup_web_hint">Connect the server there, under Settings. It then appears here too.</string>
+    <string name="areas_setup_unavailable">Connect the server in MailVerdict on the web, under Settings. It then appears here too.</string>
+    <string name="areas_setup_not_interested">Not interested</string>
+    <string name="areas_setup_not_interested_text">Takes the row off Mailboxes. This page stays under Settings.</string>
+
+    <string name="calendar_servers_header">Calendar servers · added and removed on the web</string>
+    <string name="calendar_servers_sync_now">Sync now</string>
+    <string name="calendar_servers_change_password">Change password</string>
+    <string name="calendar_servers_new_password">New password</string>
+    <string name="calendar_servers_save">Save</string>
+    <string name="calendar_servers_cancel">Cancel</string>
+    <string name="calendar_servers_none">No calendar server is connected.</string>
+    <string name="calendar_servers_load_failed">Could not read the calendar servers: %1$s</string>
+    <string name="calendar_servers_retry">Try again</string>
+</resources>

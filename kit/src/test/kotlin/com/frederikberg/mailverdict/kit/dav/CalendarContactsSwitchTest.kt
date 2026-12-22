@@ -4,19 +4,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class CalendarContactsSwitchTest {
-    /** Each of the three conditions alone keeps the areas hidden: only all together show them. */
+    /** Each condition alone keeps the areas hidden: only the switch and a calendar server together show them. */
     @Test
     fun theAreasShowOnlyWhenEveryConditionHolds() {
-        val shown = mutableListOf<Triple<Boolean, Boolean, Boolean>>()
+        val shown = mutableListOf<Pair<Boolean, Boolean>>()
         for (switchOn in listOf(false, true)) {
-            for (serverReady in listOf(false, true)) {
-                for (hasServer in listOf(false, true)) {
-                    if (CalendarContactsSwitch.shows(switchOn, serverReady, hasServer)) {
-                        shown += Triple(switchOn, serverReady, hasServer)
-                    }
-                }
+            for (hasServer in listOf(false, true)) {
+                val offered = CalendarContactsSwitch.areasAreOffered(switchOn)
+                if (CalendarContactsSwitch.areasAreReachable(offered, hasServer)) shown += switchOn to hasServer
             }
         }
-        assertEquals(listOf(Triple(true, true, true)), shown)
+        assertEquals(listOf(true to true), shown)
     }
 }

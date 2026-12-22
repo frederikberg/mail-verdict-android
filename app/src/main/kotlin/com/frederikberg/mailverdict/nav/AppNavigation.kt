@@ -1,27 +1,52 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertsRoute
 import com.frederikberg.mailverdict.alerts.alertsStore
+import com.frederikberg.mailverdict.calendar.rememberNow
 import com.frederikberg.mailverdict.compose.ComposeOverlay
 import com.frederikberg.mailverdict.compose.ComposeRoute
 import com.frederikberg.mailverdict.compose.composeArea
@@ -35,7 +60,11 @@ import com.frederikberg.mailverdict.kit.push.resolve
 import com.frederikberg.mailverdict.kit.search.MessagePlace
 import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.kit.shell.BarTap
+import com.frederikberg.mailverdict.kit.shell.RootArea
+import com.frederikberg.mailverdict.kit.shell.ShellPlace
 import com.frederikberg.mailverdict.launch.LaunchTarget
+import com.frederikberg.mailverdict.launch.area
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import com.frederikberg.mailverdict.mailboxes.MailboxesRoute
 import com.frederikberg.mailverdict.maillist.MailListRoute
@@ -44,9 +73,16 @@ import com.frederikberg.mailverdict.maillist.toListScope
 import com.frederikberg.mailverdict.push.PushSettingsRoute
 import com.frederikberg.mailverdict.search.SearchRoute
 import com.frederikberg.mailverdict.settings.SettingsScreen
+import com.frederikberg.mailverdict.shell.ShellBar
+import com.frederikberg.mailverdict.shell.ShellTags
+import com.frederikberg.mailverdict.shell.calendarServersStore
+import com.frederikberg.mailverdict.shell.rememberInvitationBadge
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import java.time.ZoneId
 
 /** Every destination of the signed-in app. Serializable so the back stack survives process death. */
 sealed interface Route {
@@ -147,13 +183,27 @@ fun AppNavigation(
     connection: Connection,
     versionName: String,
     onSignOut: () -> Unit,
+    navController: NavHostController = rememberNavController(),
 ) {
     // Created with the connection, so what the last run left unsent is delivered without waiting for a screen to ask.
     remember(connection) { graph.mailArea(connection) }
-    val navController = rememberNavController()
     val alerts = remember(connection) { graph.alertsStore(connection) }
     val alertBadge by alerts.badge.collectAsState()
     LaunchedEffect(alerts) { alerts.refreshBadge() }
+
+    // Whether Calendar and Contacts are offered at all is the build's decision, fixed for the process: with the
+    // areas off, the graph below is the mail app's alone, no calendar server is asked for and no bar is drawn.
+    val shell = graph.shell
+    val offered = shell.offered
+    val shellState by shell.state.collectAsState()
+    val backStack by navController.currentBackStackEntryAsState()
+    val currentArea = backStack?.destination?.area() ?: RootArea.Mail
+    val place = backStack?.destination?.shellPlace() ?: ShellPlace.Pushed
+    // Which entries are selecting several things right now; the bar leaves while the one on show is.
+    val selections = remember { mutableStateMapOf<String, Boolean>() }
+    val selecting = backStack?.id?.let { selections[it] } == true
+    val barShows = offered && shellState.barShows(place, selecting)
+    val mailboxesSnackbar = remember { SnackbarHostState() }
 
     // A message named only by its id (an alert, a notification) is first placed in the list it now belongs
     // to, so Back lands there.
@@ -175,10 +225,38 @@ fun AppNavigation(
     }
     val compose = remember(connection) { graph.composeArea(connection) }
     val openComposer = { intent: ComposeIntent -> navController.navigate(intent.toRoute()) }
+
+    if (offered) {
+        // A cold start reopens the area the person was in; a restored back stack already holds it.
+        var coldStartDone by rememberSaveable { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            if (coldStartDone) return@LaunchedEffect
+            coldStartDone = true
+            if (graph.deepLinks.pending.value == null) shell.coldStartArea()?.let(navController::openArea)
+        }
+        LaunchedEffect(currentArea) { shell.entered(currentArea) }
+        ShellFollowsServers(graph, connection, navController)
+        val announcement = stringResource(R.string.shell_announcement)
+        LaunchedEffect(barShows, currentArea, place) {
+            if (shell.takeAnnouncement(currentArea, place, selecting)) {
+                // Shown from the navigation's own scope: said once, it stays its time whatever recomposes.
+                scope.launch {
+                    mailboxesSnackbar.showSnackbar(
+                        announcement,
+                        withDismissAction = true,
+                        duration = SnackbarDuration.Long,
+                    )
+                }
+            }
+        }
+    }
+
     // Collected rather than keyed on the pending value: consuming it must not cancel the lookup it started.
     LaunchedEffect(graph, connection) {
         graph.deepLinks.pending.filterNotNull().collect { link ->
             graph.deepLinks.consume(link)
+            // With the areas reachable, a target opens in its own area, and there exactly as it always did.
+            shell.land(link.area, navController.currentArea())?.let(navController::openArea)
             when (link) {
                 is LaunchTarget.Notification ->
                     when (val destination = link.target.resolve(graph.mailArea(connection).resolver, connection.api)) {
@@ -219,6 +297,12 @@ fun AppNavigation(
             graph,
             stringResource(R.string.contacts_title),
         ) { navController.navigate(ContactsDestination) }
+    val setupEntry =
+        setupMailboxesEntry(
+            shellState,
+            stringResource(R.string.shell_setup_row),
+            stringResource(R.string.shell_setup_row_action),
+        ) { navController.navigate(AreasSetupDestination) }
     val mailboxesEntries =
         buildList<MailboxesEntry> {
             add(assistantEntry)
@@ -233,122 +317,242 @@ fun AppNavigation(
             )
             calendarEntry?.let(::add)
             contactsEntry?.let(::add)
+            setupEntry?.let(::add)
+        }
+    val calendarContactsRow =
+        if (shellState.showsSettingsRow) {
+            val leadsToServers = shellState.settingsRowLeadsToServers
+            stringResource(
+                if (leadsToServers) R.string.shell_settings_row_servers else R.string.shell_settings_row_setup,
+            ) to {
+                navController.navigate(if (leadsToServers) CalendarServersDestination else AreasSetupDestination)
+            }
+        } else {
+            null
         }
 
-    Box(Modifier.fillMaxSize()) {
-        NavHost(navController, startDestination = Route.Mailboxes) {
-            composable<Route.Mailboxes> {
-                MailboxesRoute(
-                    graph = graph,
-                    connection = connection,
-                    onOpenFolder = {
-                        navController.navigate(Route.MailList(it.displayName, it.accountId, folderId = it.id))
-                    },
-                    onOpenUnified = {
-                        navController.navigate(Route.MailList(it.name, unifiedViewId = it.id, unifiedName = it.name))
-                    },
-                    onOpenSettings = { navController.navigate(Route.Settings) },
-                    alertBadge = alertBadge,
-                    onOpenSearch = { navController.navigate(Route.Search()) },
-                    onOpenAlerts = { navController.navigate(Route.Alerts) },
-                    onOpenAccounts = { navController.navigate(Route.Accounts) },
-                    entries = mailboxesEntries,
-                    onSetupChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
-                    onAddByHand = { navController.navigate(Route.AddAccount) },
-                )
+    // The mail app's destinations; with the areas offered they are the Mail area's graph.
+    val mailDestinations: androidx.navigation.NavGraphBuilder.() -> Unit = {
+        composable<Route.Mailboxes> {
+            val listState = rememberLazyListState()
+            if (offered) {
+                LaunchedEffect(listState) {
+                    shell.backToTop.filter { it == RootArea.Mail }.collect { listState.animateScrollToItem(0) }
+                }
             }
-            composable<Route.Settings> {
-                val theme by graph.preferences.theme.collectAsState()
-                val darkensMail by graph.preferences.darkensMail.collectAsState()
-                val me by connection.me.me.collectAsState()
-                val assistant = rememberAssistantState(graph, connection)
-                SettingsScreen(
-                    theme = theme,
-                    darkensMail = darkensMail,
-                    serverUrl = connection.serverUrl,
-                    me = me,
-                    versionName = versionName,
-                    onTheme = graph.preferences::setTheme,
-                    onDarkensMail = graph.preferences::setDarkensMail,
-                    onSignOut = onSignOut,
-                    onBack = { navController.popBackStack() },
-                    onOpenRules = { navController.navigate(Route.Rules) },
-                    onOpenMailSettings = { navController.navigate(Route.MailSettings) },
-                    onOpenSignIns = { navController.navigate(Route.SignIns) },
-                    onOpenAccessKeys = { navController.navigate(AccessKeysDestination) },
-                    onOpenUnifiedViews = { navController.navigate(UnifiedViewsDestination) },
-                    onOpenAccountOrder = { navController.navigate(AccountOrderDestination) },
-                    onOpenAssistant = assistant?.let { { navController.navigate(AssistantRoutes.Settings) } },
-                    onOpenAdmin = { navController.navigate(AdminSettingsDestination(it.id)) },
-                )
+            MailboxesRoute(
+                graph = graph,
+                connection = connection,
+                onOpenFolder = {
+                    navController.navigate(Route.MailList(it.displayName, it.accountId, folderId = it.id))
+                },
+                onOpenUnified = {
+                    navController.navigate(Route.MailList(it.name, unifiedViewId = it.id, unifiedName = it.name))
+                },
+                onOpenSettings = { navController.navigate(Route.Settings) },
+                alertBadge = alertBadge,
+                onOpenSearch = { navController.navigate(Route.Search()) },
+                onOpenAlerts = { navController.navigate(Route.Alerts) },
+                onOpenAccounts = { navController.navigate(Route.Accounts) },
+                entries = mailboxesEntries,
+                onSetupChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
+                onAddByHand = { navController.navigate(Route.AddAccount) },
+                listState = listState,
+                // With the bar, the round create button makes the area's thing here too, as on every root.
+                floatingActionButton = {
+                    if (shellState.reachable) {
+                        FloatingActionButton(
+                            onClick = { openComposer(ComposeIntent(ComposeIntent.Kind.New())) },
+                            modifier = Modifier.testTag(ShellTags.COMPOSE),
+                        ) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.shell_compose)) }
+                    }
+                },
+                snackbarHost = { if (offered) SnackbarHost(mailboxesSnackbar) },
+            )
+        }
+        composable<Route.Settings> {
+            val theme by graph.preferences.theme.collectAsState()
+            val darkensMail by graph.preferences.darkensMail.collectAsState()
+            val me by connection.me.me.collectAsState()
+            val assistant = rememberAssistantState(graph, connection)
+            SettingsScreen(
+                theme = theme,
+                darkensMail = darkensMail,
+                serverUrl = connection.serverUrl,
+                me = me,
+                versionName = versionName,
+                onTheme = graph.preferences::setTheme,
+                onDarkensMail = graph.preferences::setDarkensMail,
+                onSignOut = onSignOut,
+                onBack = { navController.popBackStack() },
+                onOpenRules = { navController.navigate(Route.Rules) },
+                onOpenMailSettings = { navController.navigate(Route.MailSettings) },
+                onOpenSignIns = { navController.navigate(Route.SignIns) },
+                onOpenAccessKeys = { navController.navigate(AccessKeysDestination) },
+                onOpenUnifiedViews = { navController.navigate(UnifiedViewsDestination) },
+                onOpenAccountOrder = { navController.navigate(AccountOrderDestination) },
+                onOpenAssistant = assistant?.let { { navController.navigate(AssistantRoutes.Settings) } },
+                onOpenAdmin = { navController.navigate(AdminSettingsDestination(it.id)) },
+                calendarContacts = calendarContactsRow,
+            )
+        }
+        accountDestinations(graph, connection, navController, onSignOut)
+        ordersDestinations(graph, connection, navController)
+        spamReviewDestinations(graph, connection, navController)
+        setupDestinations(connection, navController)
+        assistantDestinations(graph, connection, navController, openMessageById, openComposer)
+        composable<Route.Search> { entry ->
+            val route = entry.toRoute<Route.Search>()
+            SearchRoute(
+                graph = graph,
+                connection = connection,
+                accountId = route.accountId,
+                folderId = route.folderId,
+                scopeLabel = route.scopeLabel,
+                // The reader pages through these results, in their order.
+                onOpenMessage = { target ->
+                    navController.navigate(
+                        Route.Reader(
+                            target.messageId,
+                            listOf(target.folderId),
+                            fromSearch = true,
+                            searchAccountId = route.accountId,
+                            searchFolderId = route.folderId,
+                        ),
+                    )
+                },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable<Route.Alerts> {
+            AlertsRoute(
+                graph = graph,
+                store = alerts,
+                onOpenMessage = { openMessageById(it) },
+                onOpenChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
+                onOpenPushSettings = { navController.navigate(Route.PushSettings) },
+                onBack = { navController.popBackStack() },
+            )
+        }
+        composable<Route.PushSettings> {
+            PushSettingsRoute(graph = graph, onBack = { navController.popBackStack() })
+        }
+        composable<Route.MailList> { entry ->
+            val route = entry.toRoute<Route.MailList>()
+            if (offered) {
+                // The list's own store, the one its route shows: its selection takes the bar away.
+                val store =
+                    remember(entry) { graph.mailArea(connection).list(route.toListScope(), route.aroundMessageId) }
+                val listSelecting by remember(store) { store.state.map { it.isSelecting } }.collectAsState(false)
+                LaunchedEffect(listSelecting) { selections[entry.id] = listSelecting }
+                DisposableEffect(entry.id) { onDispose { selections.remove(entry.id) } }
             }
-            accountDestinations(graph, connection, navController, onSignOut)
-            ordersDestinations(graph, connection, navController)
-            spamReviewDestinations(graph, connection, navController)
-            if (graph.calendarContactsSwitchOn) {
-                calendarDestinations(graph, connection, navController)
-                contactsDestinations(graph, connection, navController)
+            MailListRoute(
+                graph = graph,
+                connection = connection,
+                scope = route.toListScope(),
+                title = route.title,
+                aroundMessageId = route.aroundMessageId,
+                onBack = { navController.popBackStack() },
+                onOpenMessage = { row, folders -> navController.navigate(route.readerRoute(row.id, folders)) },
+                onCompose = openComposer,
+            )
+        }
+        readerDestinations(graph, connection, navController, openComposer)
+        composable<Route.Compose> { entry ->
+            val intent = remember(entry) { entry.toRoute<Route.Compose>().toIntent() }
+            ComposeRoute(graph, connection, intent, onClose = { navController.popBackStack() })
+        }
+    }
+
+    val content: @Composable BoxScope.() -> Unit = {
+        if (offered) {
+            NavHost(navController, startDestination = MailArea) {
+                navigation<MailArea>(startDestination = Route.Mailboxes) {
+                    mailDestinations()
+                    shellDestinations(graph, connection, navController)
+                }
+                navigation<CalendarArea>(startDestination = CalendarDestination()) {
+                    calendarDestinations(graph, connection, navController)
+                }
+                navigation<ContactsArea>(startDestination = ContactsDestination) {
+                    contactsDestinations(graph, connection, navController) { id, selectingNow ->
+                        if (selectingNow) selections[id] = true else selections.remove(id)
+                    }
+                }
             }
-            setupDestinations(connection, navController)
-            assistantDestinations(graph, connection, navController, openMessageById, openComposer)
-            composable<Route.Search> { entry ->
-                val route = entry.toRoute<Route.Search>()
-                SearchRoute(
-                    graph = graph,
-                    connection = connection,
-                    accountId = route.accountId,
-                    folderId = route.folderId,
-                    scopeLabel = route.scopeLabel,
-                    // The reader pages through these results, in their order.
-                    onOpenMessage = { target ->
-                        navController.navigate(
-                            Route.Reader(
-                                target.messageId,
-                                listOf(target.folderId),
-                                fromSearch = true,
-                                searchAccountId = route.accountId,
-                                searchFolderId = route.folderId,
-                            ),
-                        )
-                    },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable<Route.Alerts> {
-                AlertsRoute(
-                    graph = graph,
-                    store = alerts,
-                    onOpenMessage = { openMessageById(it) },
-                    onOpenChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
-                    onOpenPushSettings = { navController.navigate(Route.PushSettings) },
-                    onBack = { navController.popBackStack() },
-                )
-            }
-            composable<Route.PushSettings> {
-                PushSettingsRoute(graph = graph, onBack = { navController.popBackStack() })
-            }
-            composable<Route.MailList> { entry ->
-                val route = entry.toRoute<Route.MailList>()
-                MailListRoute(
-                    graph = graph,
-                    connection = connection,
-                    scope = route.toListScope(),
-                    title = route.title,
-                    aroundMessageId = route.aroundMessageId,
-                    onBack = { navController.popBackStack() },
-                    onOpenMessage = { row, folders -> navController.navigate(route.readerRoute(row.id, folders)) },
-                    onCompose = openComposer,
-                )
-            }
-            readerDestinations(graph, connection, navController, openComposer)
-            composable<Route.Compose> { entry ->
-                val intent = remember(entry) { entry.toRoute<Route.Compose>().toIntent() }
-                ComposeRoute(graph, connection, intent, onClose = { navController.popBackStack() })
-            }
+        } else {
+            NavHost(navController, startDestination = Route.Mailboxes) { mailDestinations() }
         }
         ComposeOverlay(compose, accountNames, onRestore = openComposer)
     }
+
+    if (!offered) {
+        Box(Modifier.fillMaxSize(), content = content)
+        return
+    }
+    // The bar sits under the screens, so what floats at a screen's bottom (a floating button, a snackbar, the
+    // undo-send capsule) stays above it; the screens are told the system's navigation bar is the bar's.
+    var barHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
+    val today = rememberNow().atZone(ZoneId.systemDefault()).toLocalDate()
+    // Asked for only once there is a calendar to ask about.
+    val invitations = if (shellState.reachable) rememberInvitationBadge(graph, connection) else null
+    Column(Modifier.fillMaxSize()) {
+        Box(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .consumeWindowInsets(PaddingValues(bottom = barHeight)),
+            content = content,
+        )
+        // Measured around the bar, so the height reaches zero once the bar has gone.
+        Box(Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } }) {
+            androidx.compose.animation.AnimatedVisibility(
+                barShows,
+                enter = expandVertically(),
+                exit = shrinkVertically(),
+            ) {
+                ShellBar(
+                    selected = currentArea,
+                    dayOfMonth = today.dayOfMonth,
+                    invitations = invitations,
+                    onTap = { tapped ->
+                        when (val tap = shell.tap(tapped, currentArea)) {
+                            is BarTap.Open -> navController.openArea(tap.area)
+                            BarTap.BackToTop ->
+                                if (!navController.backToAreaRoot(currentArea)) shell.askBackToTop(currentArea)
+                            null -> Unit
+                        }
+                    },
+                )
+            }
+        }
+    }
 }
+
+/**
+ * Reads the person's calendar servers while the areas are offered: the bar appears with the first and leaves
+ * with the last, putting a person who stood in Calendar or Contacts back on Mail.
+ */
+@Composable
+private fun ShellFollowsServers(
+    graph: AppGraph,
+    connection: Connection,
+    navController: NavHostController,
+) {
+    val servers = remember(connection) { graph.calendarServersStore(connection) }
+    LaunchedEffect(servers) { servers.start() }
+    val state by servers.state.collectAsState()
+    LaunchedEffect(state.hasCalendarServer) {
+        val has = state.hasCalendarServer ?: return@LaunchedEffect
+        if (graph.shell.serversRead(has, navController.currentArea())) navController.leaveAreas()
+        if (!has) navController.popBackStack<CalendarServersDestination>(inclusive = true)
+    }
+}
+
+/** The area of the screen on show. */
+private fun NavHostController.currentArea(): RootArea = currentBackStackEntry?.destination?.area() ?: RootArea.Mail
 
 /** The list route that shows [MessagePlace.messageId] in the place it belongs. */
 internal fun MessagePlace.listRoute(): Route.MailList =

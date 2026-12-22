@@ -49,6 +49,7 @@ object SettingsTags {
     const val SIGN_INS = "settings-sign-ins"
     const val ACCESS_KEYS = "settings-access-keys"
     const val DARKENS_MAIL = "settings-darkens-mail"
+    const val CALENDAR_CONTACTS = "settings-calendar-contacts"
 
     fun admin(category: AdminSettingsCategory) = "settings-admin-${category.id}"
 
@@ -79,6 +80,8 @@ fun SettingsScreen(
     onOpenAssistant: (() -> Unit)? = null,
     /** Opens a server-wide category; offered to an administrator only. */
     onOpenAdmin: (AdminSettingsCategory) -> Unit = {},
+    /** "Calendar and contacts": its line and where it leads; null where the app does not offer the two areas. */
+    calendarContacts: Pair<String, () -> Unit>? = null,
 ) {
     var confirming by rememberSaveable { mutableStateOf(false) }
     // Nothing is offered until the server has said who is signed in.
@@ -160,6 +163,15 @@ fun SettingsScreen(
                         stringResource(R.string.settings_row_assistant_text),
                         it,
                         Modifier.testTag(SettingsTags.ASSISTANT),
+                        horizontalPadding = 0.dp,
+                    )
+                }
+                calendarContacts?.let { (supporting, onOpen) ->
+                    NavigationRow(
+                        stringResource(R.string.shell_setup_row),
+                        supporting,
+                        onOpen,
+                        Modifier.testTag(SettingsTags.CALENDAR_CONTACTS),
                         horizontalPadding = 0.dp,
                     )
                 }

@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Calendar List, not reachable yet outside a fixture run: it opens on the new day after a night left open, says
   when a refresh failed and how old the copy is, writes day and month names in English whatever the phone's
   language, and puts times above titles at the largest text sizes.
+- A bar at the bottom switching between Mail, Calendar and Contacts, not reachable yet outside a fixture run: it
+  shows on Mailboxes, a mail list, Orders and the two other areas' first screens, leaves while several things are
+  selected, and each area opens where it was left; without a calendar server Mailboxes has one row instead that
+  leads to setting one up (or can be put away), and Settings lists the calendar servers with Sync now and Change
+  password.
 - Contacts: a person's "…" menu adds them to a group or copies them to another address book; a group tapped on a
   person's page opens that group's list, and Back returns to the person; pull down to refresh the list.
 - An event's page, not reachable yet outside a fixture run: opened from a row of the List at once with what the

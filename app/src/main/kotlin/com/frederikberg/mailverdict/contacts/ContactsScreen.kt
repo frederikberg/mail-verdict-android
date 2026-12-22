@@ -105,6 +105,7 @@ import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
 import com.frederikberg.mailverdict.kit.contacts.MatchField
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
+import com.frederikberg.mailverdict.shell.ShellSlot
 import com.frederikberg.mailverdict.ui.Avatar
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -259,6 +260,8 @@ fun ContactsScreen(
     /** A pull to refresh is under way. */
     refreshing: Boolean = false,
     group: GroupList? = null,
+    /** A change scrolls the list back to its first row: the Contacts tab pressed while the list shows. */
+    scrollToTop: Int = 0,
 ) {
     var menu by remember { mutableStateOf(false) }
     val selecting = selected != null && callbacks.selection != null
@@ -418,18 +421,17 @@ fun ContactsScreen(
                             refreshing,
                             chips = group == null,
                             counted = counted,
+                            scrollToTop = scrollToTop,
                         )
                 }
             }
-            offline?.let {
-                OfflineCapsule(
-                    it,
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 16.dp)
-                        .testTag(ContactsTags.OFFLINE),
-                )
-            }
+            // The bottom slot: a snackbar alone while it shows, otherwise the capsule.
+            ShellSlot(
+                toastShowing = snackbar?.currentSnackbarData != null,
+                todayWanted = false,
+                capsule = offline?.let { { _ -> OfflineCapsule(it, Modifier.testTag(ContactsTags.OFFLINE)) } },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
+            )
         }
     }
 }
@@ -686,6 +688,7 @@ private fun BookList(
     refreshing: Boolean,
     chips: Boolean,
     counted: Boolean,
+    scrollToTop: Int,
 ) {
     val metrics = rememberContactRowMetrics()
     val rows = remember(state.book, state.filter) { state.book.rows(state.filter) }
@@ -693,6 +696,7 @@ private fun BookList(
     val showRecent = recent.isNotEmpty() && state.filter == ContactFilter.All
     val keys = remember(rows, showRecent) { listOfNotNull(if (showRecent) RECENT_KEY else null) + rows.map { it.key } }
     val listState = rememberBookListState(state.filter, keys, place)
+    LaunchedEffect(scrollToTop) { if (scrollToTop > 0) listState.animateScrollToItem(0) }
     val currentKeys by rememberUpdatedState(keys)
     val onPlace by rememberUpdatedState(callbacks.onPlace)
     LaunchedEffect(listState, state.filter) {

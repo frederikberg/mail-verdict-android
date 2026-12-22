@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.mailboxes
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -39,6 +41,9 @@ fun MailboxesRoute(
     entries: List<MailboxesEntry> = emptyList(),
     onSetupChat: (chatId: String) -> Unit = {},
     onAddByHand: () -> Unit = {},
+    listState: LazyListState = rememberLazyListState(),
+    floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     val store =
         remember(connection) {
@@ -95,6 +100,9 @@ fun MailboxesRoute(
                 delete = { folders.askDelete(it.target()) },
                 newFolder = { folders.askNew(it, null) },
             ),
+        listState = listState,
+        floatingActionButton = floatingActionButton,
+        snackbarHost = snackbarHost,
     )
     folders.Dialogs()
 }

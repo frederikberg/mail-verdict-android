@@ -9,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -104,6 +105,8 @@ class MainActivityFlowTest {
     fun aSpamReviewRowOpensTheReaderPagingThroughTheQueue() {
         launchFixture().use {
             waitForText("Inboxes")
+            // A fixture run shows the bar under Mailboxes, which can cover the row until it is scrolled into view.
+            compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("spam-review"))
             compose.onNodeWithTag(MailboxesTags.entry("spam-review")).performClick()
             waitForTag(SpamReviewTags.row(fixtureMessage(3)))
             compose.onNodeWithTag(SpamReviewTags.row(fixtureMessage(3))).performClick()

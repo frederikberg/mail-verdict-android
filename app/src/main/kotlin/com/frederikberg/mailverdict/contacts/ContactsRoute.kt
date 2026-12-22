@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -34,6 +35,7 @@ import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
@@ -52,6 +54,10 @@ fun ContactsRoute(
     onMail: (List<String>) -> Unit,
     group: ContactFilter? = null,
     onBack: () -> Unit = {},
+    /** Hears whether several contacts are being selected. */
+    onSelecting: (Boolean) -> Unit = {},
+    /** Each emission scrolls the list back to its first row. */
+    backToTop: Flow<Unit>? = null,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -112,6 +118,11 @@ fun ContactsRoute(
                     .orEmpty()
             else -> null
         }
+
+    val selectingNow = selected != null
+    LaunchedEffect(selectingNow) { onSelecting(selectingNow) }
+    var toTop by remember { mutableIntStateOf(0) }
+    LaunchedEffect(backToTop) { backToTop?.collect { toTop++ } }
 
     // Back first ends a selection, then leaves the search, then the list.
     BackHandler(enabled = selected != null) { selected = null }
@@ -203,6 +214,7 @@ fun ContactsRoute(
             snackbar = snackbar,
             refreshing = refreshing,
             group = groupName?.let { GroupList(it, onBack) },
+            scrollToTop = toTop,
         )
     }
 }

@@ -1,0 +1,244 @@
+package com.frederikberg.mailverdict.kit.shell
+
+import com.frederikberg.mailverdict.contract.DavAccountResponse
+import com.frederikberg.mailverdict.contract.DavAccountState
+import com.frederikberg.mailverdict.contract.DavAccountUpdateRequest
+import com.frederikberg.mailverdict.contract.DavCollectionKind
+import com.frederikberg.mailverdict.kit.api.listDavAccounts
+import com.frederikberg.mailverdict.kit.api.syncDavAccount
+import com.frederikberg.mailverdict.kit.api.updateDavAccount
+import com.frederikberg.mailverdict.kit.format.MailFormat
+import com.frederikberg.mailverdict.kit.live.LiveEvent
+import com.frederikberg.mailverdict.kit.live.LiveInvalidation
+import com.frederikberg.mailverdict.kit.live.OfflineNotice
+import com.frederikberg.mailverdict.kit.net.ApiClient
+import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
+
+/** The routes the calendar servers' section reads and writes through. */
+interface CalendarServersBackend {
+    suspend fun list(): List<DavAccountResponse>
+
+    suspend fun sync(id: String)
+
+    /** Sends the new password alone; the server reconnects with it. */
+    suspend fun changePassword(
+        id: String,
+        password: String,
+    ): DavAccountResponse
+}
+
+class ApiCalendarServersBackend(
+    private val api: ApiClient,
+) : CalendarServersBackend {
+    override suspend fun list(): List<DavAccountResponse> = api.listDavAccounts()
+
+    override suspend fun sync(id: String) = api.syncDavAccount(id)
+
+    override suspend fun changePassword(
+        id: String,
+        password: String,
+    ): DavAccountResponse = api.updateDavAccount(id, DavAccountUpdateRequest(password = password))
+}
+
+/** One calendar server as its row says it: the name, how it is, one line of detail and the one thing the phone can do about it. */
+data class CalendarServerRow(
+    val id: String,
+    val name: String,
+    val status: Status,
+    val detail: String,
+    val action: Action?,
+) {
+    enum class Status { Healthy, Syncing, Retrying, Failing, Paused }
+
+    enum class Action { SyncNow, ChangePassword }
+
+    companion object {
+        /**
+         * The server's state in words. A failing server shows the server's own error, never a guessed cause:
+         * the server does not say whether it was the sign-in, so Change password is offered for any error,
+         * being the one repair the phone can make.
+         */
+        fun of(
+            account: DavAccountResponse,
+            nowMs: Long,
+        ): CalendarServerRow {
+            val syncedBefore = account.collections.any { it.initialSyncDone }
+            val error = account.stateError?.trim()?.ifEmpty { null }
+            val state = if (account.isActive) account.state else DavAccountState.Disabled
+
+            fun row(
+                status: Status,
+                detail: String,
+                action: Action?,
+            ) = CalendarServerRow(account.id, account.name, status, detail, action)
+            return when (state) {
+                DavAccountState.Disabled -> row(Status.Paused, "Paused. It is resumed on the web.", null)
+                DavAccountState.Error ->
+                    if (syncedBefore) {
+                        row(Status.Retrying, "Reconnecting after: ${error ?: "an error"}", Action.ChangePassword)
+                    } else {
+                        row(Status.Failing, error ?: "Could not connect.", Action.ChangePassword)
+                    }
+                DavAccountState.Created, DavAccountState.Syncing ->
+                    row(
+                        Status.Syncing,
+                        if (syncedBefore) contents(account, nowMs) else "Fetching calendars and contacts…",
+                        Action.SyncNow,
+                    )
+                else -> row(Status.Healthy, contents(account, nowMs), Action.SyncNow)
+            }
+        }
+
+        /** "7 calendars, 2 address books · synced 2 min ago". */
+        private fun contents(
+            account: DavAccountResponse,
+            nowMs: Long,
+        ): String {
+            val calendars = account.collections.count { it.kind == DavCollectionKind.Calendar }
+            val books = account.collections.count { it.kind == DavCollectionKind.Addressbook }
+            val what =
+                listOfNotNull(
+                    calendars.takeIf { it > 0 }?.let { if (it == 1) "1 calendar" else "$it calendars" },
+                    books.takeIf { it > 0 }?.let { if (it == 1) "1 address book" else "$it address books" },
+                ).joinToString(", ").ifEmpty { "Nothing to show yet" }
+            val polled = MailFormat.parseInstant(account.lastPolledAt)
+            val synced =
+                polled?.let { "synced ${OfflineNotice.relativeAgo(nowMs - it.toEpochMilli())}" } ?: "not synced yet"
+            return "$what · $synced"
+        }
+    }
+}
+
+data class CalendarServersState(
+    /** As the server last answered, by name; null until it has. */
+    val servers: List<DavAccountResponse>? = null,
+    /** The servers could not be read and nothing is known. */
+    val loadFailure: String? = null,
+    /** The server a request is on its way for. */
+    val working: String? = null,
+    /** What went wrong with the last Sync now, by server. */
+    val actionFailure: Map<String, String> = emptyMap(),
+) {
+    /** Null until the first answer. */
+    val hasCalendarServer: Boolean? get() = servers?.isNotEmpty()
+
+    fun rows(nowMs: Long): List<CalendarServerRow> = servers.orEmpty().map { CalendarServerRow.of(it, nowMs) }
+}
+
+/**
+ * The person's calendar servers: the answer to "has this person a calendar server" that the bar shows by, and
+ * the rows of the servers' section with Sync now and Change password. Read again when the stream says a server
+ * or its collections changed, on a resync, and when the network comes back after a failed read.
+ */
+class CalendarServersStore(
+    private val backend: CalendarServersBackend,
+    private val scope: CoroutineScope,
+    private val nowMs: () -> Long = System::currentTimeMillis,
+) {
+    private val _state = MutableStateFlow(CalendarServersState())
+    val state: StateFlow<CalendarServersState> = _state.asStateFlow()
+    private val generation = AtomicInteger()
+    private var started = false
+
+    fun rows(): List<CalendarServerRow> = _state.value.rows(nowMs())
+
+    /** The first read; once per store. */
+    @Synchronized
+    fun start() {
+        if (started) return
+        started = true
+        scope.launch { load() }
+    }
+
+    suspend fun load() {
+        val asked = generation.incrementAndGet()
+        try {
+            val read = backend.list().sortedBy { it.name.lowercase() }
+            if (asked != generation.get()) return
+            _state.update { it.copy(servers = read, loadFailure = null) }
+        } catch (e: ApiError) {
+            if (asked != generation.get()) return
+            _state.update { if (it.servers == null) it.copy(loadFailure = e.userMessage) else it }
+        }
+    }
+
+    fun syncNow(id: String) {
+        if (!claim(id)) return
+        scope.launch {
+            try {
+                backend.sync(id)
+                _state.update { it.copy(actionFailure = it.actionFailure - id) }
+                load()
+            } catch (e: ApiError) {
+                _state.update {
+                    it.copy(actionFailure = it.actionFailure + (id to "Sync was not started: ${e.userMessage}"))
+                }
+            } finally {
+                release()
+            }
+        }
+    }
+
+    /** The new password, sent alone. Null when it was taken, else the reason it was not, for the form to keep the typed text beside. */
+    suspend fun changePassword(
+        id: String,
+        password: String,
+    ): String? {
+        if (password.isEmpty()) return "Enter the new password."
+        if (!claim(id)) return "Another change is still on its way."
+        return try {
+            val updated = backend.changePassword(id, password)
+            _state.update { state ->
+                state.copy(
+                    servers = state.servers?.map { if (it.id == id) updated else it },
+                    actionFailure = state.actionFailure - id,
+                )
+            }
+            null
+        } catch (e: ApiError) {
+            "The password was not changed: ${e.userMessage}"
+        } finally {
+            release()
+        }
+    }
+
+    fun follow(
+        events: Flow<List<LiveEvent>>,
+        pathRestored: Flow<Unit>,
+    ) {
+        scope.launch {
+            events.collect { batch -> if (batch.any { concerns(it.invalidation) }) load() }
+        }
+        scope.launch { pathRestored.collect { if (_state.value.loadFailure != null) load() } }
+    }
+
+    private fun concerns(invalidation: LiveInvalidation): Boolean =
+        when (invalidation) {
+            is LiveInvalidation.CalendarServersChanged,
+            is LiveInvalidation.CalendarsChanged,
+            is LiveInvalidation.AddressbooksChanged,
+            LiveInvalidation.Resync,
+            -> true
+            else -> false
+        }
+
+    @Synchronized
+    private fun claim(id: String): Boolean {
+        if (_state.value.working != null) return false
+        _state.update { it.copy(working = id) }
+        return true
+    }
+
+    @Synchronized
+    private fun release() {
+        _state.update { it.copy(working = null) }
+    }
+}
