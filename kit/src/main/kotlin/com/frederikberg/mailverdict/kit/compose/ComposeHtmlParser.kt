@@ -50,7 +50,7 @@ object ComposeHtmlParser {
             if ("base64" in parameters) {
                 runCatching { Base64.getMimeDecoder().decode(payload) }.getOrNull()
             } else {
-                runCatching { URLDecoder.decode(payload, Charsets.UTF_8).toByteArray() }.getOrNull()
+                runCatching { URLDecoder.decode(payload, "UTF-8").toByteArray() }.getOrNull()
             }
         if (data == null || data.isEmpty()) return null
         return mime to data

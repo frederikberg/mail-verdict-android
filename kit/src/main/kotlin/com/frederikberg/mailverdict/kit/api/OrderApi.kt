@@ -147,6 +147,6 @@ internal fun orderResourcePath(serverPath: String): String? {
     return serverPath.removePrefix("/api").takeIf { it.length > 1 }
 }
 
-private fun decode(text: String): String = java.net.URLDecoder.decode(text, Charsets.UTF_8)
+private fun decode(text: String): String = java.net.URLDecoder.decode(text, "UTF-8")
 
 private const val API_PREFIX = "/api/"

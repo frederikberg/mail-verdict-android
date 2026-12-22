@@ -200,7 +200,7 @@ data class RepeatRule(
             if (value.length == 15) return day
             if (value[15] != 'Z') return null
             val instant = day.atStartOfDay(ZoneOffset.UTC).toInstant().plusSeconds((h * 3600 + mi * 60 + s).toLong())
-            return LocalDate.ofInstant(instant, zone)
+            return instant.atZone(zone).toLocalDate()
         }
 
         /**

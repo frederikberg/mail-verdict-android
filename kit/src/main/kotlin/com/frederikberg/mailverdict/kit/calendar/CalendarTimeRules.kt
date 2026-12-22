@@ -66,8 +66,8 @@ object CalendarTimeRules {
         dtstart: Instant,
         dtend: Instant,
     ): Pair<LocalDate, LocalDate> {
-        val first = LocalDate.ofInstant(dtstart, ZoneOffset.UTC)
-        val endDay = LocalDate.ofInstant(dtend, ZoneOffset.UTC)
+        val first = dtstart.atZone(ZoneOffset.UTC).toLocalDate()
+        val endDay = dtend.atZone(ZoneOffset.UTC).toLocalDate()
         return first to (if (endDay > first) endDay.minusDays(1) else first)
     }
 
