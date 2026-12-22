@@ -37,7 +37,7 @@ class CalendarCasesTest {
         mapOf(
             "day-list" to "21c70d2de74db44122b0f2b02c8d633b73dd0ffaeb86d02dd681e5c988d6d81e",
             "grid-layout" to "409961bb790f204e5184ef213cecf28061f4461c630f0ffad24c711e3224b0e6",
-            "line-parser" to "07e6537823d99aafc961a8bb756884ea8f58a70d65eef5cb5ed403b8608e290f",
+            "line-parser" to "ddab3244cd73d931a16017ff8539d2feff1363b67456c778f2dff3067fed3381",
             "repeat-rules" to "b1c124c52235aee7462b68e31d7451e172d33abc066d697cd2abbd0812ab332e",
             "time-rules" to "92cdc1f1bb6ad0a19d181825019932074bb0a9b397545e16e9771d72c9f60e28",
         )

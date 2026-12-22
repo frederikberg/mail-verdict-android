@@ -293,6 +293,8 @@ private data class TimeAtom(
 
     val isBare get() = style == Style.BARE
 
+    val isColon get() = style == Style.COLON
+
     /**
      * Minutes after midnight for a time standing alone or starting a range: an hour from 1 to 7, bare
      * or with a colon and without a leading zero, is the afternoon; every other time is taken as
@@ -476,19 +478,23 @@ private class Scanner(
     /**
      * The minutes of a range. "Uhr" after the end holds for both ends. Before an end with am or pm, a
      * bare start is the latest time a 12-hour dial shows as that hour before the end ("10-2pm",
-     * "2-4am"); when none is, it is read as any bare start.
+     * "2-4am"; likewise "2:30-4pm"); when none is, it is read as any bare start ("5-4am").
      */
     fun range(
         a: TimeAtom,
         b: TimeAtom,
     ): Pair<Int, Int> {
         var start = a
-        if (b.style == TimeAtom.Style.UHR && (start.isBare || start.style == TimeAtom.Style.COLON)) {
+        if (b.style == TimeAtom.Style.UHR && (start.isBare || start.isColon)) {
             start = start.copy(style = TimeAtom.Style.UHR)
         }
-        if (b.style == TimeAtom.Style.AMPM && start.isBare && !start.leadingZero && start.hour in 1..12) {
+        if (b.style == TimeAtom.Style.AMPM &&
+            (start.isBare || start.isColon) &&
+            !start.leadingZero &&
+            start.hour in 1..12
+        ) {
             val end = b.minutes
-            val written = start.hour % 12 * 60
+            val written = start.hour % 12 * 60 + start.minute
             listOf(written + 720, written).firstOrNull { it < end }?.let { return it to end }
         }
         val minutes = start.minutes
@@ -801,7 +807,7 @@ private class Scanner(
             return s.replace(',', '.').toDoubleOrNull()
         }
 
-        // A whole number from 13 to 23 with "h" is an hour, never a length.
+        // A whole number from 13 to 23 with "h" is an hour, a length only directly after "for".
         fun minutes(
             number: String,
             rawUnit: String,
@@ -813,6 +819,7 @@ private class Scanner(
                     in Words.minuteUnits -> value
                     in Words.hourUnits ->
                         if (unit == "h" &&
+                            !marked &&
                             isDigits(number) &&
                             number.toInt() in 13..23
                         ) {
