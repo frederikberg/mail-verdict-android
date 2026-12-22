@@ -81,8 +81,8 @@ data class ContactGroupsResponse(
 @Serializable
 data class ContactCreateRequest(
     @SerialName("addressbook_id") val addressbookId: String,
-    val summary: String,
-    val emails: List<ContactEmailIO>,
+    val summary: String? = null,
+    val emails: List<ContactEmailIO> = emptyList(),
     val organization: String? = null,
     val title: String? = null,
     val phones: List<ContactPhoneIO> = emptyList(),

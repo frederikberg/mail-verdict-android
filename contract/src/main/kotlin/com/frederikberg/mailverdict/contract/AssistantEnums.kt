@@ -73,7 +73,8 @@ value class ChatStarterIntent(
         val Summarise = ChatStarterIntent("summarise")
         val DraftReply = ChatStarterIntent("draft_reply")
         val AddToCalendar = ChatStarterIntent("add_to_calendar")
-        val known: Set<String> = setOf(Ask, Summarise, DraftReply, AddToCalendar).map { it.raw }.toSet()
+        val AddToContacts = ChatStarterIntent("add_to_contacts")
+        val known: Set<String> = setOf(Ask, Summarise, DraftReply, AddToCalendar, AddToContacts).map { it.raw }.toSet()
     }
 }
 
