@@ -600,7 +600,7 @@ private fun String.sentence(): String = trim().let { if (it.last() in ".!?") it 
  * text size; the List between them is where large text goes.
  */
 @Composable
-private fun CappedFontScale(content: @Composable () -> Unit) {
+internal fun CappedFontScale(content: @Composable () -> Unit) {
     val density = LocalDensity.current
     CompositionLocalProvider(
         LocalDensity provides Density(density.density, minOf(density.fontScale, HEADER_FONT_SCALE)),
