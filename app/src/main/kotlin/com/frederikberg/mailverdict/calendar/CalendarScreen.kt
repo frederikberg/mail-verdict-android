@@ -276,13 +276,16 @@ fun CalendarScreen(
                             }
                         }
                     }
-                    BottomSlot(
-                        showToday = !todayShown,
-                        state = state,
-                        format = format,
-                        onToday = { jump(state.today) },
-                        modifier = Modifier.align(Alignment.BottomCenter),
-                    )
+                    // The slot is as high as the List's bottom inset holds, whatever the text size.
+                    CappedFontScale {
+                        BottomSlot(
+                            showToday = !todayShown,
+                            state = state,
+                            format = format,
+                            onToday = { jump(state.today) },
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                    }
                 }
             }
         }
@@ -590,8 +593,8 @@ private fun ErrorPage(
 private fun String.sentence(): String = trim().let { if (it.last() in ".!?") it else "$it." }
 
 /**
- * The header (title and strips) draws in fixed slots, so it stops growing at a large text size; the List
- * under it is where large text goes.
+ * The header (title and strips) and the bottom slot draw in fixed places, so they stop growing at a large
+ * text size; the List between them is where large text goes.
  */
 @Composable
 private fun CappedFontScale(content: @Composable () -> Unit) {
