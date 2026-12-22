@@ -75,6 +75,8 @@ class AppGraph private constructor(
     val actionsRoot: File,
     /** Unsent messages kept against the process ending, one directory per server; removed on sign-out. */
     val composeRoot: File,
+    /** The address book kept on the phone, one directory per server; outside the cache, removed on sign-out. */
+    val contactsRoot: File,
     /** The canned server of a fixture run, which also records what was sent to it; null otherwise. */
     val fixtures: FixtureInterceptor?,
     /** Whichever way notifications reach this phone, as the screens and the alert list see it. */
@@ -194,12 +196,14 @@ class AppGraph private constructor(
             val mailCacheRoot = File(context.cacheDir, "mail")
             val actionsRoot = File(context.filesDir, "actions")
             val composeRoot = File(context.filesDir, "compose")
+            val contactsRoot = File(context.filesDir, "contacts")
             val connectionStores =
                 ConnectionStores(scope, session.state) {
                     if (!fixtureMode) {
                         FileOfflineCache(mailCacheRoot).clear()
                         actionsRoot.deleteRecursively()
                         composeRoot.deleteRecursively()
+                        contactsRoot.deleteRecursively()
                     }
                 }
             val wiring = createPush(context, fixtureMode, client, session, scope)
@@ -217,6 +221,7 @@ class AppGraph private constructor(
                 mailCacheRoot,
                 actionsRoot,
                 composeRoot,
+                contactsRoot,
                 fixtures,
                 wiring.control,
                 wiring.backend,

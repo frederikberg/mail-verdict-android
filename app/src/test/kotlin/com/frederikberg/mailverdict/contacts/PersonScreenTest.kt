@@ -1,0 +1,182 @@
+package com.frederikberg.mailverdict.contacts
+
+import androidx.activity.ComponentActivity
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import com.frederikberg.mailverdict.kit.contacts.ContactFilter
+import com.frederikberg.mailverdict.kit.contacts.PersonMail
+import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+class PersonScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val events = mutableListOf<String>()
+
+    /** Every action wired, as the design draws the page; the app leaves out the ones not built yet. */
+    private val callbacks =
+        PersonCallbacks(
+            onBack = { events += "back" },
+            onMail = { events += "mail:$it" },
+            onCall = { events += "call:$it" },
+            onMessage = { events += "message:$it" },
+            onDirections = { events += "directions:$it" },
+            onWebsite = { events += "web:$it" },
+            onCopy = { events += "copy:$it" },
+            onShare = { events += "share" },
+            onGroup = { events += "group:$it" },
+            onEdit = { events += "edit" },
+            onAddToContacts = { events += "add" },
+            onAddToAContact = { events += "add-to" },
+            onCopyToMyBook = { events += "copy-to-book" },
+            onAllMail = { events += "all-mail" },
+        )
+
+    private fun show(
+        person: Person,
+        mail: PersonMail? = null,
+        deleted: Boolean = false,
+        actions: PersonCallbacks = callbacks,
+    ) {
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                PersonScreen(person, deleted, mail, ContactsTestData.TODAY, SnackbarHostState(), actions)
+            }
+        }
+    }
+
+    private val lena = Person.Contact(ContactsTestData.lena, addressbook = ContactsTestData.books.first())
+
+    @Test
+    fun aContactsPageLeadsToMailCallMessageAndMaps() {
+        show(lena, ContactsTestData.lenaMail)
+
+        compose.onNodeWithText("Product designer · Studio Kaltwasser").assertIsDisplayed()
+        compose.onNodeWithText("turns 35 in 80 days").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3.png")
+
+        compose.onNodeWithTag(PersonTags.action("mail")).performClick()
+        compose.onNodeWithTag(PersonTags.action("call")).performClick()
+        compose.onNodeWithTag(PersonTags.message("+49 171 555 0142")).performClick()
+        compose.onNodeWithTag(PersonTags.line("lena@studio-kaltwasser.example.org")).performTouchInput { longClick() }
+        assertEquals(
+            listOf(
+                "mail:lena.hofmann@example.com",
+                "call:+49 171 555 0142",
+                "message:+49 171 555 0142",
+                "copy:lena@studio-kaltwasser.example.org",
+            ),
+            events,
+        )
+    }
+
+    @Test
+    fun furtherDownAreNotesGroupsMailAndEvents() {
+        show(lena, ContactsTestData.lenaMail)
+
+        compose.onNodeWithTag(PersonTags.ALL_MAIL).performScrollTo()
+        compose.onNodeWithText("47").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3-scrolled.png")
+
+        compose.onNodeWithTag(PersonTags.NEW_EVENT).performScrollTo().assertHasNoClickAction()
+        compose.onNodeWithText("In address book “Contacts” on Nextcloud").assertExists()
+        compose.onNodeWithTag(PersonTags.group("Climbing")).performScrollTo().performClick()
+        assertEquals(listOf("group:${ContactFilter.Category("Climbing")}"), events)
+    }
+
+    @Test
+    fun aLongPressOnAButtonListsEveryNumber() {
+        show(lena)
+        compose.onNodeWithTag(PersonTags.action("call")).performTouchInput { longClick() }
+        compose.onNodeWithTag(PersonTags.choice("+49 241 555 0100")).performClick()
+        assertEquals(listOf("call:+49 241 555 0100"), events)
+    }
+
+    @Test
+    fun someoneWhoIsNoContactHasMailOnlyAndAWayIntoTheBook() {
+        show(Person.Address("tom.webster@example.co.uk", "Tom Webster"), ContactsTestData.tomMail)
+
+        compose.onNodeWithTag(PersonTags.NOT_A_CONTACT).assertIsDisplayed()
+        compose.onNodeWithTag(PersonTags.action("mail")).assertIsEnabled()
+        compose.onNodeWithTag(PersonTags.action("call")).assertIsNotEnabled()
+        compose.onNodeWithTag(PersonTags.action("message")).assertIsNotEnabled()
+        compose.onNodeWithTag(PersonTags.action("directions")).assertIsNotEnabled()
+        compose.onNodeWithText("New event with Tom").assertIsDisplayed()
+        compose.onNodeWithText("None", substring = true).assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-4.png")
+
+        compose.onNodeWithTag(PersonTags.ADD_TO_CONTACTS).performClick()
+        assertEquals(listOf("add"), events)
+    }
+
+    @Test
+    fun aReadOnlyContactSaysWhereItLivesAndOffersNoEdit() {
+        show(Person.Contact(ContactsTestData.grace))
+
+        compose.onNodeWithTag(PersonTags.READ_ONLY).assertIsDisplayed()
+        compose.onNodeWithTag(PersonTags.EDIT).assertDoesNotExist()
+        compose.onNodeWithTag(PersonTags.action("call")).assertIsEnabled()
+        compose.onNodeWithTag(PersonTags.action("message")).assertIsEnabled()
+        compose.onNodeWithTag(PersonTags.action("directions")).assertIsNotEnabled()
+        compose.onNodeWithTag(PersonTags.COPY_TO_MY_BOOK).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k4-3.png")
+    }
+
+    private val bare =
+        PersonCallbacks(
+            onBack = {},
+            onMail = {},
+            onCall = {},
+            onMessage = {},
+            onDirections = {},
+            onWebsite = {},
+            onCopy = {},
+            onShare = {},
+            onGroup = {},
+        )
+
+    @Test
+    fun aReadOnlyContactWithoutCopyingBuiltOffersNoCopyButton() {
+        show(Person.Contact(ContactsTestData.grace), actions = bare)
+        compose.onNodeWithTag(PersonTags.COPY_TO_MY_BOOK).assertDoesNotExist()
+    }
+
+    @Test
+    fun whatIsNotBuiltYetIsLeftOutRatherThanDead() {
+        show(lena, ContactsTestData.lenaMail, actions = bare)
+        compose.onNodeWithTag(PersonTags.EDIT).assertDoesNotExist()
+        compose.onNodeWithTag(PersonTags.ALL_MAIL).performScrollTo().assertHasNoClickAction()
+        compose.onNodeWithTag(PersonTags.mail("m1")).assertHasNoClickAction()
+        compose.onNodeWithTag(PersonTags.line("+49 171 555 0142")).assertHasClickAction()
+    }
+
+    @Test
+    fun aContactDeletedWhileOpenSaysSo() {
+        show(lena, deleted = true)
+        compose.onNodeWithTag(PersonTags.DELETED).assertIsDisplayed()
+        compose.onNodeWithTag(PersonTags.EDIT).assertDoesNotExist()
+    }
+}

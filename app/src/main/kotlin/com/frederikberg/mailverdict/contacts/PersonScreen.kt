@@ -1,0 +1,866 @@
+package com.frederikberg.mailverdict.contacts
+
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Email
+import androidx.compose.material.icons.outlined.Phone
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
+import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.SearchResult
+import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
+import com.frederikberg.mailverdict.kit.contacts.ContactFilter
+import com.frederikberg.mailverdict.kit.contacts.ContactGroupCard
+import com.frederikberg.mailverdict.kit.contacts.ContactLabels
+import com.frederikberg.mailverdict.kit.contacts.ContactNames
+import com.frederikberg.mailverdict.kit.contacts.PersonActions
+import com.frederikberg.mailverdict.kit.contacts.PersonMail
+import com.frederikberg.mailverdict.kit.format.MailFormat
+import com.frederikberg.mailverdict.kit.search.SearchRowFormat
+import com.frederikberg.mailverdict.ui.Avatar
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+object PersonTags {
+    const val PAGE = "person-page"
+    const val EDIT = "person-edit"
+    const val MORE = "person-more"
+    const val SHARE = "person-share"
+    const val COPY_ADDRESS = "person-copy-address"
+    const val READ_ONLY = "person-read-only"
+    const val NOT_A_CONTACT = "person-not-a-contact"
+    const val DELETED = "person-deleted"
+    const val ADD_TO_CONTACTS = "person-add-to-contacts"
+    const val ADD_TO_A_CONTACT = "person-add-to-a-contact"
+    const val COPY_TO_MY_BOOK = "person-copy-to-my-book"
+    const val ALL_MAIL = "person-all-mail"
+    const val NEW_EVENT = "person-new-event"
+    const val BIRTHDAY = "person-birthday"
+
+    fun action(name: String) = "person-action:$name"
+
+    fun line(value: String) = "person-line:$value"
+
+    fun message(value: String) = "person-message:$value"
+
+    fun group(name: String) = "person-group:$name"
+
+    fun mail(id: String) = "person-mail:$id"
+
+    fun choice(value: String) = "person-choice:$value"
+}
+
+/** Who the page is about: a contact, or someone known only by a mail address (and the name the mail gave them). */
+sealed interface Person {
+    data class Contact(
+        val contact: ContactResponse,
+        /** The group cards the contact is a member of, shown beside its categories. */
+        val groupCards: List<ContactGroupCard> = emptyList(),
+        /** The address book it is in, for its name and its server's. */
+        val addressbook: AddressbookSummaryResponse? = null,
+    ) : Person
+
+    data class Address(
+        val email: String,
+        val name: String?,
+    ) : Person
+}
+
+/** The four hand-off buttons and where each line of the page leads; a null action is not built yet, and its control is left out or greyed. */
+class PersonCallbacks(
+    val onBack: () -> Unit,
+    val onMail: (String) -> Unit,
+    val onCall: (String) -> Unit,
+    val onMessage: (String) -> Unit,
+    val onDirections: (String) -> Unit,
+    val onWebsite: (String) -> Unit,
+    val onCopy: (String) -> Unit,
+    val onShare: (String) -> Unit,
+    val onGroup: (ContactFilter) -> Unit,
+    val onEdit: (() -> Unit)? = null,
+    val onAddToContacts: (() -> Unit)? = null,
+    val onAddToAContact: (() -> Unit)? = null,
+    val onCopyToMyBook: (() -> Unit)? = null,
+    val onOpenMail: ((SearchResult) -> Unit)? = null,
+    val onAllMail: (() -> Unit)? = null,
+    val onNewEvent: (() -> Unit)? = null,
+)
+
+/**
+ * A person's page, read-only: the header, Mail, Call, Message and Directions (greyed without the data
+ * each needs; a long press lists every address or number), the lines (a tap acts, a long press copies),
+ * birthday, groups, the latest mail with them and the way to an event with them. The same page serves a
+ * mail address that is no contact, with Add to contacts.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PersonScreen(
+    person: Person,
+    deleted: Boolean,
+    mail: PersonMail?,
+    today: LocalDate,
+    snackbar: SnackbarHostState,
+    callbacks: PersonCallbacks,
+) {
+    val contact = (person as? Person.Contact)?.contact
+    val readOnly = contact?.readOnly == true
+    var menu by remember { mutableStateOf(false) }
+    val shareText = remember(person) { shareText(person) }
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {},
+                navigationIcon = {
+                    IconButton(onClick = callbacks.onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (contact != null && !readOnly && !deleted) {
+                        callbacks.onEdit?.let { edit ->
+                            IconButton(onClick = edit, modifier = Modifier.testTag(PersonTags.EDIT)) {
+                                Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.person_edit))
+                            }
+                        }
+                    }
+                    Box {
+                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag(PersonTags.MORE)) {
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.person_more))
+                        }
+                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                            when (person) {
+                                is Person.Contact ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.person_share)) },
+                                        onClick = {
+                                            menu = false
+                                            callbacks.onShare(shareText)
+                                        },
+                                        modifier = Modifier.testTag(PersonTags.SHARE),
+                                    )
+                                is Person.Address ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.person_copy_address)) },
+                                        onClick = {
+                                            menu = false
+                                            callbacks.onCopy(person.email)
+                                        },
+                                        modifier = Modifier.testTag(PersonTags.COPY_ADDRESS),
+                                    )
+                            }
+                        }
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp)
+                .testTag(PersonTags.PAGE),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (deleted) DeletedBanner()
+            if (readOnly && contact != null) ReadOnlyBanner(contact.addressbookName)
+            Header(person)
+            val actions =
+                when (person) {
+                    is Person.Contact -> PersonActions.of(person.contact)
+                    is Person.Address -> PersonActions.ofAddress(person.email)
+                }
+            ActionButtons(actions, callbacks)
+            when (person) {
+                is Person.Contact -> ContactLines(person, today, callbacks)
+                is Person.Address -> AddButtons(callbacks)
+            }
+            if (readOnly) {
+                callbacks.onCopyToMyBook?.let {
+                    OutlinedButton(
+                        onClick = it,
+                        modifier = Modifier.fillMaxWidth().testTag(PersonTags.COPY_TO_MY_BOOK),
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.ic_contact_copy),
+                            contentDescription = null,
+                            Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.person_copy_to_my_book))
+                    }
+                }
+            }
+            val called = calledName(person)
+            mail?.takeIf { it.latest.isNotEmpty() }?.let { MailSection(called, it, callbacks) }
+            EventsSection(called, callbacks)
+            if (person is Person.Contact) {
+                val book = person.addressbook
+                Text(
+                    stringResource(
+                        R.string.person_in_addressbook,
+                        person.contact.addressbookName,
+                        book?.davAccountName.orEmpty(),
+                    ).let { if (book == null) it.substringBefore(" on ") else it },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/** "Lena" for Lena Hofmann; a contact without a name, or an address, is called by what is shown. */
+private fun calledName(person: Person): String =
+    when (person) {
+        is Person.Contact ->
+            ContactNames.shown(person.contact).let {
+                if (ContactNames.hasName(person.contact)) it.substringBefore(' ') else it
+            }
+        is Person.Address ->
+            person.name
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?.substringBefore(' ') ?: person.email
+    }
+
+/** The contact as plain text: name, role, then each number, address, postal address and website on its own line. */
+private fun shareText(person: Person): String =
+    when (person) {
+        is Person.Address -> listOfNotNull(person.name, person.email).joinToString("\n")
+        is Person.Contact -> {
+            val c = person.contact
+            buildList {
+                add(ContactNames.shown(c))
+                ContactNames.role(c).takeIf { it.isNotEmpty() }?.let(::add)
+                c.phones.forEach { add("${ContactLabels.phone(it.type)}: ${it.number}") }
+                c.emails.forEach { add("${ContactLabels.email(it.type)}: ${it.email}") }
+                c.addresses.forEach {
+                    add(
+                        "${ContactLabels.address(it.label)}: ${ContactNames.addressLines(it).joinToString(", ")}",
+                    )
+                }
+                c.urls.forEach(::add)
+            }.joinToString("\n")
+        }
+    }
+
+@Composable
+private fun DeletedBanner() {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        modifier = Modifier.fillMaxWidth().testTag(PersonTags.DELETED),
+    ) {
+        Text(
+            stringResource(R.string.person_deleted),
+            Modifier.padding(16.dp),
+            style = MaterialTheme.typography.bodyLarge,
+        )
+    }
+}
+
+@Composable
+private fun ReadOnlyBanner(addressbook: String) {
+    val text = stringResource(R.string.person_read_only, addressbook)
+    val at = text.indexOf(addressbook)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        modifier = Modifier.fillMaxWidth().testTag(PersonTags.READ_ONLY),
+    ) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(Icons.Default.Lock, contentDescription = null, Modifier.size(22.dp))
+            Text(
+                buildAnnotatedString {
+                    append(text)
+                    if (at >= 0) addStyle(SpanStyle(fontWeight = FontWeight.Bold), at, at + addressbook.length)
+                },
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header(person: Person) {
+    val (name, identity, photo) =
+        when (person) {
+            is Person.Contact ->
+                Triple(
+                    ContactNames.shown(person.contact),
+                    person.contact.avatarIdentity,
+                    person.contact.photoSource,
+                )
+            is Person.Address -> Triple(person.name?.takeIf { it.isNotBlank() } ?: person.email, person.email, null)
+        }
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Avatar(identity, name, photo, size = 96.dp)
+        Spacer(Modifier.height(12.dp))
+        Text(
+            name,
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
+        val subtitle =
+            when (person) {
+                is Person.Contact -> ContactNames.role(person.contact)
+                is Person.Address -> person.email.takeIf { person.name?.isNotBlank() == true }.orEmpty()
+            }
+        if (subtitle.isNotEmpty()) {
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (person is Person.Address) {
+            Spacer(Modifier.height(6.dp))
+            BirthdayPill(
+                stringResource(R.string.person_not_a_contact),
+                PillTone.Plain,
+                withIcon = false,
+                modifier = Modifier.testTag(PersonTags.NOT_A_CONTACT),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ActionButtons(
+    actions: PersonActions,
+    callbacks: PersonCallbacks,
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        val each = Modifier.weight(1f)
+        ActionButton(
+            "mail",
+            actions.mail,
+            callbacks.onMail,
+            stringResource(R.string.person_mail),
+            rememberVectorPainter(Icons.Outlined.Email),
+            each,
+        )
+        ActionButton(
+            "call",
+            actions.call,
+            callbacks.onCall,
+            stringResource(R.string.person_call),
+            rememberVectorPainter(Icons.Outlined.Call),
+            each,
+        )
+        ActionButton(
+            "message",
+            actions.message,
+            callbacks.onMessage,
+            stringResource(R.string.person_message),
+            painterResource(R.drawable.ic_contact_message),
+            each,
+        )
+        ActionButton(
+            "directions",
+            actions.directions,
+            callbacks.onDirections,
+            stringResource(R.string.person_directions),
+            painterResource(R.drawable.ic_contact_directions),
+            each,
+        )
+    }
+}
+
+/** One of the four: the first value on a tap, every value on a long press, greyed and inert without any. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ActionButton(
+    name: String,
+    values: List<String>,
+    act: (String) -> Unit,
+    label: String,
+    icon: Painter,
+    modifier: Modifier,
+) {
+    val enabled = values.isNotEmpty()
+    var choosing by remember { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Box(modifier) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (enabled) colors.secondaryContainer else colors.surfaceContainer,
+            contentColor = if (enabled) colors.onSecondaryContainer else colors.onSurface.copy(alpha = DISABLED_ALPHA),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(76.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .combinedClickable(
+                        enabled = enabled,
+                        role = Role.Button,
+                        onClick = { act(values.first()) },
+                        onLongClick = { if (values.size > 1) choosing = true },
+                    ).testTag(PersonTags.action(name)),
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, contentDescription = null, Modifier.size(24.dp))
+                Spacer(Modifier.height(6.dp))
+                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            }
+        }
+        DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
+            values.forEach { value ->
+                DropdownMenuItem(
+                    text = { Text(value) },
+                    onClick = {
+                        choosing = false
+                        act(value)
+                    },
+                    modifier = Modifier.testTag(PersonTags.choice(value)),
+                )
+            }
+        }
+    }
+}
+
+private const val DISABLED_ALPHA = 0.38f
+
+@Composable
+private fun AddButtons(callbacks: PersonCallbacks) {
+    if (callbacks.onAddToContacts == null && callbacks.onAddToAContact == null) return
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        callbacks.onAddToContacts?.let {
+            Button(
+                onClick = it,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.weight(1f).height(52.dp).testTag(PersonTags.ADD_TO_CONTACTS),
+            ) {
+                Icon(painterResource(R.drawable.ic_contact_add), contentDescription = null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.person_add_to_contacts), maxLines = 1)
+            }
+        }
+        callbacks.onAddToAContact?.let {
+            FilledTonalButton(
+                onClick = it,
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.weight(1f).height(52.dp).testTag(PersonTags.ADD_TO_A_CONTACT),
+            ) {
+                Text(stringResource(R.string.person_add_to_a_contact), maxLines = 1)
+            }
+        }
+    }
+}
+
+/** One labelled value: what a tap does with it, and a long press copies it. [trailing] is a second action on the right. */
+private class Line(
+    val label: String,
+    val value: String,
+    val onTap: (() -> Unit)?,
+    val trailing: Pair<Painter, () -> Unit>? = null,
+    val trailingLabel: String? = null,
+)
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Column { content() } }
+}
+
+/** A card of lines of one kind, its icon beside the first. */
+@Composable
+private fun LineCard(
+    icon: Painter,
+    lines: List<Line>,
+    callbacks: PersonCallbacks,
+) {
+    if (lines.isEmpty()) return
+    Card {
+        lines.forEachIndexed { index, line ->
+            if (index > 0) HorizontalDivider(Modifier.padding(start = 56.dp, end = 16.dp))
+            LineRow(if (index == 0) icon else null, line, callbacks.onCopy)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun LineRow(
+    icon: Painter?,
+    line: Line,
+    onCopy: (String) -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = { line.onTap?.invoke() }, onLongClick = { onCopy(line.value) })
+            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .testTag(PersonTags.line(line.value)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.width(40.dp)) {
+            icon?.let { Icon(it, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                line.label,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(line.value, style = MaterialTheme.typography.bodyLarge)
+        }
+        line.trailing?.let { (trailingIcon, act) ->
+            IconButton(onClick = act, modifier = Modifier.testTag(PersonTags.message(line.value))) {
+                Icon(trailingIcon, contentDescription = line.trailingLabel, tint = MaterialTheme.colorScheme.primary)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ContactLines(
+    person: Person.Contact,
+    today: LocalDate,
+    callbacks: PersonCallbacks,
+) {
+    val contact = person.contact
+    val message = painterResource(R.drawable.ic_contact_message)
+    val directions = painterResource(R.drawable.ic_contact_directions)
+    LineCard(
+        rememberVectorPainter(Icons.Outlined.Phone),
+        contact.phones.map {
+            Line(
+                ContactLabels.phone(it.type),
+                it.number,
+                onTap = { callbacks.onCall(it.number) },
+                trailing = message to { callbacks.onMessage(it.number) },
+                trailingLabel = stringResource(R.string.person_message_number, it.number),
+            )
+        },
+        callbacks,
+    )
+    LineCard(
+        rememberVectorPainter(Icons.Outlined.Email),
+        contact.emails.map { Line(ContactLabels.email(it.type), it.email, onTap = { callbacks.onMail(it.email) }) },
+        callbacks,
+    )
+    LineCard(
+        rememberVectorPainter(Icons.Outlined.Place),
+        contact.addresses.map {
+            val lines = ContactNames.addressLines(it)
+            val oneLine = lines.joinToString(", ")
+            Line(
+                ContactLabels.address(it.label),
+                lines.joinToString("\n"),
+                onTap = { callbacks.onDirections(oneLine) },
+                trailing = directions to { callbacks.onDirections(oneLine) },
+                trailingLabel = stringResource(R.string.person_directions),
+            )
+        },
+        callbacks,
+    )
+    ContactBirthday.parse(contact.birthday)?.let { BirthdayCard(contact.birthday.orEmpty(), it, today, callbacks) }
+    LineCard(
+        painterResource(R.drawable.ic_contact_website),
+        contact.urls.map { url ->
+            Line(stringResource(R.string.person_website), url, onTap = { callbacks.onWebsite(url) })
+        },
+        callbacks,
+    )
+    contact.notes?.trim()?.takeIf { it.isNotEmpty() }?.let { notes ->
+        SectionTitle(stringResource(R.string.person_notes))
+        Card {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(onClick = {}, onLongClick = { callbacks.onCopy(notes) })
+                    .padding(16.dp),
+            ) { Text(notes, style = MaterialTheme.typography.bodyLarge) }
+        }
+    }
+    val groups =
+        contact.categories.map { it to ContactFilter.Category(it) } +
+            person.groupCards.map { it.name to ContactFilter.GroupCard(it.id) }
+    if (groups.isNotEmpty()) {
+        SectionTitle(stringResource(R.string.person_groups))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            groups.forEach { (name, filter) ->
+                AssistChip(
+                    onClick = { callbacks.onGroup(filter) },
+                    label = { Text(name) },
+                    leadingIcon = {
+                        Icon(
+                            if (filter is ContactFilter.GroupCard) {
+                                rememberVectorPainter(
+                                    Icons.Default.Lock,
+                                )
+                            } else {
+                                painterResource(R.drawable.ic_contact_group)
+                            },
+                            contentDescription = null,
+                            Modifier.size(18.dp),
+                        )
+                    },
+                    modifier = Modifier.testTag(PersonTags.group(name)),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun BirthdayCard(
+    raw: String,
+    birthday: ContactBirthday,
+    today: LocalDate,
+    callbacks: PersonCallbacks,
+) {
+    val date =
+        DateTimeFormatter
+            .ofPattern(if (birthday.year != null) "d MMMM yyyy" else "d MMMM", Locale.getDefault())
+            .format(birthday.monthDay.atYear(birthday.year ?: today.year))
+    val days = birthday.daysUntil(today)
+    val turns = birthday.turns(today)
+    val pill =
+        when {
+            turns != null && days == 0 -> stringResource(R.string.person_turns_today, turns)
+            turns != null && days == 1 -> stringResource(R.string.person_turns_tomorrow, turns)
+            turns != null -> stringResource(R.string.person_turns_in, turns, days)
+            days == 0 -> stringResource(R.string.person_today)
+            days == 1 -> stringResource(R.string.person_tomorrow)
+            else -> stringResource(R.string.person_in_days, days)
+        }
+    val tone =
+        when {
+            days == 0 -> PillTone.Today
+            days <= ContactBirthday.SOON_DAYS -> PillTone.Soon
+            else -> PillTone.Plain
+        }
+    Card {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(onClick = {}, onLongClick = { callbacks.onCopy(date.ifEmpty { raw }) })
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag(PersonTags.BIRTHDAY),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.width(40.dp)) {
+                Icon(
+                    painterResource(R.drawable.ic_contact_birthday),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.person_birthday),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(date, style = MaterialTheme.typography.bodyLarge)
+            }
+            BirthdayPill(pill, tone, withIcon = false)
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+    )
+}
+
+@Composable
+private fun MailSection(
+    called: String,
+    mail: PersonMail,
+    callbacks: PersonCallbacks,
+) {
+    SectionTitle(stringResource(R.string.person_mail_with, called))
+    Card {
+        mail.latest.forEach { message ->
+            val open = callbacks.onOpenMail
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .then(if (open != null) Modifier.clickable { open(message) } else Modifier)
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .testTag(PersonTags.mail(message.id)),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        message.subject?.trim().orEmpty(),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        SearchRowFormat.snippetRuns(message.snippet).joinToString("") { it.text },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    MailFormat.listDate(message.receivedAt),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp),
+                )
+            }
+        }
+        val all = callbacks.onAllMail
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (all != null) Modifier.clickable(onClick = all) else Modifier)
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag(PersonTags.ALL_MAIL),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val color =
+                if (all !=
+                    null
+                ) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            Text(
+                stringResource(R.string.person_all_mail_with, called),
+                style = MaterialTheme.typography.bodyLarge,
+                color = color,
+                modifier = Modifier.weight(1f),
+            )
+            mail.total?.let {
+                Text(
+                    it.toString(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (all != null) {
+                Icon(
+                    Icons.Default.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Only "New event with ..." until events with a person can be looked up; never a word saying there are none. */
+@Composable
+private fun EventsSection(
+    called: String,
+    callbacks: PersonCallbacks,
+) {
+    SectionTitle(stringResource(R.string.person_events_with, called))
+    val newEvent = callbacks.onNewEvent
+    Card {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .then(if (newEvent != null) Modifier.clickable(onClick = newEvent) else Modifier.alpha(DISABLED_ALPHA))
+                .padding(horizontal = 16.dp, vertical = 14.dp)
+                .testTag(PersonTags.NEW_EVENT),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(16.dp))
+            Text(
+                stringResource(R.string.person_new_event_with, called),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}

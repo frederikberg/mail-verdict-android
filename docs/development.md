@@ -348,7 +348,20 @@ event, an event in another time zone, a read-only calendar's day) and an address
 birthdays and a read-only shared book. Their days are counted from the day the app starts and their times
 read in the phone's zone, so a screen shows the same week whenever it is looked at; a test passes its own
 day and zone to `Fixtures.calendarAndContactRoutes`. A write answers a canned result. The calendar and
-contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run.
+contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run; a
+fixture run reaches the contacts list from a Contacts row on Mailboxes.
+
+## Contacts
+
+The address book is kept whole on the phone (`kit/contacts`): `ContactStore` opens from a copy in the app's
+files directory (one per server, removed on sign-out, nothing in fixture mode), then reads every page of
+`GET /contacts` in the background and keeps the copy current. An interrupted read goes on from its last page;
+a contact the read no longer finds is removed once `GET /contacts/{id}` confirms it is gone, because the
+server's offset cursor can skip a row when one is deleted mid-read. `contact.object` events change single
+contacts; a burst, an address book change or a resync reads the whole book again. Sections, the group chips
+and search over every field (phones by their digits) are worked out on the phone (`ContactBook`). What the
+list guarantees while it scrolls is measured in `ContactsScrollTest`: every row keeps one height, contacts
+arriving above the reader move nothing, and a return lands on the contact that was at the top.
 
 ## Debug server
 
