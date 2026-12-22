@@ -59,6 +59,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -94,7 +95,6 @@ import java.text.NumberFormat
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import java.time.format.TextStyle as DateTextStyle
 
 object ContactsTags {
@@ -657,7 +657,7 @@ private fun ContactRow(
                 )
             is BirthdayMark.Soon ->
                 BirthdayPill(
-                    birthday.day.dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.getDefault()),
+                    birthday.day.dayOfWeek.getDisplayName(DateTextStyle.SHORT, LocalConfiguration.current.locales[0]),
                     PillTone.Soon,
                     Modifier.padding(start = 8.dp),
                 )
@@ -840,7 +840,7 @@ private fun lastMailText(iso: String): String? {
     val pattern = if (day.year == LocalDate.now().year) "d MMM" else "d MMM yyyy"
     return stringResource(
         R.string.contacts_last_mail,
-        DateTimeFormatter.ofPattern(pattern, Locale.getDefault()).format(day),
+        DateTimeFormatter.ofPattern(pattern, LocalConfiguration.current.locales[0]).format(day),
     )
 }
 
