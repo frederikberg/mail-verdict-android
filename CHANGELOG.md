@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Contacts, not reachable yet outside a fixture run: the address book refreshes by what changed since the last
+  read, shows the people last mailed with, and contacts are added and edited with first and last name, labelled
+  numbers and addresses in five fields, birthday, groups and photo, keeping a draft of what was typed; several
+  contacts can be mailed, grouped or deleted at once.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added

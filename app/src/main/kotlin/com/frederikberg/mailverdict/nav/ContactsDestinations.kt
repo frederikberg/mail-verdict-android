@@ -8,10 +8,14 @@ import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.compose.toRoute
+import com.frederikberg.mailverdict.contacts.ContactEditorRoute
+import com.frederikberg.mailverdict.contacts.ContactPickerRoute
 import com.frederikberg.mailverdict.contacts.ContactsRoute
 import com.frederikberg.mailverdict.contacts.PersonRoute
 import com.frederikberg.mailverdict.contacts.contactStore
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.compose.MailtoLink
+import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import kotlinx.serialization.Serializable
@@ -28,12 +32,22 @@ data class ContactDestination(
     val name: String? = null,
 ) : Route
 
-/** The contact form: a new contact, or the edit of [contactId]; [email] and [name] fill a new one. */
+/**
+ * The contact form: a new contact, or the edit of [contactId]; [email] and [name] fill a new one, and
+ * [copyOf] names a contact whose fields a new one starts from.
+ */
 @Serializable
 data class ContactEditorDestination(
     val contactId: String? = null,
     val email: String? = null,
     val name: String? = null,
+    val copyOf: String? = null,
+) : Route
+
+/** "Add to a contact...": picks the contact [email] is added to. */
+@Serializable
+data class ContactPickerDestination(
+    val email: String,
 ) : Route
 
 /** The contacts screens. */
@@ -48,6 +62,8 @@ fun NavGraphBuilder.contactsDestinations(
             connection = connection,
             onOpen = { navController.navigate(ContactDestination(contactId = it.id)) },
             onOpenAddress = { email, name -> navController.navigate(ContactDestination(email = email, name = name)) },
+            onNew = { email, name -> navController.navigate(ContactEditorDestination(email = email, name = name)) },
+            onMail = { recipients -> navController.navigate(mailTo(recipients)) },
         )
     }
     composable<ContactDestination> { entry ->
@@ -59,15 +75,68 @@ fun NavGraphBuilder.contactsDestinations(
             email = route.email,
             name = route.name,
             onBack = { navController.popBackStack() },
-            onMail = { navController.navigate(ComposeIntent(ComposeIntent.Kind.Mailto("mailto:$it")).toRoute()) },
+            onMail = { navController.navigate(mailTo(listOf(it))) },
             onGroup = { filter ->
                 graph.contactStore(connection).setFilter(filter)
-                if (!navController.popBackStack<ContactsDestination>(inclusive = false)) {
-                    navController.navigate(ContactsDestination)
+                navController.backToList()
+            },
+            onEdit = { navController.navigate(ContactEditorDestination(contactId = it)) },
+            onAddToContacts = {
+                email,
+                name,
+                ->
+                navController.navigate(ContactEditorDestination(email = email, name = name))
+            },
+            onAddToAContact = { email, _ -> navController.navigate(ContactPickerDestination(email)) },
+            onCopyToMyBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
+            onDeleted = { navController.backToList() },
+        )
+    }
+    composable<ContactEditorDestination> { entry ->
+        val route = entry.toRoute<ContactEditorDestination>()
+        val target =
+            route.contactId?.let { ContactFormTarget.Edit(it) }
+                ?: ContactFormTarget.New(route.email, route.name, route.copyOf)
+        ContactEditorRoute(
+            graph = graph,
+            connection = connection,
+            target = target,
+            onDone = { navController.popBackStack() },
+            onSaved = { saved ->
+                if (target is ContactFormTarget.Edit) {
+                    navController.popBackStack()
+                } else {
+                    navController.navigate(ContactDestination(contactId = saved.id)) {
+                        popUpTo<ContactEditorDestination> { inclusive = true }
+                    }
+                }
+            },
+            onDeleted = { navController.backToList() },
+        )
+    }
+    composable<ContactPickerDestination> { entry ->
+        val route = entry.toRoute<ContactPickerDestination>()
+        ContactPickerRoute(
+            graph = graph,
+            connection = connection,
+            email = route.email,
+            onBack = { navController.popBackStack() },
+            onAdded = { contact ->
+                navController.navigate(ContactDestination(contactId = contact.id)) {
+                    popUpTo<ContactPickerDestination> { inclusive = true }
                 }
             },
         )
     }
+}
+
+/** A new mail to [recipients] in the composer. */
+private fun mailTo(recipients: List<String>) =
+    ComposeIntent(ComposeIntent.Kind.Mailto(MailtoLink(to = recipients).toUrl())).toRoute()
+
+/** Back to the contacts list, wherever the stack came from. */
+private fun NavHostController.backToList() {
+    if (!popBackStack<ContactsDestination>(inclusive = false)) navigate(ContactsDestination)
 }
 
 /**

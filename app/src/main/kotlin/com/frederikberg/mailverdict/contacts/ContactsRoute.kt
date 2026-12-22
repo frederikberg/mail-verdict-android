@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.contacts
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -9,12 +10,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
+import com.frederikberg.mailverdict.kit.contacts.BulkOutcome
+import com.frederikberg.mailverdict.kit.contacts.ContactListItem
+import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.MailCorrespondents
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -24,6 +31,7 @@ import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
@@ -34,6 +42,8 @@ fun ContactsRoute(
     connection: Connection,
     onOpen: (ContactResponse) -> Unit,
     onOpenAddress: (email: String, name: String) -> Unit,
+    onNew: (email: String?, name: String?) -> Unit,
+    onMail: (List<String>) -> Unit,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -63,16 +73,30 @@ fun ContactsRoute(
             }
     }
 
-    // Back first leaves the search, then the list.
-    BackHandler(enabled = query.isNotEmpty()) { query = "" }
+    // Ids rather than contacts, so a selection survives a rotation and follows live changes.
+    var selected by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val readOnly = stringResource(R.string.contacts_group_read_only)
+    val selectedAll = stringResource(R.string.contacts_selected_all)
+
+    fun chosen() = selected.orEmpty().mapNotNull { state.book.contact(it) }
+
+    /** Ends the selection, or keeps selected the contacts an action could not reach. */
+    fun finish(outcome: BulkOutcome) {
+        selected = outcome.failed.map { it.first.id }.ifEmpty { null }
+    }
+
+    // Back first ends a selection, then leaves the search, then the list.
+    BackHandler(enabled = selected != null) { selected = null }
+    BackHandler(enabled = selected == null && query.isNotEmpty()) { query = "" }
 
     CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
         ContactsScreen(
             state = state,
             query = query,
             results = ContactSearchResults(matches, fromMail),
-            // The contacts last mailed with need a route the server does not have yet; until then the row is absent.
-            recent = emptyList(),
+            recent = state.recent,
             today = LocalDate.now(),
             offline = OfflineNotice.make(reachability, state.completeAtMs.takeIf { state.unreachable }),
             place = store.places[state.filter],
@@ -84,7 +108,49 @@ fun ContactsRoute(
                     onFilter = store::setFilter,
                     onRefresh = { store.refresh() },
                     onPlace = { filter, key, offset -> store.places[filter] = key to offset },
+                    onNew = { onNew(null, null) },
+                    onAddCorrespondent = { onNew(it.email, it.name) },
+                    onSelect = { selected = emptyList() },
+                    selection =
+                        SelectionCallbacks(
+                            onToggle = { c ->
+                                val now = selected.orEmpty()
+                                selected = if (c.id in now) now - c.id else now + c.id
+                            },
+                            onSelectAll = {
+                                val shown =
+                                    state.book
+                                        .rows(
+                                            state.filter,
+                                        ).mapNotNull { (it as? ContactListItem.Row)?.contact?.id }
+                                selected = shown
+                                scope.launch { snackbar.showSnackbar(selectedAll.format(shown.size)) }
+                            },
+                            onDone = { selected = null },
+                            onMail = {
+                                onMail(ContactSelection.recipients(chosen()))
+                                selected = null
+                            },
+                            onAddToGroup = { group ->
+                                val contacts = chosen()
+                                scope.launch {
+                                    val outcome = ContactSelection.addToGroup(store, contacts, group, readOnly)
+                                    finish(outcome)
+                                    snackbar.showSnackbar(ContactSelection.groupOutcome(group, outcome))
+                                }
+                            },
+                            onDelete = {
+                                val contacts = chosen()
+                                scope.launch {
+                                    val outcome = ContactSelection.delete(store, contacts)
+                                    finish(outcome)
+                                    snackbar.showSnackbar(ContactSelection.deleteOutcome(outcome))
+                                }
+                            },
+                        ),
                 ),
+            selected = selected?.toSet(),
+            snackbar = snackbar,
         )
     }
 }

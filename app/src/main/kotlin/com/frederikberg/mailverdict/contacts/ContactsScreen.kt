@@ -1,6 +1,8 @@
 package com.frederikberg.mailverdict.contacts
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +24,18 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,6 +48,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +67,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -85,6 +95,7 @@ import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactListItem
 import com.frederikberg.mailverdict.kit.contacts.ContactMatch
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
+import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
 import com.frederikberg.mailverdict.kit.contacts.MatchField
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
@@ -113,6 +124,19 @@ object ContactsTags {
     const val FAST_SCROLL_THUMB = "contacts-fast-scroll"
     const val FAST_SCROLL_BUBBLE = "contacts-fast-scroll-bubble"
     const val NO_MATCH = "contacts-no-match"
+    const val SELECTION_BAR = "contacts-selection-bar"
+    const val SELECT_ALL = "contacts-select-all"
+    const val SELECT_DONE = "contacts-select-done"
+    const val SELECTED_MAIL = "contacts-selected-mail"
+    const val SELECTED_GROUP = "contacts-selected-group"
+    const val SELECTED_DELETE = "contacts-selected-delete"
+    const val DELETE_CONFIRM = "contacts-delete-confirm"
+    const val NEW_GROUP = "contacts-new-group"
+    const val NEW_GROUP_NAME = "contacts-new-group-name"
+
+    fun check(id: String) = "contact-check:$id"
+
+    fun groupChoice(name: String) = "contacts-group-choice:$name"
 
     fun row(id: String) = "contact:$id"
 
@@ -141,6 +165,19 @@ class ContactsCallbacks(
     val onAddCorrespondent: ((ContactSearchHitOut) -> Unit)? = null,
     val onSelect: (() -> Unit)? = null,
     val onAddressbooks: (() -> Unit)? = null,
+    val selection: SelectionCallbacks? = null,
+)
+
+/** Several contacts at once; the list's long press starts it with that contact. */
+class SelectionCallbacks(
+    val onToggle: (ContactResponse) -> Unit,
+    /** Selects every contact the current filter shows. */
+    val onSelectAll: () -> Unit,
+    val onDone: () -> Unit,
+    val onMail: () -> Unit,
+    val onAddToGroup: (String) -> Unit,
+    /** Deletes the selected contacts, once the question was answered. */
+    val onDelete: () -> Unit,
 )
 
 /** A search's two parts: the contacts it found on the phone, and people from the mail who are in no address book. */
@@ -196,82 +233,101 @@ fun ContactsScreen(
     offline: OfflineNotice?,
     place: Pair<String, Int>?,
     callbacks: ContactsCallbacks,
+    selected: Set<String>? = null,
+    snackbar: SnackbarHostState? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
+    val selecting = selected != null && callbacks.selection != null
     Scaffold(
+        snackbarHost = { snackbar?.let { SnackbarHost(it) } },
+        bottomBar = {
+            val selection = callbacks.selection
+            if (selected != null && selection != null) SelectionBar(state, selected, selection)
+        },
         topBar = {
-            TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(stringResource(R.string.contacts_title))
-                        if (state.book.size > 0) {
-                            Spacer(Modifier.width(10.dp))
-                            Text(
-                                count(state.book.size),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(bottom = 2.dp),
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    Box {
-                        IconButton(onClick = { menu = true }, modifier = Modifier.testTag(ContactsTags.MORE)) {
-                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.contacts_more))
-                        }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            callbacks.onSelect?.let { select ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.contacts_select)) },
-                                    onClick = {
-                                        menu = false
-                                        select()
-                                    },
+            if (selected != null && callbacks.selection != null) {
+                SelectionTopBar(selected.size, callbacks.selection)
+            } else {
+                TopAppBar(
+                    title = {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(stringResource(R.string.contacts_title))
+                            if (state.book.size > 0) {
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    count(state.book.size),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 2.dp),
                                 )
                             }
-                            callbacks.onAddressbooks?.let { books ->
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.contacts_addressbooks)) },
-                                    onClick = {
-                                        menu = false
-                                        books()
-                                    },
+                        }
+                    },
+                    actions = {
+                        Box {
+                            IconButton(onClick = { menu = true }, modifier = Modifier.testTag(ContactsTags.MORE)) {
+                                Icon(
+                                    Icons.Default.MoreVert,
+                                    contentDescription = stringResource(R.string.contacts_more),
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.contacts_refresh)) },
-                                onClick = {
-                                    menu = false
-                                    callbacks.onRefresh()
-                                },
-                                modifier = Modifier.testTag(ContactsTags.REFRESH),
-                            )
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                callbacks.onSelect?.let { select ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.contacts_select)) },
+                                        onClick = {
+                                            menu = false
+                                            select()
+                                        },
+                                    )
+                                }
+                                callbacks.onAddressbooks?.let { books ->
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.contacts_addressbooks)) },
+                                        onClick = {
+                                            menu = false
+                                            books()
+                                        },
+                                    )
+                                }
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.contacts_refresh)) },
+                                    onClick = {
+                                        menu = false
+                                        callbacks.onRefresh()
+                                    },
+                                    modifier = Modifier.testTag(ContactsTags.REFRESH),
+                                )
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+            }
         },
         floatingActionButton = {
-            callbacks.onNew?.let { onNew ->
-                FloatingActionButton(onClick = onNew, modifier = Modifier.testTag(ContactsTags.NEW)) {
-                    Icon(
-                        painterResource(R.drawable.ic_contact_add),
-                        contentDescription = stringResource(R.string.contacts_new),
-                    )
+            if (!selecting) {
+                callbacks.onNew?.let { onNew ->
+                    FloatingActionButton(onClick = onNew, modifier = Modifier.testTag(ContactsTags.NEW)) {
+                        Icon(
+                            painterResource(R.drawable.ic_contact_add),
+                            contentDescription = stringResource(R.string.contacts_new),
+                        )
+                    }
                 }
             }
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize()) {
-                SearchField(query, callbacks.onQuery)
-                StatusLine(state, query, callbacks)
+                if (!selecting) {
+                    SearchField(query, callbacks.onQuery)
+                    StatusLine(state, query, callbacks)
+                }
                 when {
-                    query.isNotBlank() -> SearchResults(query, results, callbacks)
+                    query.isNotBlank() && !selecting -> SearchResults(query, results, callbacks)
                     state.isEmpty -> EmptyBook(state, callbacks.onNew)
                     state.book.size == 0 -> FirstLoad(state)
-                    else -> BookList(state, recent, today, place, callbacks)
+                    else -> BookList(state, if (selecting) emptyList() else recent, today, place, callbacks, selected)
                 }
             }
             offline?.let {
@@ -504,6 +560,7 @@ private fun BookList(
     today: LocalDate,
     place: Pair<String, Int>?,
     callbacks: ContactsCallbacks,
+    selected: Set<String>?,
 ) {
     val metrics = rememberContactRowMetrics()
     val rows = remember(state.book, state.filter) { state.book.rows(state.filter) }
@@ -533,7 +590,8 @@ private fun BookList(
             items(rows, key = { it.key }, contentType = { it::class }) { item ->
                 when (item) {
                     is ContactListItem.Header -> SectionHeader(item.letter, metrics)
-                    is ContactListItem.Row ->
+                    is ContactListItem.Row -> {
+                        val selection = callbacks.selection
                         ContactRow(
                             item.contact,
                             AnnotatedString(secondLine(item.contact)),
@@ -541,8 +599,17 @@ private fun BookList(
                             null,
                             ContactBirthday.parse(item.contact.birthday)?.mark(today),
                             metrics,
-                            onClick = { callbacks.onOpen(item.contact) },
+                            onClick = {
+                                if (selected != null && selection != null) {
+                                    selection.onToggle(item.contact)
+                                } else {
+                                    callbacks.onOpen(item.contact)
+                                }
+                            },
+                            selected = selected?.let { item.contact.id in it },
+                            onLongClick = selection?.let { { it.onToggle(item.contact) } }.takeIf { selected == null },
                         )
+                    }
                 }
             }
         }
@@ -597,10 +664,173 @@ private fun SectionHeader(
     }
 }
 
+/** The bar of a selection: Done, how many are selected, and Select all. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(
+    count: Int,
+    selection: SelectionCallbacks,
+) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.contacts_selected, count)) },
+        navigationIcon = {
+            IconButton(onClick = selection.onDone, modifier = Modifier.testTag(ContactsTags.SELECT_DONE)) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contacts_select_done))
+            }
+        },
+        actions = {
+            TextButton(onClick = selection.onSelectAll, modifier = Modifier.testTag(ContactsTags.SELECT_ALL)) {
+                Text(stringResource(R.string.contacts_select_all))
+            }
+        },
+    )
+}
+
+/**
+ * What can be done to the selected contacts, in place of the list's bottom: Mail (to the first address of
+ * each), Add to group (a group of the book, or a new one), and Delete, which asks first, naming them.
+ */
+@Composable
+private fun SelectionBar(
+    state: ContactsState,
+    selected: Set<String>,
+    selection: SelectionCallbacks,
+) {
+    val chosen = state.book.contacts.filter { it.id in selected }
+    val recipients = ContactSelection.recipients(chosen)
+    var groups by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf(false) }
+    val any = chosen.isNotEmpty()
+    BottomAppBar(modifier = Modifier.testTag(ContactsTags.SELECTION_BAR)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            BarAction(
+                stringResource(R.string.contacts_select_mail, recipients.size),
+                Icons.Outlined.Email,
+                ContactsTags.SELECTED_MAIL,
+                enabled = recipients.isNotEmpty(),
+                onClick = selection.onMail,
+            )
+            Box {
+                BarAction(
+                    stringResource(R.string.contacts_add_to_group),
+                    null,
+                    ContactsTags.SELECTED_GROUP,
+                    enabled = any,
+                    drawable = R.drawable.ic_contact_group,
+                    onClick = { groups = true },
+                )
+                DropdownMenu(expanded = groups, onDismissRequest = { groups = false }) {
+                    state.book
+                        .chips()
+                        .mapNotNull { (it.filter as? ContactFilter.Category)?.name }
+                        .forEach { name ->
+                            DropdownMenuItem(
+                                text = { Text(name) },
+                                onClick = {
+                                    groups = false
+                                    selection.onAddToGroup(name)
+                                },
+                                modifier = Modifier.testTag(ContactsTags.groupChoice(name)),
+                            )
+                        }
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.contact_form_new_group)) },
+                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+                        onClick = {
+                            groups = false
+                            naming = ""
+                        },
+                        modifier = Modifier.testTag(ContactsTags.NEW_GROUP),
+                    )
+                }
+            }
+            BarAction(
+                stringResource(R.string.contacts_delete),
+                Icons.Outlined.Delete,
+                ContactsTags.SELECTED_DELETE,
+                enabled = any,
+                tint = MaterialTheme.colorScheme.error,
+                onClick = { asking = true },
+            )
+        }
+    }
+    naming?.let { typed ->
+        AlertDialog(
+            onDismissRequest = { naming = null },
+            title = { Text(stringResource(R.string.contact_form_new_group)) },
+            text = {
+                TextField(
+                    value = typed,
+                    onValueChange = { naming = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.contacts_new_group_name)) },
+                    modifier = Modifier.testTag(ContactsTags.NEW_GROUP_NAME),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        naming = null
+                        typed.trim().takeIf { it.isNotEmpty() }?.let(selection.onAddToGroup)
+                    },
+                    enabled = typed.isNotBlank(),
+                ) { Text(stringResource(R.string.contacts_add)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { naming = null }) { Text(stringResource(R.string.contacts_delete_cancel)) }
+            },
+        )
+    }
+    if (asking) {
+        val question = ContactSelection.deleteQuestion(chosen)
+        AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text(question.title) },
+            text = { Text(question.text) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        asking = false
+                        selection.onDelete()
+                    },
+                    modifier = Modifier.testTag(ContactsTags.DELETE_CONFIRM),
+                ) { Text(stringResource(R.string.contacts_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { asking = false }) { Text(stringResource(R.string.contacts_delete_cancel)) }
+            },
+        )
+    }
+}
+
+@Composable
+private fun BarAction(
+    label: String,
+    icon: ImageVector?,
+    tag: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    drawable: Int? = null,
+    tint: Color = MaterialTheme.colorScheme.primary,
+) {
+    val color = if (enabled) tint else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            when {
+                icon != null -> Icon(icon, contentDescription = null, tint = color)
+                drawable != null -> Icon(painterResource(drawable), contentDescription = null, tint = color)
+            }
+            Text(label, style = MaterialTheme.typography.labelLarge, color = color, maxLines = 1)
+        }
+    }
+}
+
 /**
  * One contact at the list's fixed height: avatar, name, one second line and a birthday pill. A search
  * passes the matched part's highlights and the icon of the field the second line comes from.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ContactRow(
     contact: ContactResponse,
@@ -610,18 +840,28 @@ private fun ContactRow(
     birthday: BirthdayMark?,
     metrics: ContactRowMetrics,
     onClick: () -> Unit,
+    /** Null outside selection; whether the row is selected during it. */
+    selected: Boolean? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val name = ContactNames.shown(contact)
     Row(
         Modifier
             .fillMaxWidth()
             .height(metrics.rowHeight)
-            .clickable(onClick = onClick)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
             .padding(horizontal = 16.dp, vertical = ContactRowMetrics.ROW_PADDING)
             .clipToBounds()
             .testTag(ContactsTags.row(contact.id)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (selected != null) {
+            Checkbox(
+                checked = selected,
+                onCheckedChange = null,
+                modifier = Modifier.padding(end = 8.dp).testTag(ContactsTags.check(contact.id)),
+            )
+        }
         Avatar(
             identity = contact.avatarIdentity,
             displayName = name,

@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -49,12 +50,23 @@ class ContactsScreenTest {
             onAddCorrespondent = { events += "add:${it.email}" },
         )
 
+    private val selection =
+        SelectionCallbacks(
+            onToggle = { events += "toggle:${it.id}" },
+            onSelectAll = { events += "all" },
+            onDone = { events += "done" },
+            onMail = { events += "mail" },
+            onAddToGroup = { events += "group:$it" },
+            onDelete = { events += "delete" },
+        )
+
     private fun show(
         state: ContactsState,
         query: String = "",
         results: ContactSearchResults = ContactSearchResults(),
         offline: OfflineNotice? = null,
         dark: Boolean = false,
+        selected: Set<String>? = null,
     ) {
         compose.setContent {
             MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
@@ -66,7 +78,20 @@ class ContactsScreenTest {
                     today = ContactsTestData.TODAY,
                     offline = offline,
                     place = null,
-                    callbacks = callbacks,
+                    callbacks =
+                        ContactsCallbacks(
+                            callbacks.onOpen,
+                            callbacks.onOpenAddress,
+                            callbacks.onQuery,
+                            callbacks.onFilter,
+                            callbacks.onRefresh,
+                            callbacks.onPlace,
+                            callbacks.onNew,
+                            callbacks.onAddCorrespondent,
+                            onSelect = { events += "select" },
+                            selection = selection,
+                        ),
+                    selected = selected,
                 )
             }
         }
@@ -202,5 +227,32 @@ class ContactsScreenTest {
         val withPill = compose.onNodeWithTag(ContactsTags.row("clara")).getUnclippedBoundsInRoot().height
         assertTrue(plain.value > 0)
         assertEquals(plain, withPill)
+    }
+
+    @Test
+    fun k1dot4SelectingSeveralTakesTheBarAwayAndOffersMailAddToGroupAndDelete() {
+        show(ContactsTestData.loaded, selected = setOf("ben", "clara", "felix"))
+
+        compose.onNodeWithText("3 selected").assertIsDisplayed()
+        compose.onNodeWithText("Mail 3").assertIsDisplayed()
+        compose.onNodeWithTag(ContactsTags.NEW).assertDoesNotExist()
+        compose.onNodeWithTag(ContactsTags.SEARCH).assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k1-4.png")
+
+        compose.onNodeWithTag(ContactsTags.row("ada")).performClick()
+        compose.onNodeWithTag(ContactsTags.SELECTED_DELETE).performClick()
+        compose
+            .onNodeWithText(
+                "Ben Fischer, Clara Neumann, Felix Brandt. This removes them from your address book on every device.",
+            ).assertIsDisplayed()
+        compose.onNodeWithTag(ContactsTags.DELETE_CONFIRM).performClick()
+        assertEquals(listOf("toggle:ada", "delete"), events)
+    }
+
+    @Test
+    fun aLongPressStartsASelectionWithThatContact() {
+        show(ContactsTestData.loaded)
+        compose.onNodeWithTag(ContactsTags.row("ben")).performTouchInput { longClick() }
+        assertEquals(listOf("toggle:ben"), events)
     }
 }

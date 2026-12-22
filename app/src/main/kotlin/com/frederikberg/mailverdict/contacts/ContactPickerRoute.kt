@@ -1,0 +1,193 @@
+package com.frederikberg.mailverdict.contacts
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contract.ContactEmailIO
+import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
+import com.frederikberg.mailverdict.kit.contacts.ContactNames
+import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.avatarPhotos
+import com.frederikberg.mailverdict.ui.Avatar
+import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+
+object ContactPickerTags {
+    const val SEARCH = "contact-picker-search"
+
+    fun row(id: String) = "contact-picker:$id"
+}
+
+/**
+ * "Add to a contact...": the contacts the person may change, searchable; a tap adds [email] to that
+ * contact's mail addresses and opens its page. A refusal stays on the picker with the server's words.
+ */
+@Composable
+fun ContactPickerRoute(
+    graph: AppGraph,
+    connection: Connection,
+    email: String,
+    onBack: () -> Unit,
+    onAdded: (ContactResponse) -> Unit,
+) {
+    val store = remember(connection) { graph.contactStore(connection) }
+    LaunchedEffect(store) { store.start() }
+    val state by store.state.collectAsState()
+    var query by rememberSaveable { mutableStateOf("") }
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val writable =
+        remember(state.book, query) {
+            val all = if (query.isBlank()) state.book.contacts else state.book.search(query).map { it.contact }
+            all.filterNot { it.readOnly }
+        }
+    CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
+        ContactPickerScreen(email, query, { query = it }, writable, snackbar, onBack) { contact ->
+            scope.launch {
+                try {
+                    val emails = contact.emails + ContactEmailIO(email)
+                    onAdded(store.update(contact.id, ContactUpdateRequest(emails = emails)))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: ApiError) {
+                    snackbar.showSnackbar(resources.getString(R.string.person_add_address_failed, e.userMessage))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ContactPickerScreen(
+    email: String,
+    query: String,
+    onQuery: (String) -> Unit,
+    contacts: List<ContactResponse>,
+    snackbar: SnackbarHostState,
+    onBack: () -> Unit,
+    onPick: (ContactResponse) -> Unit,
+) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        stringResource(R.string.picker_title, email),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+            )
+        },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            TextField(
+                value = query,
+                onValueChange = onQuery,
+                placeholder = { Text(stringResource(R.string.contacts_search)) },
+                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                colors =
+                    TextFieldDefaults.colors(
+                        focusedIndicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = 16.dp,
+                            vertical = 4.dp,
+                        ).testTag(ContactPickerTags.SEARCH),
+            )
+            LazyColumn(Modifier.fillMaxSize()) {
+                items(contacts, key = { it.id }) { contact ->
+                    val name = ContactNames.shown(contact)
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onPick(contact) }
+                            .padding(horizontal = 16.dp, vertical = 10.dp)
+                            .testTag(ContactPickerTags.row(contact.id)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Avatar(contact.avatarIdentity, name, contact.photoSource)
+                        Spacer(Modifier.width(16.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                name,
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            contact.emails.firstOrNull()?.let {
+                                Text(
+                                    it.email,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
