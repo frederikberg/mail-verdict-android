@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-22
+
 ### Added
 
 - Calendar logic in the kit (reading a typed event line, repeat rules, days, grid layout, time rules), checked
