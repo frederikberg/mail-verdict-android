@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.reader
 
+import com.frederikberg.mailverdict.contract.BodyAppearance
 import com.frederikberg.mailverdict.contract.MessageDetail
 import com.frederikberg.mailverdict.contract.ThreadResponse
 import com.frederikberg.mailverdict.kit.actions.ActionContext
@@ -45,12 +46,15 @@ interface ReaderBackend {
     )
 }
 
+/** [appearance] is the form every body is asked for in, so a body read again with its images matches the rest. */
 class ApiReaderBackend(
     private val api: ApiClient,
+    private val appearance: BodyAppearance,
 ) : ReaderBackend {
-    override suspend fun thread(messageId: String) = api.getThread(messageId)
+    override suspend fun thread(messageId: String) = api.getThread(messageId, appearance = appearance)
 
-    override suspend fun messageWithImages(messageId: String) = api.getMessage(messageId, loadImages = true)
+    override suspend fun messageWithImages(messageId: String) =
+        api.getMessage(messageId, loadImages = true, appearance = appearance)
 
     override suspend fun folderRoles(accountId: String) =
         api

@@ -105,7 +105,8 @@ object Fixtures {
                  "to":[],"attachments":[],"created_at":"2026-11-14T09:00:00+00:00","updated_at":"2026-11-14T09:00:00+00:00"}
                 """.trimIndent(),
         ) + MailFixtures.routes + AccountFixtures.routes + ReaderFixtures.routes + OrderFixtures.routes +
-            AssistantFixtures.routes + calendarAndContactRoutes(LocalDate.now(), ZoneId.systemDefault())
+            AssistantFixtures.routes + AppearanceFixtures.routes +
+            calendarAndContactRoutes(LocalDate.now(), ZoneId.systemDefault())
 
     /** The calendar and contacts areas' canned answers, their days counted from [today] and their times read in [zone]. */
     fun calendarAndContactRoutes(

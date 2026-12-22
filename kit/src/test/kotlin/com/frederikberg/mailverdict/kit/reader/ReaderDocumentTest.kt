@@ -7,42 +7,6 @@ import org.junit.Test
 
 class ReaderDocumentTest {
     @Test
-    fun theLightThemeIsAlwaysALightCanvas() {
-        assertEquals(Canvas.Light, ReaderDocument.pickCanvas("<p>plain</p>", darkTheme = false))
-        assertEquals(Canvas.Light, ReaderDocument.pickCanvas("<p style=\"color: #fff\">x</p>", darkTheme = false))
-    }
-
-    @Test
-    fun inTheDarkThemeAMessageWithNoColoursOpensDark() {
-        assertEquals(Canvas.Dark, ReaderDocument.pickCanvas("<p>plain <b>text</b></p>", darkTheme = true))
-        assertEquals(Canvas.Dark, ReaderDocument.pickCanvas(null, darkTheme = true))
-    }
-
-    @Test
-    fun aMessageThatDeclaresAnyColourStaysLight() {
-        assertEquals(Canvas.Light, ReaderDocument.pickCanvas("<p style=\"color:#333\">x</p>", true))
-        assertEquals(
-            Canvas.Light,
-            ReaderDocument.pickCanvas("<style>td{background-color:#eee}</style><td>x</td>", true),
-        )
-        assertEquals(
-            Canvas.Light,
-            ReaderDocument.pickCanvas("<table bgcolor=\"#ffffff\"><tr><td>x</td></tr></table>", true),
-        )
-    }
-
-    @Test
-    fun aMessageThatSaysItSupportsDarkModeOpensDarkWhateverItDeclares() {
-        val html =
-            "<style>@media (prefers-color-scheme: dark) { body { background: #000 } } p { color: #111 }</style><p>x</p>"
-        assertEquals(Canvas.Dark, ReaderDocument.pickCanvas(html, true))
-        assertEquals(
-            Canvas.Dark,
-            ReaderDocument.pickCanvas("<meta name=\"color-scheme\" style=\"color-scheme: light dark\">", true),
-        )
-    }
-
-    @Test
     fun theFirstReplyQuoteIsFoldedAndNothingElseChanges() {
         val html =
             "<p>Thanks!</p><blockquote type=\"cite\"><p>Original</p></blockquote><p>-- <b>Ada</b></p>" +
@@ -65,15 +29,6 @@ class ReaderDocumentTest {
     fun anEditorialPullQuoteIsLeftVisible() {
         val html = "<blockquote>Words that are the article's own</blockquote>"
         assertEquals(html, ReaderDocument.collapseReplyQuote(html))
-    }
-
-    @Test
-    fun theWholePageCarriesTheCanvasAndNoScript() {
-        val page = ReaderDocument.page("<p>hi</p>", darkTheme = true)
-        assertEquals(Canvas.Dark, page.canvas)
-        assertTrue(page.html.contains("background: #09090b"))
-        assertTrue(page.html.contains("<p>hi</p>"))
-        assertFalse(page.html.contains("<script", ignoreCase = true))
     }
 
     @Test

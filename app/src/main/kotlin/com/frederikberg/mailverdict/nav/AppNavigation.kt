@@ -259,14 +259,17 @@ fun AppNavigation(
             }
             composable<Route.Settings> {
                 val theme by graph.preferences.theme.collectAsState()
+                val darkensMail by graph.preferences.darkensMail.collectAsState()
                 val me by connection.me.me.collectAsState()
                 val assistant = rememberAssistantState(graph, connection)
                 SettingsScreen(
                     theme = theme,
+                    darkensMail = darkensMail,
                     serverUrl = connection.serverUrl,
                     me = me,
                     versionName = versionName,
                     onTheme = graph.preferences::setTheme,
+                    onDarkensMail = graph.preferences::setDarkensMail,
                     onSignOut = onSignOut,
                     onBack = { navController.popBackStack() },
                     onOpenRules = { navController.navigate(Route.Rules) },

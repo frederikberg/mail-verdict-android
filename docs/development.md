@@ -115,6 +115,14 @@ A reader page loads under one rule (`ReaderRequestPolicy`): inline attachments o
 fetched by the app with its credential, remote content is blocked until the person asks for
 images, and then only images pass. Page script is off.
 
+An HTML body is asked for in its adaptive form (`appearance=adaptive`) when the system web view is
+Chromium 123 or newer, the first with CSS `light-dark()` (`ReaderAppearance`). The server pairs every
+colour the sender declared with a dark counterpart, and the page only sets `--mv-flow` to `light` or
+`dark` (`ReaderDocument`): dark when the app's theme is dark and *Dark theme also darkens mail* is on,
+or when the reader's menu chose it for that one message (`SchemeChoices`, per message on the device).
+A body answered as written (`body_appearance: plain`, an older web view, or a copy saved before the
+field existed) is drawn on white exactly as the sender wrote it.
+
 Every action on a message goes through `ActionQueue` (`kit/actions`): one intent per action, kept
 in a file under the app's files directory (one per server, removed on sign-out), delivered one request
 at a time per account and in order for any one message. An intent's id is its idempotency key, so
@@ -376,6 +384,11 @@ contacts; a burst, an address book change or a resync reads the whole book again
 and search over every field (phones by their digits) are worked out on the phone (`ContactBook`). What the
 list guarantees while it scrolls is measured in `ContactsScrollTest`: every row keeps one height, contacts
 arriving above the reader move nothing, and a return lands on the contact that was at the top.
+
+The work account's Projects folder holds one message per adaptive body the server exports in
+`docs/api-contract/appearance-fixtures.json`, vendored beside the contract snapshot and packaged into
+`:kit`; opening them in both themes is how the adaptive reader is checked on a real web view, which
+Roborazzi does not draw.
 
 ## Debug server
 

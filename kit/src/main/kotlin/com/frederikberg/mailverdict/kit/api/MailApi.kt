@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.AccountResponse
+import com.frederikberg.mailverdict.contract.BodyAppearance
 import com.frederikberg.mailverdict.contract.BulkActionRequest
 import com.frederikberg.mailverdict.contract.BulkActionResponse
 import com.frederikberg.mailverdict.contract.FeedbackRequest
@@ -101,15 +102,23 @@ suspend fun ApiClient.locateMessage(messageId: String): MessageLocation =
 /** Asks the server to sync the account now rather than at its next interval. */
 suspend fun ApiClient.triggerSync(accountId: String) = sendNoContent("/accounts/$accountId/sync", "POST")
 
+/** [appearance] is the form of the body asked for; null leaves it to the server, which answers plain. */
 suspend fun ApiClient.getMessage(
     messageId: String,
     loadImages: Boolean = false,
-): MessageDetail = send(MessageDetail.serializer(), "/messages/$messageId", query = query("load_images" to loadImages))
+    appearance: BodyAppearance? = null,
+): MessageDetail =
+    send(
+        MessageDetail.serializer(),
+        "/messages/$messageId",
+        query = query("load_images" to loadImages, "appearance" to appearance?.raw),
+    )
 
-/** The whole conversation the message belongs to. */
+/** The whole conversation the message belongs to; [appearance] as for [getMessage]. */
 suspend fun ApiClient.getThread(
     messageId: String,
     loadImages: Boolean = false,
+    appearance: BodyAppearance? = null,
 ): ThreadResponse =
     send(
         ThreadResponse.serializer(),
@@ -117,6 +126,7 @@ suspend fun ApiClient.getThread(
         query =
             query(
                 "load_images" to loadImages,
+                "appearance" to appearance?.raw,
             ),
     )
 

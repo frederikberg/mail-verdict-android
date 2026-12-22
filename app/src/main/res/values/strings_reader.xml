@@ -12,8 +12,9 @@
     <string name="reader_find_previous">Previous match</string>
     <string name="reader_find_next">Next match</string>
     <string name="reader_find_close">Close find</string>
-    <string name="reader_dark_background">Dark background</string>
-    <string name="reader_light_background">Light background</string>
+    <string name="reader_show_in_dark">Show in dark</string>
+    <string name="reader_show_original">Show original colours</string>
+    <string name="reader_original_colours_only">Can\'t be shown in dark: this mail keeps its original colours</string>
 
     <string name="invitation_event_details">Event details</string>
     <string name="invitation_when">When</string>

@@ -5,63 +5,39 @@ import org.jsoup.nodes.Element
 import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 
-/** Which canvas a message body renders on. */
-enum class Canvas(
-    val background: String,
-    val foreground: String,
-) {
-    Light("#ffffff", "#18181b"),
-    Dark("#09090b", "#e4e4e7"),
-}
-
-/** The page one message body is drawn in. */
+/** The page one message body is drawn in, and the colour the web view paints before the page does. */
 data class ReaderPage(
     val html: String,
-    val canvas: Canvas,
+    val background: String,
 )
 
 /**
  * Builds the document a message body is shown in. The server has already sanitized the HTML, so this
- * adds only what presentation needs: a canvas chosen for the theme, a stylesheet that keeps images and
- * tables inside the screen, the first reply quote folded behind a toggle that needs no script, and
- * phone numbers in the text made into `tel:` links.
+ * adds only what presentation needs: the scheme an adaptive body is drawn in, a stylesheet that keeps
+ * images and tables inside the screen, the first reply quote folded behind a toggle that needs no script,
+ * and phone numbers in the text made into `tel:` links.
+ *
+ * An adaptive body carries its own colours, each paired with a dark counterpart, and draws one or the
+ * other by the `--mv-flow` variable set on the page here; it holds no `prefers-color-scheme` rule, so
+ * the web view's own idea of the scheme plays no part. Any other body is drawn as written on white, the
+ * one canvas every sender's design is made for.
  */
 object ReaderDocument {
-    private val darkModeMedia = Regex("""@media[^{]*prefers-color-scheme\s*:\s*dark""", RegexOption.IGNORE_CASE)
-    private val colorSchemeDark = Regex("""color-scheme\s*:[^;"'}]*\bdark\b""", RegexOption.IGNORE_CASE)
-    private val colorDeclaration =
-        Regex("""(?:^|[;{"'\s])(?:color|background|background-color)\s*:""", RegexOption.IGNORE_CASE)
-    private val legacyColorAttribute =
-        Regex("""\s(?:bgcolor|color|text|link|vlink|alink)\s*=""", RegexOption.IGNORE_CASE)
-
-    /**
-     * In the dark theme a message that declares its own dark-mode support opens dark; otherwise one
-     * with no colour declaration anywhere opens dark too, as there is nothing in it for a dark canvas
-     * to clash with. A message declaring any colour stays light: a dark canvas is never guaranteed to
-     * match the background such a template assumed, so the safer failure is the merely unsurprising one.
-     */
-    fun pickCanvas(
-        html: String?,
-        darkTheme: Boolean,
-    ): Canvas {
-        if (!darkTheme) return Canvas.Light
-        if (html.isNullOrEmpty()) return Canvas.Dark
-        if (darkModeMedia.containsMatchIn(html) || colorSchemeDark.containsMatchIn(html)) return Canvas.Dark
-        val declaresColor = colorDeclaration.containsMatchIn(html) || legacyColorAttribute.containsMatchIn(html)
-        return if (declaresColor) Canvas.Light else Canvas.Dark
-    }
+    private const val LIGHT_CANVAS = "#ffffff"
+    private const val DARK_CANVAS = "#09090b"
 
     fun page(
-        bodyHtml: String,
-        darkTheme: Boolean,
-        canvas: Canvas = pickCanvas(bodyHtml, darkTheme),
+        body: ReaderBody.Html,
+        scheme: MailScheme,
     ): ReaderPage {
-        val body = linkPhoneNumbers(collapseReplyQuote(bodyHtml))
+        val content = linkPhoneNumbers(collapseReplyQuote(body.html))
+        val adaptive = body.isAdaptive
         val html =
             "<!doctype html><html><head><meta charset=\"utf-8\">" +
                 "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" +
-                "<style>${css(canvas)}</style></head><body>$body</body></html>"
-        return ReaderPage(html, canvas)
+                "<style>${if (adaptive) adaptiveCss(scheme) else plainCss}</style></head><body>$content</body></html>"
+        val background = if (adaptive && scheme == MailScheme.Dark) DARK_CANVAS else LIGHT_CANVAS
+        return ReaderPage(html, background)
     }
 
     /** Class names mail clients give a reply's quoted original (Gmail, Thunderbird, Yahoo, ProtonMail); never a generic "quote", which an editorial pull-quote carries. */
@@ -138,38 +114,49 @@ object ReaderDocument {
         return false
     }
 
-    fun css(canvas: Canvas): String {
-        val dark = canvas == Canvas.Dark
-        return """
-            html, body { margin: 0; padding: 0; }
-            body {
-              padding: 0 16px;
-              font: 16px/1.55 sans-serif;
-              word-wrap: break-word;
-              overflow-wrap: break-word;
-              color: ${canvas.foreground};
-              background: ${canvas.background};
-            }
-            img { max-width: 100%; height: auto; }
-            a { color: ${if (dark) "#60a5fa" else "#2563eb"}; }
-            table { max-width: 100%; border-collapse: collapse; }
-            td, th { padding: 4px 8px; }
-            blockquote {
-              border-left: 3px solid ${if (dark) "#3f3f46" else "#d4d4d8"};
-              margin: 0.5em 0; padding: 0.25em 1em;
-              color: ${if (dark) "#a1a1aa" else "#71717a"};
-            }
-            pre {
-              background: ${if (dark) "#18181b" else "#f4f4f5"};
-              padding: 8px 12px; border-radius: 4px; overflow-x: auto; font-size: 13px;
-            }
-            hr { border: none; border-top: 1px solid ${if (dark) "#27272a" else "#e4e4e7"}; margin: 1em 0; }
-            details.mv-quote > summary {
-              list-style: none; display: inline-block; padding: 0.1em 0.9em; border-radius: 999px;
-              background: ${if (dark) "#3f3f46" else "#e4e4e7"}; color: ${if (dark) "#e4e4e7" else "#3f3f46"};
-              margin: 0.4em 0;
-            }
-            details.mv-quote > summary::-webkit-details-marker { display: none; }
+    /** Layout only: what keeps a mail inside the screen, the same for both forms of a body. */
+    private val layoutCss =
+        """
+        html, body { margin: 0; padding: 0; }
+        body {
+          padding: 0 16px;
+          font: 16px/1.55 sans-serif;
+          word-wrap: break-word;
+          overflow-wrap: break-word;
+        }
+        img { max-width: 100%; height: auto; }
+        table { max-width: 100%; border-collapse: collapse; }
+        td, th { padding: 4px 8px; }
+        blockquote { border-left-width: 3px; border-left-style: solid; margin: 0.5em 0; padding: 0.25em 1em; }
+        pre { padding: 8px 12px; border-radius: 4px; overflow-x: auto; font-size: 13px; }
+        hr { border-style: none; border-top-style: solid; border-top-width: 1px; margin: 1em 0; }
+        details.mv-quote > summary {
+          list-style: none; display: inline-block; padding: 0.1em 0.9em; border-radius: 999px; margin: 0.4em 0;
+        }
+        details.mv-quote > summary::-webkit-details-marker { display: none; }
+        """.trimIndent()
+
+    /** A body as written, on white, with the default colours a mail without its own is written against. */
+    private val plainCss =
+        layoutCss + "\n" +
+            """
+            body { color: #18181b; background: $LIGHT_CANVAS; }
+            a { color: #2563eb; }
+            blockquote { border-left-color: #d4d4d8; color: #71717a; }
+            pre { background: #f4f4f5; }
+            hr { border-top-color: #e4e4e7; }
+            details.mv-quote > summary { background: #e4e4e7; color: #3f3f46; }
             """.trimIndent()
-    }
+
+    /**
+     * An adaptive body in [scheme]. Its default colours for text, links, quotes, code and rules come with
+     * the body, in the server's own stylesheet, so nothing here sets them; only the margin around the body
+     * and the quote toggle, which the server never sees, are given a pair of their own.
+     */
+    private fun adaptiveCss(scheme: MailScheme): String =
+        """
+        :root { --mv-flow: ${scheme.name.lowercase()}; color-scheme: var(--mv-flow); }
+        body { color: light-dark(#18181b, #f4f4f5); background: light-dark($LIGHT_CANVAS, $DARK_CANVAS); }
+        details.mv-quote > summary { background: light-dark(#e4e4e7, #3f3f46); color: light-dark(#3f3f46, #e4e4e7); }
+        """.trimIndent() + "\n" + layoutCss
 }

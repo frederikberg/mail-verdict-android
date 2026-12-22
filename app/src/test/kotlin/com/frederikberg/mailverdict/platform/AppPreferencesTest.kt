@@ -25,6 +25,15 @@ class AppPreferencesTest {
     }
 
     @Test
+    fun theDarkThemeDarkensMailUntilSwitchedOffAndThatSurvivesARestart() {
+        assertTrue(prefs().darkensMail.value)
+
+        prefs().setDarkensMail(false)
+
+        assertFalse(prefs().darkensMail.value)
+    }
+
+    @Test
     fun theServerAddressSurvivesARestart() {
         assertNull(prefs().read())
 

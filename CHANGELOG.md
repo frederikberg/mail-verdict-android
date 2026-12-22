@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   against case files shared with the iPhone app; no screen uses it yet.
 - The calendar's List view, reachable only in a fixture run: events kept on the phone by month with a queue for
   events made offline, the week and month strips, and every loading, offline and empty state.
+- Settings, Appearance: "Dark theme also darkens mail", on by default. Off, every mail keeps its original
+  colours on white in the dark theme.
+
+### Changed
+
+- In the dark theme an HTML mail is drawn in dark from its own design: the server pairs every colour the
+  sender wrote with a dark counterpart, light parts of the mail are darkened and dark or vivid parts (a
+  coloured header, a button) keep their colours. Mails that came out unreadable before, because a dark
+  background was chosen while the mail's own dark-mode rules never applied, read correctly. The reader's
+  menu switches one mail with "Show original colours" or "Show in dark", in either theme; choices made
+  with the earlier dark and light background switch are not carried over. A mail the server could not
+  draw in dark stays white and says "Can't be shown in dark" above its body; a web view older than
+  Chromium 123 shows HTML mail as written on white.
 
 ### Fixed
 

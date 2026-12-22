@@ -57,7 +57,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -75,13 +74,14 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.ActionMenuItems
 import com.frederikberg.mailverdict.actions.CollectQueueNotices
+import com.frederikberg.mailverdict.contract.BodyAppearance
 import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.calendar.InvitationCard
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
-import com.frederikberg.mailverdict.kit.reader.Canvas
+import com.frederikberg.mailverdict.kit.reader.MailScheme
 import com.frederikberg.mailverdict.kit.reader.PlainBody
 import com.frederikberg.mailverdict.kit.reader.PlainText
 import com.frederikberg.mailverdict.kit.reader.ReaderAttachment
@@ -113,7 +113,7 @@ object ReaderTags {
     const val FIND_NEXT = "reader-find-next"
     const val FIND_PREVIOUS = "reader-find-previous"
     const val FIND_CLOSE = "reader-find-close"
-    const val CANVAS = "reader-canvas"
+    const val SCHEME = "reader-scheme"
 
     fun message(id: String) = "reader-message:$id"
 
@@ -126,6 +126,8 @@ object ReaderTags {
     fun attachment(id: String) = "reader-attachment:$id"
 
     fun body(id: String) = "reader-body:$id"
+
+    fun fallback(id: String) = "reader-fallback:$id"
 
     fun page(id: String) = "reader-page:$id"
 
@@ -225,7 +227,7 @@ private fun PagingButtons(paging: ReaderPaging) {
     }
 }
 
-/** The shared message actions, then what only the reader offers: find and the canvas. */
+/** The shared message actions, then what only the reader offers: find, the assistant and the scheme. */
 @Composable
 private fun ReaderMenu(
     actions: ReaderActions,
@@ -259,18 +261,19 @@ private fun ReaderMenu(
                     }
                 }
             }
-            tools.canvasTarget?.let { target ->
+            tools.schemeTarget?.let { target ->
+                // Named for what choosing it does, as on the web's sun and moon switch.
                 val label =
                     if (target ==
-                        Canvas.Dark
+                        MailScheme.Dark
                     ) {
-                        R.string.reader_dark_background
+                        R.string.reader_show_in_dark
                     } else {
-                        R.string.reader_light_background
+                        R.string.reader_show_original
                     }
-                Entry(stringResource(label), ReaderTags.CANVAS) {
+                Entry(stringResource(label), ReaderTags.SCHEME) {
                     open = false
-                    tools.onToggleCanvas()
+                    tools.onToggleScheme()
                 }
             }
         }
@@ -420,7 +423,11 @@ fun ReaderPage(
                             onAnswer = { onAnswer(it, message.id) },
                             invitation = extras.invitations[message.id],
                             invitationCallbacks = { extras.invitationCallbacks(message.id) },
-                            canvas = extras.canvas[message.id],
+                            scheme = extras.schemes[message.id] ?: extras.themeScheme,
+                            fallbackNotice =
+                                extras.requested == BodyAppearance.Adaptive &&
+                                    (message.body as? ReaderBody.Html)?.appearance == BodyAppearance.Plain &&
+                                    extras.themeScheme == MailScheme.Dark,
                             find = extras.find.takeIf { message.id == state.openedId },
                             onFindCount = extras.onFindCount,
                         )
@@ -447,7 +454,9 @@ private fun MessageCard(
     onAnswer: (UiAction) -> Unit = {},
     invitation: InvitationCard? = null,
     invitationCallbacks: () -> InvitationCallbacks = { InvitationCallbacks() },
-    canvas: Canvas? = null,
+    scheme: MailScheme = MailScheme.Light,
+    /** The body was answered as written although its dark drawing was asked for: a line says why it stays white. */
+    fallbackNotice: Boolean = false,
     find: FindQuery? = null,
     onFindCount: (Int) -> Unit = {},
 ) {
@@ -524,7 +533,7 @@ private fun MessageCard(
             Banners(message)
             invitation?.let { InvitationCardView(it, invitationCallbacks()) }
             message.attachments.forEach { AttachmentRow(it, onClick = { onOpenAttachment(it) }) }
-            Body(message, fullBody, web, onShowImages, onShowFullBody, canvas, find, onFindCount)
+            Body(message, fullBody, web, onShowImages, onShowFullBody, scheme, fallbackNotice, find, onFindCount)
             answers?.let { Answers(it, message.id, onAnswer) }
             Spacer(Modifier.height(12.dp))
         }
@@ -624,7 +633,8 @@ private fun Body(
     web: MessageWebContext,
     onShowImages: () -> Unit,
     onShowFullBody: () -> Unit,
-    canvas: Canvas?,
+    scheme: MailScheme,
+    fallbackNotice: Boolean,
     find: FindQuery?,
     onFindCount: (Int) -> Unit,
 ) {
@@ -642,17 +652,15 @@ private fun Body(
                     }
                 }
             }
-            val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-            val page =
-                remember(body.html, dark, canvas) {
-                    if (canvas !=
-                        null
-                    ) {
-                        ReaderDocument.page(body.html, dark, canvas)
-                    } else {
-                        ReaderDocument.page(body.html, dark)
-                    }
-                }
+            if (fallbackNotice) {
+                Text(
+                    stringResource(R.string.reader_original_colours_only),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp).testTag(ReaderTags.fallback(message.id)),
+                )
+            }
+            val page = remember(body, scheme) { ReaderDocument.page(body, scheme) }
             MessageWebView(
                 page,
                 remoteImages = message.imagesLoaded,
@@ -795,13 +803,13 @@ class ReaderTools(
     /** Non-null while the find bar is open. */
     val find: FindBar? = null,
     val onFind: (() -> Unit)? = null,
-    /** The canvas the toggle switches the opened message to; null when its body is not HTML. */
-    val canvasTarget: Canvas? = null,
-    val onToggleCanvas: () -> Unit = {},
+    /** The scheme the switch shows the opened message in; null when its body has no second drawing. */
+    val schemeTarget: MailScheme? = null,
+    val onToggleScheme: () -> Unit = {},
     /** Opens a chat about the opened message for the intent chosen; null where the assistant cannot start one. */
     val onAssistant: ((ChatStarterIntent) -> Unit)? = null,
 ) {
-    val hasMenuEntries: Boolean get() = onFind != null || canvasTarget != null || onAssistant != null
+    val hasMenuEntries: Boolean get() = onFind != null || schemeTarget != null || onAssistant != null
 
     companion object {
         val None = ReaderTools()
@@ -814,11 +822,17 @@ data class FindQuery(
     val index: Int,
 )
 
-/** Per-message additions to a page: invitation cards, canvas choices and the find highlight. */
+/**
+ * Per-message additions to a page: invitation cards, the scheme each adaptive body is drawn in (its own
+ * choice in [schemes], else [themeScheme]) and the find highlight. [requested] is the form bodies were
+ * asked for: an HTML body answered as written although adaptive was asked for says why it stays white.
+ */
 class PageExtras(
     val invitations: Map<String, InvitationCard> = emptyMap(),
     val invitationCallbacks: (String) -> InvitationCallbacks = { InvitationCallbacks() },
-    val canvas: Map<String, Canvas> = emptyMap(),
+    val schemes: Map<String, MailScheme> = emptyMap(),
+    val themeScheme: MailScheme = MailScheme.Light,
+    val requested: BodyAppearance = BodyAppearance.Plain,
     /** Applied to the conversation's opened message only. */
     val find: FindQuery? = null,
     val onFindCount: (Int) -> Unit = {},

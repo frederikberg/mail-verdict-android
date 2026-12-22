@@ -16,7 +16,7 @@ enum class ThemeChoice { System, Light, Dark }
 
 /**
  * Everything the app remembers that is not a credential: the server address, which overview sections
- * are collapsed, the theme. A fixture run gets its own file so canned data never leaks into the real
+ * are collapsed, the theme and whether it darkens mail. A fixture run gets its own file so canned data never leaks into the real
  * settings.
  */
 class AppPreferences(
@@ -35,6 +35,16 @@ class AppPreferences(
     fun setTheme(choice: ThemeChoice) {
         prefs.edit().putString(THEME, choice.name).apply()
         _theme.value = choice
+    }
+
+    private val _darkensMail = MutableStateFlow(prefs.getBoolean(DARKENS_MAIL, true))
+
+    /** Whether the dark theme also draws mail in dark; off, every mail keeps its original colours on white. */
+    val darkensMail: StateFlow<Boolean> = _darkensMail.asStateFlow()
+
+    fun setDarkensMail(darkens: Boolean) {
+        prefs.edit().putBoolean(DARKENS_MAIL, darkens).apply()
+        _darkensMail.value = darkens
     }
 
     private fun readTheme(): ThemeChoice =
@@ -79,6 +89,7 @@ class AppPreferences(
         const val SERVER = "server_url"
         const val COLLAPSED = "mailboxes_collapsed"
         const val THEME = "theme"
+        const val DARKENS_MAIL = "theme_darkens_mail"
         const val SHARE_ATTEMPT = "share_attempt_in_progress"
         const val SHARE_DRAFT_ACCOUNT = "share_last_draft_account"
     }

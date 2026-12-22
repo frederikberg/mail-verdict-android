@@ -20,6 +20,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -47,6 +48,7 @@ object SettingsTags {
     const val MAIL_SETTINGS = "settings-mail"
     const val SIGN_INS = "settings-sign-ins"
     const val ACCESS_KEYS = "settings-access-keys"
+    const val DARKENS_MAIL = "settings-darkens-mail"
 
     fun admin(category: AdminSettingsCategory) = "settings-admin-${category.id}"
 
@@ -54,15 +56,17 @@ object SettingsTags {
     const val ACCOUNT_ORDER = "settings-account-order"
 }
 
-/** Theme, who is signed in to which server, sign-out, and the app's version. Each choice applies at once; nothing here has a Save button. */
+/** Theme and whether it darkens mail, who is signed in to which server, sign-out, and the app's version. Each choice applies at once; nothing here has a Save button. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     theme: ThemeChoice,
+    darkensMail: Boolean,
     serverUrl: String,
     me: MeResponse?,
     versionName: String,
     onTheme: (ThemeChoice) -> Unit,
+    onDarkensMail: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
     onOpenRules: () -> Unit,
@@ -115,6 +119,24 @@ fun SettingsScreen(
                             shape = SegmentedButtonDefaults.itemShape(index, choices.size),
                         ) { Text(stringResource(label)) }
                     }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.settings_darkens_mail), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.settings_darkens_mail_text),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(
+                        checked = darkensMail,
+                        onCheckedChange = onDarkensMail,
+                        modifier = Modifier.testTag(SettingsTags.DARKENS_MAIL),
+                    )
                 }
             }
             Section(R.string.settings_group_your_mail) {

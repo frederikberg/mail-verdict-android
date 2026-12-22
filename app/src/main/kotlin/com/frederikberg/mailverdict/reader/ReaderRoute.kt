@@ -42,11 +42,10 @@ import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
-import com.frederikberg.mailverdict.kit.reader.Canvas
+import com.frederikberg.mailverdict.kit.reader.MailScheme
 import com.frederikberg.mailverdict.kit.reader.PageDirection
 import com.frederikberg.mailverdict.kit.reader.ReaderAttachment
 import com.frederikberg.mailverdict.kit.reader.ReaderBody
-import com.frederikberg.mailverdict.kit.reader.ReaderDocument
 import com.frederikberg.mailverdict.kit.reader.ReaderListSource
 import com.frederikberg.mailverdict.kit.reader.ReaderMessage
 import com.frederikberg.mailverdict.kit.reader.ReaderNavigation
@@ -107,7 +106,8 @@ fun ReaderRoute(
     val state by current.state.collectAsState()
     val reachability by connection.reachability.collectAsState()
     val queue by area.actions.state.collectAsState()
-    val canvasChoices by reader.canvas.choices.collectAsState()
+    val schemeChoices by reader.schemes.choices.collectAsState()
+    val darkensMail by graph.preferences.darkensMail.collectAsState()
 
     // Each page reads its conversation once per visit to the reader, not again each time it comes back into view.
     val loaded = remember { HashSet<String>() }
@@ -257,9 +257,11 @@ fun ReaderRoute(
     }
 
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val themeScheme = MailScheme.forTheme(dark, darkensMail)
     val opened = state.messages.firstOrNull { it.id == state.openedId }
-    val canvasShown =
-        (opened?.body as? ReaderBody.Html)?.let { canvasChoices[opened.id] ?: ReaderDocument.pickCanvas(it.html, dark) }
+    // Only an adaptive body has a second drawing to switch to; any other is shown as written.
+    val schemeShown =
+        (opened?.body as? ReaderBody.Html)?.takeIf { it.isAdaptive }?.let { schemeChoices[opened.id] ?: themeScheme }
 
     @Composable
     fun Page(
@@ -290,7 +292,9 @@ fun ReaderRoute(
                                 model?.let { key to InvitationCard.from(it) }
                             }.toMap(),
                     invitationCallbacks = { message -> invitationCallbacks(store, message) },
-                    canvas = canvasChoices,
+                    schemes = schemeChoices,
+                    themeScheme = themeScheme,
+                    requested = reader.appearance,
                     find = if (isCurrent && findOpen) FindQuery(findQuery, findIndex) else null,
                     onFindCount = { findCount = it },
                 ),
@@ -394,12 +398,12 @@ fun ReaderRoute(
                     findCount = 0
                 },
                 onAssistant = onAssistant?.let { start -> { intent -> start(pagingState.currentId, intent) } },
-                canvasTarget = canvasShown?.let { if (it == Canvas.Dark) Canvas.Light else Canvas.Dark },
-                onToggleCanvas = {
+                schemeTarget = schemeShown?.other,
+                onToggleScheme = {
                     if (opened != null &&
-                        canvasShown != null
+                        schemeShown != null
                     ) {
-                        reader.canvas.toggle(opened.id, canvasShown)
+                        reader.schemes.toggle(opened.id, schemeShown, themeScheme)
                     }
                 },
             ),

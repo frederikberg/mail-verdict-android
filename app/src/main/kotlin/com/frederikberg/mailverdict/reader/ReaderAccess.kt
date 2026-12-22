@@ -1,11 +1,13 @@
 package com.frederikberg.mailverdict.reader
 
 import android.content.Context
+import android.webkit.WebView
 import com.frederikberg.mailverdict.AppGraph
-import com.frederikberg.mailverdict.kit.reader.Canvas
-import com.frederikberg.mailverdict.kit.reader.CanvasChoiceStorage
-import com.frederikberg.mailverdict.kit.reader.CanvasChoices
+import com.frederikberg.mailverdict.kit.reader.MailScheme
+import com.frederikberg.mailverdict.kit.reader.ReaderAppearance
 import com.frederikberg.mailverdict.kit.reader.ReaderArea
+import com.frederikberg.mailverdict.kit.reader.SchemeChoiceStorage
+import com.frederikberg.mailverdict.kit.reader.SchemeChoices
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.mailArea
 import org.json.JSONArray
@@ -21,34 +23,42 @@ fun AppGraph.readerArea(
             connection,
             mailArea(connection),
             scope,
-            CanvasChoices(PreferenceCanvasStorage(context.applicationContext)),
+            SchemeChoices(PreferenceSchemeStorage(context.applicationContext)),
+            ReaderAppearance.requested(WebView.getCurrentWebViewPackage()?.versionName),
         )
     }
 
-/** The per-message canvas choices in the app's preferences, as one JSON list, oldest first. */
-private class PreferenceCanvasStorage(
+/**
+ * The per-message scheme choices in the app's preferences, as one JSON list, oldest first. The key the
+ * canvas choices of the earlier rendering were kept under is removed rather than read: they were made
+ * against other output.
+ */
+private class PreferenceSchemeStorage(
     context: Context,
-) : CanvasChoiceStorage {
+) : SchemeChoiceStorage {
     private val prefs = context.getSharedPreferences("reader", Context.MODE_PRIVATE)
 
-    override fun load(): List<Pair<String, Canvas>> =
-        runCatching {
+    override fun load(): List<Pair<String, MailScheme>> {
+        if (prefs.contains(RETIRED_KEY)) prefs.edit().remove(RETIRED_KEY).apply()
+        return runCatching {
             val array = JSONArray(prefs.getString(KEY, "[]"))
             (0 until array.length()).mapNotNull { index ->
                 val entry = array.getJSONObject(index)
-                val canvas =
-                    Canvas.entries.firstOrNull { it.name == entry.getString("canvas") } ?: return@mapNotNull null
-                entry.getString("id") to canvas
+                val scheme =
+                    MailScheme.entries.firstOrNull { it.name == entry.getString("scheme") } ?: return@mapNotNull null
+                entry.getString("id") to scheme
             }
         }.getOrDefault(emptyList())
+    }
 
-    override fun save(choices: List<Pair<String, Canvas>>) {
+    override fun save(choices: List<Pair<String, MailScheme>>) {
         val array = JSONArray()
-        choices.forEach { (id, canvas) -> array.put(JSONObject().put("id", id).put("canvas", canvas.name)) }
+        choices.forEach { (id, scheme) -> array.put(JSONObject().put("id", id).put("scheme", scheme.name)) }
         prefs.edit().putString(KEY, array.toString()).apply()
     }
 
     private companion object {
-        const val KEY = "canvas_choices"
+        const val KEY = "message_schemes"
+        const val RETIRED_KEY = "canvas_choices"
     }
 }

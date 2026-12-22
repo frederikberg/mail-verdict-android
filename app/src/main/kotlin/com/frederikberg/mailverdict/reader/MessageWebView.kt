@@ -82,7 +82,7 @@ fun MessageWebView(
             val key = page.html to remoteImages
             if (view.tag != key) {
                 view.tag = key
-                view.setBackgroundColor(Color.parseColor(page.canvas.background))
+                view.setBackgroundColor(Color.parseColor(page.background))
                 search.loading = true
                 view.loadDataWithBaseURL(context.serverUrl, page.html, "text/html", "utf-8", null)
             }

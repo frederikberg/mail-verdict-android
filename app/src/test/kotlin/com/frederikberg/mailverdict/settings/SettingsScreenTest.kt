@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.settings
 
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -38,10 +39,12 @@ class SettingsScreenTest {
             MailVerdictTheme(dynamicColor = false) {
                 SettingsScreen(
                     theme = ThemeChoice.System,
+                    darkensMail = true,
                     serverUrl = "https://mail.example.com",
                     me = me,
                     versionName = "0.1.0",
                     onTheme = { calls += "theme:$it" },
+                    onDarkensMail = { calls += "darkens-mail:$it" },
                     onSignOut = { calls += "sign-out" },
                     onBack = { calls += "back" },
                     onOpenRules = { calls += "rules" },
@@ -120,10 +123,19 @@ class SettingsScreenTest {
     }
 
     @Test
+    fun theMailColoursSwitchSitsWithTheThemeAndTurnsDarkeningOff() {
+        show()
+
+        compose.onNodeWithTag(SettingsTags.DARKENS_MAIL).assertIsOn().performClick()
+
+        assertEquals(listOf("darkens-mail:false"), calls)
+    }
+
+    @Test
     fun signingOutAsksFirstAndOnlyThenSignsOut() {
         show()
 
-        compose.onNodeWithTag(SettingsTags.SIGN_OUT).performClick()
+        compose.onNodeWithTag(SettingsTags.SIGN_OUT).performScrollTo().performClick()
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithText("Sign out?").assertExists()
         compose.onNodeWithTag(SettingsTags.CONFIRM_SIGN_OUT).performClick()
@@ -135,7 +147,7 @@ class SettingsScreenTest {
     fun cancellingTheConfirmationKeepsThePersonSignedIn() {
         show()
 
-        compose.onNodeWithTag(SettingsTags.SIGN_OUT).performClick()
+        compose.onNodeWithTag(SettingsTags.SIGN_OUT).performScrollTo().performClick()
         compose.onNodeWithText("Cancel").performClick()
 
         assertEquals(emptyList<String>(), calls)

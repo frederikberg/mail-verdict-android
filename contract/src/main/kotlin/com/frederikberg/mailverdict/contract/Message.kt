@@ -93,6 +93,8 @@ data class MessageDetail(
     @SerialName("created_at") val createdAt: String,
     @SerialName("body_text") val bodyText: String? = null,
     @SerialName("body_html") val bodyHtml: String? = null,
+    /** The form [bodyHtml] is in; absent on a copy saved before the server sent it, which is the plain form. */
+    @SerialName("body_appearance") val bodyAppearance: BodyAppearance? = null,
     val snippet: String? = null,
     @SerialName("size_bytes") val sizeBytes: Long? = null,
     @SerialName("is_seen") val isSeen: Boolean = false,
