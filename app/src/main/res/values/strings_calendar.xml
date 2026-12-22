@@ -14,6 +14,8 @@
     <string name="calendar_first_sync_title">Fetching your calendars.</string>
     <string name="calendar_first_sync_body">Events appear as they arrive; you can use what is here.</string>
     <string name="calendar_truncated_title">Some events may be missing in %1$s.</string>
+    <string name="calendar_not_refreshed">Could not refresh · copy from %1$s</string>
+    <string name="calendar_retry">Retry</string>
     <string name="calendar_truncated_body">The server ran out of time working out repeating events.</string>
     <string name="calendar_load_again">Load again</string>
 
@@ -21,7 +23,7 @@
     <string name="calendar_day_tomorrow">Tomorrow</string>
     <string name="calendar_day_yesterday">Yesterday</string>
     <string name="calendar_nothing_today">Nothing planned today</string>
-    <string name="calendar_nothing_planned">Nothing planned.</string>
+    <string name="calendar_nothing_planned">Nothing planned</string>
     <string name="calendar_all_day">all-day</string>
     <string name="calendar_day_of">day %1$d/%2$d</string>
     <string name="calendar_until">until</string>
@@ -31,19 +33,21 @@
     <string name="calendar_cancelled_by">Cancelled by %1$s</string>
     <string name="calendar_cancelled">Cancelled</string>
     <string name="calendar_free">Does not block time</string>
-    <string name="calendar_waiting">On this phone only, waiting for a connection</string>
-    <string name="calendar_refused">Could not be saved: %1$s</string>
+    <string name="calendar_waiting">Not sent yet · on this phone only</string>
+    <string name="calendar_refused">Not saved: %1$s</string>
     <string name="calendar_pill_answer">Answer</string>
     <string name="calendar_repeats">Repeats</string>
 
     <string name="calendar_loading_month">Loading %1$s…</string>
     <string name="calendar_not_saved_title">%1$s is not saved on this phone.</string>
     <string name="calendar_not_saved_body">It may hold events. They load when there is a connection.</string>
+    <string name="calendar_not_saved_run_title">%1$s are not saved on this phone.</string>
+    <string name="calendar_not_saved_run_body">They may hold events. They load when there is a connection.</string>
     <string name="calendar_failed_month">%1$s could not be loaded: %2$s</string>
     <string name="calendar_try_again">Try again</string>
 
-    <string name="calendar_edge_end">The list ends here, 24 months from %1$s. Later days open from the month strip above.</string>
-    <string name="calendar_edge_start">The list starts here, 24 months before %1$s. Earlier days open from the month strip above.</string>
+    <string name="calendar_edge_end">The list ends here, 24 months from %1$s. For later days, tap the month name above.</string>
+    <string name="calendar_edge_start">The list starts here, 24 months before %1$s. For earlier days, tap the month name above.</string>
     <string name="calendar_edge_today">today</string>
 
     <string name="calendar_today">Today</string>
@@ -56,6 +60,6 @@
     </plurals>
 
     <string name="calendar_error_title">The calendar could not be loaded</string>
-    <string name="calendar_error_server">The server answered: %1$s. Nothing of yours is lost; this phone has no saved copy of this month yet.</string>
+    <string name="calendar_error_server">%1$s Nothing of yours is lost; this phone has no saved copy of this month yet.</string>
     <string name="calendar_error_offline">There is no connection. Nothing of yours is lost; this phone has no saved copy of this month yet.</string>
 </resources>

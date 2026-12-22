@@ -7,9 +7,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,6 +34,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +43,9 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +67,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
@@ -89,6 +96,8 @@ object CalendarTags {
     const val ERROR_RETRY = "calendar-error-retry"
     const val MORE = "calendar-more"
     const val REFRESH = "calendar-refresh"
+    const val NOT_REFRESHED = "calendar-not-refreshed"
+    const val RETRY_REFRESH = "calendar-retry-refresh"
 
     fun row(key: String) = "calendar-row:$key"
 
@@ -108,6 +117,8 @@ data class CalendarScreenState(
     val reachability: Reachability,
     /** When the selected day's month was read, if what shows is the phone's copy while the server is out of reach. */
     val savedAtMs: Long?,
+    /** When the selected day's month was last read, if the server is reachable and the last read of it failed. */
+    val notRefreshedSince: Long? = null,
     /** Nothing is known and the first read failed: the whole List is this message. */
     val error: CalendarError?,
     val viewport: CalendarViewport?,
@@ -153,7 +164,7 @@ fun CalendarScreen(
 ) {
     val format = rememberCalendarFormat(state.zone, state.today)
     val colors = rememberCalendarColors()
-    val metrics = rememberCalendarRowMetrics()
+    val metrics = rememberCalendarRowMetrics(format)
     val density = LocalDensity.current
     var monthStripOpen by rememberSaveable { mutableStateOf(false) }
     var jumpTo by remember(state.window) {
@@ -177,45 +188,51 @@ fun CalendarScreen(
 
     Scaffold(
         modifier = Modifier.testTag(CalendarTags.SCREEN),
+        // The List runs to the bottom edge, under the navigation bar; its own inset keeps the last row clear.
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            TopAppBar(
-                navigationIcon = {
-                    callbacks.onBack?.let {
-                        IconButton(
-                            onClick = it,
-                        ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
-                    }
-                },
-                title = {
-                    Row(
-                        Modifier
-                            .clickable { monthStripOpen = !monthStripOpen }
-                            .testTag(CalendarTags.TITLE),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(format.monthName(month), style = MaterialTheme.typography.headlineSmall)
-                        if (month.year != state.today.year) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                "${month.year}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            CappedFontScale {
+                TopAppBar(
+                    navigationIcon = {
+                        callbacks.onBack?.let {
+                            IconButton(
+                                onClick = it,
+                            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+                        }
+                    },
+                    title = {
+                        Row(
+                            Modifier
+                                .minimumInteractiveComponentSize()
+                                .clickable { monthStripOpen = !monthStripOpen }
+                                .testTag(CalendarTags.TITLE),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(format.monthName(month), style = MaterialTheme.typography.headlineSmall)
+                            if (month.year != state.today.year) {
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    "${month.year}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(
+                                if (monthStripOpen) Icons.Default.KeyboardArrowUp else Icons.Default.ArrowDropDown,
+                                contentDescription = stripToggle,
                             )
                         }
-                        Icon(
-                            if (monthStripOpen) Icons.Default.KeyboardArrowUp else Icons.Default.ArrowDropDown,
-                            contentDescription = stripToggle,
-                        )
-                    }
-                },
-                actions = { MoreMenu(callbacks.onRefresh) },
-            )
+                    },
+                    actions = { MoreMenu(callbacks.onRefresh) },
+                )
+            }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             val days = StripDays(state.today, state.selectedDay, state.model, format, colors, jump)
-            if (monthStripOpen) MonthStrip(days) else WeekStrip(days)
+            CappedFontScale { if (monthStripOpen) MonthStrip(days) else WeekStrip(days) }
             Banners(state, colors, format, callbacks)
+            HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f)) {
                 val error = state.error
                 if (error != null) {
@@ -233,23 +250,29 @@ fun CalendarScreen(
                             state.window.center,
                             format,
                             colors,
+                            metrics,
                             callbacks.onOpenEvent,
                             callbacks.onRetryMonth,
                         )
+                    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(bottom = 88.dp),
+                        contentPadding = PaddingValues(bottom = 88.dp + navigationBar),
                         modifier = Modifier.fillMaxSize().testTag(CalendarTags.LIST),
                     ) {
                         items(rows, key = { it.key }, contentType = { it::class }) { row ->
-                            CalendarListRow(row, metrics, context)
+                            CalendarListRow(row, context)
                         }
                     }
                     val shownRows by rememberUpdatedState(rows)
+                    // Today is in view when a row of its own is, or the row standing for its month while it loads.
                     val todayShown by remember(listState, state.today) {
                         derivedStateOf {
                             listState.layoutInfo.visibleItemsInfo.any { info ->
-                                shownRows.getOrNull(info.index)?.day(state.today) == state.today
+                                when (val row = shownRows.getOrNull(info.index)) {
+                                    is CalendarRow.MonthUnknown -> state.today in row
+                                    else -> row?.day(state.today) == state.today
+                                }
                             }
                         }
                     }
@@ -344,6 +367,30 @@ private fun Banners(
                 }
             }
         }
+        val notRefreshed = state.notRefreshedSince
+        if (notRefreshed != null) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp).testTag(CalendarTags.NOT_REFRESHED),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    stringResource(R.string.calendar_not_refreshed, format.savedAt(notRefreshed)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(onClick = callbacks.onRefresh, modifier = Modifier.testTag(CalendarTags.RETRY_REFRESH)) {
+                    Text(stringResource(R.string.calendar_retry))
+                }
+            }
+        }
         if (model.firstSync) {
             Notice(
                 icon = Icons.Default.Refresh,
@@ -383,22 +430,25 @@ private fun Notice(
         color = container,
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag(tag),
     ) {
-        Row(Modifier.padding(start = 14.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)) {
+        // The action sits beside the words rather than under them, so the notice takes as few lines as it can.
+        Row(
+            Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(10.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(title) }
-                        append(" ")
-                        append(body)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                if (action != null) {
-                    TextButton(onClick = action.second, modifier = Modifier.testTag(CalendarTags.LOAD_AGAIN)) {
-                        Text(action.first)
-                    }
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(title) }
+                    append(" ")
+                    append(body)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f),
+            )
+            if (action != null) {
+                TextButton(onClick = action.second, modifier = Modifier.testTag(CalendarTags.LOAD_AGAIN)) {
+                    Text(action.first)
                 }
             }
         }
@@ -523,7 +573,7 @@ private fun ErrorPage(
         Text(
             when (error) {
                 CalendarError.Offline -> stringResource(R.string.calendar_error_offline)
-                is CalendarError.Server -> stringResource(R.string.calendar_error_server, error.message)
+                is CalendarError.Server -> stringResource(R.string.calendar_error_server, error.message.sentence())
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -535,3 +585,21 @@ private fun ErrorPage(
         }
     }
 }
+
+/** [this] as a sentence of its own: a server's words may come without the full stop. */
+private fun String.sentence(): String = trim().let { if (it.last() in ".!?") it else "$it." }
+
+/**
+ * The header (title and strips) draws in fixed slots, so it stops growing at a large text size; the List
+ * under it is where large text goes.
+ */
+@Composable
+private fun CappedFontScale(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, minOf(density.fontScale, HEADER_FONT_SCALE)),
+        content = content,
+    )
+}
+
+private const val HEADER_FONT_SCALE = 1.3f

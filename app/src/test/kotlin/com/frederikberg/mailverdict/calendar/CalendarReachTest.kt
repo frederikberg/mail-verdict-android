@@ -60,7 +60,7 @@ class CalendarReachTest {
             waitFor(CalendarTags.LIST)
             try {
                 compose.waitUntil(30_000) {
-                    compose.onAllNodes(hasText("Lunch with Lena")).fetchSemanticsNodes().isNotEmpty()
+                    compose.onAllNodes(hasText("1:1 with Mira")).fetchSemanticsNodes().isNotEmpty()
                 }
             } finally {
                 compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-fixture-run.png")

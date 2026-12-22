@@ -9,41 +9,73 @@ import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 
 /**
- * Canned calendar servers, calendars and events. Every day is counted from [today] and times are read in
- * [zone], so the same screen shows the same week whenever it is looked at; [Fixtures.routes] passes the
- * launch day and the device zone, a test passes its own.
+ * Canned calendar servers, calendars and events: the same story the iPhone app's fixtures tell, so one
+ * screen shows the same events on both phones. Everything is placed relative to [routes]' `now`, read in
+ * its zone: one event is running, one starts within the hour, one waits for an answer, and the weeks
+ * around hold two series, an all-day span, a night across midnight, a cancelled event of a read-only
+ * calendar in another time zone, free time, a write the server has not confirmed and one it replaced;
+ * further out a haircut, and near the List's far edge a passport expiring and a climbing evening.
  *
- * `GET /calendar/events` answers the 49 months around [today], an event once per month it overlaps in
- * UTC; the request's own `tz` and `calendars` are not looked at. A write answers a canned result and its
- * body is what [FixtureInterceptor.recorded] keeps.
+ * `GET /calendar/events` answers the 49 months around today, an event once per month it overlaps in UTC;
+ * the request's own `tz` and `calendars` are not looked at. A write answers a canned result and its body
+ * is what [FixtureInterceptor.recorded] keeps.
  */
 object EventFixtures {
     const val PERSONAL = ReaderFixtures.CALENDAR
     val WORK = id('c', 2)
-    val FAMILY = id('c', 3)
-    val HOLIDAYS = id('c', 4)
-    val ARCHIVE = id('c', 5)
-    val SERVER = id('d', 1)
+    val CLIMBING = id('c', 3)
+    val TODOS = id('c', 4)
 
-    /** A weekly series, an invitation waiting for an answer, a cancelled event and a read-only calendar's day. */
+    /** A colleague's calendar on a second server, shared read-only. */
+    val SHARED = id('c', 5)
+
+    /** A to-do list: holds no events and is not enabled. */
+    val SHOPPING = id('c', 6)
+    val SERVER = id('d', 1)
+    val STUDIO_SERVER = id('d', 2)
+
     val STANDUP = id('e', 1)
-    val LUNCH = id('e', 2)
-    val DENTIST = id('e', 3)
-    val NIGHT_TRAIN = id('e', 4)
-    val DESIGN_REVIEW = id('e', 5)
-    val CONFERENCE = id('e', 6)
-    val PLANNING = id('e', 7)
-    val GAMES_NIGHT = id('e', 8)
-    val FOCUS = id('e', 9)
-    val LISBON_CALL = id('e', 10)
-    val WINTER_BREAK = id('e', 11)
-    val CANCELLED_WORKSHOP = id('e', 12)
-    val UNSAVED = id('e', 13)
-    val CLIMBING = id('e', 14)
-    val BIRTHDAY_DINNER = id('e', 15)
-    val RETRO = id('e', 16)
+    val BOULDERING = id('e', 2)
+
+    /** Four guests, a video-call link, a place, a reminder and notes with a link, every other week; already over. */
+    val DESIGN_REVIEW = id('e', 3)
+
+    /** Running now. */
+    val ONE_ON_ONE = id('e', 4)
+
+    /** Starts within the hour. */
+    val DENTIST = id('e', 5)
+
+    /** Waits for the person's answer. */
+    val PLANNING = id('e', 6)
+    val HAIRCUT = id('e', 7)
+
+    /** Declined, so not drawn. */
+    val SPRINT_REVIEW = id('e', 8)
+
+    /** Answered Tentative. */
+    val TEAM_LUNCH = id('e', 9)
+    val CONFERENCE = id('e', 10)
+    val NIGHT_TRAIN = id('e', 11)
+
+    /** Cancelled by its organizer, in the read-only shared calendar, made in another time zone. */
+    val WRAP_UP = id('e', 12)
+
+    /** Marked Free. */
+    val RENEW_PASSPORT = id('e', 13)
+    val BOOK_TRAIN = id('e', 14)
+
+    /** Written on the phone and not confirmed by the calendar server yet. */
+    val PLUMBER = id('e', 15)
+
+    /** The calendar server replaced the last change with its own version. */
+    val PARENTS_VISIT = id('e', 16)
+    val LATER_HAIRCUT = id('e', 17)
+    val PASSPORT_EXPIRES = id('e', 18)
+    val EDGE_BOULDERING = id('e', 19)
 
     /** Months before and after the launch month that have a route. */
     const val MONTHS_AROUND = 24
@@ -61,55 +93,66 @@ object EventFixtures {
         pairs.joinToString(",", "{", "}") { (name, value) -> "\"$name\":$value" }
 
     private fun quoted(text: String?) =
-        text?.let { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"") + "\"" } ?: "null"
+        text?.let { "\"" + it.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n") + "\"" } ?: "null"
 
     private class Calendar(
         val id: String,
         val name: String,
         val color: String,
+        val server: String = SERVER,
+        val serverName: String = "Nextcloud",
         val readOnly: Boolean = false,
-        val visible: Boolean = true,
+        val enabled: Boolean = true,
+        val holdsEvents: Boolean = true,
         val identity: String? = null,
         val count: Int,
-        val reminder: Int? = null,
     ) {
         val json: String get() =
             """
-            {"id":"$id","dav_account_id":"$SERVER","dav_account_name":"Nextcloud","display_name":"$name",
-             "color":"$color","color_override":null,"is_visible":$visible,"is_enabled":true,"read_only":$readOnly,
-             "identity_id":${quoted(identity)},"intake":"none","supported_components":["VEVENT"],"holds_events":true,
+            {"id":"$id","dav_account_id":"$server","dav_account_name":"$serverName","display_name":"$name",
+             "color":"$color","color_override":null,"is_visible":true,"is_enabled":$enabled,"read_only":$readOnly,
+             "identity_id":${quoted(identity)},"intake":"${if (identity != null) "import_and_link" else "none"}",
+             "supported_components":["${if (holdsEvents) "VEVENT" else "VTODO"}"],"holds_events":$holdsEvents,
              "sync_error":null,"initial_sync_done":true,"total_count":$count,"default_reminder_minutes":null,
-             "reminders_enabled":null,"resolved_default_reminder_minutes":$reminder}
+             "reminders_enabled":null,"resolved_default_reminder_minutes":${if (readOnly) "null" else "15"}}
             """.trimIndent()
     }
 
     private val calendars =
         listOf(
-            Calendar(PERSONAL, "Personal", "#22c55e", identity = ReaderFixtures.IDENTITY, count = 42, reminder = 15),
-            Calendar(WORK, "Work", "#3b82f6", identity = ReaderFixtures.IDENTITY, count = 311, reminder = 10),
-            Calendar(FAMILY, "Family", "#f97316", count = 18),
-            Calendar(HOLIDAYS, "Public holidays", "#a855f7", readOnly = true, count = 26),
-            Calendar(ARCHIVE, "Old projects", "#6b7280", visible = false, count = 120),
+            Calendar(PERSONAL, "Personal", "#0d9488", identity = ReaderFixtures.IDENTITY, count = 212),
+            Calendar(WORK, "Work", "#2563eb", identity = ReaderFixtures.IDENTITY, count = 640),
+            Calendar(CLIMBING, "Climbing", "#65a30d", count = 96),
+            Calendar(TODOS, "Todos", "#a78bfa", count = 41),
+            Calendar(
+                SHARED,
+                "Work (shared)",
+                "#2563eb",
+                server = STUDIO_SERVER,
+                serverName = "Studio Kaltwasser",
+                readOnly = true,
+                count = 58,
+            ),
+            Calendar(SHOPPING, "Shopping", "", enabled = false, holdsEvents = false, count = 0),
         )
 
     private fun guest(
         email: String,
         name: String,
         partstat: String,
-        role: String = "req-participant",
-    ) = """{"email":"$email","cn":"$name","partstat":"$partstat","role":"$role"}"""
+    ) = """{"email":"$email","cn":"$name","partstat":"$partstat","role":"req-participant"}"""
 
-    private fun me(partstat: String) = guest("alex@example.com", "Alex Example", partstat)
+    private fun organizer(
+        email: String,
+        name: String,
+    ) = """{"email":"$email","cn":"$name"}"""
 
-    private fun ada(partstat: String) = guest("ada@example.com", "Ada Lovelace", partstat)
+    private val me = organizer("alex@example.com", "Alex Example")
+    private val mira = organizer("mira.klein@example.com", "Mira Klein")
+    private val ada = organizer("ada@example.org", "Ada Lovelace")
+    private val ben = organizer("ben@example.com", "Ben Fischer")
 
-    private fun ben(partstat: String) = guest("ben@example.com", "Ben Fischer", partstat, "opt-participant")
-
-    private val olga = guest("olga@example.com", "Olga Organizer", "accepted", "chair")
-
-    private const val OLGA = """{"email":"olga@example.com","cn":"Olga Organizer"}"""
-
-    /** One thing in a calendar: a timed event ([start] to [end]) or an all-day one ([day], [days] long), once or as a series. */
+    /** One event, or one occurrence of a series when [rrule] is set: timed ([start] to [end]) or all-day. */
     private class Item(
         val id: String,
         val calendar: String,
@@ -118,10 +161,12 @@ object EventFixtures {
         val end: ZonedDateTime? = null,
         val day: LocalDate? = null,
         val days: Int = 1,
+        /** The zone the event was made in, when it is not the phone's. */
+        val madeIn: ZoneId? = null,
         val location: String? = null,
         val description: String? = null,
         val status: String = "confirmed",
-        val weekly: DayOfWeek? = null,
+        val rrule: String? = null,
         val organizer: String? = null,
         val attendees: List<String> = emptyList(),
         val partstat: String? = null,
@@ -130,196 +175,259 @@ object EventFixtures {
         val readOnly: Boolean = false,
         val reminder: Int? = null,
         val transparency: String = "opaque",
-        val sequence: Int = 0,
     ) {
         val allDay: Boolean get() = day != null
 
-        /** The first occurrence's start, as an instant. */
-        fun begin(shift: Long = 0): Instant =
-            if (day !=
-                null
-            ) {
-                day.plusDays(shift).atStartOfDay().toInstant(ZoneOffset.UTC)
-            } else {
-                start!!.plusDays(shift).toInstant()
+        val begin: Instant get() = day?.atStartOfDay()?.toInstant(ZoneOffset.UTC) ?: start!!.toInstant()
+
+        val finish: Instant
+            get() = day?.plusDays(days.toLong())?.atStartOfDay()?.toInstant(ZoneOffset.UTC) ?: end!!.toInstant()
+
+        /** An occurrence is named by its start in UTC, an all-day one by its day. */
+        val recurrenceId: String?
+            get() =
+                when {
+                    rrule == null -> null
+                    allDay -> dayText.format(day!!)
+                    else -> recurrenceText.format(begin.atOffset(ZoneOffset.UTC))
+                }
+
+        val json: String
+            get() {
+                val zone = if (allDay) ZoneOffset.UTC else madeIn ?: start!!.zone
+                val reminders = reminder?.let { """[{"offset_minutes":-$it}]""" } ?: "[]"
+                return fields(
+                    "object_id" to quoted(id),
+                    "recurrence_id" to quoted(recurrenceId),
+                    "calendar_id" to quoted(calendar),
+                    "uid" to quoted("$id@example.com"),
+                    "summary" to quoted(summary),
+                    "dtstart" to quoted(instantText.format(begin.atZone(zone))),
+                    "dtend" to quoted(instantText.format(finish.atZone(zone))),
+                    "tz" to quoted(if (allDay) null else zone.id),
+                    "all_day" to "$allDay",
+                    "location" to quoted(location),
+                    "description" to quoted(description),
+                    "status" to quoted(status),
+                    "sequence" to "0",
+                    "rrule" to quoted(rrule),
+                    "organizer" to (organizer ?: "null"),
+                    "attendees" to attendees.joinToString(",", "[", "]"),
+                    "partstat" to quoted(partstat),
+                    "is_recurring" to "${rrule != null}",
+                    "is_exception" to "false",
+                    "pending" to "$pending",
+                    "sync_error" to quoted(syncError),
+                    "own_reply" to "null",
+                    "source_message_id" to "null",
+                    "read_only" to "$readOnly",
+                    "reminders" to reminders,
+                    "transparency" to quoted(transparency),
+                )
             }
-
-        fun finish(shift: Long = 0): Instant =
-            if (day !=
-                null
-            ) {
-                day.plusDays(shift + days).atStartOfDay().toInstant(ZoneOffset.UTC)
-            } else {
-                end!!.plusDays(shift).toInstant()
-            }
-
-        /** Day offsets of the occurrences: one for a single event, a window of weeks for a series. */
-        val shifts: List<Long> get() = if (weekly == null) listOf(0L) else (-8L..8L).map { it * 7 }
-
-        /** A series' occurrence is named by its start in UTC, an all-day one by its day. */
-        fun recurrenceId(shift: Long): String? =
-            when {
-                weekly == null -> null
-                allDay -> dayText.format(day!!.plusDays(shift))
-                else -> recurrenceText.format(begin(shift).atOffset(ZoneOffset.UTC))
-            }
-
-        fun json(shift: Long): String {
-            val offset = { instant: Instant -> if (allDay) ZoneOffset.UTC else start!!.zone.rules.getOffset(instant) }
-            val from = begin(shift).atOffset(offset(begin(shift)))
-            val to = finish(shift).atOffset(offset(finish(shift)))
-            val reminders = reminder?.let { """[{"offset_minutes":-$it}]""" } ?: "[]"
-            val rule = weekly?.let { quoted("FREQ=WEEKLY;BYDAY=${it.name.take(2)}") }
-            return fields(
-                "object_id" to quoted(id),
-                "recurrence_id" to quoted(recurrenceId(shift)),
-                "calendar_id" to quoted(calendar),
-                "uid" to quoted("$id@example.com"),
-                "summary" to quoted(summary),
-                "dtstart" to quoted(instantText.format(from)),
-                "dtend" to quoted(instantText.format(to)),
-                "tz" to quoted(if (allDay) null else start!!.zone.id),
-                "all_day" to "$allDay",
-                "location" to quoted(location),
-                "description" to quoted(description),
-                "status" to quoted(status),
-                "sequence" to "$sequence",
-                "rrule" to (rule ?: "null"),
-                "organizer" to (organizer ?: "null"),
-                "attendees" to attendees.joinToString(",", "[", "]"),
-                "partstat" to quoted(partstat),
-                "is_recurring" to "${weekly != null}",
-                "is_exception" to "false",
-                "pending" to "$pending",
-                "sync_error" to quoted(syncError),
-                "own_reply" to "null",
-                "source_message_id" to "null",
-                "read_only" to "$readOnly",
-                "reminders" to reminders,
-                "transparency" to quoted(transparency),
-            )
-        }
     }
 
     private fun items(
-        today: LocalDate,
+        now: Instant,
         zone: ZoneId,
     ): List<Item> {
+        val minute = now.truncatedTo(ChronoUnit.MINUTES).atZone(zone)
+        val today = minute.toLocalDate()
+
         fun at(
             days: Long,
             time: String,
-            zoneOf: ZoneId = zone,
-        ) = ZonedDateTime.of(today.plusDays(days), LocalTime.parse(time), zoneOf)
+        ) = ZonedDateTime.of(today.plusDays(days), LocalTime.parse(time), zone)
 
-        val meetLink = "https://meet.google.com/abc-defg-hij"
-        return listOf(
+        fun weekday(days: Long) = today.plusDays(days).dayOfWeek !in setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
+
+        fun friday(days: Long) = today.plusDays(days).dayOfWeek == DayOfWeek.FRIDAY
+
+        val standup = { days: Long ->
             Item(
                 STANDUP,
                 WORK,
-                "Stand-up",
-                at(0, "09:30"),
-                at(0, "09:45"),
-                location = meetLink,
-                description = "Quick sync. $meetLink",
-                weekly = today.dayOfWeek,
-                organizer = OLGA,
-                attendees = listOf(me("accepted"), ada("accepted")),
-                partstat = "accepted",
-                reminder = 10,
-            ),
+                "Standup",
+                at(days, "09:00"),
+                at(days, "09:15"),
+                location = "https://meet.example.com/standup",
+                rrule = "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+            )
+        }
+        val bouldering = { days: Long ->
             Item(
-                LUNCH,
-                PERSONAL,
-                "Lunch with Lena",
-                at(0, "12:30"),
-                at(0, "13:30"),
-                location = "Café Kaffeeklatsch, Aachen",
-            ),
-            Item(
-                DENTIST,
-                PERSONAL,
-                "Dentist",
-                at(0, "15:30"),
-                at(0, "16:30"),
-                location = "Dr. Meyer, Theaterstraße 12",
-                reminder = 60,
-            ),
-            Item(RETRO, WORK, "Sprint retro", at(-1, "16:00"), at(-1, "17:00"), organizer = OLGA),
-            Item(
-                NIGHT_TRAIN,
-                PERSONAL,
-                "Night train to Vienna",
-                at(1, "22:30"),
-                at(2, "02:00"),
-                location = "Aachen Hbf",
-            ),
-            Item(
-                DESIGN_REVIEW,
-                WORK,
-                "Design review",
-                at(2, "14:00"),
-                at(2, "15:00"),
-                location = "Room 4",
-                description = "Walk through the new calendar screens.",
-                organizer = OLGA,
-                sequence = 1,
-                attendees = listOf(me("needs-action"), ada("accepted"), ben("tentative")),
-                partstat = "needs-action",
-            ),
-            Item(CONFERENCE, WORK, "Rail conference", day = today.plusDays(3), days = 3, location = "Cologne"),
-            Item(
-                PLANNING,
-                WORK,
-                "Planning",
-                at(1, "11:00"),
-                at(1, "12:00"),
-                organizer = OLGA,
-                attendees = listOf(me("tentative"), olga),
-                partstat = "tentative",
-            ),
-            Item(
-                GAMES_NIGHT,
-                PERSONAL,
-                "Board games night",
-                at(4, "19:00"),
-                at(4, "22:00"),
-                organizer = OLGA,
-                attendees = listOf(me("declined"), olga),
-                partstat = "declined",
-            ),
-            Item(FOCUS, WORK, "Focus time", at(1, "13:00"), at(1, "15:00"), transparency = "transparent"),
-            Item(
-                LISBON_CALL,
-                WORK,
-                "Call with the Lisbon team",
-                at(2, "16:00", ZoneId.of("Europe/Lisbon")),
-                at(2, "16:30", ZoneId.of("Europe/Lisbon")),
-                location = meetLink,
-            ),
-            Item(WINTER_BREAK, HOLIDAYS, "Winter break", day = today.plusDays(5), readOnly = true),
-            Item(
-                CANCELLED_WORKSHOP,
-                WORK,
-                "Workshop",
-                at(1, "10:00"),
-                at(1, "11:30"),
-                status = "cancelled",
-                organizer = OLGA,
-                attendees = listOf(me("accepted"), olga),
-                partstat = "accepted",
-            ),
-            Item(UNSAVED, PERSONAL, "Team lunch", at(1, "12:00"), at(1, "13:00"), pending = true),
-            Item(
+                BOULDERING,
                 CLIMBING,
-                PERSONAL,
-                "Climbing session",
-                at(3, "18:00"),
-                at(3, "20:00"),
-                location = "Climbing hall",
-                syncError = "Your last change to this event was replaced by the server's own version.",
-            ),
-            Item(BIRTHDAY_DINNER, FAMILY, "Birthday dinner", at(6, "19:30"), at(6, "22:00"), location = "Home"),
-        )
+                "Bouldering",
+                at(days, "18:00"),
+                at(days, "20:00"),
+                location = "Kletterhalle Aachen",
+                rrule = "FREQ=WEEKLY;BYDAY=FR",
+            )
+        }
+        val running = minute.minusMinutes(32)
+        val next = minute.plusMinutes(58)
+        val planning = minute.plusMinutes(88)
+        val edge = today.plusMonths(MONTHS_AROUND.toLong())
+        return (-7L..60L).filter(::weekday).map(standup) +
+            (-7L..60L).filter(::friday).map(bouldering) +
+            listOf(
+                Item(
+                    DESIGN_REVIEW,
+                    WORK,
+                    "Design review: navigation for calendar and contacts on the phone, round two",
+                    at(0, "11:00"),
+                    at(0, "12:30"),
+                    location = "Room Kopenhagen, 3rd floor\nBüchel 12, 52062 Aachen",
+                    description =
+                        "Second pass over the bottom bar. Mockups: https://docs.example.com/design/nav-2\n\n" +
+                            "Join: https://zoom.us/j/99887766554",
+                    rrule = "FREQ=WEEKLY;INTERVAL=2;BYDAY=${today.dayOfWeek.name.take(2)}",
+                    organizer = me,
+                    attendees =
+                        listOf(
+                            guest("alex@example.com", "Alex Example", "accepted"),
+                            guest("mira.klein@example.com", "Mira Klein", "accepted"),
+                            guest("ben@example.com", "Ben Fischer", "tentative"),
+                            guest("ada@example.org", "Ada Lovelace", "needs-action"),
+                        ),
+                    partstat = "accepted",
+                    reminder = 15,
+                ),
+                Item(
+                    ONE_ON_ONE,
+                    WORK,
+                    "1:1 with Mira",
+                    running,
+                    running.plusMinutes(60),
+                    location = "https://meet.example.com/mira",
+                    organizer = me,
+                    attendees =
+                        listOf(
+                            guest("alex@example.com", "Alex Example", "accepted"),
+                            guest("mira.klein@example.com", "Mira Klein", "accepted"),
+                        ),
+                    partstat = "accepted",
+                ),
+                Item(
+                    DENTIST,
+                    PERSONAL,
+                    "Dentist",
+                    next,
+                    next.plusMinutes(45),
+                    location = "Praxis Dr. Weber, Theaterstr. 12",
+                    reminder = 30,
+                ),
+                Item(
+                    PLANNING,
+                    WORK,
+                    "Quarterly planning Q1",
+                    planning,
+                    planning.plusMinutes(60),
+                    location = "Room Oslo",
+                    organizer = mira,
+                    attendees =
+                        listOf(
+                            guest("mira.klein@example.com", "Mira Klein", "accepted"),
+                            guest("alex@example.com", "Alex Example", "needs-action"),
+                        ),
+                    partstat = "needs-action",
+                ),
+                Item(HAIRCUT, PERSONAL, "Haircut", at(2, "17:30"), at(2, "18:15"), location = "Salon Nord"),
+                Item(
+                    SPRINT_REVIEW,
+                    WORK,
+                    "Sprint review",
+                    at(1, "14:00"),
+                    at(1, "15:00"),
+                    organizer = ben,
+                    attendees = listOf(guest("alex@example.com", "Alex Example", "declined")),
+                    partstat = "declined",
+                ),
+                Item(
+                    TEAM_LUNCH,
+                    WORK,
+                    "Team lunch",
+                    at(3, "12:00"),
+                    at(3, "13:30"),
+                    location = "Mensa",
+                    organizer = ada,
+                    attendees = listOf(guest("alex@example.com", "Alex Example", "tentative")),
+                    partstat = "tentative",
+                ),
+                Item(
+                    CONFERENCE,
+                    PERSONAL,
+                    "Conference in Lisbon",
+                    day = today.plusDays(2),
+                    days = 3,
+                    location = "Lisbon",
+                ),
+                Item(
+                    NIGHT_TRAIN,
+                    PERSONAL,
+                    "Night train to Vienna",
+                    at(4, "22:30"),
+                    at(5, "06:00"),
+                    location = "Aachen Hbf",
+                ),
+                Item(
+                    WRAP_UP,
+                    SHARED,
+                    "Team wrap-up",
+                    at(3, "16:00"),
+                    at(3, "16:30"),
+                    madeIn = ZoneId.of("Europe/Lisbon"),
+                    status = "cancelled",
+                    organizer = ada,
+                    attendees = listOf(guest("ada@example.org", "Ada Lovelace", "accepted")),
+                    readOnly = true,
+                ),
+                Item(
+                    RENEW_PASSPORT,
+                    TODOS,
+                    "Renew passport",
+                    at(3, "10:00"),
+                    at(3, "10:30"),
+                    transparency = "transparent",
+                ),
+                Item(
+                    BOOK_TRAIN,
+                    TODOS,
+                    "✓ Book train to Utrecht",
+                    day = today.plusDays(3),
+                    transparency = "transparent",
+                ),
+                Item(PLUMBER, PERSONAL, "Call plumber", at(1, "17:00"), at(1, "17:30"), pending = true),
+                Item(
+                    PARENTS_VISIT,
+                    PERSONAL,
+                    "Parents' visit",
+                    at(2, "11:00"),
+                    at(2, "13:00"),
+                    syncError = "Your last change to this event was replaced by the server's own version.",
+                ),
+                Item(LATER_HAIRCUT, PERSONAL, "Haircut", at(23, "17:30"), at(23, "18:15"), location = "Salon Nord"),
+                Item(
+                    PASSPORT_EXPIRES,
+                    PERSONAL,
+                    "Passport expires",
+                    day = edge.minusMonths(2),
+                    reminder = 7 * 1440,
+                ),
+            ) +
+            (0L..2L).map { weeks ->
+                val evening = ZonedDateTime.of(edge.minusWeeks(weeks), LocalTime.of(18, 0), zone)
+                Item(
+                    EDGE_BOULDERING,
+                    CLIMBING,
+                    "Bouldering",
+                    evening,
+                    evening.plusHours(2),
+                    location = "Kletterhalle Aachen",
+                    rrule = "FREQ=WEEKLY",
+                )
+            }
     }
 
     private fun month(
@@ -335,39 +443,39 @@ object EventFixtures {
                 .toInstant(ZoneOffset.UTC)
         val events =
             items
-                .flatMap { item -> item.shifts.map { item to it } }
-                .filter { (item, shift) -> item.begin(shift) < to && item.finish(shift) > from }
-                .sortedBy { (item, shift) -> item.begin(shift) }
-                .joinToString(",") { (item, shift) -> item.json(shift) }
+                .filter { it.begin < to && it.finish > from }
+                .sortedBy { it.begin }
+                .joinToString(",") { it.json }
         return """{"events":[$events],"truncated":false}"""
     }
 
+    /** The routes with the story placed around [now], its days and times read in [zone]. */
     fun routes(
-        today: LocalDate,
+        now: Instant,
         zone: ZoneId,
     ): Map<String, String> =
         buildMap {
-            val items = items(today, zone)
+            val items = items(now, zone)
             put("GET /api/calendars", "[${calendars.joinToString(",") { it.json }}]")
-            val created = calendars.first().json
-            put("POST /api/calendars", created)
+            put("POST /api/calendars", calendars.first().json)
             for (calendar in calendars) {
                 put("PATCH /api/calendars/${calendar.id}", calendar.json)
                 put("DELETE /api/calendars/${calendar.id}", "{}")
             }
-            val current = YearMonth.from(today)
+            val current = YearMonth.from(now.atZone(zone))
             for (offset in -MONTHS_AROUND..MONTHS_AROUND) {
                 val month = current.plusMonths(offset.toLong())
                 put("GET /api/calendar/events?month=$month", month(month, items))
             }
-            put("POST /api/calendar/events", items.first { it.id == LUNCH }.json(0))
-            for (item in items) {
-                put("GET /api/calendar/events/${item.id}", item.json(0))
-                put("PATCH /api/calendar/events/${item.id}", item.json(0))
-                put("DELETE /api/calendar/events/${item.id}", "{}")
-                for (shift in item.shifts) {
-                    item.recurrenceId(shift)?.let {
-                        put("GET /api/calendar/events/${item.id}?recurrence_id=$it", item.json(shift))
+            put("POST /api/calendar/events", items.first { it.id == DENTIST }.json)
+            for ((id, occurrences) in items.groupBy { it.id }) {
+                val page = (occurrences.firstOrNull { it.rrule == null } ?: occurrences.first()).json
+                put("GET /api/calendar/events/$id", page)
+                put("PATCH /api/calendar/events/$id", page)
+                put("DELETE /api/calendar/events/$id", "{}")
+                for (occurrence in occurrences) {
+                    occurrence.recurrenceId?.let {
+                        put("GET /api/calendar/events/$id?recurrence_id=$it", occurrence.json)
                     }
                 }
             }
@@ -379,25 +487,55 @@ object EventFixtures {
                 """.trimIndent()
             put("GET /api/calendar/links", links)
             put("PUT /api/calendar/links", links)
-            val server = server(today)
-            put("GET /api/dav-accounts", "[$server]")
-            put("POST /api/dav-accounts", server)
-            put("GET /api/dav-accounts/$SERVER", server)
-            put("PATCH /api/dav-accounts/$SERVER", server)
-            put("DELETE /api/dav-accounts/$SERVER", "{}")
-            put("POST /api/dav-accounts/$SERVER/sync", """{"status":"sync_requested","dav_account_id":"$SERVER"}""")
+            val servers =
+                listOf(
+                    server(
+                        SERVER,
+                        "Nextcloud",
+                        "https://cloud.example.com/remote.php/dav/",
+                        "alex",
+                        calendars.filter { it.server == SERVER }.map {
+                            collection(it.id, "calendar", it.name, it.count)
+                        } +
+                            ContactFixtures.books.map { collection(it.id, "addressbook", it.name, it.count) },
+                        now,
+                    ),
+                    server(
+                        STUDIO_SERVER,
+                        "Studio Kaltwasser",
+                        "https://dav.studio.example.org/",
+                        "alex@studio.example.org",
+                        calendars.filter { it.server == STUDIO_SERVER }.map {
+                            collection(it.id, "calendar", it.name, it.count)
+                        },
+                        now,
+                    ),
+                )
+            put("GET /api/dav-accounts", servers.joinToString(",", "[", "]") { it.second })
+            put("POST /api/dav-accounts", servers.first().second)
+            for ((id, json) in servers) {
+                put("GET /api/dav-accounts/$id", json)
+                put("PATCH /api/dav-accounts/$id", json)
+                put("DELETE /api/dav-accounts/$id", "{}")
+                put("POST /api/dav-accounts/$id/sync", """{"status":"sync_requested","dav_account_id":"$id"}""")
+            }
         }
 
-    /** The one calendar server, holding the calendars above and the address books of [ContactFixtures]. */
-    private fun server(today: LocalDate): String {
-        val polled = today.atStartOfDay().toInstant(ZoneOffset.UTC).atOffset(ZoneOffset.UTC)
-        val collections =
-            calendars.map { collection(it.id, "calendar", it.name, it.count) } +
-                ContactFixtures.books.map { collection(it.id, "addressbook", it.name, it.count) }
-        return """
-            {"id":"$SERVER","name":"Nextcloud","discovery_url":"https://cloud.example.com/remote.php/dav/",
-             "username":"alex","is_active":true,"state":"active","state_error":null,
-             "last_polled_at":"${instantText.format(polled)}","collections":[${collections.joinToString(",")}],
+    /** A calendar server, polled a minute and a half before [now]. */
+    private fun server(
+        id: String,
+        name: String,
+        url: String,
+        username: String,
+        collections: List<String>,
+        now: Instant,
+    ): Pair<String, String> {
+        val polled = instantText.format(now.minusSeconds(90).atOffset(ZoneOffset.UTC))
+        return id to
+            """
+            {"id":"$id","name":"$name","discovery_url":"$url",
+             "username":"$username","is_active":true,"state":"active","state_error":null,
+             "last_polled_at":"$polled","collections":[${collections.joinToString(",")}],
              "created_at":"2026-01-01T00:00:00+00:00","updated_at":"2026-01-01T00:00:00+00:00"}
             """.trimIndent()
     }

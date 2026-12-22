@@ -10,6 +10,8 @@ import androidx.compose.ui.platform.LocalContext
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -18,21 +20,23 @@ import java.time.temporal.WeekFields
 import java.util.Locale
 
 /**
- * Dates and times as the phone's region writes them: its clock style and its first day of the week,
- * with the year only when it is not the current one.
+ * Dates and times in the screen's one language, English, laid out as the phone's region has them: its
+ * clock style and its first day of the week (from [region]), with the year only when it is not the
+ * current one.
  */
 class CalendarFormat(
-    private val locale: Locale,
+    region: Locale,
     private val zone: ZoneId,
     clock24: Boolean,
     private val today: LocalDate,
 ) {
+    private val locale = Locale.ENGLISH
     private val timeFormat = DateTimeFormatter.ofPattern(if (clock24) "HH:mm" else "h:mm a", locale)
     private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
     private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
     private val savedFormat = DateTimeFormatter.ofPattern("d MMM", locale)
 
-    val firstDayOfWeek: DayOfWeek = WeekFields.of(locale).firstDayOfWeek
+    val firstDayOfWeek: DayOfWeek = WeekFields.of(region).firstDayOfWeek
 
     fun time(instant: Instant): String = timeFormat.format(instant.atZone(zone))
 
@@ -41,6 +45,26 @@ class CalendarFormat(
         val at = instant.atZone(zone)
         return at.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " " + timeFormat.format(at)
     }
+
+    /** A wall-clock time as [time] writes it; the width of the List's time column is measured from these. */
+    fun wallTime(at: LocalDateTime): String = timeFormat.format(at)
+
+    /** A weekday and time as [weekdayTime] writes it. */
+    fun wallWeekdayTime(
+        weekday: DayOfWeek,
+        at: LocalTime,
+    ): String = weekday.getDisplayName(TextStyle.SHORT, locale) + " " + timeFormat.format(at)
+
+    /** "March to June 2027", "November 2027 to February 2028". */
+    fun monthSpan(
+        from: YearMonth,
+        through: YearMonth,
+    ): String =
+        if (from.year == through.year) {
+            "${monthName(from)} to ${monthName(through)} ${through.year}"
+        } else {
+            "${monthName(from)} ${from.year} to ${monthName(through)} ${through.year}"
+        }
 
     /** "Monday 21 December", with the year when it is not this one. */
     fun dayTitle(day: LocalDate): String = (if (day.year == today.year) dayFormat else dayYearFormat).format(day)
@@ -85,11 +109,11 @@ fun rememberCalendarFormat(
     today: LocalDate,
 ): CalendarFormat {
     val context = LocalContext.current
-    val locale = LocalConfiguration.current.locales[0]
+    val region = LocalConfiguration.current.locales[0]
     val clock24 =
         android.text.format.DateFormat
             .is24HourFormat(context)
-    return remember(locale, zone, clock24, today) { CalendarFormat(locale, zone, clock24, today) }
+    return remember(region, zone, clock24, today) { CalendarFormat(region, zone, clock24, today) }
 }
 
 /**

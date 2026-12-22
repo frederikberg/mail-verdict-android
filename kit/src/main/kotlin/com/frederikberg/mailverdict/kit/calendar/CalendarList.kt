@@ -65,12 +65,18 @@ sealed interface CalendarRow {
         override val key get() = "now"
     }
 
-    /** Stands for a whole month that is not known: being read, not saved on the phone, or failed. */
+    /**
+     * Stands for a whole month that is not known: being read, not saved on the phone, or failed. Months in
+     * a row that are not saved are one row, [month] through [through], which says it once.
+     */
     data class MonthUnknown(
         val month: YearMonth,
         val reason: Reason,
+        val through: YearMonth = month,
     ) : CalendarRow {
         override val key get() = "unknown:$month"
+
+        operator fun contains(day: LocalDate): Boolean = YearMonth.from(day) in month..through
 
         sealed interface Reason {
             data object Loading : Reason
@@ -140,11 +146,21 @@ sealed interface EventDetail {
             look: EventLook,
         ): EventDetail {
             val organizer = event.organizer?.let { it.cn?.takeIf(String::isNotBlank) ?: it.email }
-            val place = event.location?.trim().orEmpty()
+            // A row has one line for the place: its first; a place that is nothing but links is a call.
+            val place =
+                event.location
+                    ?.lineSequence()
+                    ?.map(String::trim)
+                    ?.firstOrNull(String::isNotEmpty)
+                    .orEmpty()
+            val onlyLinks =
+                EventLinks.split(place).all { part ->
+                    part is EventLinks.Part.Url || part is EventLinks.Part.Text && part.text.isBlank()
+                }
             return when {
                 look.cancelled -> CancelledBy(organizer)
                 look.needsAnswer && organizer != null -> InvitedBy(organizer)
-                EventLinks.meetingLink(listOf(place)) != null -> VideoCall
+                place.isNotEmpty() && (onlyLinks || EventLinks.meetingLink(listOf(place)) != null) -> VideoCall
                 place.isNotEmpty() -> Place(place)
                 EventLinks.meetingLink(listOf(event.description)) != null -> VideoCall
                 look.free -> Free
@@ -157,7 +173,7 @@ sealed interface EventDetail {
 /** What the calendar screen shows, worked out from the store's state at one moment. */
 data class CalendarListModel(
     val rows: List<CalendarRow>,
-    /** Each known day that has events, with up to three distinct calendar colours in List order. */
+    /** Each known day that has events, with up to three distinct calendar colours in the calendars' order. */
     val dayColors: Map<LocalDate, List<String>>,
     val knownMonths: Set<YearMonth>,
     /** Known months the server could not finish. */
@@ -245,9 +261,19 @@ data class CalendarListModel(
             for (item in items) {
                 when (item) {
                     is CalendarListItem.Month -> rows += CalendarRow.MonthTitle(item.month)
-                    is CalendarListItem.NotLoaded ->
-                        rows +=
-                            CalendarRow.MonthUnknown(item.month, unknownReason(state.status(item.month), state.online))
+                    is CalendarListItem.NotLoaded -> {
+                        val reason = unknownReason(state.status(item.month), state.online)
+                        val before = rows.last()
+                        if (reason == CalendarRow.MonthUnknown.Reason.NotSaved &&
+                            before is CalendarRow.MonthUnknown &&
+                            before.reason == reason &&
+                            before.through.plusMonths(1) == item.month
+                        ) {
+                            rows[rows.lastIndex] = before.copy(through = item.month)
+                        } else {
+                            rows += CalendarRow.MonthUnknown(item.month, reason)
+                        }
+                    }
                     is CalendarListItem.Entry -> Unit
                     is CalendarListItem.Day -> {
                         rows += CalendarRow.DayTitle(item.day, item.fromToday)
@@ -270,10 +296,21 @@ data class CalendarListModel(
             }
             rows += CalendarRow.Edge(atStart = false)
 
+            // A day's dots follow the order of the calendars, so a calendar's dot keeps its place from day to day.
+            val calendarOrder =
+                state.calendars
+                    .orEmpty()
+                    .withIndex()
+                    .associate { (index, it) -> it.id to index }
             val dayColors =
                 days
                     .mapValues { (_, entries) ->
-                        entries.map { color(events.getValue(it.occurrence.key)) }.distinct().take(3)
+                        entries
+                            .map { events.getValue(it.occurrence.key) }
+                            .sortedBy { calendarOrder[it.calendarId] ?: Int.MAX_VALUE }
+                            .map(color)
+                            .distinct()
+                            .take(3)
                     }.filterValues { it.isNotEmpty() }
             val openInvitations =
                 drawn

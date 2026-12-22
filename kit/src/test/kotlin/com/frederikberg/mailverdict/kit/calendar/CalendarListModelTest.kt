@@ -76,9 +76,25 @@ class CalendarListModelTest {
             model(state(months = failed, online = false))
                 .rows
                 .filterIsInstance<CalendarRow.MonthUnknown>()
-                .first { it.month == dec }
+                .first { dec.atDay(1) in it }
                 .reason,
         )
+    }
+
+    @Test
+    fun offlineTheMonthsNotSavedInARowAreOneRowWhileLoadingMonthsStayApart() {
+        val offline =
+            model(state(online = false)).rows.filterIsInstance<CalendarRow.MonthUnknown>().map {
+                it.month to it.through
+            }
+        assertEquals(
+            listOf(YearMonth.of(2024, 12) to YearMonth.of(2026, 11), YearMonth.of(2027, 1) to YearMonth.of(2028, 12)),
+            offline,
+        )
+
+        val online = model(state()).rows.filterIsInstance<CalendarRow.MonthUnknown>()
+        assertEquals(48, online.size)
+        assertTrue(online.all { it.month == it.through })
     }
 
     @Test

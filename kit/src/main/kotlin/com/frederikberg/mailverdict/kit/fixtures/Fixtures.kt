@@ -1,6 +1,6 @@
 package com.frederikberg.mailverdict.kit.fixtures
 
-import java.time.LocalDate
+import java.time.Instant
 import java.time.ZoneId
 
 /**
@@ -106,11 +106,11 @@ object Fixtures {
                 """.trimIndent(),
         ) + MailFixtures.routes + AccountFixtures.routes + ReaderFixtures.routes + OrderFixtures.routes +
             AssistantFixtures.routes + AppearanceFixtures.routes +
-            calendarAndContactRoutes(LocalDate.now(), ZoneId.systemDefault())
+                calendarAndContactRoutes(Instant.now(), ZoneId.systemDefault())
 
-    /** The calendar and contacts areas' canned answers, their days counted from [today] and their times read in [zone]. */
+    /** The calendar and contacts areas' canned answers, placed around [now] and read in [zone]. */
     fun calendarAndContactRoutes(
-        today: LocalDate,
+        now: Instant,
         zone: ZoneId,
-    ): Map<String, String> = EventFixtures.routes(today, zone) + ContactFixtures.routes(today)
+    ): Map<String, String> = EventFixtures.routes(now, zone) + ContactFixtures.routes(now.atZone(zone).toLocalDate())
 }

@@ -27,15 +27,18 @@ import java.time.ZoneId
 
 /**
  * The calendar fixtures read through the real client and the real store, at a fixed day and minute:
- * Monday 21 December 2026, 12:58 in Berlin, lunch running and the dentist next.
+ * Tuesday 22 December 2026, 08:02 in Berlin, the 1:1 with Mira running, the stand-up and the dentist
+ * next. The iPhone app's pictures of the same screens are taken from the same story.
  */
 object CalendarTestData {
-    val today: LocalDate = LocalDate.of(2026, 12, 21)
+    val today: LocalDate = LocalDate.of(2026, 12, 22)
     val zone: ZoneId = ZoneId.of("Europe/Berlin")
-    val now: Instant = Instant.parse("2026-12-21T11:58:00Z")
-    val savedAt: Instant = Instant.parse("2026-12-21T12:48:00Z")
+    val now: Instant = Instant.parse("2026-12-22T07:02:00Z")
 
-    fun routes(): Map<String, String> = Fixtures.calendarAndContactRoutes(today, zone)
+    /** The copy on the phone was read a quarter of an hour ago. */
+    val savedAt: Instant = now.minusSeconds(15 * 60)
+
+    fun routes(): Map<String, String> = Fixtures.calendarAndContactRoutes(now, zone)
 
     fun api(routes: Map<String, String> = routes()) =
         ApiClient(

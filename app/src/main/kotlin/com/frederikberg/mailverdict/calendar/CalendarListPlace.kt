@@ -46,7 +46,7 @@ fun jumpTarget(
 ): JumpTarget? {
     val title = rows.indexOfFirst { it is CalendarRow.DayTitle && it.day == day }
     if (title >= 0) return JumpTarget(title, resolved = true)
-    val month = rows.indexOfFirst { it is CalendarRow.MonthUnknown && it.month == YearMonth.from(day) }
+    val month = rows.indexOfFirst { it is CalendarRow.MonthUnknown && day in it }
     if (month >= 0) return JumpTarget(month, resolved = false)
     val after =
         rows.indexOfFirst { row ->
