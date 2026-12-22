@@ -78,6 +78,8 @@ fun ContactEditorRoute(
     val state by store.state.collectAsState()
     var form by rememberSaveable(stateSaver = FormSaver) { mutableStateOf<ContactForm?>(null) }
     var restoredShown by rememberSaveable { mutableStateOf(true) }
+    // The restored draft was discarded and can still be brought back, until the person types again.
+    var discarded by rememberSaveable { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
@@ -110,10 +112,13 @@ fun ContactEditorRoute(
     }
     if (form == null) form = start.form
     val current = form ?: return
+    // A form brought back after the process ended holds on to the discarded draft as the first one did.
+    LaunchedEffect(editor) { if (discarded) editor.discardRestored() }
     LaunchedEffect(current) { editor.keep(current) }
 
     val contact = start.contact?.let { state.book.contact(it.id) ?: it }
     val name = listOf(current.given, current.family).filter { it.isNotBlank() }.joinToString(" ")
+    if (discarded && current != start.base) discarded = false
     val view =
         ContactEditorView(
             form = current,
@@ -134,8 +139,10 @@ fun ContactEditorRoute(
                         it.contactChangedSince,
                     )
                 },
+            discarded = discarded,
             saving = saving,
             problem = problem,
+            lockedGroups = contact?.let { c -> state.book.groupCardsOf(c).map { it.name } }.orEmpty(),
         )
     CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
         ContactEditorScreen(
@@ -169,8 +176,16 @@ fun ContactEditorRoute(
                         }
                     },
                     onDiscardRestored = {
+                        editor.discardRestored()
                         restoredShown = false
+                        discarded = true
                         form = start.base
+                    },
+                    onUndoDiscard = {
+                        editor.undoDiscard()
+                        discarded = false
+                        restoredShown = true
+                        start.restored?.let { form = it.form }
                     },
                     onPhoto = { choice ->
                         when (choice) {

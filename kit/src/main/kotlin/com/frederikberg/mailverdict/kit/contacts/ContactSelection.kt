@@ -15,6 +15,8 @@ data class Question(
 data class BulkOutcome(
     val done: Int,
     val failed: List<Pair<ContactResponse, String>>,
+    /** The contacts the action changed, which an Undo changes back; one already as asked is not among them. */
+    val changed: List<String> = emptyList(),
 ) {
     val total: Int get() = done + failed.size
 }
@@ -104,25 +106,48 @@ object ContactSelection {
         return BulkOutcome(
             result.done + open.count { name in it.categories },
             locked.map { it to readOnlyReason } + result.failed,
+            result.changed,
         )
     }
+
+    /**
+     * The Undo of [addToGroup]: takes [group] off the contacts [ids] names, as each is in the book now, so a
+     * change made to them since is kept.
+     */
+    suspend fun removeFromGroup(
+        store: ContactStore,
+        ids: List<String>,
+        group: String,
+    ): BulkOutcome {
+        val name = group.trim()
+        val book = store.state.value.book
+        return each(ids.mapNotNull { book.contact(it) }.filter { name in it.categories }) {
+            store.update(it.id, ContactUpdateRequest(categories = it.categories - name))
+        }
+    }
+
+    /** "Took 3 contacts out of Climbing", or which of them kept it and why. */
+    fun ungroupOutcome(
+        group: String,
+        outcome: BulkOutcome,
+    ): String = outcome("Took", "changed", outcome, " out of $group")
 
     private suspend fun each(
         contacts: List<ContactResponse>,
         act: suspend (ContactResponse) -> Unit,
     ): BulkOutcome {
-        var done = 0
+        val done = mutableListOf<String>()
         val failed = mutableListOf<Pair<ContactResponse, String>>()
         for (contact in contacts) {
             try {
                 act(contact)
-                done++
+                done += contact.id
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
                 failed += contact to e.userMessage
             }
         }
-        return BulkOutcome(done, failed)
+        return BulkOutcome(done.size, failed, done)
     }
 }

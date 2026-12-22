@@ -45,10 +45,10 @@
     <string name="person_not_a_contact">Not in your contacts</string>
     <string name="person_add_to_contacts">Add to contacts</string>
     <string name="person_add_to_a_contact">Add to a contact…</string>
-    <string name="person_website">Website</string>
+    <string name="person_website">website</string>
     <string name="person_notes">Notes</string>
     <string name="person_groups">Groups</string>
-    <string name="person_birthday">Birthday</string>
+    <string name="person_birthday">birthday</string>
     <string name="person_turns_in">turns %1$d in %2$d days</string>
     <string name="person_turns_tomorrow">turns %1$d tomorrow</string>
     <string name="person_turns_today">turns %1$d today</string>
@@ -70,11 +70,21 @@
     <string name="contact_form_save">Save</string>
     <string name="contact_form_saving">Saving…</string>
     <string name="contact_form_save_reason">A contact needs a name, a company or a mail address before it can be saved.</string>
-    <string name="contact_form_offline">No connection. Nothing was saved; what you typed is kept on this phone. Save again once you are online.</string>
+    <string name="contact_form_save_reason_any">A contact needs a name, a company, a mail address or a phone number before it can be saved.</string>
+    <string name="contact_form_save_reason_number">Add a name to save this number.</string>
+    <string name="contact_form_offline">Not saved: the server cannot be reached. What you typed is kept on this phone; save again when you are online.</string>
     <string name="contact_form_refused">Not saved: %1$s. What you typed is kept.</string>
     <string name="contact_form_restored_at">Restored what you had typed at %1$s.</string>
     <string name="contact_form_restored_on">Restored what you had typed on %1$s, %2$s.</string>
     <string name="contact_form_restored_changed">The contact changed since; your changes are laid over it.</string>
+    <string name="contact_form_restored_discarded">Discarded what you had typed.</string>
+    <string name="contact_form_undo">Undo</string>
+    <string name="contact_form_photo_removed">Photo removed</string>
+    <string name="contact_form_removed">Removed %1$s</string>
+    <string name="contact_form_group_locked">%1$s, kept by its address book; it cannot be changed here</string>
+    <string name="contact_form_day">Day</string>
+    <string name="contact_form_month">Month</string>
+    <string name="contact_form_year">Year</string>
     <string name="contact_form_discard_title">Discard changes?</string>
     <string name="contact_form_discard">Discard</string>
     <string name="contact_form_keep_editing">Keep editing</string>
@@ -110,6 +120,8 @@
     <string name="contact_form_gone">This contact was deleted, so there is nothing to edit. What you had typed for it is kept as a new contact.</string>
 
     <string name="contacts_selected">%1$d selected</string>
+    <string name="contacts_selected_hidden">%1$d selected, %2$d not shown</string>
+    <string name="contacts_mail_all">Mail all %1$d</string>
     <string name="contacts_select_all">Select all</string>
     <string name="contacts_select_done">Done</string>
     <string name="contacts_select_mail">Mail %1$d</string>
@@ -123,6 +135,11 @@
     <string name="person_delete">Delete contact</string>
     <string name="person_delete_failed">Not deleted: %1$s</string>
     <string name="person_added_address">Added %1$s to %2$s</string>
+    <plurals name="person_messages">
+        <item quantity="one">%1$d message</item>
+        <item quantity="other">%1$d messages</item>
+    </plurals>
+    <string name="person_undo_failed">Not undone: %1$s</string>
     <string name="person_add_address_failed">Not added: %1$s</string>
     <string name="picker_title">Add %1$s to…</string>
 </resources>

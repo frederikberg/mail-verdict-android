@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.contacts
 
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
+import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -12,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,7 +51,9 @@ class ContactEditorTest {
     }
 
     private val drafts = MemoryDrafts()
-    private val ada = contact("a", "Ada Lovelace", "ada@example.com", notes = "Engines")
+    private val ada =
+        contact("a", "Ada Lovelace", "ada@example.com", notes = "Engines")
+            .copy(name = ContactNameIO(given = "Ada", family = "Lovelace"))
     private val source =
         FakeBookSource(listOf(ada)).apply {
             books =
@@ -92,20 +96,21 @@ class ContactEditorTest {
     @Test
     fun whatWasTypedForANewContactSurvivesARefusalAndIsGoneOnlyOnceSaved() =
         runBlocking {
+            val tom = DraftKey.NewFor("tom@example.co.uk").name
             val first = editor(ContactFormTarget.New(email = "tom@example.co.uk", name = "Tom Webster"))
             val opened = first.open()
             assertEquals("book", opened.form.addressbookId)
             val typed = opened.form.copy(company = "Nordwind Hosting")
             first.keep(typed)
-            until { drafts.drafts["new"]?.form == typed }
+            until { drafts.drafts[tom]?.form == typed }
 
             source.refusals["new"] = ApiError.Detail("Address book is read-only", 400)
             assertEquals(SaveOutcome.Refused("Address book is read-only"), first.save(typed))
             source.refusals["new"] = ApiError.Transport("no route to host")
             assertEquals(SaveOutcome.Offline, first.save(typed))
 
-            // The app was closed: the next form opens with what was typed.
-            val second = editor(ContactFormTarget.New())
+            // The app was closed: the next form for Tom opens with what was typed.
+            val second = editor(ContactFormTarget.New(email = "tom@example.co.uk", name = "Tom Webster"))
             val restored = second.open()
             assertEquals(typed, restored.form)
             assertEquals(7_000L, restored.restored?.savedAtMs)
@@ -113,7 +118,7 @@ class ContactEditorTest {
             source.refusals.clear()
             val saved = second.save(restored.form)
             assertTrue(saved is SaveOutcome.Saved)
-            assertNull(drafts.drafts["new"])
+            assertNull(drafts.drafts[tom])
             assertEquals("book", drafts.last)
             assertNotNull(
                 store.state.value.book
@@ -140,6 +145,73 @@ class ContactEditorTest {
             assertEquals("Countess", again.form.title)
             assertEquals("Notes on the engine", again.form.notes)
             assertEquals(true, again.restored?.contactChangedSince)
+        }
+
+    /**
+     * Add on one person while another's new contact waits half typed: the form is the one person's, and what
+     * was typed for the other is still there for its own form.
+     */
+    @Test
+    fun addingOnePersonNeitherOpensNorOverwritesAnotherOnesUnfinishedContact() =
+        runBlocking {
+            val anna = editor(ContactFormTarget.New())
+            val annaTyped = anna.open().form.copy(given = "Anna", family = "Schmitz")
+            anna.keep(annaTyped)
+            until { drafts.drafts["new"]?.form == annaTyped }
+
+            val tom = editor(ContactFormTarget.New(email = "Tom@Example.co.uk", name = "Tom Webster"))
+            val opened = tom.open()
+            assertNull(opened.restored)
+            assertEquals("Webster", opened.form.family)
+            tom.keep(opened.form.copy(company = "Nordwind Hosting"))
+            until { drafts.drafts.size == 2 }
+
+            assertEquals(annaTyped, editor(ContactFormTarget.New()).open().form)
+            // The same address, however it is written, finds its own draft again.
+            val again = editor(ContactFormTarget.New(email = "tom@example.co.uk")).open()
+            assertEquals("Nordwind Hosting", again.form.company)
+        }
+
+    /**
+     * Discard on the restored line is one tap from losing the very thing a draft is for: the draft stays until
+     * the person types something new, so Undo can bring it back.
+     */
+    @Test
+    fun aDiscardedDraftWaitsForItsUndoUntilThePersonTypesAgain() =
+        runBlocking {
+            val first = editor(ContactFormTarget.Edit("a"))
+            val typed = first.open().form.copy(title = "Countess")
+            first.keep(typed)
+            until { drafts.drafts["edit-a"] != null }
+
+            val second = editor(ContactFormTarget.Edit("a"))
+            val opened = second.open()
+            assertEquals("Countess", opened.form.title)
+            second.discardRestored()
+            second.keep(opened.base)
+            // Long enough for a write the form launched to land: none may remove the draft.
+            delay(300)
+            assertEquals("Countess", drafts.drafts["edit-a"]?.form?.title)
+
+            second.undoDiscard()
+            second.keep(opened.form.copy(company = "Engines"))
+            until { drafts.drafts["edit-a"]?.form?.company == "Engines" }
+            second.discardRestored()
+            second.keep(opened.base.copy(notes = "Something new"))
+            until { drafts.drafts["edit-a"]?.form?.notes == "Something new" }
+            assertFalse(ContactField.Title in drafts.drafts["edit-a"]?.changed.orEmpty())
+        }
+
+    /** Save on an edit that changes nothing asks nothing of the server, so it closes offline as well. */
+    @Test
+    fun anEditThatChangesNothingIsSavedWithoutTheServer() =
+        runBlocking {
+            source.refusals["a"] = ApiError.Transport("no route to host")
+            val unchanged = editor(ContactFormTarget.Edit("a"))
+            assertTrue(unchanged.save(unchanged.open().form) is SaveOutcome.Saved)
+
+            val changed = editor(ContactFormTarget.Edit("a"))
+            assertEquals(SaveOutcome.Offline, changed.save(changed.open().form.copy(title = "Countess")))
         }
 
     @Test

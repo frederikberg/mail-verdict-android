@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.contacts
 
 import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.orders.isUnreachable
 import kotlinx.coroutines.CancellationException
@@ -64,12 +65,20 @@ class ContactEditor(
 ) {
     private val key: DraftKey =
         when (target) {
-            is ContactFormTarget.New -> DraftKey.New
             is ContactFormTarget.Edit -> DraftKey.Edit(target.contactId)
+            is ContactFormTarget.New ->
+                when {
+                    target.copyOf != null -> DraftKey.Copy(target.copyOf)
+                    !target.email.isNullOrBlank() -> DraftKey.NewFor(target.email)
+                    else -> DraftKey.New
+                }
         }
 
     private val writing = Mutex()
     private var closed = false
+
+    /** The person discarded the restored draft: it stays on the phone until they type again or close the form. */
+    @Volatile private var holding = false
     private var contact: ContactResponse? = null
     private var editBase: ContactForm? = null
     private var newBase: ContactForm? = null
@@ -120,10 +129,28 @@ class ContactEditor(
     }
 
     /**
-     * Keeps [form] as the draft; a form back as it opened (without a draft) keeps none. The latest call wins,
-     * and nothing is written after [save] succeeded or [discard].
+     * The person discarded the draft the form was restored from and sees the form as it was without it. The
+     * draft is not removed yet, so [undoDiscard] can bring it back: it goes once the person types something
+     * new (which becomes the draft) or closes the form.
+     */
+    fun discardRestored() {
+        holding = true
+    }
+
+    /** The discarded draft is back in the form: it is kept as every other change is. */
+    fun undoDiscard() {
+        holding = false
+    }
+
+    /**
+     * Keeps [form] as the draft; a form back as it opened (without a draft) keeps none, unless a discarded
+     * draft is waiting for its Undo. The latest call wins, and nothing is written after [save] succeeded or
+     * [discard].
      */
     fun keep(form: ContactForm) {
+        val unchanged = form == (if (target is ContactFormTarget.New) newBase else editBase)
+        if (holding && unchanged) return
+        holding = false
         scope.launch {
             writing.withLock {
                 if (closed) return@withLock
@@ -142,19 +169,22 @@ class ContactEditor(
         }
     }
 
-    /** Saves [form]; on success the draft is gone and the book holds the server's answer. */
+    /**
+     * Saves [form]; on success the draft is gone and the book holds the server's answer. An edit that changes
+     * nothing asks nothing of the server, so it is saved offline too.
+     */
     suspend fun save(form: ContactForm): SaveOutcome {
         val saved =
             try {
                 when (target) {
                     is ContactFormTarget.New -> store.create(form.createRequest())
-                    // Measured against the contact the form opened on, so a field changed elsewhere since and
-                    // left alone here is not written back.
-                    is ContactFormTarget.Edit ->
-                        store.update(
-                            target.contactId,
-                            form.updateRequest(requireNotNull(contact)),
-                        )
+                    is ContactFormTarget.Edit -> {
+                        val opened = requireNotNull(contact)
+                        // Measured against the contact the form opened on, so a field changed elsewhere since and
+                        // left alone here is not written back.
+                        val request = form.updateRequest(opened)
+                        if (request == ContactUpdateRequest()) opened else store.update(target.contactId, request)
+                    }
                 }
             } catch (e: CancellationException) {
                 throw e

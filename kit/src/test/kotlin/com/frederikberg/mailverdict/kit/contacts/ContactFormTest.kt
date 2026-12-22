@@ -112,9 +112,11 @@ class ContactFormTest {
         assertFalse(json, json.contains(""""text""""))
     }
 
+    /** A number alone is refused by the server, so the form says what to add rather than a general rule. */
     @Test
     fun aContactNeedsANameACompanyOrAMailAddress() {
-        assertFalse(ContactForm(phones = listOf(LabelledValue("0171 555"))).canSave)
+        assertEquals(SaveBlock.NumberOnly, ContactForm(phones = listOf(LabelledValue("0171 555"))).saveBlock)
+        assertEquals(SaveBlock.Empty, ContactForm(phones = listOf(LabelledValue(" "))).saveBlock)
         assertFalse(ContactForm(emails = listOf(LabelledValue("  "))).canSave)
         assertTrue(ContactForm(company = "Bikeshop").canSave)
         assertTrue(ContactForm(emails = listOf(LabelledValue("a@example.com"))).canSave)

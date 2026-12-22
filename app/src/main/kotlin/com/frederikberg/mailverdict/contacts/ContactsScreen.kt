@@ -141,6 +141,7 @@ object ContactsTags {
     const val DELETE_CONFIRM = "contacts-delete-confirm"
     const val NEW_GROUP = "contacts-new-group"
     const val NEW_GROUP_NAME = "contacts-new-group-name"
+    const val MAIL_SHOWN = "contacts-mail-shown"
 
     fun check(id: String) = "contact-check:$id"
 
@@ -174,6 +175,8 @@ class ContactsCallbacks(
     val onSelect: (() -> Unit)? = null,
     val onAddressbooks: (() -> Unit)? = null,
     val selection: SelectionCallbacks? = null,
+    /** A new mail to everyone the list shows (a group's list, or the list under a group chip). */
+    val onMailShown: (() -> Unit)? = null,
 )
 
 /** Several contacts at once; the list's long press starts it with that contact. */
@@ -261,6 +264,21 @@ fun ContactsScreen(
     val selecting = selected != null && callbacks.selection != null
     // Counts climb while the first read runs; none is shown until it is the book's.
     val counted = state.reading == null
+    val shown =
+        remember(state.book, state.filter) {
+            state.book.rows(state.filter).mapNotNull { (it as? ContactListItem.Row)?.contact }
+        }
+    // "Mail all" belongs to a group: on a group's list, or the main list with a group chip chosen.
+    val mailShown =
+        callbacks.onMailShown
+            ?.takeIf { group != null || state.filter != ContactFilter.All }
+            ?.let { mail ->
+                ContactSelection
+                    .recipients(shown)
+                    .size
+                    .takeIf { it > 0 }
+                    ?.let { it to mail }
+            }
     Scaffold(
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         bottomBar = {
@@ -269,14 +287,10 @@ fun ContactsScreen(
         },
         topBar = {
             if (selected != null && callbacks.selection != null) {
-                SelectionTopBar(selected.size, callbacks.selection)
+                val ids = shown.mapTo(HashSet()) { it.id }
+                SelectionTopBar(selected.size, selected.count { it !in ids }, callbacks.selection)
             } else {
-                val size =
-                    if (group != null) {
-                        state.book.rows(state.filter).count { it is ContactListItem.Row }
-                    } else {
-                        state.book.size
-                    }
+                val size = if (group != null) shown.size else state.book.size
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.Bottom) {
@@ -309,6 +323,13 @@ fun ContactsScreen(
                         }
                     },
                     actions = {
+                        if (group != null) {
+                            mailShown?.let { (count, mail) ->
+                                TextButton(onClick = mail, modifier = Modifier.testTag(ContactsTags.MAIL_SHOWN)) {
+                                    Text(stringResource(R.string.contacts_mail_all, count))
+                                }
+                            }
+                        }
                         Box {
                             IconButton(onClick = { menu = true }, modifier = Modifier.testTag(ContactsTags.MORE)) {
                                 Icon(
@@ -317,6 +338,18 @@ fun ContactsScreen(
                                 )
                             }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                if (group == null) {
+                                    mailShown?.let { (count, mail) ->
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.contacts_mail_all, count)) },
+                                            onClick = {
+                                                menu = false
+                                                mail()
+                                            },
+                                            modifier = Modifier.testTag(ContactsTags.MAIL_SHOWN),
+                                        )
+                                    }
+                                }
                                 callbacks.onSelect?.let { select ->
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.contacts_select)) },
@@ -501,7 +534,8 @@ private fun count(n: Int): String = NumberFormat.getIntegerInstance().format(n)
 private fun savedAt(ms: Long): String {
     val locale = LocalConfiguration.current.locales[0]
     val at = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-    val pattern = if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "d MMM, HH:mm"
+    val clock = clockPattern()
+    val pattern = if (at.toLocalDate() == LocalDate.now()) clock else "d MMM, $clock"
     return DateTimeFormatter.ofPattern(pattern, locale).format(at)
 }
 
@@ -586,7 +620,8 @@ private fun Chips(
     onFilter: (ContactFilter) -> Unit,
 ) {
     val all = stringResource(R.string.contacts_chip_all)
-    val countColor = MaterialTheme.colorScheme.onSurfaceVariant
+    // The chip's name is already in the grey of an unselected chip: its count is lighter and thinner still.
+    val countStyle = SpanStyle(color = MaterialTheme.colorScheme.outline, fontWeight = FontWeight.Normal)
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -598,7 +633,7 @@ private fun Chips(
                 buildAnnotatedString {
                     append(if (chip.filter == ContactFilter.All) all else chip.label)
                     if (counted && chip.filter != ContactFilter.All) {
-                        withStyle(SpanStyle(color = countColor)) { append(" " + count(chip.count)) }
+                        withStyle(countStyle) { append(" " + count(chip.count)) }
                     }
                 }
             val locked = stringResource(R.string.contacts_group_locked, chip.label)
@@ -761,15 +796,29 @@ private fun SectionHeader(
     }
 }
 
-/** The bar of a selection: Done, how many are selected, and Select all. */
+/**
+ * The bar of a selection: Done, how many are selected, and Select all. A selection outlives a change of chip,
+ * so the title says how many of the selected the list does not show: the actions reach them too.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SelectionTopBar(
     count: Int,
+    hidden: Int,
     selection: SelectionCallbacks,
 ) {
     TopAppBar(
-        title = { Text(stringResource(R.string.contacts_selected, count)) },
+        title = {
+            Text(
+                if (hidden > 0) {
+                    stringResource(R.string.contacts_selected_hidden, count, hidden)
+                } else {
+                    stringResource(R.string.contacts_selected, count)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
         navigationIcon = {
             IconButton(onClick = selection.onDone, modifier = Modifier.testTag(ContactsTags.SELECT_DONE)) {
                 Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contacts_select_done))

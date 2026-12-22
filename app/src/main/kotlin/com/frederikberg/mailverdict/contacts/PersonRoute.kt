@@ -16,7 +16,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -29,6 +31,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -39,9 +42,11 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.api.getContact
 import com.frederikberg.mailverdict.kit.api.resolveContact
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
+import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.kit.contacts.PersonMailLookup
@@ -74,6 +79,8 @@ fun PersonRoute(
     onCopyToMyBook: (contactId: String) -> Unit,
     onCopyToAnotherBook: (contactId: String) -> Unit,
     onDeleted: () -> Unit,
+    /** A mail address "Add to a contact..." just added to this contact: the page says so, with Undo. */
+    added: String? = null,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -141,6 +148,36 @@ fun PersonRoute(
     val copied = stringResource(R.string.person_copied)
     val readOnlyReason = stringResource(R.string.contacts_group_read_only)
     var deleting by remember { mutableStateOf(false) }
+    var addedSaid by rememberSaveable { mutableStateOf(false) }
+    val addedText = stringResource(R.string.person_added_address)
+    val undo = stringResource(R.string.contact_form_undo)
+    val undoFailed = stringResource(R.string.person_undo_failed)
+    // Said once, where the address went: a row tapped one too high gave it to the wrong person.
+    val addedTo = (person as? Person.Contact)?.contact
+    LaunchedEffect(added, addedTo != null) {
+        if (added == null || addedTo == null || addedSaid) return@LaunchedEffect
+        addedSaid = true
+        val answer =
+            snackbar.showSnackbar(
+                addedText.format(added, ContactNames.shown(addedTo)),
+                undo,
+                duration = SnackbarDuration.Long,
+            )
+        if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
+        try {
+            val now =
+                store.state.value.book
+                    .contact(addedTo.id) ?: return@LaunchedEffect
+            val at = now.emails.indexOfLast { it.email.equals(added, ignoreCase = true) }
+            if (at >= 0) {
+                store.update(now.id, ContactUpdateRequest(emails = now.emails.filterIndexed { i, _ -> i != at }))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ApiError) {
+            snackbar.showSnackbar(undoFailed.format(e.userMessage))
+        }
+    }
     if (person == null) {
         Unknown(missing = contactId != null && asked is Lookup.Answered, onBack = onBack)
         return
@@ -190,13 +227,22 @@ fun PersonRoute(
                                 scope.launch {
                                     val outcome =
                                         ContactSelection.addToGroup(store, listOf(shown.contact), group, readOnlyReason)
-                                    snackbar.showSnackbar(
+                                    val answer =
                                         if (outcome.failed.isEmpty()) {
-                                            resources.getString(R.string.person_added_to_group, group.trim())
+                                            snackbar.showSnackbar(
+                                                resources.getString(R.string.person_added_to_group, group.trim()),
+                                                undo.takeIf { outcome.changed.isNotEmpty() },
+                                                duration = SnackbarDuration.Long,
+                                            )
                                         } else {
-                                            ContactSelection.groupOutcome(group, outcome)
-                                        },
-                                    )
+                                            snackbar.showSnackbar(ContactSelection.groupOutcome(group, outcome))
+                                        }
+                                    if (answer == SnackbarResult.ActionPerformed) {
+                                        val back = ContactSelection.removeFromGroup(store, outcome.changed, group)
+                                        if (back.failed.isNotEmpty()) {
+                                            snackbar.showSnackbar(ContactSelection.ungroupOutcome(group, back))
+                                        }
+                                    }
                                 }
                             }
                         },

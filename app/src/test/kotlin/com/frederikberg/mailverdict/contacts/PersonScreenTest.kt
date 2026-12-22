@@ -78,6 +78,7 @@ class PersonScreenTest {
     @Test
     fun aContactsPageLeadsToMailCallMessageAndMaps() {
         show(lena, ContactsTestData.lenaMail)
+        compose.onNodeWithTag(PersonTags.BAR_NAME).assertDoesNotExist()
 
         compose.onNodeWithText("Product designer · Studio Kaltwasser").assertIsDisplayed()
         compose.onNodeWithText("turns 35 in 80 days").assertIsDisplayed()
@@ -103,10 +104,14 @@ class PersonScreenTest {
         show(lena, ContactsTestData.lenaMail)
 
         compose.onNodeWithTag(PersonTags.ALL_MAIL).performScrollTo()
-        compose.onNodeWithText("47").assertIsDisplayed()
+        compose.onNodeWithText("47 messages").assertIsDisplayed()
+        // Scrolled past the header, the bar says whose page this is.
+        compose.onNodeWithTag(PersonTags.BAR_NAME).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3-scrolled.png")
 
-        compose.onNodeWithTag(PersonTags.NEW_EVENT).performScrollTo().assertHasNoClickAction()
+        // No events section until a new event with someone can be made: no heading over a greyed row.
+        compose.onNodeWithTag(PersonTags.NEW_EVENT).assertDoesNotExist()
+        compose.onNodeWithText("Events with", substring = true).assertDoesNotExist()
         compose.onNodeWithTag(PersonTags.ALL_MAIL).assertHasNoClickAction()
         compose.onNodeWithText("In address book “Contacts” on Nextcloud").assertExists()
         compose.onNodeWithTag(PersonTags.group("Climbing")).performScrollTo().performClick()
@@ -157,7 +162,7 @@ class PersonScreenTest {
         compose.onNodeWithTag(PersonTags.action("call")).assertIsNotEnabled()
         compose.onNodeWithTag(PersonTags.action("message")).assertIsNotEnabled()
         compose.onNodeWithTag(PersonTags.action("directions")).assertIsNotEnabled()
-        compose.onNodeWithText("New event with Tom").assertIsDisplayed()
+        compose.onNodeWithText("New event with Tom").assertDoesNotExist()
         compose.onNodeWithText("None", substring = true).assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-4.png")
 

@@ -10,6 +10,7 @@ import kotlinx.serialization.Serializable
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
 
 /**
  * What the person had typed into a contact form. A new contact's draft is the whole form. An edit's draft
@@ -32,12 +33,29 @@ data class RestoredDraft(
     val contactChangedSince: Boolean,
 )
 
-/** Which form a draft belongs to: a new contact, or the edit of one. */
+/**
+ * Which form a draft belongs to: the empty new-contact form, a new contact for one mail address, a copy of
+ * one contact, or the edit of one. Each new contact that starts from someone keeps a draft of its own, so
+ * adding one person never opens, or overwrites, what was typed for another.
+ */
 sealed interface DraftKey {
     val name: String
 
     data object New : DraftKey {
         override val name = "new"
+    }
+
+    /** A new contact filled in from [email]; one draft per address, whatever case it is written in. */
+    data class NewFor(
+        val email: String,
+    ) : DraftKey {
+        override val name get() = "new-for-" + digest(email.trim().lowercase())
+    }
+
+    data class Copy(
+        val contactId: String,
+    ) : DraftKey {
+        override val name get() = "copy-$contactId"
     }
 
     data class Edit(
@@ -46,6 +64,16 @@ sealed interface DraftKey {
         override val name get() = "edit-$contactId"
     }
 }
+
+/** A file name for a mail address: its hash, since an address may hold characters a file name cannot. */
+private fun digest(text: String): String =
+    MessageDigest
+        .getInstance("SHA-256")
+        .digest(text.toByteArray())
+        .take(DIGEST_BYTES)
+        .joinToString("") { "%02x".format(it) }
+
+private const val DIGEST_BYTES = 12
 
 /** Where drafts are kept on the phone, one per form. */
 interface ContactDraftStore {
