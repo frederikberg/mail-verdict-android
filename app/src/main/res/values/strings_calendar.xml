@@ -62,4 +62,28 @@
     <string name="calendar_error_title">The calendar could not be loaded</string>
     <string name="calendar_error_server">%1$s Nothing of yours is lost; this phone has no saved copy of this month yet.</string>
     <string name="calendar_error_offline">There is no connection. Nothing of yours is lost; this phone has no saved copy of this month yet.</string>
+
+    <string name="calendar_event_invited_by">Invited by</string>
+    <string name="calendar_event_notes">Notes</string>
+    <string name="calendar_event_show_free">Show as: Free</string>
+    <string name="calendar_event_turn_on">Turn on</string>
+    <string name="calendar_event_answer_as">Answer as %1$s</string>
+    <string name="calendar_event_this_event">This event</string>
+    <string name="calendar_event_whole_series">Whole series</string>
+    <string name="calendar_event_accept">Accept</string>
+    <string name="calendar_event_tentative">Tentative</string>
+    <string name="calendar_event_decline">Decline</string>
+    <string name="calendar_event_deleted">This event was deleted</string>
+    <string name="calendar_event_deleted_body">It was removed from the calendar, here or on another device.</string>
+    <string name="calendar_event_back">Back</string>
+    <string name="calendar_event_not_on_phone">This event is not on this phone</string>
+    <string name="calendar_event_not_on_phone_body">The server cannot be reached, and no copy of it is saved here.</string>
+    <string name="calendar_event_not_loaded">This event could not be loaded</string>
+    <string name="calendar_event_copy_place">Copy the place</string>
+    <string name="calendar_event_discard_title">Discard this event?</string>
+    <string name="calendar_event_discard_body">It was never saved to the calendar and cannot be brought back.</string>
+    <string name="calendar_event_discard">Discard event</string>
+    <string name="calendar_event_keep">Keep</string>
+    <string name="calendar_event_no_app">No app on this phone opens this.</string>
+    <string name="calendar_event_read_only">read-only</string>
 </resources>

@@ -16,19 +16,23 @@ import com.frederikberg.mailverdict.MainActivity
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
 import com.frederikberg.mailverdict.nav.calendarMailboxesEntry
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.io.File
 
 /**
- * Who can reach the calendar: nobody using the released app, where its destinations are not mounted
- * and Mailboxes has no way in; a fixture run, through its own row on Mailboxes.
+ * Who can reach the calendar and an event's page: nobody using the released app, where their destinations
+ * are not mounted and Mailboxes has no way in; a fixture run, through its own row on Mailboxes, and the page
+ * from a row of the List.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -44,6 +48,24 @@ class CalendarReachTest {
         val live = app.graphFor(fixtureMode = false)
         assertFalse("destinations mounted", live.calendarContactsSwitchOn)
         assertNull(calendarMailboxesEntry(live, "Calendar") {})
+    }
+
+    /**
+     * The page's destination is declared with the calendar's and opened from nowhere else, and the calendar's
+     * destinations are mounted only under the switch, so with the switch off nothing can open the page.
+     */
+    @Test
+    fun outsideAFixtureRunNothingOpensAnEventsPage() {
+        assertFalse(app.graphFor(fixtureMode = false).calendarContactsSwitchOn)
+        val sources = File("src/main/kotlin").walk().filter { it.extension == "kt" }.toList()
+        assertTrue("no sources found from ${File(".").absolutePath}", sources.size > 50)
+        val opening = sources.filter { "EventDestination(" in it.readText() }.map { it.name }.toSet()
+        assertEquals(setOf("CalendarDestinations.kt"), opening)
+        val navigation = sources.single { it.name == "AppNavigation.kt" }.readText()
+        assertTrue(
+            "the calendar's destinations are mounted behind the switch",
+            Regex("""if \(graph\.calendarContactsSwitchOn\) \{\s*calendarDestinations\(""").containsMatchIn(navigation),
+        )
     }
 
     @Test
@@ -65,6 +87,16 @@ class CalendarReachTest {
             } finally {
                 compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-fixture-run.png")
             }
+
+            // A row opens the event's page, and Back returns to the List.
+            compose.onNode(hasText("1:1 with Mira")).performClick()
+            waitFor(EventPageTags.SCREEN)
+            compose.waitUntil(
+                30_000,
+            ) { compose.onAllNodes(hasText("Organizer · you")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-event-fixture-run.png")
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            waitFor(CalendarTags.LIST)
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitFor(MailboxesTags.LIST)

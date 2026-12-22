@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
+import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
 import com.frederikberg.mailverdict.kit.calendar.FileCalendarCopy
@@ -51,6 +52,7 @@ fun CalendarRoute(
     connection: Connection,
     day: LocalDate?,
     onBack: () -> Unit,
+    onOpenEvent: (CalendarRow.Event) -> Unit,
 ) {
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
@@ -67,7 +69,7 @@ fun CalendarRoute(
     // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
     // while the phone was locked.
     LaunchedEffect(today) { store.arrive() }
-    val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today) }
+    val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today, state.showDeclined) }
     CalendarScreen(
         calendarScreenState(state, model, now, zone, today, reachability),
         CalendarCallbacks(
@@ -80,6 +82,7 @@ fun CalendarRoute(
             onRefresh = store::refresh,
             onViewport = store::saveViewport,
             onBack = onBack,
+            onOpenEvent = onOpenEvent,
         ),
     )
 }
@@ -135,5 +138,6 @@ fun calendarScreenState(
         notRefreshedSince = loaded?.takeIf { online && it.refreshFailed }?.savedAtMs,
         error = error,
         viewport = state.viewport,
+        invitations = state.invitations,
     )
 }

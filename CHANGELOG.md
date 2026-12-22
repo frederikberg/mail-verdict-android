@@ -18,6 +18,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   language, and puts times above titles at the largest text sizes.
 - Contacts: a person's "…" menu adds them to a group or copies them to another address book; a group tapped on a
   person's page opens that group's list, and Back returns to the person; pull down to refresh the list.
+- An event's page, not reachable yet outside a fixture run: opened from a row of the List at once with what the
+  phone holds, it says what state the event is in (offline copy, cancelled, made on this phone or refused, last
+  change not kept, answer not sent, what an invitation overlaps, declined, changed in a series, read-only), hands
+  the event to the meeting, the maps app, the composer, the mail it came from and its own link, and lists the
+  reminders, who invited and the guests with their answers, and the notes with tappable links, addresses and
+  numbers; answering and changing the event come later.
+- The calendar reads its months as day ranges, keeps the server's reminder names and times, each calendar's
+  reminder switch, an event's link and the mail it came from, and the invitations line shows the server's own
+  count of what waits for the person (absent until the server has answered).
 
 ### Fixed
 
