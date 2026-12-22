@@ -7,6 +7,7 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import kotlin.math.abs
 
 /**
  * One event instance's identity: the object plus, for an occurrence of a series, its recurrence id.
@@ -325,21 +326,32 @@ object CalendarRelativeText {
         }
     }
 
-    /** "Now, 28 min left", "in 58 min"; null for a finished event, which is dimmed instead. */
+    /** "Now · 28 min left", "in 58 min"; null for a finished event, which is dimmed instead. */
     fun pill(mark: TodayMarks.Mark): String? =
         when (mark) {
             TodayMarks.Mark.Finished -> null
-            is TodayMarks.Mark.Running -> "Now, ${duration(mark.minutesLeft)} left"
+            is TodayMarks.Mark.Running -> "Now · ${duration(mark.minutesLeft)} left"
             is TodayMarks.Mark.Next -> "in ${duration(mark.minutesUntil)}"
         }
 
-    /** "Today", "Tomorrow", "Yesterday", "in 3 days", "3 days ago". */
+    /**
+     * "Today", "Tomorrow", "Yesterday", "in 3 days", "3 days ago"; from 14 days away whole weeks
+     * ("in 2 weeks"), beyond 8 weeks whole 30-day months ("in 2 months"), rounded down.
+     */
     fun dayHeader(fromToday: Int): String =
-        when {
-            fromToday == 0 -> "Today"
-            fromToday == 1 -> "Tomorrow"
-            fromToday == -1 -> "Yesterday"
-            fromToday > 0 -> "in $fromToday days"
-            else -> "${-fromToday} days ago"
+        when (fromToday) {
+            0 -> "Today"
+            1 -> "Tomorrow"
+            -1 -> "Yesterday"
+            else -> {
+                val away = abs(fromToday)
+                val distance =
+                    when {
+                        away < 14 -> "$away days"
+                        away <= 56 -> "${away / 7} weeks"
+                        else -> (away / 30).let { "$it ${if (it == 1) "month" else "months"}" }
+                    }
+                if (fromToday > 0) "in $distance" else "$distance ago"
+            }
         }
 }
