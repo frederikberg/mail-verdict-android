@@ -59,6 +59,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -85,7 +86,6 @@ import com.frederikberg.mailverdict.kit.search.SearchRowFormat
 import com.frederikberg.mailverdict.ui.Avatar
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 object PersonTags {
     const val PAGE = "person-page"
@@ -696,7 +696,7 @@ private fun BirthdayCard(
 ) {
     val date =
         DateTimeFormatter
-            .ofPattern(if (birthday.year != null) "d MMMM yyyy" else "d MMMM", Locale.getDefault())
+            .ofPattern(if (birthday.year != null) "d MMMM yyyy" else "d MMMM", LocalConfiguration.current.locales[0])
             .format(birthday.monthDay.atYear(birthday.year ?: today.year))
     val days = birthday.daysUntil(today)
     val turns = birthday.turns(today)
