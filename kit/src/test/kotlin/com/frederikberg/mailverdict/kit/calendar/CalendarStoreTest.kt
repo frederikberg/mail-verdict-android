@@ -1,0 +1,385 @@
+@file:OptIn(ExperimentalCoroutinesApi::class)
+
+package com.frederikberg.mailverdict.kit.calendar
+
+import com.frederikberg.mailverdict.contract.EventAttendeeIn
+import com.frederikberg.mailverdict.kit.live.LiveEvent
+import com.frederikberg.mailverdict.kit.live.LiveInvalidation
+import com.frederikberg.mailverdict.kit.live.Reachability
+import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+
+class CalendarStoreTest {
+    private val today = LocalDate.of(2026, 12, 21)
+    private val now = Instant.parse("2026-12-21T13:02:00Z")
+    private val dec = YearMonth.of(2026, 12)
+
+    private val backend = FakeCalendarBackend()
+    private val copy = MemoryCalendarCopy()
+    private val live = MutableSharedFlow<List<LiveEvent>>()
+    private val reachability = MutableStateFlow(Reachability.Online)
+    private var clock = now.toEpochMilli()
+
+    private fun TestScope.store(): CalendarStore =
+        CalendarStore(
+            backend,
+            copy,
+            backgroundScope,
+            { BERLIN },
+            { today },
+            { clock },
+            { "uid-${backend.created.size + 1}" },
+        ).also {
+            it.follow(live, reachability)
+            // Starts the followers, so a change emitted next is collected.
+            runCurrent()
+        }
+
+    private suspend fun change(change: LiveInvalidation) = live.emit(listOf(LiveEvent(change, 0)))
+
+    private fun model(store: CalendarStore) = CalendarListModel.of(store.state.value, now, BERLIN, today)
+
+    private fun titles(store: CalendarStore) =
+        model(store).rows.filterIsInstance<CalendarRow.Event>().map { "${it.day} ${it.event.summary}" }
+
+    @Test
+    fun openingReadsTheRangeAroundTodayAndTheTwoMonthsAfterIt() =
+        runTest {
+            val store = store()
+            store.open()
+
+            assertEquals(
+                listOf(listOf(dec.minusMonths(1), dec, dec.plusMonths(1)), listOf(dec.plusMonths(2))),
+                backend.asked,
+            )
+            assertEquals(
+                setOf(dec.minusMonths(1), dec, dec.plusMonths(1), dec.plusMonths(2)),
+                store.state.value.loadedMonths,
+            )
+        }
+
+    @Test
+    fun aRangeArrivingAboveIsItsThreeMonthsAndIsReadOnce() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.asked.clear()
+            backend.events[YearMonth.of(2026, 9)] =
+                listOf(event("e-sep", "2026-09-10T08:00:00Z", "2026-09-10T09:00:00Z", summary = "September"))
+
+            store.need(YearMonth.of(2026, 9))
+            store.need(YearMonth.of(2026, 8))
+            runCurrent()
+
+            assertEquals(
+                listOf(listOf(YearMonth.of(2026, 8), YearMonth.of(2026, 9), YearMonth.of(2026, 10))),
+                backend.asked,
+            )
+            assertTrue(titles(store).contains("2026-09-10 September"))
+            val unknown = model(store).rows.filterIsInstance<CalendarRow.MonthUnknown>().map { it.month }
+            assertFalse(YearMonth.of(2026, 9) in unknown)
+            assertTrue(YearMonth.of(2026, 7) in unknown)
+        }
+
+    @Test
+    fun theListEndsTwentyFourMonthsOutAfterEightRangesEachWay() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.asked.clear()
+            val window = store.state.value.window
+            var month = dec.plusMonths(2)
+            while (month in window) {
+                store.need(month)
+                runCurrent()
+                month = month.plusMonths(1)
+            }
+            month = dec.minusMonths(2)
+            while (month in window) {
+                store.need(month)
+                runCurrent()
+                month = month.minusMonths(1)
+            }
+            store.need(dec.plusMonths(25))
+            runCurrent()
+
+            // The month after the current two was read on open; the rest of each side are eight ranges.
+            assertEquals(16, backend.asked.size)
+            assertEquals(dec.minusMonths(24)..dec.plusMonths(24), window.first..window.last)
+            assertTrue(model(store).rows.none { it is CalendarRow.MonthUnknown })
+        }
+
+    @Test
+    fun aLiveChangeReadsAgainOnlyTheMonthsItTouches() =
+        runTest {
+            val store = store()
+            backend.events[dec] = listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Old"))
+            store.open()
+            backend.asked.clear()
+            backend.events[dec] = emptyList()
+            backend.events[YearMonth.of(2027, 1)] =
+                listOf(event("e1", "2027-01-05T09:00:00Z", "2027-01-05T10:00:00Z", summary = "Moved"))
+
+            change(
+                LiveInvalidation.CalendarObjectChanged(
+                    "e1",
+                    "cal-1",
+                    "update",
+                    "2027-01-05T09:00:00Z",
+                    "2027-01-05T10:00:00Z",
+                    false,
+                ),
+            )
+            runCurrent()
+
+            // The month it left and the month it went to; none of the other known months.
+            assertEquals(listOf(setOf(dec, YearMonth.of(2027, 1))), backend.asked.map { it.toSet() })
+            assertEquals(listOf("2027-01-05 Moved"), titles(store))
+        }
+
+    @Test
+    fun aSeriesChangeReadsEveryKnownMonthAgain() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.asked.clear()
+
+            change(LiveInvalidation.CalendarObjectChanged("s1", "cal-1", "update", null, null, true))
+            runCurrent()
+
+            assertEquals(store.state.value.loadedMonths, backend.asked.flatten().toSet())
+        }
+
+    @Test
+    fun anEventSpanningAMonthEdgeIsOneEventAndEachOccurrenceOfASeriesIsItsOwn() =
+        runTest {
+            val night = event("night", "2026-12-31T21:00:00Z", "2027-01-01T03:00:00Z", summary = "Night")
+            backend.events[dec] =
+                listOf(
+                    night,
+                    event("s", "2026-12-22T08:00:00Z", "2026-12-22T08:15:00Z", recurrenceId = "20261222T080000Z"),
+                    event("s", "2026-12-29T08:00:00Z", "2026-12-29T08:15:00Z", recurrenceId = "20261229T080000Z"),
+                )
+            backend.events[YearMonth.of(2027, 1)] = listOf(night)
+            val store = store()
+            store.open()
+
+            val rows = titles(store)
+            assertEquals(listOf("2026-12-31 Night", "2027-01-01 Night"), rows.filter { it.endsWith("Night") })
+            assertEquals(2, rows.count { it.endsWith(" s") })
+        }
+
+    @Test
+    fun theSavedCopyShowsAtOnceAndIsReadAgainQuietly() =
+        runTest {
+            backend.events[dec] =
+                listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dentist"))
+            store().open()
+            val savedAt = clock
+
+            clock += 3_600_000
+            backend.readFailure = ApiError.Transport("offline")
+            reachability.value = Reachability.Offline
+            val second = store()
+            second.open()
+
+            val status = second.state.value.status(dec) as MonthStatus.Loaded
+            assertTrue(status.fromCopy)
+            assertEquals(savedAt, status.savedAtMs)
+            assertEquals(listOf("2026-12-22 Dentist"), titles(second))
+            // A month the phone never saw stays not known, and says so instead of looking free.
+            assertEquals(
+                CalendarRow.MonthUnknown.Reason.NotSaved,
+                CalendarListModel
+                    .of(second.state.value.copy(online = false), now, BERLIN, today)
+                    .rows
+                    .filterIsInstance<CalendarRow.MonthUnknown>()
+                    .first()
+                    .reason,
+            )
+        }
+
+    @Test
+    fun aQueuedEventWaitsOfflineAndIsSentOnceWithItsUidWhenTheServerIsBack() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.createFailure = ApiError.Transport("offline")
+            reachability.value = Reachability.Offline
+            runCurrent()
+
+            val entry = store.enqueue(createRequest("Call the landlord", "2026-12-21T20:30:00", "2026-12-21T21:00:00"))
+            runCurrent()
+
+            assertEquals("uid-1", entry.uid)
+            assertEquals(listOf(entry), copy.queue)
+            val row = model(store).rows.filterIsInstance<CalendarRow.Event>().single()
+            assertEquals(QueueMark.Waiting, row.queued)
+            assertEquals(1, model(store).waiting)
+
+            backend.createFailure = null
+            reachability.value = Reachability.Online
+            runCurrent()
+
+            assertEquals(listOf("uid-1", "uid-1"), backend.created.map { it.uid })
+            assertTrue(
+                store.state.value.queue
+                    .isEmpty(),
+            )
+            assertTrue(copy.queue.isEmpty())
+            val shown = model(store).rows.filterIsInstance<CalendarRow.Event>().single()
+            assertNull(shown.queued)
+            assertEquals("Call the landlord", shown.event.summary)
+        }
+
+    @Test
+    fun aRefusedEventStaysWithTheServersReasonAndDoesNotCountAsWaiting() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.createFailure = ApiError.Detail("Travel is read-only.", 400)
+
+            store.enqueue(createRequest("Collect the parcel", "2026-12-21T21:30:00", "2026-12-21T21:45:00"))
+            runCurrent()
+
+            val row = model(store).rows.filterIsInstance<CalendarRow.Event>().single()
+            assertEquals(QueueMark.Refused("Travel is read-only."), row.queued)
+            assertEquals(0, model(store).waiting)
+            assertEquals("Travel is read-only.", copy.queue.single().refusal)
+
+            // Not sent again on the next connection: a refusal is final until the person changes it.
+            reachability.value = Reachability.Offline
+            runCurrent()
+            reachability.value = Reachability.Online
+            runCurrent()
+            assertEquals(1, backend.created.size)
+
+            store.discard(copy.queue.single().uid)
+            assertTrue(model(store).rows.none { it is CalendarRow.Event })
+        }
+
+    @Test
+    fun aRejectedCredentialIsNotARefusal() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.createFailure = ApiError.Http(403, "Forbidden")
+
+            store.enqueue(createRequest("Lunch", "2026-12-22T12:00:00", "2026-12-22T13:00:00"))
+            runCurrent()
+
+            assertTrue(
+                store.state.value.queue
+                    .single()
+                    .isWaiting,
+            )
+        }
+
+    @Test
+    fun theQueueOutlivesTheStore() =
+        runTest {
+            backend.createFailure = ApiError.Transport("offline")
+            store().enqueue(createRequest("Lunch", "2026-12-22T12:00:00", "2026-12-22T13:00:00"))
+            runCurrent()
+
+            backend.createFailure = null
+            val second = store()
+            second.open()
+
+            assertEquals(listOf("uid-1", "uid-1"), backend.created.map { it.uid })
+            assertTrue(
+                second.state.value.queue
+                    .isEmpty(),
+            )
+        }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun anEventWithGuestsIsNeverQueued() =
+        runTest {
+            store().enqueue(
+                createRequest("Planning", "2026-12-22T12:00:00", "2026-12-22T13:00:00").copy(
+                    attendees = listOf(EventAttendeeIn("ada@example.com")),
+                ),
+            )
+        }
+
+    @Test
+    fun aReconnectAsksTheChangesFeedAndAppliesItWhereTheServerHasOne() =
+        runTest {
+            backend.events[dec] = listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Gone"))
+            val store = store()
+            store.open()
+            backend.asked.clear()
+            backend.changes =
+                CalendarChanges(
+                    changed = listOf(event("e2", "2026-12-23T09:00:00Z", "2026-12-23T10:00:00Z", summary = "New")),
+                    removed = setOf(EventKey("e1", null)),
+                    token = "t1",
+                )
+
+            reachability.value = Reachability.Offline
+            runCurrent()
+            reachability.value = Reachability.Online
+            runCurrent()
+
+            assertEquals(listOf<String?>(null), backend.changesAsked)
+            assertTrue(backend.asked.isEmpty())
+            assertEquals(listOf("2026-12-23 New"), titles(store))
+        }
+
+    @Test
+    fun withoutAChangesFeedAReconnectReadsEveryKnownMonthAgain() =
+        runTest {
+            val store = store()
+            store.open()
+            backend.asked.clear()
+
+            change(LiveInvalidation.Resync)
+            runCurrent()
+
+            assertEquals(store.state.value.loadedMonths, backend.asked.flatten().toSet())
+        }
+
+    @Test
+    fun aDayBeyondTheEdgeRecentresTheList() =
+        runTest {
+            val store = store()
+            val far = today.plusMonths(30)
+
+            store.select(far)
+
+            assertEquals(far, store.state.value.window.center)
+            store.select(far.plusDays(3))
+            assertEquals(far, store.state.value.window.center)
+        }
+
+    @Test
+    fun aNewDayOpensOnToday() =
+        runTest {
+            var day = today
+            val store = CalendarStore(backend, copy, backgroundScope, { BERLIN }, { day }, { clock })
+            store.select(today.plusDays(10))
+            store.saveViewport(CalendarViewport("day:2026-12-31", 12))
+
+            store.arrive()
+            assertEquals(today.plusDays(10), store.state.value.selectedDay)
+
+            day = today.plusDays(1)
+            store.arrive()
+            assertEquals(day, store.state.value.selectedDay)
+            assertNull(store.state.value.viewport)
+        }
+}
