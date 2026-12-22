@@ -16,6 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Calendar List, not reachable yet outside a fixture run: it opens on the new day after a night left open, says
   when a refresh failed and how old the copy is, writes day and month names in English whatever the phone's
   language, and puts times above titles at the largest text sizes.
+- Contacts: a person's "…" menu adds them to a group or copies them to another address book; a group tapped on a
+  person's page opens that group's list, and Back returns to the person; pull down to refresh the list.
+
+### Fixed
+
+- A credential renewed by a request still in flight when the session ended was stored again after the sign-out
+  had removed it, so the next start could sign in by itself.
+- Contacts: a birthday stored without its year in Apple's form (the year 1604) shows no age; the list's counts
+  wait for the whole book before they show; a search says it is still looking through the mail instead of
+  showing "no contact" first; a refresh that fails says which copy is shown instead of the server's words.
 
 ## [0.11.0] - 2026-12-22
 

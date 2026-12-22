@@ -74,6 +74,21 @@ class ContactEditorTest {
 
     private suspend fun until(check: () -> Boolean) = withTimeout(5_000) { while (!check()) delay(5) }
 
+    /** Copying to another address book never starts on the book the contact is in, even when it was the last one used. */
+    @Test
+    fun aCopyStartsInAnotherAddressBook() =
+        runBlocking {
+            source.books +=
+                AddressbookSummaryResponse("work", "dav", "Nextcloud", "Work", readOnly = false, totalCount = 0)
+            store.refresh().join()
+            drafts.last = "book"
+
+            val opened = editor(ContactFormTarget.New(copyOf = "a")).open()
+
+            assertEquals("work", opened.form.addressbookId)
+            assertEquals("Engines", opened.form.notes)
+        }
+
     @Test
     fun whatWasTypedForANewContactSurvivesARefusalAndIsGoneOnlyOnceSaved() =
         runBlocking {

@@ -1,9 +1,11 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import com.frederikberg.mailverdict.contract.ContactNameIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.time.LocalDate
+import java.time.MonthDay
 import java.util.Locale
 
 class ContactBookTest {
@@ -100,12 +102,58 @@ class ContactBookTest {
     }
 
     @Test
-    fun aBirthdayIsMarkedTodayAndInTheNextSixDaysOnly() {
+    fun aBirthdayIsMarkedTodayAndInTheNextSevenDaysOnly() {
         val today = LocalDate.of(2026, 12, 22)
         assertEquals(BirthdayMark.Today, ContactBirthday.parse("1992-12-22")?.mark(today))
         assertEquals(BirthdayMark.Soon(LocalDate.of(2026, 12, 28)), ContactBirthday.parse("--12-28")?.mark(today))
-        assertNull(ContactBirthday.parse("19921229")?.mark(today))
+        assertEquals(BirthdayMark.Soon(LocalDate.of(2026, 12, 29)), ContactBirthday.parse("19921229")?.mark(today))
+        assertNull(ContactBirthday.parse("19921230")?.mark(today))
         assertEquals(35, ContactBirthday.parse("1992-03-12")?.turns(today))
         assertEquals(LocalDate.of(2027, 2, 28), ContactBirthday.parse("--02-29")?.next(today))
+    }
+
+    /** Other apps store a birthday without its year as `--MM-DD` or, in Apple's older cards, in the year 1604. */
+    @Test
+    fun aBirthdayWithoutItsYearHasNoAgeInEitherForm() {
+        val today = LocalDate.of(2026, 12, 22)
+        for (raw in listOf("--03-12", "--0312", "1604-03-12", "16040312")) {
+            val birthday = ContactBirthday.parse(raw)
+            assertEquals(raw, MonthDay.of(3, 12), birthday?.monthDay)
+            assertNull(raw, birthday?.turns(today))
+        }
+        assertEquals(LocalDate.of(2027, 2, 28), ContactBirthday.parse("1604-02-29")?.next(today))
+        assertEquals(422, ContactBirthday.parse("1605-03-12")?.turns(today))
+    }
+
+    @Test
+    fun aPersonIsCalledByTheirFirstNameAndAnythingElseByItsWholeName() {
+        assertEquals("Petra", ContactNames.called(contact("p", "Dr. Petra Weber", "praxis@weber.example.com")))
+        assertEquals("Petra Weber", ContactNames.withoutTitles("Dr. Petra Weber"))
+        val parts =
+            contact(
+                "m",
+                "Anna Maria Schmitz",
+                "am@example.com",
+            ).copy(name = ContactNameIO("Anna Maria", "Schmitz"))
+        assertEquals("Anna Maria", ContactNames.called(parts))
+        val oneString =
+            contact(
+                "i",
+                "Ivan Petrov",
+                "ivan@example.org",
+            ).copy(name = ContactNameIO(family = "Ivan Petrov"))
+        assertEquals("Ivan", ContactNames.called(oneString))
+        val desk =
+            contact(
+                "d",
+                "Studio front desk",
+                "desk@example.com",
+            ).copy(name = ContactNameIO(family = "Front desk"))
+        assertEquals("Studio front desk", ContactNames.called(desk))
+        assertEquals(
+            "Volkov & Sons",
+            ContactNames.called(contact("v", "Volkov & Sons", organization = "Volkov & Sons")),
+        )
+        assertEquals("hello@shop.example", ContactNames.called(noName))
     }
 }

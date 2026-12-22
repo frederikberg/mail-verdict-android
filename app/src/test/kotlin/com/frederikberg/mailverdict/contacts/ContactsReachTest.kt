@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
@@ -15,6 +16,7 @@ import com.frederikberg.mailverdict.MainActivity
 import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
 import com.frederikberg.mailverdict.nav.contactsMailboxesEntry
+import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -57,10 +59,15 @@ class ContactsReachTest {
             compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("contacts"))
             compose.onNodeWithTag(MailboxesTags.entry("contacts")).performClick()
             waitFor(ContactsTags.LIST)
+            // The app as it runs, every control wired by the routes themselves.
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-app-list.png")
             compose.onNodeWithTag(ContactsTags.LIST).performScrollToKey(ContactFixtures.LENA)
             compose.onNodeWithTag(ContactsTags.row(ContactFixtures.LENA)).performClick()
             waitFor(PersonTags.PAGE)
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Lena Hofmann")).fetchSemanticsNodes().isNotEmpty() }
+            compose.waitForIdle()
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-app-person.png")
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitFor(ContactsTags.LIST)

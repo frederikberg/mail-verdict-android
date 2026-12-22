@@ -20,6 +20,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.kit.contacts.BulkOutcome
+import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactListItem
 import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.MailCorrespondents
@@ -35,7 +36,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
-/** The contacts list wired to the address book on the phone. */
+/**
+ * The contacts list wired to the address book on the phone. With a [group] it is that group's list, pushed
+ * from a person's page: it filters by the group without moving the main list's chip, and Back returns.
+ */
 @Composable
 fun ContactsRoute(
     graph: AppGraph,
@@ -44,10 +48,13 @@ fun ContactsRoute(
     onOpenAddress: (email: String, name: String) -> Unit,
     onNew: (email: String?, name: String?) -> Unit,
     onMail: (List<String>) -> Unit,
+    group: ContactFilter? = null,
+    onBack: () -> Unit = {},
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
-    val state by store.state.collectAsState()
+    val stored by store.state.collectAsState()
+    val state = if (group != null) stored.copy(filter = group) else stored
     val reachability by connection.reachability.collectAsState()
     var query by rememberSaveable { mutableStateOf("") }
 
@@ -56,10 +63,13 @@ fun ContactsRoute(
         value = withContext(Dispatchers.Default) { state.book.search(query) }
     }
     var fromMail by remember { mutableStateOf(emptyList<ContactSearchHitOut>()) }
+    // The text the mail last answered for: until it is the text typed, "nothing found" is not known yet.
+    var mailAnswered by remember { mutableStateOf("") }
     val book by rememberUpdatedState(state.book)
     LaunchedEffect(query) {
         if (query.isBlank()) {
             fromMail = emptyList()
+            mailAnswered = query
             return@LaunchedEffect
         }
         delay(MAIL_SEARCH_PAUSE_MS)
@@ -71,7 +81,9 @@ fun ContactsRoute(
             } catch (_: ApiError) {
                 emptyList()
             }
+        mailAnswered = query
     }
+    var refreshing by remember { mutableStateOf(false) }
 
     // Ids rather than contacts, so a selection survives a rotation and follows live changes.
     var selected by rememberSaveable { mutableStateOf<List<String>?>(null) }
@@ -87,6 +99,17 @@ fun ContactsRoute(
         selected = outcome.failed.map { it.first.id }.ifEmpty { null }
     }
 
+    val groupName =
+        when (group) {
+            is ContactFilter.Category -> group.name
+            is ContactFilter.GroupCard ->
+                state.book.groupCards
+                    .firstOrNull { it.id == group.id }
+                    ?.name
+                    .orEmpty()
+            else -> null
+        }
+
     // Back first ends a selection, then leaves the search, then the list.
     BackHandler(enabled = selected != null) { selected = null }
     BackHandler(enabled = selected == null && query.isNotEmpty()) { query = "" }
@@ -95,7 +118,7 @@ fun ContactsRoute(
         ContactsScreen(
             state = state,
             query = query,
-            results = ContactSearchResults(matches, fromMail),
+            results = ContactSearchResults(matches, fromMail, mailPending = mailAnswered != query),
             recent = state.recent,
             today = LocalDate.now(),
             offline = OfflineNotice.make(reachability, state.completeAtMs.takeIf { state.unreachable }),
@@ -106,7 +129,16 @@ fun ContactsRoute(
                     onOpenAddress = onOpenAddress,
                     onQuery = { query = it },
                     onFilter = store::setFilter,
-                    onRefresh = { store.refresh() },
+                    onRefresh = {
+                        scope.launch {
+                            refreshing = true
+                            try {
+                                store.refresh().join()
+                            } finally {
+                                refreshing = false
+                            }
+                        }
+                    },
                     onPlace = { filter, key, offset -> store.places[filter] = key to offset },
                     onNew = { onNew(null, null) },
                     onAddCorrespondent = { onNew(it.email, it.name) },
@@ -151,6 +183,8 @@ fun ContactsRoute(
                 ),
             selected = selected?.toSet(),
             snackbar = snackbar,
+            refreshing = refreshing,
+            group = groupName?.let { GroupList(it, onBack) },
         )
     }
 }

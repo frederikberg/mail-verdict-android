@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.fixtures
 
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
+import java.util.Base64
 
 /**
  * Canned address books, contacts and groups, invented people throughout. The three birthdays are counted
@@ -10,7 +11,9 @@ import java.time.format.DateTimeFormatter
  * `GET /contacts` answers the whole book in one page, narrowed only by the `addressbook_id` and `group`
  * parameters; `q` and `cursor` are not looked at. `GET /contacts/changes` answers that nothing changed.
  * Names are structured except Ivan Petrov's, which is stored the old way, as one string in the family
- * name. A photo is described but its bytes are not served, because the interceptor answers JSON only.
+ * name. The rows a list has to draw well are there too: a contact with a photo (an invented picture,
+ * served as its bytes), one with a name of about sixty characters, and one with no name, company or mail
+ * address, only a phone number.
  */
 object ContactFixtures {
     val BOOK = EventFixtures.id('a', 1)
@@ -21,6 +24,9 @@ object ContactFixtures {
     val BEN = contactId(3)
     val NO_NAME = contactId(12)
     val SHARED = contactId(13)
+    val WITH_PHOTO = contactId(14)
+    val LONG_NAME = contactId(15)
+    val PHONE_ONLY = contactId(16)
 
     private const val SYNC_TOKEN = "fixture-token"
 
@@ -38,7 +44,7 @@ object ContactFixtures {
 
     val books =
         listOf(
-            Book(BOOK, "Contacts", readOnly = false, count = 12),
+            Book(BOOK, "Contacts", readOnly = false, count = 15),
             Book(SHARED_BOOK, "Shared with the team", readOnly = true, count = 1),
         )
 
@@ -110,7 +116,6 @@ object ContactFixtures {
                 address = listOf("Lindenstraße 4", "52062", "Aachen", "", "Germany"),
                 birthday = dayFormat.format(today.plusDays(100).minusYears(34)),
                 groups = listOf("Family", "Climbing"),
-                photo = true,
                 notes = "Climbs on Saturdays.",
             ),
             Person(
@@ -167,6 +172,23 @@ object ContactFixtures {
                 organization = "Platform team",
                 book = books.last(),
             ),
+            Person(
+                14,
+                "Sofia Lindqvist",
+                listOf("sofia@lindqvist.example" to "work"),
+                organization = "Lindqvist Arkitekter",
+                phones = listOf("+46 8 555 0114" to "cell"),
+                groups = listOf("Work"),
+                photo = true,
+            ),
+            Person(
+                15,
+                "Maximiliane Charlotte Friederike von Hohenzollern-Sigmaringen",
+                listOf("maximiliane.hohenzollern-sigmaringen@denkmalpflege-rheinland.example" to "work"),
+                organization = "Stiftung für Denkmalpflege und Baukultur im Rheinland",
+                title = "Leiterin der Abteilung Restaurierung",
+            ),
+            Person(16, "", emptyList(), phones = listOf("+49 241 555 0199" to "cell")),
         )
     }
 
@@ -230,7 +252,17 @@ object ContactFixtures {
                 for ((email, _) in person.emails) put("GET /api/contacts/resolve?email=$email", person.json)
             }
             put("GET /api/contacts/resolve?email=$STRANGER", "null")
+            everyone.filter { it.photo }.forEach { put("GET /api/contacts/${it.id}/photo", photo) }
         }
+
+    /** The invented picture every contact with a photo shows, as the photo route answers it. */
+    private val photo: String by lazy {
+        val bytes =
+            checkNotNull(ContactFixtures::class.java.getResourceAsStream("/fixtures/contact-photo.png")) {
+                "contact-photo.png is not packaged"
+            }.use { it.readBytes() }
+        "data:image/png;base64," + Base64.getEncoder().encodeToString(bytes)
+    }
 
     private fun addressbook(book: Book) =
         """{"id":"${book.id}","dav_account_id":"${EventFixtures.SERVER}","dav_account_name":"Nextcloud",

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
@@ -56,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,11 +80,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -103,8 +109,10 @@ import com.frederikberg.mailverdict.ui.Avatar
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.NumberFormat
+import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
 
@@ -180,10 +188,20 @@ class SelectionCallbacks(
     val onDelete: () -> Unit,
 )
 
-/** A search's two parts: the contacts it found on the phone, and people from the mail who are in no address book. */
+/**
+ * A search's two parts: the contacts it found on the phone, and people from the mail who are in no address
+ * book. [mailPending] is true while the mail has not answered for the text as it is now.
+ */
 data class ContactSearchResults(
     val matches: List<ContactMatch> = emptyList(),
     val fromMail: List<ContactSearchHitOut> = emptyList(),
+    val mailPending: Boolean = false,
+)
+
+/** A list pushed for one group, from a person's page: the group's name in the bar and Back; no search or chips. */
+class GroupList(
+    val name: String,
+    val onBack: () -> Unit,
 )
 
 /** What a list row and a section heading measure, from the text styles and the font scale, so every row of a kind has one height. */
@@ -235,9 +253,14 @@ fun ContactsScreen(
     callbacks: ContactsCallbacks,
     selected: Set<String>? = null,
     snackbar: SnackbarHostState? = null,
+    /** A pull to refresh is under way. */
+    refreshing: Boolean = false,
+    group: GroupList? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
     val selecting = selected != null && callbacks.selection != null
+    // Counts climb while the first read runs; none is shown until it is the book's.
+    val counted = state.reading == null
     Scaffold(
         snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         bottomBar = {
@@ -248,17 +271,39 @@ fun ContactsScreen(
             if (selected != null && callbacks.selection != null) {
                 SelectionTopBar(selected.size, callbacks.selection)
             } else {
+                val size =
+                    if (group != null) {
+                        state.book.rows(state.filter).count { it is ContactListItem.Row }
+                    } else {
+                        state.book.size
+                    }
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.Bottom) {
-                            Text(stringResource(R.string.contacts_title))
-                            if (state.book.size > 0) {
+                            Text(
+                                group?.name ?: stringResource(R.string.contacts_title),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            if (size > 0 && counted) {
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    count(state.book.size),
+                                    count(size),
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
                                     modifier = Modifier.padding(bottom = 2.dp),
+                                )
+                            }
+                        }
+                    },
+                    navigationIcon = {
+                        group?.let {
+                            IconButton(onClick = it.onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.back),
                                 )
                             }
                         }
@@ -305,7 +350,8 @@ fun ContactsScreen(
             }
         },
         floatingActionButton = {
-            if (!selecting) {
+            // The empty book has its own Add button, and a group's list is reached to look, not to add.
+            if (!selecting && !state.isEmpty && group == null) {
                 callbacks.onNew?.let { onNew ->
                     FloatingActionButton(onClick = onNew, modifier = Modifier.testTag(ContactsTags.NEW)) {
                         Icon(
@@ -319,15 +365,27 @@ fun ContactsScreen(
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             Column(Modifier.fillMaxSize()) {
-                if (!selecting) {
+                if (!selecting && group == null) {
                     SearchField(query, callbacks.onQuery)
                     StatusLine(state, query, callbacks)
                 }
                 when {
-                    query.isNotBlank() && !selecting -> SearchResults(query, results, callbacks)
+                    query.isNotBlank() && !selecting && group == null ->
+                        SearchResults(query, results, state.filter, callbacks)
                     state.isEmpty -> EmptyBook(state, callbacks.onNew)
                     state.book.size == 0 -> FirstLoad(state)
-                    else -> BookList(state, if (selecting) emptyList() else recent, today, place, callbacks, selected)
+                    else ->
+                        BookList(
+                            state,
+                            if (selecting || group != null) emptyList() else recent,
+                            today,
+                            place,
+                            callbacks,
+                            selected,
+                            refreshing,
+                            chips = group == null,
+                            counted = counted,
+                        )
                 }
             }
             offline?.let {
@@ -351,7 +409,9 @@ private fun SearchField(
     TextField(
         value = query,
         onValueChange = onQuery,
-        placeholder = { Text(stringResource(R.string.contacts_search)) },
+        placeholder = {
+            Text(stringResource(R.string.contacts_search), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        },
         leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
         trailingIcon = {
             if (query.isNotEmpty()) {
@@ -378,7 +438,10 @@ private fun SearchField(
     )
 }
 
-/** "Fetching contacts, 400" while the book is read; a refresh that failed with the server's words and Retry. */
+/**
+ * "Fetching contacts, 400 of 1,180" while the book is read; a refresh that failed says which copy is shown
+ * and offers Retry.
+ */
 @Composable
 private fun StatusLine(
     state: ContactsState,
@@ -400,8 +463,13 @@ private fun StatusLine(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).testTag(ContactsTags.REFRESH_FAILED),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                val saved = state.completeAtMs?.let { savedAt(it) }
                 Text(
-                    stringResource(R.string.contacts_refresh_failed, error),
+                    if (saved != null) {
+                        stringResource(R.string.contacts_refresh_failed_saved, saved)
+                    } else {
+                        stringResource(R.string.contacts_refresh_failed)
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
@@ -427,6 +495,15 @@ private fun readingText(
     }
 
 private fun count(n: Int): String = NumberFormat.getIntegerInstance().format(n)
+
+/** When the shown copy was saved: its time today, its day and time before. */
+@Composable
+private fun savedAt(ms: Long): String {
+    val locale = LocalConfiguration.current.locales[0]
+    val at = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+    val pattern = if (at.toLocalDate() == LocalDate.now()) "HH:mm" else "d MMM, HH:mm"
+    return DateTimeFormatter.ofPattern(pattern, locale).format(at)
+}
 
 /** Nothing on the phone yet: the first read is under way, or the copy is still being opened. */
 @Composable
@@ -505,16 +582,25 @@ private fun EmptyBook(
 private fun Chips(
     chips: List<ContactChip>,
     selected: ContactFilter,
+    counted: Boolean,
     onFilter: (ContactFilter) -> Unit,
 ) {
     val all = stringResource(R.string.contacts_chip_all)
+    val countColor = MaterialTheme.colorScheme.onSurfaceVariant
     LazyRow(
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         items(chips, key = { it.filter.toString() }) { chip ->
-            val label = if (chip.filter == ContactFilter.All) all else "${chip.label} ${count(chip.count)}"
+            // The count in grey, so "Book club 7" does not read as a name.
+            val label =
+                buildAnnotatedString {
+                    append(if (chip.filter == ContactFilter.All) all else chip.label)
+                    if (counted && chip.filter != ContactFilter.All) {
+                        withStyle(SpanStyle(color = countColor)) { append(" " + count(chip.count)) }
+                    }
+                }
             val locked = stringResource(R.string.contacts_group_locked, chip.label)
             FilterChip(
                 selected = chip.filter == selected,
@@ -553,6 +639,7 @@ private fun rememberBookListState(
         if (index >= 0) LazyListState(index, place!!.second) else LazyListState()
     }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun BookList(
     state: ContactsState,
@@ -561,10 +648,13 @@ private fun BookList(
     place: Pair<String, Int>?,
     callbacks: ContactsCallbacks,
     selected: Set<String>?,
+    refreshing: Boolean,
+    chips: Boolean,
+    counted: Boolean,
 ) {
     val metrics = rememberContactRowMetrics()
     val rows = remember(state.book, state.filter) { state.book.rows(state.filter) }
-    val chips = remember(state.book) { state.book.chips() }
+    val chipList = remember(state.book) { state.book.chips() }
     val showRecent = recent.isNotEmpty() && state.filter == ContactFilter.All
     val keys = remember(rows, showRecent) { listOfNotNull(if (showRecent) RECENT_KEY else null) + rows.map { it.key } }
     val listState = rememberBookListState(state.filter, keys, place)
@@ -575,10 +665,10 @@ private fun BookList(
             .distinctUntilChanged()
             .collect { (index, offset) -> currentKeys.getOrNull(index)?.let { onPlace(state.filter, it, offset) } }
     }
-    if (chips.size > 1) {
-        Box(Modifier.padding(vertical = 4.dp)) { Chips(chips, state.filter, callbacks.onFilter) }
+    if (chips && chipList.size > 1) {
+        Box(Modifier.padding(vertical = 4.dp)) { Chips(chipList, state.filter, counted, callbacks.onFilter) }
     }
-    Box(Modifier.fillMaxSize()) {
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = callbacks.onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             state = listState,
             contentPadding = PaddingValues(bottom = 96.dp),
@@ -598,6 +688,7 @@ private fun BookList(
                             null,
                             null,
                             ContactBirthday.parse(item.contact.birthday)?.mark(today),
+                            today,
                             metrics,
                             onClick = {
                                 if (selected != null && selection != null) {
@@ -636,12 +727,18 @@ private fun BookList(
 
 private const val RECENT_KEY = "recent"
 
-/** The row's second line: the company, else the first mail address, else the first number. */
-private fun secondLine(contact: ContactResponse): String =
-    contact.organization?.takeIf { it.isNotBlank() }
-        ?: contact.emails.firstOrNull()?.email
-        ?: contact.phones.firstOrNull()?.number
-        ?: ""
+/**
+ * The row's second line: the company, else the first mail address, else the first number; never the one a
+ * contact without a name is already shown by.
+ */
+private fun secondLine(contact: ContactResponse): String {
+    val shown = ContactNames.shown(contact)
+    return listOfNotNull(
+        contact.organization?.takeIf { it.isNotBlank() },
+        contact.emails.firstOrNull()?.email,
+        contact.phones.firstOrNull()?.number,
+    ).firstOrNull { it != shown }.orEmpty()
+}
 
 @Composable
 private fun SectionHeader(
@@ -699,7 +796,6 @@ private fun SelectionBar(
     val chosen = state.book.contacts.filter { it.id in selected }
     val recipients = ContactSelection.recipients(chosen)
     var groups by remember { mutableStateOf(false) }
-    var naming by remember { mutableStateOf<String?>(null) }
     var asking by remember { mutableStateOf(false) }
     val any = chosen.isNotEmpty()
     BottomAppBar(modifier = Modifier.testTag(ContactsTags.SELECTION_BAR)) {
@@ -720,30 +816,7 @@ private fun SelectionBar(
                     drawable = R.drawable.ic_contact_group,
                     onClick = { groups = true },
                 )
-                DropdownMenu(expanded = groups, onDismissRequest = { groups = false }) {
-                    state.book
-                        .chips()
-                        .mapNotNull { (it.filter as? ContactFilter.Category)?.name }
-                        .forEach { name ->
-                            DropdownMenuItem(
-                                text = { Text(name) },
-                                onClick = {
-                                    groups = false
-                                    selection.onAddToGroup(name)
-                                },
-                                modifier = Modifier.testTag(ContactsTags.groupChoice(name)),
-                            )
-                        }
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.contact_form_new_group)) },
-                        leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
-                        onClick = {
-                            groups = false
-                            naming = ""
-                        },
-                        modifier = Modifier.testTag(ContactsTags.NEW_GROUP),
-                    )
-                }
+                GroupMenu(groups, state.book.categoryNames(), { groups = false }, selection.onAddToGroup)
             }
             BarAction(
                 stringResource(R.string.contacts_delete),
@@ -754,33 +827,6 @@ private fun SelectionBar(
                 onClick = { asking = true },
             )
         }
-    }
-    naming?.let { typed ->
-        AlertDialog(
-            onDismissRequest = { naming = null },
-            title = { Text(stringResource(R.string.contact_form_new_group)) },
-            text = {
-                TextField(
-                    value = typed,
-                    onValueChange = { naming = it },
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.contacts_new_group_name)) },
-                    modifier = Modifier.testTag(ContactsTags.NEW_GROUP_NAME),
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        naming = null
-                        typed.trim().takeIf { it.isNotEmpty() }?.let(selection.onAddToGroup)
-                    },
-                    enabled = typed.isNotBlank(),
-                ) { Text(stringResource(R.string.contacts_add)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { naming = null }) { Text(stringResource(R.string.contacts_delete_cancel)) }
-            },
-        )
     }
     if (asking) {
         val question = ContactSelection.deleteQuestion(chosen)
@@ -799,6 +845,65 @@ private fun SelectionBar(
             },
             dismissButton = {
                 TextButton(onClick = { asking = false }) { Text(stringResource(R.string.contacts_delete_cancel)) }
+            },
+        )
+    }
+}
+
+/** The book's groups to pick one from, and New group, which asks for a name; the pick goes to [onPick]. */
+@Composable
+internal fun GroupMenu(
+    expanded: Boolean,
+    groups: List<String>,
+    onDismiss: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    var naming by remember { mutableStateOf<String?>(null) }
+    DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        groups.forEach { name ->
+            DropdownMenuItem(
+                text = { Text(name) },
+                onClick = {
+                    onDismiss()
+                    onPick(name)
+                },
+                modifier = Modifier.testTag(ContactsTags.groupChoice(name)),
+            )
+        }
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.contact_form_new_group)) },
+            leadingIcon = { Icon(Icons.Default.Add, contentDescription = null) },
+            onClick = {
+                onDismiss()
+                naming = ""
+            },
+            modifier = Modifier.testTag(ContactsTags.NEW_GROUP),
+        )
+    }
+    naming?.let { typed ->
+        AlertDialog(
+            onDismissRequest = { naming = null },
+            title = { Text(stringResource(R.string.contact_form_new_group)) },
+            text = {
+                TextField(
+                    value = typed,
+                    onValueChange = { naming = it },
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.contacts_new_group_name)) },
+                    modifier = Modifier.testTag(ContactsTags.NEW_GROUP_NAME),
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        naming = null
+                        typed.trim().takeIf { it.isNotEmpty() }?.let(onPick)
+                    },
+                    enabled = typed.isNotBlank(),
+                ) { Text(stringResource(R.string.contacts_add)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { naming = null }) { Text(stringResource(R.string.contacts_delete_cancel)) }
             },
         )
     }
@@ -838,6 +943,8 @@ private fun ContactRow(
     secondIcon: FieldIcon?,
     nameHighlight: IntRange?,
     birthday: BirthdayMark?,
+    /** The day a [BirthdayMark.Soon] is counted from; null where a row carries no birthday. */
+    today: LocalDate?,
     metrics: ContactRowMetrics,
     onClick: () -> Unit,
     /** Null outside selection; whether the row is selected during it. */
@@ -862,12 +969,7 @@ private fun ContactRow(
                 modifier = Modifier.padding(end = 8.dp).testTag(ContactsTags.check(contact.id)),
             )
         }
-        Avatar(
-            identity = contact.avatarIdentity,
-            displayName = name,
-            photo = contact.photoSource,
-            size = AVATAR,
-        )
+        ContactAvatar(contact, AVATAR)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -895,12 +997,17 @@ private fun ContactRow(
                     PillTone.Today,
                     Modifier.padding(start = 8.dp),
                 )
-            is BirthdayMark.Soon ->
-                BirthdayPill(
-                    birthday.day.dayOfWeek.getDisplayName(DateTextStyle.SHORT, LocalConfiguration.current.locales[0]),
-                    PillTone.Soon,
-                    Modifier.padding(start = 8.dp),
-                )
+            is BirthdayMark.Soon -> {
+                val locale = LocalConfiguration.current.locales[0]
+                // A week ahead falls on today's weekday, which would read as today: that one names its date.
+                val text =
+                    if (birthday.day.dayOfWeek == today?.dayOfWeek) {
+                        DateTimeFormatter.ofPattern("d MMM", locale).format(birthday.day)
+                    } else {
+                        birthday.day.dayOfWeek.getDisplayName(DateTextStyle.SHORT, locale)
+                    }
+                BirthdayPill(text, PillTone.Soon, Modifier.padding(start = 8.dp))
+            }
             null -> Unit
         }
     }
@@ -929,6 +1036,16 @@ private fun FieldIconView(icon: FieldIcon) {
     }
 }
 
+/** Where the first word of [query] is in [text], whatever its case; null when it is not there. */
+private fun wordIn(
+    text: String,
+    query: String,
+): IntRange? {
+    val word = query.trim().substringBefore(' ')
+    val at = if (word.isEmpty()) -1 else text.indexOf(word, ignoreCase = true)
+    return if (at >= 0) at until at + word.length else null
+}
+
 private fun iconOf(field: MatchField): FieldIcon? =
     when (field) {
         MatchField.Name -> null
@@ -946,14 +1063,20 @@ private fun iconOf(field: MatchField): FieldIcon? =
 private fun SearchResults(
     query: String,
     results: ContactSearchResults,
+    filter: ContactFilter,
     callbacks: ContactsCallbacks,
 ) {
     val metrics = rememberContactRowMetrics()
     // A different query is a different list, which starts at its top.
     val listState = remember(query) { LazyListState() }
     if (results.matches.isEmpty() && results.fromMail.isEmpty()) {
+        // While the mail has not answered, "nothing found" would be replaced a moment later.
         Text(
-            stringResource(R.string.contacts_search_none, query.trim()),
+            if (results.mailPending) {
+                stringResource(R.string.contacts_search_looking)
+            } else {
+                stringResource(R.string.contacts_search_none, query.trim())
+            },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(24.dp).testTag(ContactsTags.NO_MATCH),
@@ -967,20 +1090,27 @@ private fun SearchResults(
     ) {
         if (results.matches.isNotEmpty()) {
             item(key = "matches") {
-                ResultsHeader(stringResource(R.string.contacts_search_contacts, results.matches.size), metrics)
+                // A search looks through the whole book whatever chip was chosen; the heading says so.
+                val heading =
+                    if (filter == ContactFilter.All) R.string.contacts_search_contacts else R.string.contacts_search_all
+                ResultsHeader(stringResource(heading, results.matches.size), metrics)
             }
             items(results.matches, key = { it.contact.id }) { match ->
+                val usual = secondLine(match.contact)
                 val second =
                     if (match.field == MatchField.Name) {
-                        AnnotatedString(secondLine(match.contact))
+                        highlighted(usual, wordIn(usual, query))
                     } else {
                         highlighted(match.text, match.highlight)
                     }
+                // A symbol only says why a row is here when its second line is not the one the row always shows.
+                val icon = if (match.field == MatchField.Name || match.text == usual) null else iconOf(match.field)
                 ContactRow(
                     match.contact,
                     second,
-                    iconOf(match.field),
+                    icon,
                     match.nameHighlight,
+                    null,
                     null,
                     metrics,
                     onClick = { callbacks.onOpen(match.contact) },
@@ -998,6 +1128,7 @@ private fun SearchResults(
     }
 }
 
+/** A heading of the results; it wraps rather than cutting off its count, since a new query is a new list. */
 @Composable
 private fun ResultsHeader(
     text: String,
@@ -1006,14 +1137,14 @@ private fun ResultsHeader(
     Box(
         Modifier
             .fillMaxWidth()
-            .height(metrics.headerHeight)
-            .padding(start = 24.dp, top = ContactRowMetrics.HEADER_TOP, bottom = ContactRowMetrics.HEADER_BOTTOM),
+            .heightIn(min = metrics.headerHeight)
+            .padding(start = 24.dp, end = 16.dp)
+            .padding(top = ContactRowMetrics.HEADER_TOP, bottom = ContactRowMetrics.HEADER_BOTTOM),
     ) {
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
         )
     }
 }
@@ -1041,7 +1172,7 @@ private fun CorrespondentRow(
             .testTag(ContactsTags.correspondent(hit.email)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Avatar(identity = hit.email, displayName = name, photo = null, size = AVATAR)
+        Avatar(identity = hit.email, displayName = ContactNames.withoutTitles(name), photo = null, size = AVATAR)
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
             Text(
@@ -1051,8 +1182,9 @@ private fun CorrespondentRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.height(metrics.nameLine),
             )
+            // The date is what the row adds; the address is on the page a tap opens.
             Text(
-                listOfNotNull(hit.email, lastMail).joinToString(" · "),
+                lastMail ?: hit.email.takeIf { hit.name.isNotBlank() }.orEmpty(),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -1107,7 +1239,7 @@ private fun RecentRow(
                     Modifier.width(56.dp).clickable { onOpen(contact) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Avatar(contact.avatarIdentity, name, contact.photoSource, size = 52.dp)
+                    ContactAvatar(contact, 52.dp)
                     Text(
                         name.substringBefore(' '),
                         style = MaterialTheme.typography.labelMedium,

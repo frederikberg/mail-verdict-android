@@ -55,6 +55,9 @@ object ContactLabels {
 
     fun address(label: String?): String = label?.lowercase()?.takeIf { it.isNotEmpty() } ?: "address"
 
+    /** Whether a number of this type can take a text message: not a fax or a pager. */
+    fun takesMessages(type: String?): Boolean = type.orEmpty().lowercase().let { "fax" !in it && "pager" !in it }
+
     /** The short menu a phone's label is picked from: the word shown and the label the card stores. */
     val phoneChoices = listOf("mobile" to "cell", "home" to "home", "work" to "work", "other" to "other")
 

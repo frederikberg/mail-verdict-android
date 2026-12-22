@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="contacts_title">Contacts</string>
-    <string name="contacts_search">Search contacts</string>
+    <string name="contacts_search">Name, mail, phone, notes</string>
     <string name="contacts_search_clear">Clear search</string>
     <string name="contacts_more">More</string>
     <string name="contacts_refresh">Refresh</string>
@@ -12,15 +12,18 @@
     <string name="contacts_group_locked">%1$s, cannot be changed here</string>
     <string name="contacts_recent">Recently in your mail</string>
     <string name="contacts_fetching_start">Fetching contacts</string>
-    <string name="contacts_fetching">Fetching contacts, %1$s</string>
+    <string name="contacts_fetching">Fetching contacts… %1$s so far</string>
     <string name="contacts_fetching_of">Fetching contacts, %1$s of %2$s</string>
-    <string name="contacts_refresh_failed">Could not refresh: %1$s</string>
+    <string name="contacts_refresh_failed">Could not refresh.</string>
+    <string name="contacts_refresh_failed_saved">Could not refresh. Showing the list from %1$s.</string>
     <string name="contacts_retry">Retry</string>
     <string name="contacts_empty_title">No contacts yet</string>
     <string name="contacts_empty_one">Your address book “%1$s” on %2$s is empty. Add someone here, or use Add on a person found by the search, which also looks through your mail.</string>
     <string name="contacts_empty_many">Your address books are empty. Add someone here, or use Add on a person found by the search, which also looks through your mail.</string>
     <string name="contacts_empty_add">Add a contact</string>
     <string name="contacts_search_contacts">Contacts · %1$d</string>
+    <string name="contacts_search_all">All contacts · %1$d</string>
+    <string name="contacts_search_looking">Looking through your mail…</string>
     <string name="contacts_search_mail">From your mail, not in Contacts · %1$d</string>
     <string name="contacts_search_none">No contact holds “%1$s”.</string>
     <string name="contacts_add">Add</string>
@@ -36,6 +39,9 @@
     <string name="person_share">Share as text</string>
     <string name="person_copy_address">Copy address</string>
     <string name="person_copied">Copied</string>
+    <string name="person_copy">Copy</string>
+    <string name="person_added_to_group">Added to %1$s</string>
+    <string name="person_copy_to_another_book">Copy to another address book</string>
     <string name="person_not_a_contact">Not in your contacts</string>
     <string name="person_add_to_contacts">Add to contacts</string>
     <string name="person_add_to_a_contact">Add to a contact…</string>

@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.contacts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,6 +54,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,11 +62,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -103,6 +109,9 @@ object PersonTags {
     const val NEW_EVENT = "person-new-event"
     const val BIRTHDAY = "person-birthday"
     const val DELETE = "person-delete"
+    const val ADD_TO_GROUP = "person-add-to-group"
+    const val COPY_TO_ANOTHER_BOOK = "person-copy-to-another-book"
+    const val NOTES = "person-notes"
 
     fun action(name: String) = "person-action:$name"
 
@@ -153,6 +162,11 @@ class PersonCallbacks(
     val onNewEvent: (() -> Unit)? = null,
     /** Deletes a contact, asking first; offered only for one the person may change. */
     val onDelete: (() -> Unit)? = null,
+    /** Puts the contact in a group: one of [groups], or a new one named in place. */
+    val onAddToGroup: ((String) -> Unit)? = null,
+    val groups: List<String> = emptyList(),
+    /** Opens the form on a copy of the contact, for another address book than its own. */
+    val onCopyToAnotherBook: (() -> Unit)? = null,
 )
 
 /**
@@ -174,6 +188,8 @@ fun PersonScreen(
     val contact = (person as? Person.Contact)?.contact
     val readOnly = contact?.readOnly == true
     var menu by remember { mutableStateOf(false) }
+    var groupMenu by remember { mutableStateOf(false) }
+    val changeable = contact != null && !readOnly && !deleted
     val shareText = remember(person) { shareText(person) }
     Scaffold(
         topBar = {
@@ -207,8 +223,29 @@ fun PersonScreen(
                                         },
                                         modifier = Modifier.testTag(PersonTags.SHARE),
                                     )
+                                    if (changeable && callbacks.onAddToGroup != null) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.contacts_add_to_group)) },
+                                            onClick = {
+                                                menu = false
+                                                groupMenu = true
+                                            },
+                                            modifier = Modifier.testTag(PersonTags.ADD_TO_GROUP),
+                                        )
+                                    }
+                                    val copy = callbacks.onCopyToAnotherBook
+                                    if (copy != null && !readOnly && !deleted) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.person_copy_to_another_book)) },
+                                            onClick = {
+                                                menu = false
+                                                copy()
+                                            },
+                                            modifier = Modifier.testTag(PersonTags.COPY_TO_ANOTHER_BOOK),
+                                        )
+                                    }
                                     val delete = callbacks.onDelete
-                                    if (delete != null && !readOnly && !deleted) {
+                                    if (delete != null && changeable) {
                                         DropdownMenuItem(
                                             text = {
                                                 Text(
@@ -234,6 +271,9 @@ fun PersonScreen(
                                         modifier = Modifier.testTag(PersonTags.COPY_ADDRESS),
                                     )
                             }
+                        }
+                        callbacks.onAddToGroup?.let { add ->
+                            GroupMenu(groupMenu, callbacks.groups, { groupMenu = false }, add)
                         }
                     }
                 },
@@ -304,15 +344,12 @@ fun PersonScreen(
 /** "Lena" for Lena Hofmann; a contact without a name, or an address, is called by what is shown. */
 private fun calledName(person: Person): String =
     when (person) {
-        is Person.Contact ->
-            ContactNames.shown(person.contact).let {
-                if (ContactNames.hasName(person.contact)) it.substringBefore(' ') else it
-            }
+        is Person.Contact -> ContactNames.called(person.contact)
         is Person.Address ->
             person.name
                 ?.trim()
                 ?.takeIf { it.isNotEmpty() }
-                ?.substringBefore(' ') ?: person.email
+                ?.let { ContactNames.withoutTitles(it).substringBefore(' ') } ?: person.email
     }
 
 /** The contact as plain text: name, role, then each number, address, postal address and website on its own line. */
@@ -376,18 +413,16 @@ private fun ReadOnlyBanner(addressbook: String) {
 
 @Composable
 private fun Header(person: Person) {
-    val (name, identity, photo) =
+    val name =
         when (person) {
-            is Person.Contact ->
-                Triple(
-                    ContactNames.shown(person.contact),
-                    person.contact.avatarIdentity,
-                    person.contact.photoSource,
-                )
-            is Person.Address -> Triple(person.name?.takeIf { it.isNotBlank() } ?: person.email, person.email, null)
+            is Person.Contact -> ContactNames.shown(person.contact)
+            is Person.Address -> person.name?.takeIf { it.isNotBlank() } ?: person.email
         }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Avatar(identity, name, photo, size = 96.dp)
+        when (person) {
+            is Person.Contact -> ContactAvatar(person.contact, HEADER_AVATAR)
+            is Person.Address -> Avatar(person.email, ContactNames.withoutTitles(name), null, size = HEADER_AVATAR)
+        }
         Spacer(Modifier.height(12.dp))
         Text(
             name,
@@ -425,40 +460,59 @@ private fun ActionButtons(
     actions: PersonActions,
     callbacks: PersonCallbacks,
 ) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val each = Modifier.weight(1f)
+    val mail: @Composable (Modifier) -> Unit = {
         ActionButton(
             "mail",
             actions.mail,
             callbacks.onMail,
             stringResource(R.string.person_mail),
             rememberVectorPainter(Icons.Outlined.Email),
-            each,
+            it,
         )
+    }
+    val call: @Composable (Modifier) -> Unit = {
         ActionButton(
             "call",
             actions.call,
             callbacks.onCall,
             stringResource(R.string.person_call),
             rememberVectorPainter(Icons.Outlined.Call),
-            each,
+            it,
         )
+    }
+    val message: @Composable (Modifier) -> Unit = {
         ActionButton(
             "message",
             actions.message,
             callbacks.onMessage,
             stringResource(R.string.person_message),
             painterResource(R.drawable.ic_contact_message),
-            each,
+            it,
         )
+    }
+    val directions: @Composable (Modifier) -> Unit = {
         ActionButton(
             "directions",
             actions.directions,
             callbacks.onDirections,
             stringResource(R.string.person_directions),
             painterResource(R.drawable.ic_contact_directions),
-            each,
+            it,
         )
+    }
+    // Four in a row; two rows of two at the largest text, so every word fits.
+    val rows =
+        if (largeText()) {
+            listOf(listOf(mail, call), listOf(message, directions))
+        } else {
+            listOf(listOf(mail, call, message, directions))
+        }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { button -> button(Modifier.weight(1f)) }
+            }
+        }
     }
 }
 
@@ -484,7 +538,7 @@ private fun ActionButton(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(76.dp)
+                    .heightIn(min = 76.dp)
                     .clip(RoundedCornerShape(20.dp))
                     .combinedClickable(
                         enabled = enabled,
@@ -499,7 +553,14 @@ private fun ActionButton(
             ) {
                 Icon(icon, contentDescription = null, Modifier.size(24.dp))
                 Spacer(Modifier.height(6.dp))
-                Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
         }
         DropdownMenu(expanded = choosing, onDismissRequest = { choosing = false }) {
@@ -518,30 +579,45 @@ private fun ActionButton(
 }
 
 private const val DISABLED_ALPHA = 0.38f
+private val HEADER_AVATAR = 96.dp
 
 @Composable
 private fun AddButtons(callbacks: PersonCallbacks) {
     if (callbacks.onAddToContacts == null && callbacks.onAddToAContact == null) return
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    val add: @Composable (Modifier) -> Unit = { modifier ->
         callbacks.onAddToContacts?.let {
             Button(
                 onClick = it,
                 contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.weight(1f).height(52.dp).testTag(PersonTags.ADD_TO_CONTACTS),
+                modifier = modifier.heightIn(min = 52.dp).testTag(PersonTags.ADD_TO_CONTACTS),
             ) {
                 Icon(painterResource(R.drawable.ic_contact_add), contentDescription = null, Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(stringResource(R.string.person_add_to_contacts), maxLines = 1)
+                Text(stringResource(R.string.person_add_to_contacts), textAlign = TextAlign.Center)
             }
         }
+    }
+    val addTo: @Composable (Modifier) -> Unit = { modifier ->
         callbacks.onAddToAContact?.let {
             FilledTonalButton(
                 onClick = it,
                 contentPadding = PaddingValues(horizontal = 12.dp),
-                modifier = Modifier.weight(1f).height(52.dp).testTag(PersonTags.ADD_TO_A_CONTACT),
+                modifier = modifier.heightIn(min = 52.dp).testTag(PersonTags.ADD_TO_A_CONTACT),
             ) {
-                Text(stringResource(R.string.person_add_to_a_contact), maxLines = 1)
+                Text(stringResource(R.string.person_add_to_a_contact), textAlign = TextAlign.Center)
             }
+        }
+    }
+    // Side by side; one above the other at the largest text, where two would not fit their words.
+    if (largeText()) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            add(Modifier.fillMaxWidth())
+            addTo(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            add(Modifier.weight(1f))
+            addTo(Modifier.weight(1f))
         }
     }
 }
@@ -580,7 +656,31 @@ private fun LineCard(
     }
 }
 
+/**
+ * A tap does what [onTap] says and a long press copies; without [onTap] a tap does nothing and shows nothing,
+ * so nothing ripples that then stays as it was.
+ */
 @OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun Modifier.tapOrCopy(
+    onTap: (() -> Unit)?,
+    onCopy: () -> Unit,
+): Modifier {
+    val label = stringResource(R.string.person_copy)
+    val copy by rememberUpdatedState(onCopy)
+    return if (onTap != null) {
+        combinedClickable(onClick = onTap, onLongClick = onCopy, onLongClickLabel = label)
+    } else {
+        pointerInput(Unit) { detectTapGestures(onLongPress = { copy() }) }
+            .semantics {
+                onLongClick(label) {
+                    copy()
+                    true
+                }
+            }
+    }
+}
+
 @Composable
 private fun LineRow(
     icon: Painter?,
@@ -590,7 +690,7 @@ private fun LineRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .combinedClickable(onClick = { line.onTap?.invoke() }, onLongClick = { onCopy(line.value) })
+            .tapOrCopy(line.onTap) { onCopy(line.value) }
             .padding(horizontal = 16.dp, vertical = 12.dp)
             .testTag(PersonTags.line(line.value)),
         verticalAlignment = Alignment.CenterVertically,
@@ -631,7 +731,8 @@ private fun ContactLines(
                 ContactLabels.phone(it.type),
                 it.number,
                 onTap = { callbacks.onCall(it.number) },
-                trailing = message to { callbacks.onMessage(it.number) },
+                trailing =
+                    if (ContactLabels.takesMessages(it.type)) message to { callbacks.onMessage(it.number) } else null,
                 trailingLabel = stringResource(R.string.person_message_number, it.number),
             )
         },
@@ -671,8 +772,9 @@ private fun ContactLines(
             Box(
                 Modifier
                     .fillMaxWidth()
-                    .combinedClickable(onClick = {}, onLongClick = { callbacks.onCopy(notes) })
-                    .padding(16.dp),
+                    .tapOrCopy(null) { callbacks.onCopy(notes) }
+                    .padding(16.dp)
+                    .testTag(PersonTags.NOTES),
             ) { Text(notes, style = MaterialTheme.typography.bodyLarge) }
         }
     }
@@ -706,7 +808,6 @@ private fun ContactLines(
     }
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BirthdayCard(
     raw: String,
@@ -739,7 +840,7 @@ private fun BirthdayCard(
         Row(
             Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = {}, onLongClick = { callbacks.onCopy(date.ifEmpty { raw }) })
+                .tapOrCopy(null) { callbacks.onCopy(date.ifEmpty { raw }) }
                 .padding(horizontal = 16.dp, vertical = 12.dp)
                 .testTag(PersonTags.BIRTHDAY),
             verticalAlignment = Alignment.CenterVertically,
@@ -793,10 +894,10 @@ private fun MailSection(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(Modifier.weight(1f)) {
+                    // Regular weight: in the mail list bold means unread, which these rows do not say.
                     Text(
                         message.subject?.trim().orEmpty(),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        style = MaterialTheme.typography.bodyLarge,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )

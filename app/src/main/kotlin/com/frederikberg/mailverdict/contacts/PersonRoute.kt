@@ -72,6 +72,7 @@ fun PersonRoute(
     onAddToContacts: (email: String, name: String?) -> Unit,
     onAddToAContact: (email: String, name: String?) -> Unit,
     onCopyToMyBook: (contactId: String) -> Unit,
+    onCopyToAnotherBook: (contactId: String) -> Unit,
     onDeleted: () -> Unit,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
@@ -138,6 +139,7 @@ fun PersonRoute(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copied = stringResource(R.string.person_copied)
+    val readOnlyReason = stringResource(R.string.contacts_group_read_only)
     var deleting by remember { mutableStateOf(false) }
     if (person == null) {
         Unknown(missing = contactId != null && asked is Lookup.Answered, onBack = onBack)
@@ -182,6 +184,28 @@ fun PersonRoute(
                             ?.takeIf { it.contact.readOnly && state.book.addressbooks.any { b -> !b.readOnly } }
                             ?.let { { onCopyToMyBook(it.contact.id) } },
                     onDelete = (person as? Person.Contact)?.let { { deleting = true } },
+                    onAddToGroup =
+                        (person as? Person.Contact)?.let { shown ->
+                            { group: String ->
+                                scope.launch {
+                                    val outcome =
+                                        ContactSelection.addToGroup(store, listOf(shown.contact), group, readOnlyReason)
+                                    snackbar.showSnackbar(
+                                        if (outcome.failed.isEmpty()) {
+                                            resources.getString(R.string.person_added_to_group, group.trim())
+                                        } else {
+                                            ContactSelection.groupOutcome(group, outcome)
+                                        },
+                                    )
+                                }
+                            }
+                        },
+                    groups = state.book.categoryNames(),
+                    onCopyToAnotherBook =
+                        (person as? Person.Contact)
+                            ?.takeIf { shown ->
+                                state.book.addressbooks.any { !it.readOnly && it.id != shown.contact.addressbookId }
+                            }?.let { { onCopyToAnotherBook(it.contact.id) } },
                 ),
         )
     }

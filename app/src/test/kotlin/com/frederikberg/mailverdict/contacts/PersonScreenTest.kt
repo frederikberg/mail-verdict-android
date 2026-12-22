@@ -36,7 +36,10 @@ class PersonScreenTest {
 
     private val events = mutableListOf<String>()
 
-    /** Every action wired, as the design draws the page; the app leaves out the ones not built yet. */
+    /**
+     * The actions `PersonRoute` wires, and only those, so a picture shows the page a person meets: opening one
+     * of the mails, "All mail with" and "New event with" are not built yet and stay left out or greyed.
+     */
     private val callbacks =
         PersonCallbacks(
             onBack = { events += "back" },
@@ -52,7 +55,9 @@ class PersonScreenTest {
             onAddToContacts = { events += "add" },
             onAddToAContact = { events += "add-to" },
             onCopyToMyBook = { events += "copy-to-book" },
-            onAllMail = { events += "all-mail" },
+            onDelete = { events += "delete" },
+            onAddToGroup = { events += "add-to-group:$it" },
+            groups = listOf("Book club", "Climbing", "Family", "Work"),
         )
 
     private fun show(
@@ -102,9 +107,37 @@ class PersonScreenTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3-scrolled.png")
 
         compose.onNodeWithTag(PersonTags.NEW_EVENT).performScrollTo().assertHasNoClickAction()
+        compose.onNodeWithTag(PersonTags.ALL_MAIL).assertHasNoClickAction()
         compose.onNodeWithText("In address book “Contacts” on Nextcloud").assertExists()
         compose.onNodeWithTag(PersonTags.group("Climbing")).performScrollTo().performClick()
         assertEquals(listOf("group:${ContactFilter.Category("Climbing")}"), events)
+    }
+
+    /** Notes and the birthday have nothing a tap could do: a tap shows nothing, a long press copies. */
+    @Test
+    fun aCardWithoutATapActionTakesNoTap() {
+        show(lena)
+        compose.onNodeWithTag(PersonTags.NOTES).performScrollTo().assertHasNoClickAction()
+        compose.onNodeWithTag(PersonTags.BIRTHDAY).assertHasNoClickAction()
+        compose.onNodeWithTag(PersonTags.NOTES).performTouchInput { longClick() }
+        assertEquals(listOf("copy:${ContactsTestData.lena.notes}"), events)
+    }
+
+    @Test
+    fun theMenuPutsTheContactInAGroup() {
+        show(lena)
+        compose.onNodeWithTag(PersonTags.MORE).performClick()
+        compose.onNodeWithTag(PersonTags.ADD_TO_GROUP).performClick()
+        compose.onNodeWithTag(ContactsTags.groupChoice("Family")).performClick()
+        assertEquals(listOf("add-to-group:Family"), events)
+    }
+
+    /** A fax number is called, never messaged. */
+    @Test
+    fun aFaxHasNoMessageBubble() {
+        show(Person.Contact(ContactsTestData.maximiliane))
+        compose.onNodeWithTag(PersonTags.message("+49 228 555 0115")).assertExists()
+        compose.onNodeWithTag(PersonTags.message("+49 228 555 0116")).assertDoesNotExist()
     }
 
     @Test

@@ -25,6 +25,31 @@ object ContactNames {
     fun hasName(contact: ContactResponse): Boolean = contact.summary.isNotBlank()
 
     /**
+     * What "Mail with Lena" calls the contact: a person by their first name, "Dr. Petra Weber" by "Petra". A
+     * contact named by its company or by an address, or whose name in parts has no first name, keeps the
+     * whole name shown.
+     */
+    fun called(contact: ContactResponse): String {
+        val shown = shown(contact)
+        if (!hasName(contact) || shown.equals(contact.organization?.trim(), ignoreCase = true)) return shown
+        val name = contact.name
+        // A name stored as one string in the family part is read word by word, as a server without parts sends it.
+        if (name != null && name.family.trim() != contact.summary.trim()) return name.given.trim().ifEmpty { shown }
+        return withoutTitles(shown).substringBefore(' ')
+    }
+
+    /**
+     * [name] without the titles in front of it ("Dr.", "Prof.", "Mr."), which an avatar's initials and a first
+     * name leave out: "Petra Weber" for "Dr. Petra Weber".
+     */
+    fun withoutTitles(name: String): String {
+        val words = name.trim().split(' ').filter { it.isNotEmpty() }
+        return words.dropWhile { it.lowercase().trimEnd('.') in TITLES }.ifEmpty { words }.joinToString(" ")
+    }
+
+    private val TITLES = setOf("dr", "prof", "mr", "mrs", "ms")
+
+    /**
      * The letter heading the contact's section: the first letter of the shown name without its accent
      * (Élodie under E), upper-cased. A contact without a name, or whose name starts with a digit or a
      * sign, goes under [OTHER_SECTION].

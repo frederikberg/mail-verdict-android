@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -116,6 +118,20 @@ class ContactEditorScreenTest {
         compose.onNodeWithText("Hofmann").assertIsDisplayed()
         compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-1.png")
+    }
+
+    /** Apple's cards keep an unknown year as 1604: the form shows the day without a year, and a change writes none. */
+    @Test
+    fun aBirthdayStoredInTheYear1604HasNoYear() {
+        val form = show(view(form = ContactForm.of(lena).copy(birthday = "1604-03-12")))
+
+        compose.onNodeWithTag(ContactEditorTags.BIRTHDAY).performScrollTo().assertTextEquals("12 March")
+        compose.onNodeWithTag(ContactEditorTags.BIRTHDAY).performClick()
+        compose.onNodeWithTag(ContactEditorTags.YEAR_UNKNOWN).assertIsOn()
+        compose.onNodeWithTag("contact-form-birthday-day").performScrollTo().performClick()
+        compose.onNodeWithText("3").performClick()
+
+        assertEquals("--03-03", form().birthday)
     }
 
     @OptIn(ExperimentalRoborazziApi::class)
