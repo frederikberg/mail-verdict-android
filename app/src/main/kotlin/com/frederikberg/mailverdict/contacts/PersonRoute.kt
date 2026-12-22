@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -17,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,7 @@ import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.kit.api.getContact
 import com.frederikberg.mailverdict.kit.api.resolveContact
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
+import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.kit.contacts.PersonMailLookup
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -64,6 +68,11 @@ fun PersonRoute(
     onBack: () -> Unit,
     onMail: (String) -> Unit,
     onGroup: (ContactFilter) -> Unit,
+    onEdit: (contactId: String) -> Unit,
+    onAddToContacts: (email: String, name: String?) -> Unit,
+    onAddToAContact: (email: String, name: String?) -> Unit,
+    onCopyToMyBook: (contactId: String) -> Unit,
+    onDeleted: () -> Unit,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -125,9 +134,11 @@ fun PersonRoute(
     }
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val copied = stringResource(R.string.person_copied)
+    var deleting by remember { mutableStateOf(false) }
     if (person == null) {
         Unknown(missing = contactId != null && asked is Lookup.Answered, onBack = onBack)
         return
@@ -163,7 +174,45 @@ fun PersonRoute(
                         hand(context, Intent.createChooser(send, null))
                     },
                     onGroup = onGroup,
+                    onEdit = (person as? Person.Contact)?.let { { onEdit(it.contact.id) } },
+                    onAddToContacts = (person as? Person.Address)?.let { { onAddToContacts(it.email, it.name) } },
+                    onAddToAContact = (person as? Person.Address)?.let { { onAddToAContact(it.email, it.name) } },
+                    onCopyToMyBook =
+                        (person as? Person.Contact)
+                            ?.takeIf { it.contact.readOnly && state.book.addressbooks.any { b -> !b.readOnly } }
+                            ?.let { { onCopyToMyBook(it.contact.id) } },
+                    onDelete = (person as? Person.Contact)?.let { { deleting = true } },
                 ),
+        )
+    }
+    val doomed = (person as? Person.Contact)?.contact
+    if (deleting && doomed != null) {
+        val question = ContactSelection.deleteQuestion(listOf(doomed))
+        AlertDialog(
+            onDismissRequest = { deleting = false },
+            title = { Text(question.title) },
+            text = { Text(question.text) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleting = false
+                        scope.launch {
+                            try {
+                                store.delete(doomed.id)
+                                onDeleted()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: ApiError) {
+                                snackbar.showSnackbar(resources.getString(R.string.person_delete_failed, e.userMessage))
+                            }
+                        }
+                    },
+                    modifier = Modifier.testTag(PersonTags.DELETE + "-confirm"),
+                ) { Text(stringResource(R.string.contacts_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleting = false }) { Text(stringResource(R.string.contacts_delete_cancel)) }
+            },
         )
     }
 }

@@ -1,0 +1,241 @@
+package com.frederikberg.mailverdict.contacts
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import com.frederikberg.mailverdict.contract.ContactNameIO
+import com.frederikberg.mailverdict.kit.contacts.ContactForm
+import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+class ContactEditorScreenTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val events = mutableListOf<String>()
+    private val zone = ZoneOffset.UTC
+
+    /** Lena as she is stored, with her name in parts and her address in its five fields. */
+    private val lena =
+        ContactsTestData.lena.copy(
+            name = ContactNameIO(given = "Lena", family = "Hofmann"),
+            addresses =
+                listOf(
+                    com.frederikberg.mailverdict.contract.ContactAddressIO(
+                        "Lothringerstraße 61, Aachen, 52070, Germany",
+                        "home",
+                        street = "Lothringerstraße 61",
+                        postalCode = "52070",
+                        city = "Aachen",
+                        region = "",
+                        country = "Germany",
+                    ),
+                ),
+        )
+
+    private val groups = listOf("Book club", "Climbing", "Family", "Work")
+
+    private fun view(
+        form: ContactForm = ContactForm.of(lena),
+        isNew: Boolean = false,
+        dirty: Boolean = false,
+        restored: RestoredNotice? = null,
+        problem: String? = null,
+    ) = ContactEditorView(
+        form = form,
+        isNew = isNew,
+        dirty = dirty,
+        identity = form.emails.firstOrNull()?.value ?: "x",
+        photo = null,
+        newPhoto = null,
+        knownGroups = groups,
+        addressbooks = ContactsTestData.books,
+        restored = restored,
+        problem = problem,
+    )
+
+    /** The screen holding its form the way the route does, so typing reaches the fields. */
+    private fun show(
+        start: ContactEditorView,
+        dark: Boolean = false,
+    ): () -> ContactForm {
+        var form by mutableStateOf(start.form)
+        compose.setContent {
+            MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
+                ContactEditorScreen(
+                    view = start.copy(form = form, dirty = start.dirty || form != start.form),
+                    today = ContactsTestData.TODAY,
+                    zone = zone,
+                    callbacks =
+                        ContactEditorCallbacks(
+                            onChange = { form = it },
+                            onSave = { events += "save" },
+                            onClose = { events += "close" },
+                            onDiscardRestored = { events += "discard-restored" },
+                            onPhoto = { events += "photo:$it" },
+                            onDelete = if (start.isNew) null else ({ events += "delete" }),
+                        ),
+                )
+            }
+        }
+        return { form }
+    }
+
+    @Test
+    fun k3dot1TheEditOfAContactShowsEachFieldUnderItsLabel() {
+        show(view())
+
+        compose.onNodeWithText("Edit contact").assertIsDisplayed()
+        compose.onNodeWithText("First name").assertIsDisplayed()
+        compose.onNodeWithText("Hofmann").assertIsDisplayed()
+        compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-1.png")
+    }
+
+    @OptIn(ExperimentalRoborazziApi::class)
+    @Test
+    fun k3dot2ALabelIsPickedFromAShortMenuAndKeepsTheOthersEntries() {
+        val form = show(view())
+
+        compose.onNodeWithTag(ContactEditorTags.label("phone", 0)).performClick()
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/contacts-k3-2.png")
+        compose.onNodeWithTag(ContactEditorTags.choice("home")).performClick()
+
+        assertEquals(listOf("home", "work"), form().phones.map { it.type })
+    }
+
+    @Test
+    fun k3dot5AnAddressIsFiveLabelledFields() {
+        show(view())
+        compose.onNodeWithTag(ContactEditorTags.add("website")).performScrollTo()
+        compose.onNodeWithText("Postal code").assertExists()
+        // An empty part shows its own name where the value goes.
+        compose.onNodeWithText("Region").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-5.png")
+    }
+
+    @Test
+    fun k3dot3TheEndOfTheFormHasTheBirthdayPickersGroupsNotesAndDelete() {
+        show(view())
+        compose.onNodeWithTag(ContactEditorTags.BIRTHDAY).performScrollTo().performClick()
+        compose.onNodeWithTag(ContactEditorTags.DELETE).performScrollTo()
+        compose.onNodeWithText("Year unknown").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-3.png")
+
+        compose.onNodeWithTag(ContactEditorTags.DELETE).performClick()
+        assertEquals(listOf("delete"), events)
+    }
+
+    @Test
+    fun k3dot4ANewContactFromAMailIsFilledInAndHasNoDelete() {
+        val form = show(view(ContactForm.forNew("tom.webster@example.co.uk", "Tom Webster", "book"), isNew = true))
+
+        compose.onNodeWithText("New contact").assertIsDisplayed()
+        compose.onNodeWithText("Add photo").assertIsDisplayed()
+        compose.onNodeWithText("Webster").assertIsDisplayed()
+        compose.onNodeWithTag(ContactEditorTags.DELETE).assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-4.png")
+
+        compose.onNodeWithTag(ContactEditorTags.COMPANY).performTextInput("Nordwind")
+        assertEquals("Nordwind", form().company)
+    }
+
+    @Test
+    fun aRestoredDraftSaysWhenItWasTypedAndThatTheContactChangedSince() {
+        val typed = LocalDateTime.of(2026, 12, 15, 13, 52).toInstant(zone).toEpochMilli()
+        show(
+            view(
+                ContactForm.of(lena).copy(title = "Lead designer"),
+                dirty = true,
+                restored = RestoredNotice(typed, true),
+            ),
+        )
+
+        compose
+            .onNodeWithText(
+                "Restored what you had typed on Tue 15 Dec, 13:52. " +
+                    "The contact changed since; your changes are laid over it.",
+            ).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-restored.png")
+
+        compose.onNodeWithTag(ContactEditorTags.RESTORED_DISCARD).performClick()
+        assertEquals(listOf("discard-restored"), events)
+    }
+
+    @Test
+    fun aRefusedSaveKeepsTheFormAndSaysWhatBecameOfIt() {
+        show(view(problem = "Not saved: Address book is read-only. What you typed is kept.", dirty = true))
+
+        compose.onNodeWithTag(ContactEditorTags.PROBLEM).assertIsDisplayed()
+        compose.onNodeWithText("Lena").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-refused.png")
+    }
+
+    @Test
+    fun saveStaysOffWithItsReasonUntilTheContactHasANameACompanyOrAnAddress() {
+        val form =
+            show(
+                view(
+                    ContactForm(
+                        phones =
+                            listOf(
+                                com.frederikberg.mailverdict.kit.contacts
+                                    .LabelledValue("0171 555", "cell"),
+                            ),
+                    ),
+                    isNew = true,
+                ),
+            )
+
+        compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsNotEnabled()
+        compose.onNodeWithTag(ContactEditorTags.SAVE_REASON).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-save-off.png")
+
+        compose.onNodeWithTag(ContactEditorTags.GIVEN).performTextInput("Mira")
+        compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled().performClick()
+        assertEquals("Mira", form().given)
+        assertEquals(listOf("save"), events)
+    }
+
+    @Test
+    fun closingAFormWithChangesAsksFirst() {
+        show(view())
+        compose.onNodeWithTag(ContactEditorTags.TITLE).performTextInput(" ")
+        compose.onNodeWithTag(ContactEditorTags.CLOSE).performClick()
+
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.onNodeWithTag(ContactEditorTags.KEEP_EDITING).performClick()
+        assertTrue(events.isEmpty())
+
+        compose.onNodeWithTag(ContactEditorTags.CLOSE).performClick()
+        compose.onNodeWithTag(ContactEditorTags.DISCARD).performClick()
+        assertEquals(listOf("close"), events)
+    }
+}

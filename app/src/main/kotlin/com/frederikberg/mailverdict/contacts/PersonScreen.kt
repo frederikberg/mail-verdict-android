@@ -102,6 +102,7 @@ object PersonTags {
     const val ALL_MAIL = "person-all-mail"
     const val NEW_EVENT = "person-new-event"
     const val BIRTHDAY = "person-birthday"
+    const val DELETE = "person-delete"
 
     fun action(name: String) = "person-action:$name"
 
@@ -150,6 +151,8 @@ class PersonCallbacks(
     val onOpenMail: ((SearchResult) -> Unit)? = null,
     val onAllMail: (() -> Unit)? = null,
     val onNewEvent: (() -> Unit)? = null,
+    /** Deletes a contact, asking first; offered only for one the person may change. */
+    val onDelete: (() -> Unit)? = null,
 )
 
 /**
@@ -195,7 +198,7 @@ fun PersonScreen(
                         }
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             when (person) {
-                                is Person.Contact ->
+                                is Person.Contact -> {
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.person_share)) },
                                         onClick = {
@@ -204,6 +207,23 @@ fun PersonScreen(
                                         },
                                         modifier = Modifier.testTag(PersonTags.SHARE),
                                     )
+                                    val delete = callbacks.onDelete
+                                    if (delete != null && !readOnly && !deleted) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                Text(
+                                                    stringResource(R.string.person_delete),
+                                                    color = MaterialTheme.colorScheme.error,
+                                                )
+                                            },
+                                            onClick = {
+                                                menu = false
+                                                delete()
+                                            },
+                                            modifier = Modifier.testTag(PersonTags.DELETE),
+                                        )
+                                    }
+                                }
                                 is Person.Address ->
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.person_copy_address)) },

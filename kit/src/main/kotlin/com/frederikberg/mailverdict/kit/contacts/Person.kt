@@ -54,6 +54,13 @@ object ContactLabels {
         }
 
     fun address(label: String?): String = label?.lowercase()?.takeIf { it.isNotEmpty() } ?: "address"
+
+    /** The short menu a phone's label is picked from: the word shown and the label the card stores. */
+    val phoneChoices = listOf("mobile" to "cell", "home" to "home", "work" to "work", "other" to "other")
+
+    val emailChoices = listOf("private" to "home", "work" to "work", "other" to "other")
+
+    val addressChoices = listOf("home" to "home", "work" to "work", "other" to "other")
 }
 
 /**

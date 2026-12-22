@@ -376,14 +376,24 @@ fixture run reaches the contacts list from a Contacts row on Mailboxes.
 ## Contacts
 
 The address book is kept whole on the phone (`kit/contacts`): `ContactStore` opens from a copy in the app's
-files directory (one per server, removed on sign-out, nothing in fixture mode), then reads every page of
-`GET /contacts` in the background and keeps the copy current. An interrupted read goes on from its last page;
-a contact the read no longer finds is removed once `GET /contacts/{id}` confirms it is gone, because the
-server's offset cursor can skip a row when one is deleted mid-read. `contact.object` events change single
-contacts; a burst, an address book change or a resync reads the whole book again. Sections, the group chips
-and search over every field (phones by their digits) are worked out on the phone (`ContactBook`). What the
-list guarantees while it scrolls is measured in `ContactsScrollTest`: every row keeps one height, contacts
-arriving above the reader move nothing, and a return lands on the contact that was at the top.
+files directory (one per server, removed on sign-out, nothing in fixture mode). The first time it reads every
+page of `GET /contacts`, which pages by a key (the shown name and the id), so a contact deleted mid-read shifts
+nothing; the first page carries the book's size for the progress line and a sync token. An interrupted read goes
+on from its last page. After a whole read, and on every later refresh, `GET /contacts/changes?since=` brings what
+changed and what was removed since the token; a `410` (or a token the server never issued) reads the whole book
+again. `contact.object` events change single contacts; a burst, an address book change or a resync refresh.
+Sections, the group chips and search over every field (phones by their digits) are worked out on the phone
+(`ContactBook`). What the list guarantees while it scrolls is measured in `ContactsScrollTest`: every row keeps
+one height, contacts arriving above the reader move nothing, and a return lands on the contact that was at the
+top. A contact's photo is cached by its version, so a changed picture is fetched again.
+
+The contact form is a page of its own (`ContactEditorRoute`), its logic in the kit: `ContactForm` turns a contact
+into the form (a name stored as one string opens split at its last space) and the form into the request, which
+sends the name and address in parts and, for an edit, only the fields the person changed, so every other line of
+the card stays as another app wrote it. `ContactEditor` keeps a draft of every change (`ContactDrafts`: a new
+contact's draft is the whole form; an edit's holds the changed fields and a fingerprint of the contact and is
+laid over the contact as it is now) under the address book's directory, and removes it once the server accepted
+the save or the person discarded it. `ContactSelection` carries the actions on several contacts and their words.
 
 The work account's Projects folder holds one message per adaptive body the server exports in
 `docs/api-contract/appearance-fixtures.json`, vendored beside the contract snapshot and packaged into
