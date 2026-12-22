@@ -7,7 +7,8 @@ import java.time.temporal.ChronoUnit
 
 /**
  * A contact's birthday as the server stores it: `1992-03-12`, `19920312`, or without a year, `--03-12`
- * (`--0312`). 29 February falls on the 28th in a year without one.
+ * (`--0312`). Apple's vCard 3.0 cards write an unknown year as 1604, which is read as unknown too. 29
+ * February falls on the 28th in a year without one.
  */
 data class ContactBirthday(
     val monthDay: MonthDay,
@@ -24,7 +25,7 @@ data class ContactBirthday(
     /** The age the next birthday turns, when the year is known. */
     fun turns(today: LocalDate): Int? = year?.let { next(today).year - it }
 
-    /** How a list row marks it: [BirthdayMark.Today], [BirthdayMark.Soon] for the next six days, else nothing. */
+    /** How a list row marks it: [BirthdayMark.Today], [BirthdayMark.Soon] for the next seven days, else nothing. */
     fun mark(today: LocalDate): BirthdayMark? {
         val days = daysUntil(today)
         return when {
@@ -35,11 +36,11 @@ data class ContactBirthday(
     }
 
     companion object {
-        /**
-         * Days ahead a birthday is marked as coming up. Six rather than seven, so the weekday a row names
-         * ("Sat") is never today's weekday.
-         */
-        const val SOON_DAYS = 6
+        /** Days ahead a birthday is marked as coming up. */
+        const val SOON_DAYS = 7
+
+        /** The year Apple's cards put in a birthday whose year is not known. */
+        private const val APPLE_UNKNOWN_YEAR = 1604
 
         fun parse(raw: String?): ContactBirthday? {
             val text = raw?.trim()?.substringBefore('T') ?: return null
@@ -51,7 +52,7 @@ data class ContactBirthday(
                     digits.length == 8 ->
                         ContactBirthday(
                             MonthDay.of(digits.substring(4, 6).toInt(), digits.substring(6, 8).toInt()),
-                            digits.take(4).toInt(),
+                            digits.take(4).toInt().takeIf { it != APPLE_UNKNOWN_YEAR },
                         )
                     else -> null
                 }

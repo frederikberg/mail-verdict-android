@@ -1,16 +1,29 @@
 package com.frederikberg.mailverdict.contacts
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactAddressIO
 import com.frederikberg.mailverdict.contract.ContactEmailIO
 import com.frederikberg.mailverdict.contract.ContactPhoneIO
+import com.frederikberg.mailverdict.contract.ContactPhotoKind
+import com.frederikberg.mailverdict.contract.ContactPhotoOut
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.contract.ContactSource
 import com.frederikberg.mailverdict.contract.SearchResult
+import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoLoader
 import com.frederikberg.mailverdict.kit.contacts.ContactBook
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
+import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
+import com.frederikberg.mailverdict.ui.decodeAvatar
+import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 import java.util.Locale
 
@@ -69,6 +82,37 @@ internal object ContactsTestData {
             categories = listOf("Climbing", "Book club"),
         )
 
+    /** Someone with a photo of their own: the invented picture fixture mode serves too. */
+    val sofia =
+        contact(
+            "sofia",
+            "Sofia Lindqvist",
+            emails = listOf("sofia@lindqvist.example" to "work"),
+            organization = "Lindqvist Arkitekter",
+            phones = listOf("+46 8 555 0114" to "cell"),
+            categories = listOf("Work"),
+        ).copy(photo = ContactPhotoOut(ContactPhotoKind.Embedded, "/api/contacts/sofia/photo", "1"))
+
+    /** A name of about sixty characters, with a company and a job title as long. */
+    val maximiliane =
+        contact(
+            "maximiliane",
+            "Maximiliane Charlotte Friederike von Hohenzollern-Sigmaringen",
+            emails = listOf("maximiliane.hohenzollern-sigmaringen@denkmalpflege-rheinland.example" to "work"),
+            organization = "Stiftung für Denkmalpflege und Baukultur im Rheinland",
+            title = "Leiterin der Abteilung Restaurierung",
+            phones = listOf("+49 228 555 0115" to "work", "+49 228 555 0116" to "fax"),
+        )
+
+    /** No name, no company, no mail address: only a number. */
+    val phoneOnly = contact("phone-only", "", phones = listOf("+49 241 555 0199" to "cell"))
+
+    /** The invented picture behind [sofia]'s photo. */
+    val photoBytes: ByteArray by lazy {
+        val stream = ContactsTestData::class.java.getResourceAsStream("/fixtures/contact-photo.png")
+        checkNotNull(stream) { "the fixtures' photo is not on the class path" }.use { it.readBytes() }
+    }
+
     val grace =
         contact(
             "grace",
@@ -126,6 +170,9 @@ internal object ContactsTestData {
             ),
             lena,
             grace,
+            sofia,
+            maximiliane,
+            phoneOnly,
         )
 
     // Invented people from E on, so the top of the list is the named ones above, as the design draws it.
@@ -244,3 +291,27 @@ internal object ContactsTestData {
             total = 6,
         )
 }
+
+/** Contact photos read from [ContactsTestData.photoBytes], whatever photo a contact names. */
+internal fun contactPhotos(): AvatarPhotoLoader<ImageBitmap> =
+    AvatarPhotoLoader(CoroutineScope(Dispatchers.Default), { ContactsTestData.photoBytes }, ::decodeAvatar, { 1 })
+
+/** A screen as a picture shows it: the app's theme in light or dark, at the largest text the phone offers or at the normal size. */
+@Composable
+internal fun ContactsLook(
+    dark: Boolean = false,
+    large: Boolean = false,
+    photos: AvatarPhotoLoader<ImageBitmap>? = null,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalAvatarPhotos provides photos,
+        LocalDensity provides if (large) Density(density.density, fontScale = LARGEST_FONT_SCALE) else density,
+    ) {
+        MailVerdictTheme(darkTheme = dark, dynamicColor = false, content = content)
+    }
+}
+
+/** The largest text size Android's settings offer. */
+private const val LARGEST_FONT_SCALE = 2f

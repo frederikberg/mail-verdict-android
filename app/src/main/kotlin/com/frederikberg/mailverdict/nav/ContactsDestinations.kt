@@ -12,9 +12,9 @@ import com.frederikberg.mailverdict.contacts.ContactEditorRoute
 import com.frederikberg.mailverdict.contacts.ContactPickerRoute
 import com.frederikberg.mailverdict.contacts.ContactsRoute
 import com.frederikberg.mailverdict.contacts.PersonRoute
-import com.frederikberg.mailverdict.contacts.contactStore
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.MailtoLink
+import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
@@ -44,6 +44,13 @@ data class ContactEditorDestination(
     val copyOf: String? = null,
 ) : Route
 
+/** One group's list, opened from a person's page: a [category], or a group card by its [groupCard] id. */
+@Serializable
+data class ContactGroupDestination(
+    val category: String? = null,
+    val groupCard: String? = null,
+) : Route
+
 /** "Add to a contact...": picks the contact [email] is added to. */
 @Serializable
 data class ContactPickerDestination(
@@ -66,6 +73,21 @@ fun NavGraphBuilder.contactsDestinations(
             onMail = { recipients -> navController.navigate(mailTo(recipients)) },
         )
     }
+    composable<ContactGroupDestination> { entry ->
+        val route = entry.toRoute<ContactGroupDestination>()
+        ContactsRoute(
+            graph = graph,
+            connection = connection,
+            onOpen = { navController.navigate(ContactDestination(contactId = it.id)) },
+            onOpenAddress = { email, name -> navController.navigate(ContactDestination(email = email, name = name)) },
+            onNew = { email, name -> navController.navigate(ContactEditorDestination(email = email, name = name)) },
+            onMail = { recipients -> navController.navigate(mailTo(recipients)) },
+            group =
+                route.groupCard?.let { ContactFilter.GroupCard(it) }
+                    ?: ContactFilter.Category(route.category.orEmpty()),
+            onBack = { navController.popBackStack() },
+        )
+    }
     composable<ContactDestination> { entry ->
         val route = entry.toRoute<ContactDestination>()
         PersonRoute(
@@ -77,8 +99,12 @@ fun NavGraphBuilder.contactsDestinations(
             onBack = { navController.popBackStack() },
             onMail = { navController.navigate(mailTo(listOf(it))) },
             onGroup = { filter ->
-                graph.contactStore(connection).setFilter(filter)
-                navController.backToList()
+                navController.navigate(
+                    ContactGroupDestination(
+                        category = (filter as? ContactFilter.Category)?.name,
+                        groupCard = (filter as? ContactFilter.GroupCard)?.id,
+                    ),
+                )
             },
             onEdit = { navController.navigate(ContactEditorDestination(contactId = it)) },
             onAddToContacts = {
@@ -89,6 +115,7 @@ fun NavGraphBuilder.contactsDestinations(
             },
             onAddToAContact = { email, _ -> navController.navigate(ContactPickerDestination(email)) },
             onCopyToMyBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
+            onCopyToAnotherBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onDeleted = { navController.backToList() },
         )
     }

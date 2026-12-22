@@ -51,7 +51,6 @@ import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
-import com.frederikberg.mailverdict.ui.Avatar
 import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -166,7 +165,7 @@ fun ContactPickerScreen(
                             .testTag(ContactPickerTags.row(contact.id)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(contact.avatarIdentity, name, contact.photoSource)
+                        ContactAvatar(contact, 40.dp)
                         Spacer(Modifier.width(16.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

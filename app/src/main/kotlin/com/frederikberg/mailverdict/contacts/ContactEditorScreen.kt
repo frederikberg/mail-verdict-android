@@ -3,12 +3,14 @@ package com.frederikberg.mailverdict.contacts
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -64,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalFocusManager
@@ -74,6 +78,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
@@ -466,31 +471,79 @@ private fun Field(
     onValue: (String) -> Unit,
     label: String,
     tag: String,
-    modifier: Modifier = Modifier,
-    keyboard: KeyboardType = KeyboardType.Text,
-    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
-    placeholder: String? = null,
-    singleLine: Boolean = true,
+    capitalization: KeyboardCapitalization,
 ) {
     val focus = LocalFocusManager.current
     TextField(
         value = value,
         onValueChange = onValue,
         label = { Text(label) },
-        placeholder = placeholder?.let { { Text(it) } },
-        singleLine = singleLine,
-        minLines = if (singleLine) 1 else 3,
-        keyboardOptions =
-            KeyboardOptions(
-                capitalization = capitalization,
-                keyboardType = keyboard,
-                imeAction = if (singleLine) ImeAction.Next else ImeAction.Default,
-            ),
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Next),
         keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
         colors = plainFieldColors(),
-        modifier = modifier.fillMaxWidth().testTag(tag),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
     )
 }
+
+/**
+ * A value beside its label column: the field with a narrow inset, so a mail address of ordinary length fits
+ * one line beside its label. [label] above the value is for the parts of an address.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ValueField(
+    value: String,
+    onValue: (String) -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier,
+    label: String? = null,
+    placeholder: String? = null,
+    keyboard: KeyboardType = KeyboardType.Text,
+    capitalization: KeyboardCapitalization = KeyboardCapitalization.None,
+    maxLines: Int = 1,
+) {
+    val focus = LocalFocusManager.current
+    val interaction = remember { MutableInteractionSource() }
+    val colors = plainFieldColors()
+    val style = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface)
+    BasicTextField(
+        value = value,
+        // A line break is never part of a number, an address or a website.
+        onValueChange = { onValue(it.replace("\n", "")) },
+        textStyle = style,
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        singleLine = maxLines == 1,
+        maxLines = maxLines,
+        keyboardOptions =
+            KeyboardOptions(capitalization = capitalization, keyboardType = keyboard, imeAction = ImeAction.Next),
+        keyboardActions = KeyboardActions(onNext = { focus.moveFocus(FocusDirection.Next) }),
+        interactionSource = interaction,
+        modifier = modifier.fillMaxWidth().testTag(tag),
+    ) { inner ->
+        TextFieldDefaults.DecorationBox(
+            value = value,
+            innerTextField = inner,
+            enabled = true,
+            singleLine = maxLines == 1,
+            visualTransformation = VisualTransformation.None,
+            interactionSource = interaction,
+            label = label?.let { { Text(it) } },
+            placeholder = placeholder?.let { { Text(it) } },
+            colors = colors,
+            contentPadding =
+                if (label != null) {
+                    TextFieldDefaults.contentPaddingWithLabel(start = VALUE_INSET, end = VALUE_END)
+                } else {
+                    TextFieldDefaults.contentPaddingWithoutLabel(start = VALUE_INSET, end = VALUE_END)
+                },
+        )
+    }
+}
+
+/** How far a value sits from the edge of its column: the same for every value of the form, so they line up. */
+private val VALUE_INSET = 8.dp
+private val VALUE_END = 4.dp
 
 @Composable
 private fun plainFieldColors() =
@@ -591,11 +644,12 @@ private fun LabelPicker(
     shown: String,
     choices: List<Pair<String, String>>,
     tag: String,
+    modifier: Modifier,
     onPick: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
     var custom by remember { mutableStateOf<String?>(null) }
-    Box(Modifier.width(LABEL_WIDTH)) {
+    Box(modifier) {
         val typing = custom
         if (typing != null) {
             TextField(
@@ -663,7 +717,28 @@ private fun LabelPicker(
     }
 }
 
-private val LABEL_WIDTH = 92.dp
+private val LABEL_WIDTH = 76.dp
+
+/**
+ * A label and its value: the label in a column of its own beside the value, or above it at the largest text
+ * sizes, where that column could not hold its words.
+ */
+@Composable
+private fun RowScope.LabelAndValue(
+    label: @Composable (Modifier) -> Unit,
+    value: @Composable (Modifier) -> Unit,
+) {
+    if (largeText()) {
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            label(Modifier)
+            value(Modifier)
+        }
+    } else {
+        label(Modifier.width(LABEL_WIDTH))
+        value(Modifier.weight(1f))
+    }
+}
+
 private const val VALUE_LINES = 3
 
 @Composable
@@ -679,25 +754,30 @@ private fun LabelledList(
     val remove = stringResource(R.string.contact_form_remove)
     FormCard {
         values.forEachIndexed { index, entry ->
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RemoveButton(ContactEditorTags.remove(kind, index), remove) {
                     onChange(values.filterIndexed { i, _ -> i != index })
                 }
-                LabelPicker(shown(entry.type), choices, ContactEditorTags.label(kind, index)) { raw ->
-                    onChange(values.mapIndexed { i, v -> if (i == index) v.copy(type = raw) else v })
-                }
-                TextField(
-                    value = entry.value,
-                    onValueChange = { typed ->
-                        val text = typed.replace("\n", "")
-                        onChange(values.mapIndexed { i, v -> if (i == index) v.copy(value = text) else v })
+                LabelAndValue(
+                    label = { modifier ->
+                        LabelPicker(shown(entry.type), choices, ContactEditorTags.label(kind, index), modifier) { raw ->
+                            onChange(values.mapIndexed { i, v -> if (i == index) v.copy(type = raw) else v })
+                        }
                     },
-                    // A long address wraps rather than hiding its end; a line break is never part of one.
-                    maxLines = VALUE_LINES,
-                    placeholder = { Text(addText.substringAfter(' ')) },
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Next),
-                    colors = plainFieldColors(),
-                    modifier = Modifier.weight(1f).testTag(ContactEditorTags.value(kind, index)),
+                    // A long address wraps rather than hiding its end.
+                    value = { modifier ->
+                        ValueField(
+                            entry.value,
+                            { text ->
+                                onChange(values.mapIndexed { i, v -> if (i == index) v.copy(value = text) else v })
+                            },
+                            ContactEditorTags.value(kind, index),
+                            modifier,
+                            placeholder = addText.substringAfter(' '),
+                            keyboard = keyboard,
+                            maxLines = VALUE_LINES,
+                        )
+                    },
                 )
             }
             CardDivider(start = 56)
@@ -719,65 +799,81 @@ private fun Addresses(
     ) = onChange(addresses.mapIndexed { i, a -> if (i == index) edit(a) else a })
     FormCard {
         addresses.forEachIndexed { index, address ->
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.Top) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
                 RemoveButton(ContactEditorTags.remove("address", index), remove) {
                     onChange(addresses.filterIndexed { i, _ -> i != index })
                 }
-                LabelPicker(
-                    ContactLabels.address(address.label),
-                    ContactLabels.addressChoices,
-                    ContactEditorTags.label("address", index),
-                ) { raw -> update(index) { it.copy(label = raw) } }
-                Column(Modifier.weight(1f)) {
-                    Field(
-                        address.street,
-                        { v -> update(index) { it.copy(street = v) } },
-                        stringResource(R.string.contact_form_street),
-                        ContactEditorTags.value("street", index),
-                        capitalization = KeyboardCapitalization.Words,
-                    )
-                    CardDivider(start = 0)
-                    Row {
-                        Field(
-                            address.postalCode,
-                            { v -> update(index) { it.copy(postalCode = v) } },
-                            stringResource(R.string.contact_form_postal_code),
-                            ContactEditorTags.value("postal-code", index),
-                            modifier = Modifier.weight(0.5f),
-                        )
-                        Field(
-                            address.city,
-                            { v -> update(index) { it.copy(city = v) } },
-                            stringResource(R.string.contact_form_city),
-                            ContactEditorTags.value("city", index),
-                            modifier = Modifier.weight(0.5f),
-                            capitalization = KeyboardCapitalization.Words,
-                        )
-                    }
-                    CardDivider(start = 0)
-                    Field(
-                        address.region,
-                        { v -> update(index) { it.copy(region = v) } },
-                        stringResource(R.string.contact_form_region),
-                        ContactEditorTags.value("region", index),
-                        placeholder = stringResource(R.string.contact_form_region_hint),
-                        capitalization = KeyboardCapitalization.Words,
-                    )
-                    CardDivider(start = 0)
-                    Field(
-                        address.country,
-                        { v -> update(index) { it.copy(country = v) } },
-                        stringResource(R.string.contact_form_country),
-                        ContactEditorTags.value("country", index),
-                        capitalization = KeyboardCapitalization.Words,
-                    )
-                }
+                LabelAndValue(
+                    label = { modifier ->
+                        LabelPicker(
+                            ContactLabels.address(address.label),
+                            ContactLabels.addressChoices,
+                            ContactEditorTags.label("address", index),
+                            modifier,
+                        ) { raw -> update(index) { it.copy(label = raw) } }
+                    },
+                    value = { modifier -> AddressParts(address, index, modifier) { edit -> update(index, edit) } },
+                )
             }
             CardDivider(start = 56)
         }
         AddRow(stringResource(R.string.contact_form_add_address), ContactEditorTags.add("address")) {
             onChange(addresses + AddressFields(label = ContactLabels.addressChoices.first().second))
         }
+    }
+}
+
+/** An address's five parts: street, postal code and city side by side, region, country. */
+@Composable
+private fun AddressParts(
+    address: AddressFields,
+    index: Int,
+    modifier: Modifier,
+    update: ((AddressFields) -> AddressFields) -> Unit,
+) {
+    Column(modifier) {
+        ValueField(
+            address.street,
+            { v -> update { it.copy(street = v) } },
+            ContactEditorTags.value("street", index),
+            label = stringResource(R.string.contact_form_street),
+            capitalization = KeyboardCapitalization.Words,
+        )
+        CardDivider(start = 0)
+        Row {
+            ValueField(
+                address.postalCode,
+                { v -> update { it.copy(postalCode = v) } },
+                ContactEditorTags.value("postal-code", index),
+                Modifier.weight(0.4f),
+                label = stringResource(R.string.contact_form_postal_code),
+            )
+            ValueField(
+                address.city,
+                { v -> update { it.copy(city = v) } },
+                ContactEditorTags.value("city", index),
+                Modifier.weight(0.6f),
+                label = stringResource(R.string.contact_form_city),
+                capitalization = KeyboardCapitalization.Words,
+            )
+        }
+        CardDivider(start = 0)
+        ValueField(
+            address.region,
+            { v -> update { it.copy(region = v) } },
+            ContactEditorTags.value("region", index),
+            label = stringResource(R.string.contact_form_region),
+            placeholder = stringResource(R.string.contact_form_region_hint),
+            capitalization = KeyboardCapitalization.Words,
+        )
+        CardDivider(start = 0)
+        ValueField(
+            address.country,
+            { v -> update { it.copy(country = v) } },
+            ContactEditorTags.value("country", index),
+            label = stringResource(R.string.contact_form_country),
+            capitalization = KeyboardCapitalization.Words,
+        )
     }
 }
 
@@ -793,7 +889,6 @@ private fun Birthday(
 ) {
     val parsed = ContactBirthday.parse(raw)
     var open by rememberSaveable { mutableStateOf(false) }
-    val locale = LocalConfiguration.current.locales[0]
     FormCard {
         if (raw.isEmpty()) {
             AddRow(stringResource(R.string.contact_form_add_birthday), ContactEditorTags.BIRTHDAY) {
@@ -802,29 +897,20 @@ private fun Birthday(
             }
             return@FormCard
         }
-        Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RemoveButton(ContactEditorTags.remove("birthday", 0), stringResource(R.string.contact_form_remove)) {
                 onChange("")
                 open = false
             }
-            Text(
-                stringResource(R.string.person_birthday),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.width(LABEL_WIDTH).padding(start = 4.dp),
-            )
-            Text(
-                parsed?.let {
-                    DateTimeFormatter
-                        .ofPattern(if (it.year != null) "d MMMM yyyy" else "d MMMM", locale)
-                        .format(it.monthDay.atYear(it.year ?: today.year))
-                } ?: raw,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .clickable { open = !open }
-                        .padding(vertical = 14.dp)
-                        .testTag(ContactEditorTags.BIRTHDAY),
+            LabelAndValue(
+                label = { modifier ->
+                    Text(
+                        stringResource(R.string.person_birthday),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = modifier.padding(start = 4.dp),
+                    )
+                },
+                value = { modifier -> BirthdayValue(parsed, raw, today, modifier) { open = !open } },
             )
         }
         if (open && parsed != null) {
@@ -832,6 +918,31 @@ private fun Birthday(
             BirthdayPickers(parsed, today, onChange)
         }
     }
+}
+
+/** The birthday as it reads, "12 March 1992" or "12 March"; a tap opens the pickers. */
+@Composable
+private fun BirthdayValue(
+    parsed: ContactBirthday?,
+    raw: String,
+    today: LocalDate,
+    modifier: Modifier,
+    onTap: () -> Unit,
+) {
+    val locale = LocalConfiguration.current.locales[0]
+    Text(
+        parsed?.let {
+            DateTimeFormatter
+                .ofPattern(if (it.year != null) "d MMMM yyyy" else "d MMMM", locale)
+                .format(it.monthDay.atYear(it.year ?: today.year))
+        } ?: raw,
+        style = MaterialTheme.typography.bodyLarge,
+        modifier =
+            modifier
+                .clickable(onClick = onTap)
+                .padding(horizontal = VALUE_INSET, vertical = 14.dp)
+                .testTag(ContactEditorTags.BIRTHDAY),
+    )
 }
 
 @Composable
@@ -953,26 +1064,29 @@ private fun Websites(
     val label = stringResource(R.string.contact_form_website)
     FormCard {
         urls.forEachIndexed { index, url ->
-            Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 RemoveButton(ContactEditorTags.remove("website", index), remove) {
                     onChange(urls.filterIndexed { i, _ -> i != index })
                 }
-                Text(
-                    label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.width(LABEL_WIDTH).padding(start = 4.dp),
-                )
-                TextField(
-                    value = url,
-                    onValueChange = { typed ->
-                        val text = typed.replace("\n", "")
-                        onChange(urls.mapIndexed { i, u -> if (i == index) text else u })
+                LabelAndValue(
+                    label = { modifier ->
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = modifier.padding(start = 4.dp),
+                        )
                     },
-                    maxLines = VALUE_LINES,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
-                    colors = plainFieldColors(),
-                    modifier = Modifier.weight(1f).testTag(ContactEditorTags.value("website", index)),
+                    value = { modifier ->
+                        ValueField(
+                            url,
+                            { text -> onChange(urls.mapIndexed { i, u -> if (i == index) text else u }) },
+                            ContactEditorTags.value("website", index),
+                            modifier,
+                            keyboard = KeyboardType.Uri,
+                            maxLines = VALUE_LINES,
+                        )
+                    },
                 )
             }
             CardDivider(start = 56)

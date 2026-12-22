@@ -22,6 +22,7 @@ import com.frederikberg.mailverdict.kit.api.deleteDavAccount
 import com.frederikberg.mailverdict.kit.api.deleteEvent
 import com.frederikberg.mailverdict.kit.api.getCalendarLinks
 import com.frederikberg.mailverdict.kit.api.getContact
+import com.frederikberg.mailverdict.kit.api.getContactPhoto
 import com.frederikberg.mailverdict.kit.api.getDavAccount
 import com.frederikberg.mailverdict.kit.api.getEvent
 import com.frederikberg.mailverdict.kit.api.listAddressbooks
@@ -43,14 +44,17 @@ import com.frederikberg.mailverdict.kit.net.RequestFactory
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
+import javax.imageio.ImageIO
 
 /** Fixture mode is what the screens of both areas are drawn and driven from: every call must be answered, in the shape the real client decodes. */
 class CalendarContactFixturesTest {
@@ -98,13 +102,15 @@ class CalendarContactFixturesTest {
 
             assertEquals(2, api.listAddressbooks().size)
             api.createAddressbook(AddressbookCreateRequest(EventFixtures.SERVER, "Friends"))
-            assertEquals(13, api.listContacts().contacts.size)
-            assertEquals(12, api.listContacts(addressbookId = ContactFixtures.BOOK).contacts.size)
+            assertEquals(16, api.listContacts().contacts.size)
+            assertEquals(15, api.listContacts(addressbookId = ContactFixtures.BOOK).contacts.size)
             api.listContactGroups().groups.forEach { group ->
                 val members = api.listContacts(group = group.id).contacts
                 assertEquals("${group.name} counts its members", group.count, members.size)
             }
             api.getContact(contact)
+            val photo = api.getContactPhoto(ContactFixtures.WITH_PHOTO).data
+            assertNotNull("the photo is served as a picture", ImageIO.read(ByteArrayInputStream(photo)))
             assertEquals(contact, api.resolveContact("lena@example.com")?.id)
             assertNull(api.resolveContact(ContactFixtures.STRANGER))
             api.createContact(

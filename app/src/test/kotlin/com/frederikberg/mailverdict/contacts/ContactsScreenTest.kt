@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -67,6 +68,7 @@ class ContactsScreenTest {
         offline: OfflineNotice? = null,
         dark: Boolean = false,
         selected: Set<String>? = null,
+        group: GroupList? = null,
     ) {
         compose.setContent {
             MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
@@ -92,6 +94,7 @@ class ContactsScreenTest {
                             selection = selection,
                         ),
                     selected = selected,
+                    group = group,
                 )
             }
         }
@@ -181,6 +184,9 @@ class ContactsScreenTest {
 
         compose.onNodeWithText("No contacts yet").assertIsDisplayed()
         compose.onNodeWithText("Your address book “Contacts” on Nextcloud", substring = true).assertIsDisplayed()
+        // One way to add, the one the words point at; no floating button beside it.
+        compose.onNodeWithText("Add a contact").assertIsDisplayed()
+        compose.onNodeWithTag(ContactsTags.NEW).assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k4-4.png")
     }
 
@@ -196,7 +202,9 @@ class ContactsScreenTest {
     fun theFirstReadShowsRowsAsPagesArriveAndHowFarItGot() {
         val partial = ContactBook.of(ContactsTestData.everyone.take(200), addressbooks = ContactsTestData.books)
         show(ContactsState(book = partial, opened = true, reading = ContactReading(200, null)))
-        compose.onNodeWithText("Fetching contacts, 200").assertIsDisplayed()
+        compose.onNodeWithText("Fetching contacts… 200 so far").assertIsDisplayed()
+        // Counts that climb as pages arrive would read as the book's and the groups' sizes.
+        compose.onNodeWithText("200").assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-first-load-pages.png")
     }
 
@@ -215,9 +223,33 @@ class ContactsScreenTest {
     fun aFailedRefreshKeepsTheListAndOffersRetry() {
         show(ContactsTestData.loaded.copy(refreshError = "The server answered 500."))
         compose.onNodeWithTag(ContactsTags.row("ada")).assertIsDisplayed()
+        compose.onNodeWithText("Could not refresh. Showing the list from", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(ContactsTags.RETRY).performClick()
         assertEquals(listOf("refresh"), events)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-refresh-failed.png")
+    }
+
+    /** Until the mail has answered, "no contact holds" is not known yet: the list says it is still looking. */
+    @Test
+    fun aSearchWithNothingOnThePhoneWaitsForTheMailBeforeSayingNothingWasFound() {
+        show(ContactsTestData.loaded, query = "nordwind", results = ContactSearchResults(mailPending = true))
+        compose.onNodeWithText("Looking through your mail…").assertIsDisplayed()
+        compose.onNodeWithText("No contact holds", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aGroupOpenedFromAPersonIsAListOfItsOwnWithBack() {
+        show(
+            ContactsTestData.loaded.copy(filter = ContactFilter.Category("Climbing")),
+            group = GroupList("Climbing") { events += "back" },
+        )
+        compose.onNodeWithText("Climbing").assertIsDisplayed()
+        compose.onNodeWithTag(ContactsTags.SEARCH).assertDoesNotExist()
+        compose.onNodeWithTag(ContactsTags.chip("Family")).assertDoesNotExist()
+        compose.onNodeWithTag(ContactsTags.row("lena")).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-group.png")
+        compose.onNodeWithContentDescription("Back").performClick()
+        assertEquals(listOf("back"), events)
     }
 
     @Test

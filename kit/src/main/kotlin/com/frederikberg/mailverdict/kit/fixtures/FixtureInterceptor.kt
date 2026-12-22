@@ -4,16 +4,20 @@ import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Response
+import okhttp3.ResponseBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
+import java.util.Base64
 
 /**
  * Answers requests from canned JSON instead of the network, so a screen can be rendered and a
  * store exercised without a server. The same instance serves unit tests and the app's fixture mode.
  *
  * [routes] maps `"METHOD /path"` to the response body. A key may also name one query parameter,
- * `"METHOD /path?name=value"`, which wins over the bare path when the request carries it. An unknown
- * route answers 404 with a JSON body, which is what an unmocked request to the real server looks like.
+ * `"METHOD /path?name=value"`, which wins over the bare path when the request carries it. A body written as
+ * a `data:` URL (`data:image/png;base64,...`) is answered as its bytes with its type, for the routes that
+ * serve pictures. An unknown route answers 404 with a JSON body, which is what an unmocked request to the
+ * real server looks like.
  */
 class FixtureInterceptor(
     private val routes: Map<String, String>,
@@ -51,12 +55,19 @@ class FixtureInterceptor(
             .protocol(Protocol.HTTP_1_1)
             .code(if (answer == null) 404 else 200)
             .message(if (answer == null) "Not Found" else "OK")
-            .body((answer ?: NOT_FOUND_BODY).toResponseBody(JSON))
+            .body(answer?.let(::bodyOf) ?: NOT_FOUND_BODY.toResponseBody(JSON))
             .build()
+    }
+
+    private fun bodyOf(answer: String): ResponseBody {
+        if (!answer.startsWith(DATA)) return answer.toResponseBody(JSON)
+        val type = answer.substring(DATA.length).substringBefore(';')
+        return Base64.getDecoder().decode(answer.substringAfter(",")).toResponseBody(type.toMediaType())
     }
 
     private companion object {
         val JSON = "application/json".toMediaType()
         const val NOT_FOUND_BODY = """{"detail":"Not Found"}"""
+        const val DATA = "data:"
     }
 }

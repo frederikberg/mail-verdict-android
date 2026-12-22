@@ -39,7 +39,7 @@ data class ContactChip(
     val filter: ContactFilter,
     val label: String,
     val count: Int,
-    /** A group card, which cannot be changed. */
+    /** A group card or a read-only address book: what it holds cannot be changed here. */
     val locked: Boolean = false,
 )
 
@@ -124,11 +124,15 @@ class ContactBook private constructor(
                             ContactFilter.Addressbook(book.id),
                             book.displayName,
                             contacts.count { it.addressbookId == book.id },
+                            locked = book.readOnly,
                         ),
                     )
                 }
             }
         }
+
+    /** The names of the groups contacts carry (not the group cards), in the chips' order: what Add to group offers. */
+    fun categoryNames(): List<String> = chips().mapNotNull { (it.filter as? ContactFilter.Category)?.name }
 
     /** The list for [filter]: each section's letter followed by its contacts. */
     fun rows(filter: ContactFilter): List<ContactListItem> {

@@ -85,9 +85,16 @@ class ContactEditor(
         return when (target) {
             is ContactFormTarget.New -> {
                 val copied = target.copyOf?.let { book.contact(it) }
+                // A copy goes to another address book than the one it is copied from.
+                val into =
+                    if (copied == null) {
+                        defaultBook
+                    } else {
+                        listOfNotNull(last).plus(writable).firstOrNull { it != copied.addressbookId } ?: defaultBook
+                    }
                 val fresh =
                     (copied?.let { ContactForm.of(it) } ?: ContactForm.forNew(target.email, target.name))
-                        .copy(addressbookId = defaultBook)
+                        .copy(addressbookId = into)
                 newBase = fresh
                 val restored = draft?.let { ContactDrafts.restoreNew(it) }
                 OpenedForm(restored?.form ?: fresh, fresh, restored, null)
