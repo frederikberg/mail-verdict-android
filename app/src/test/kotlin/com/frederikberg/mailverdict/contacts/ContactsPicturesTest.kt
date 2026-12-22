@@ -129,7 +129,10 @@ class ContactsPicturesTest {
         person: Person,
         withMail: Boolean = false,
     ) = PersonScreen(
-        person,
+        // The page as the route builds it, with the address book its footer names with the server.
+        (person as? Person.Contact)
+            ?.let { c -> c.copy(addressbook = ContactsTestData.books.firstOrNull { it.id == c.contact.addressbookId }) }
+            ?: person,
         deleted = false,
         mail = if (withMail) ContactsTestData.lenaMail else null,
         today = ContactsTestData.TODAY,

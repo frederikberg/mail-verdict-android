@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.contacts
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.outlined.AddCircle
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.AlertDialog
@@ -47,6 +49,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -57,6 +60,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,15 +74,22 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
@@ -88,6 +99,9 @@ import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
 import com.frederikberg.mailverdict.kit.contacts.ContactForm
 import com.frederikberg.mailverdict.kit.contacts.ContactLabels
 import com.frederikberg.mailverdict.kit.contacts.LabelledValue
+import com.frederikberg.mailverdict.kit.contacts.LineSlot
+import com.frederikberg.mailverdict.kit.contacts.RemovedLines
+import com.frederikberg.mailverdict.kit.contacts.SaveBlock
 import com.frederikberg.mailverdict.ui.Avatar
 import java.time.Instant
 import java.time.LocalDate
@@ -106,6 +120,9 @@ object ContactEditorTags {
     const val PROBLEM = "contact-form-problem"
     const val RESTORED = "contact-form-restored"
     const val RESTORED_DISCARD = "contact-form-restored-discard"
+    const val DISCARDED = "contact-form-discarded"
+    const val DISCARDED_UNDO = "contact-form-discarded-undo"
+    const val PHOTO_REMOVED = "contact-form-photo-removed"
     const val PHOTO = "contact-form-photo"
     const val GIVEN = "contact-form-given"
     const val FAMILY = "contact-form-family"
@@ -138,6 +155,9 @@ object ContactEditorTags {
 
     fun add(kind: String) = "contact-form-$kind-add"
 
+    /** A line removed from a list, shown struck through with its Undo until the form closes. */
+    fun removed(kind: String) = "contact-form-$kind-removed"
+
     fun choice(label: String) = "contact-form-choice:$label"
 
     fun group(name: String) = "contact-form-group:$name"
@@ -166,9 +186,13 @@ data class ContactEditorView(
     /** Where a new contact can go. */
     val addressbooks: List<AddressbookSummaryResponse>,
     val restored: RestoredNotice? = null,
+    /** The person discarded the restored draft; it can still be brought back. */
+    val discarded: Boolean = false,
     val saving: Boolean = false,
     /** What happened to the last save, in words, when it did not go through. */
     val problem: String? = null,
+    /** The groups the address book keeps the contact in, which the form shows and cannot change. */
+    val lockedGroups: List<String> = emptyList(),
 )
 
 /** What the photo menu asks for. */
@@ -179,19 +203,23 @@ class ContactEditorCallbacks(
     val onSave: () -> Unit,
     /** Leaves the form; its draft goes, since the person either had nothing to keep or chose Discard. */
     val onClose: () -> Unit,
-    /** Drops the restored draft and shows the form as it was before it. */
+    /** Shows the form as it was without the restored draft; the draft waits for [onUndoDiscard]. */
     val onDiscardRestored: () -> Unit,
     val onPhoto: (PhotoChoice) -> Unit,
     /** Asks before deleting; null on a new contact. */
     val onDelete: (() -> Unit)? = null,
+    /** Brings the discarded draft back into the form. */
+    val onUndoDiscard: () -> Unit = {},
 )
 
 /**
  * The contact form, a full-screen page: photo, first and last name, company and job title, labelled lists of
  * phones, mail addresses, postal addresses (five fields each) and websites, birthday, groups as chips,
  * notes, the address book of a new contact, and Delete contact at the end of an edit. Every field carries
- * its label above its value. Save stays off, with the reason under the bar, until the contact has a name, a
- * company or a mail address. Closing with changes asks first; Back does the same.
+ * its label above its value. Save stays off until the form can be saved ([ContactForm.saveBlock]); the
+ * reason, and what became of a save that did not go through, sit under the bar, where they are seen however
+ * far down the person is. A removed line stays in its place, struck through, with Undo, until the form
+ * closes. Closing with changes asks first; Back does the same.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -206,78 +234,62 @@ fun ContactEditorScreen(
     BackHandler(enabled = view.dirty) { asking = true }
     val form = view.form
     val change = callbacks.onChange
+    val ids = remember { LineIds() }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = {
-                    Text(stringResource(if (view.isNew) R.string.contact_form_new else R.string.contact_form_edit))
-                },
-                navigationIcon = {
-                    IconButton(onClick = close, modifier = Modifier.testTag(ContactEditorTags.CLOSE)) {
-                        Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contact_form_close))
-                    }
-                },
-                actions = {
-                    Button(
-                        onClick = callbacks.onSave,
-                        enabled = form.canSave && !view.saving,
-                        modifier = Modifier.padding(end = 12.dp).testTag(ContactEditorTags.SAVE),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (view.saving) R.string.contact_form_saving else R.string.contact_form_save,
-                            ),
-                        )
-                    }
-                },
-            )
+            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                TopBar(view, close, callbacks.onSave)
+                PinnedNotes(view)
+            }
         },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 32.dp)
-                .testTag(ContactEditorTags.FORM),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (!form.canSave) {
-                Note(stringResource(R.string.contact_form_save_reason), ContactEditorTags.SAVE_REASON, error = false)
+        // A form replaced as a whole (a draft discarded or brought back) starts without removed lines.
+        key(view.restored != null, view.discarded) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .imePadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+                    .padding(top = 8.dp, bottom = 32.dp)
+                    .testTag(ContactEditorTags.FORM),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                view.restored?.let { Restored(it, today, zone, callbacks.onDiscardRestored) }
+                if (view.discarded) Discarded(callbacks.onUndoDiscard)
+                PhotoHeader(view, callbacks.onPhoto) { change(form.copy(photo = it)) }
+                NameCard(form, change)
+                LabelledList(
+                    kind = "phone",
+                    values = form.phones,
+                    choices = ContactLabels.phoneChoices,
+                    shown = ContactLabels::phone,
+                    addText = stringResource(R.string.contact_form_add_phone),
+                    keyboard = KeyboardType.Phone,
+                    ids = ids,
+                    onChange = { change(form.copy(phones = it)) },
+                )
+                LabelledList(
+                    kind = "email",
+                    values = form.emails,
+                    choices = ContactLabels.emailChoices,
+                    shown = ContactLabels::email,
+                    addText = stringResource(R.string.contact_form_add_email),
+                    keyboard = KeyboardType.Email,
+                    ids = ids,
+                    onChange = { change(form.copy(emails = it)) },
+                )
+                Addresses(form.addresses, ids) { change(form.copy(addresses = it)) }
+                Birthday(form.birthday, today) { change(form.copy(birthday = it)) }
+                Websites(form.urls, ids) { change(form.copy(urls = it)) }
+                Groups(form.groups, view.knownGroups, view.lockedGroups) { change(form.copy(groups = it)) }
+                Notes(form.notes) { change(form.copy(notes = it)) }
+                if (view.isNew && view.addressbooks.size > 1) {
+                    AddressbookRow(form.addressbookId, view.addressbooks) { change(form.copy(addressbookId = it)) }
+                }
+                callbacks.onDelete?.let { DeleteRow(it) }
             }
-            view.problem?.let { Note(it, ContactEditorTags.PROBLEM, error = true) }
-            view.restored?.let { Restored(it, today, zone, callbacks.onDiscardRestored) }
-            PhotoHeader(view, callbacks.onPhoto)
-            NameCard(form, change)
-            LabelledList(
-                kind = "phone",
-                values = form.phones,
-                choices = ContactLabels.phoneChoices,
-                shown = ContactLabels::phone,
-                addText = stringResource(R.string.contact_form_add_phone),
-                keyboard = KeyboardType.Phone,
-                onChange = { change(form.copy(phones = it)) },
-            )
-            LabelledList(
-                kind = "email",
-                values = form.emails,
-                choices = ContactLabels.emailChoices,
-                shown = ContactLabels::email,
-                addText = stringResource(R.string.contact_form_add_email),
-                keyboard = KeyboardType.Email,
-                onChange = { change(form.copy(emails = it)) },
-            )
-            Addresses(form.addresses) { change(form.copy(addresses = it)) }
-            Birthday(form.birthday, today) { change(form.copy(birthday = it)) }
-            Websites(form.urls) { change(form.copy(urls = it)) }
-            Groups(form.groups, view.knownGroups) { change(form.copy(groups = it)) }
-            Notes(form.notes) { change(form.copy(notes = it)) }
-            if (view.isNew && view.addressbooks.size > 1) {
-                AddressbookRow(form.addressbookId, view.addressbooks) { change(form.copy(addressbookId = it)) }
-            }
-            callbacks.onDelete?.let { DeleteRow(it) }
         }
     }
     if (asking) {
@@ -303,6 +315,69 @@ fun ContactEditorScreen(
     }
 }
 
+/** Ids for removed lines, unique within one form. */
+private class LineIds {
+    private var next = 0L
+
+    fun next(): Long = next++
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TopBar(
+    view: ContactEditorView,
+    close: () -> Unit,
+    onSave: () -> Unit,
+) {
+    val form = view.form
+    TopAppBar(
+        title = {
+            Text(stringResource(if (view.isNew) R.string.contact_form_new else R.string.contact_form_edit))
+        },
+        navigationIcon = {
+            IconButton(onClick = close, modifier = Modifier.testTag(ContactEditorTags.CLOSE)) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.contact_form_close))
+            }
+        },
+        actions = {
+            Button(
+                onClick = onSave,
+                enabled = form.canSave && !view.saving,
+                modifier = Modifier.padding(end = 12.dp).testTag(ContactEditorTags.SAVE),
+            ) {
+                Text(stringResource(if (view.saving) R.string.contact_form_saving else R.string.contact_form_save))
+            }
+        },
+    )
+}
+
+/** Why Save is off, and what became of a save that did not go through: under the bar, outside the scrolling form. */
+@Composable
+private fun PinnedNotes(view: ContactEditorView) {
+    val block = view.form.saveBlock
+    val problem = view.problem
+    if (block == null && problem == null) return
+    Column(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        block?.let { Note(stringResource(reasonOf(it)), ContactEditorTags.SAVE_REASON, error = false) }
+        problem?.let { Note(it, ContactEditorTags.PROBLEM, error = true) }
+    }
+}
+
+/** The words for why the form cannot be saved: what to add, so the person's input has somewhere to go. */
+private fun reasonOf(block: SaveBlock): Int =
+    when (block) {
+        SaveBlock.NumberOnly -> R.string.contact_form_save_reason_number
+        SaveBlock.Empty ->
+            if (ContactForm.NUMBER_IS_ENOUGH) {
+                R.string.contact_form_save_reason_any
+            } else {
+                R.string.contact_form_save_reason
+            }
+    }
+
 @Composable
 private fun Note(
     text: String,
@@ -316,7 +391,7 @@ private fun Note(
         contentColor = if (error) colors.onErrorContainer else colors.onSurfaceVariant,
         modifier = Modifier.fillMaxWidth().testTag(tag),
     ) {
-        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), style = MaterialTheme.typography.bodyMedium)
+        Text(text, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -330,7 +405,7 @@ private fun Restored(
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val at = Instant.ofEpochMilli(notice.savedAtMs).atZone(zone)
-    val time = DateTimeFormatter.ofPattern("HH:mm", locale).format(at)
+    val time = DateTimeFormatter.ofPattern(clockPattern(), locale).format(at)
     val whenText =
         if (at.toLocalDate() == today) {
             stringResource(R.string.contact_form_restored_at, time)
@@ -343,18 +418,43 @@ private fun Restored(
         }
     val text =
         if (notice.contactChangedSince) {
-            whenText + " " +
-                stringResource(
-                    R.string.contact_form_restored_changed,
-                )
+            whenText + " " + stringResource(R.string.contact_form_restored_changed)
         } else {
             whenText
         }
+    NoticeWithAction(
+        text,
+        stringResource(R.string.contact_form_discard),
+        ContactEditorTags.RESTORED,
+        ContactEditorTags.RESTORED_DISCARD,
+        onDiscard,
+    )
+}
+
+/** In place of the restored line once it was discarded: the draft is still on the phone, and Undo brings it back. */
+@Composable
+private fun Discarded(onUndo: () -> Unit) =
+    NoticeWithAction(
+        stringResource(R.string.contact_form_restored_discarded),
+        stringResource(R.string.contact_form_undo),
+        ContactEditorTags.DISCARDED,
+        ContactEditorTags.DISCARDED_UNDO,
+        onUndo,
+    )
+
+@Composable
+private fun NoticeWithAction(
+    text: String,
+    action: String,
+    tag: String,
+    actionTag: String,
+    onAction: () -> Unit,
+) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.secondaryContainer,
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
-        modifier = Modifier.fillMaxWidth().testTag(ContactEditorTags.RESTORED),
+        modifier = Modifier.fillMaxWidth().testTag(tag),
     ) {
         Row(
             Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -365,26 +465,41 @@ private fun Restored(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f).padding(vertical = 8.dp),
             )
-            TextButton(onClick = onDiscard, modifier = Modifier.testTag(ContactEditorTags.RESTORED_DISCARD)) {
-                Text(stringResource(R.string.contact_form_discard))
-            }
+            TextButton(onClick = onAction, modifier = Modifier.testTag(actionTag)) { Text(action) }
         }
     }
 }
 
+/** "13:52" or "1:52 PM", as the phone's region and its 24-hour setting have it. */
+@Composable
+internal fun clockPattern(): String =
+    if (android.text.format.DateFormat
+            .is24HourFormat(LocalContext.current)
+    ) {
+        "HH:mm"
+    } else {
+        "h:mm a"
+    }
+
+/**
+ * The photo, or the initials of a contact that has a name; a new contact shows the camera until it is saved,
+ * so its colour does not change with every letter typed. Remove photo leaves "Photo removed" with Undo.
+ */
 @Composable
 private fun PhotoHeader(
     view: ContactEditorView,
     onPhoto: (PhotoChoice) -> Unit,
+    setPhoto: (String?) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    val removed = view.form.photo == ""
+    // What the form's photo was before Remove photo, while Undo can still put it back.
+    var beforeRemoval by remember { mutableStateOf<Removal?>(null) }
+    val removed = view.form.photo == "" || (beforeRemoval != null && view.newPhoto == null)
     val hasPhoto = view.newPhoto != null || (!removed && view.photo != null)
     val name =
         listOf(view.form.given, view.form.family)
-            .filter {
-                it.isNotBlank()
-            }.joinToString(" ")
+            .filter { it.isNotBlank() }
+            .joinToString(" ")
             .ifEmpty { view.form.company }
     Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.size(96.dp).clip(CircleShape).clickable { menu = true }) {
@@ -397,7 +512,7 @@ private fun PhotoHeader(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.size(96.dp),
                     )
-                name.isBlank() ->
+                view.isNew || name.isBlank() ->
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.size(96.dp),
@@ -414,20 +529,37 @@ private fun PhotoHeader(
                 else -> Avatar(view.identity, name, if (removed) null else view.photo, size = 96.dp)
             }
         }
-        Box {
-            TextButton(onClick = { menu = true }, modifier = Modifier.testTag(ContactEditorTags.PHOTO)) {
+        val removal = beforeRemoval
+        if (removal != null && view.newPhoto == null) {
+            Row(Modifier.testTag(ContactEditorTags.PHOTO_REMOVED), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    stringResource(
-                        if (hasPhoto) R.string.contact_form_change_photo else R.string.contact_form_add_photo,
-                    ),
-                    fontWeight = FontWeight.SemiBold,
+                    stringResource(R.string.contact_form_photo_removed),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton(onClick = {
+                    beforeRemoval = null
+                    setPhoto(removal.photo)
+                }) { Text(stringResource(R.string.contact_form_undo)) }
+            }
+        }
+        Box {
+            if (removal == null || view.newPhoto != null) {
+                TextButton(onClick = { menu = true }, modifier = Modifier.testTag(ContactEditorTags.PHOTO)) {
+                    Text(
+                        stringResource(
+                            if (hasPhoto) R.string.contact_form_change_photo else R.string.contact_form_add_photo,
+                        ),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.contact_form_photo_pick)) },
                     onClick = {
                         menu = false
+                        beforeRemoval = null
                         onPhoto(PhotoChoice.Pick)
                     },
                 )
@@ -435,6 +567,7 @@ private fun PhotoHeader(
                     text = { Text(stringResource(R.string.contact_form_photo_take)) },
                     onClick = {
                         menu = false
+                        beforeRemoval = null
                         onPhoto(PhotoChoice.Take)
                     },
                 )
@@ -443,6 +576,7 @@ private fun PhotoHeader(
                         text = { Text(stringResource(R.string.contact_form_photo_remove)) },
                         onClick = {
                             menu = false
+                            beforeRemoval = Removal(view.form.photo)
                             onPhoto(PhotoChoice.Remove)
                         },
                     )
@@ -451,6 +585,11 @@ private fun PhotoHeader(
         }
     }
 }
+
+/** The form's photo before it was removed: null for the contact's own, or a picture picked in the form. */
+private class Removal(
+    val photo: String?,
+)
 
 @Composable
 private fun FormCard(content: @Composable () -> Unit) {
@@ -741,6 +880,72 @@ private fun RowScope.LabelAndValue(
 
 private const val VALUE_LINES = 3
 
+/**
+ * A removed line in its place: its label and value struck through, and Undo where the value's minus was.
+ * It stays until the form closes, so a slip of the thumb costs one tap to mend.
+ */
+@Composable
+private fun RemovedRow(
+    label: String,
+    value: String,
+    tag: String,
+    onUndo: () -> Unit,
+) {
+    val color = MaterialTheme.colorScheme.onSurfaceVariant
+    val removedText = stringResource(R.string.contact_form_removed, "$label $value")
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Spacer(Modifier.width(REMOVE_SLOT))
+        // Read out as "Removed mobile +49 …": the strike-through says it only to the eye.
+        Row(
+            Modifier.weight(1f).clearAndSetSemantics { contentDescription = removedText },
+            verticalAlignment = Alignment.CenterVertically,
+        ) { RemovedWords(label, value, color) }
+        TextButton(onClick = onUndo, modifier = Modifier.testTag("$tag-undo")) {
+            Text(stringResource(R.string.contact_form_undo))
+        }
+    }
+}
+
+@Composable
+private fun RowScope.RemovedWords(
+    label: String,
+    value: String,
+    color: Color,
+) {
+    LabelAndValue(
+        label = { modifier ->
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = color,
+                textDecoration = TextDecoration.LineThrough,
+                maxLines = 1,
+                modifier = modifier.padding(start = 4.dp),
+            )
+        },
+        value = { modifier ->
+            Text(
+                value,
+                style = MaterialTheme.typography.bodyLarge,
+                color = color,
+                textDecoration = TextDecoration.LineThrough,
+                maxLines = VALUE_LINES,
+                overflow = TextOverflow.Ellipsis,
+                modifier = modifier.padding(horizontal = VALUE_INSET),
+            )
+        },
+    )
+}
+
+/** The width the red minus takes at the start of a line, kept empty on a removed one so its words stay in place. */
+private val REMOVE_SLOT = 48.dp
+
 @Composable
 private fun LabelledList(
     kind: String,
@@ -749,36 +954,59 @@ private fun LabelledList(
     shown: (String?) -> String,
     addText: String,
     keyboard: KeyboardType,
+    ids: LineIds,
     onChange: (List<LabelledValue>) -> Unit,
 ) {
     val remove = stringResource(R.string.contact_form_remove)
+    var removed by remember { mutableStateOf(RemovedLines<LabelledValue>()) }
     FormCard {
-        values.forEachIndexed { index, entry ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RemoveButton(ContactEditorTags.remove(kind, index), remove) {
-                    onChange(values.filterIndexed { i, _ -> i != index })
-                }
-                LabelAndValue(
-                    label = { modifier ->
-                        LabelPicker(shown(entry.type), choices, ContactEditorTags.label(kind, index), modifier) { raw ->
-                            onChange(values.mapIndexed { i, v -> if (i == index) v.copy(type = raw) else v })
+        removed.slots(values).forEach { slot ->
+            when (slot) {
+                is LineSlot.Removed ->
+                    RemovedRow(shown(slot.line.value.type), slot.line.value.value, ContactEditorTags.removed(kind)) {
+                        val (back, now) = removed.undo(values, slot.line.id)
+                        removed = now
+                        onChange(back)
+                    }
+                is LineSlot.Kept -> {
+                    val index = slot.index
+                    val entry = slot.value
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RemoveButton(ContactEditorTags.remove(kind, index), remove) {
+                            val (rest, now) = removed.remove(values, index, ids.next())
+                            removed = now
+                            onChange(rest)
                         }
-                    },
-                    // A long address wraps rather than hiding its end.
-                    value = { modifier ->
-                        ValueField(
-                            entry.value,
-                            { text ->
-                                onChange(values.mapIndexed { i, v -> if (i == index) v.copy(value = text) else v })
+                        LabelAndValue(
+                            label = { modifier ->
+                                LabelPicker(
+                                    shown(entry.type),
+                                    choices,
+                                    ContactEditorTags.label(kind, index),
+                                    modifier,
+                                ) { raw ->
+                                    onChange(values.mapIndexed { i, v -> if (i == index) v.copy(type = raw) else v })
+                                }
                             },
-                            ContactEditorTags.value(kind, index),
-                            modifier,
-                            placeholder = addText.substringAfter(' '),
-                            keyboard = keyboard,
-                            maxLines = VALUE_LINES,
+                            // A long address wraps rather than hiding its end.
+                            value = { modifier ->
+                                ValueField(
+                                    entry.value,
+                                    { text ->
+                                        onChange(
+                                            values.mapIndexed { i, v -> if (i == index) v.copy(value = text) else v },
+                                        )
+                                    },
+                                    ContactEditorTags.value(kind, index),
+                                    modifier,
+                                    placeholder = addText.substringAfter(' '),
+                                    keyboard = keyboard,
+                                    maxLines = VALUE_LINES,
+                                )
+                            },
                         )
-                    },
-                )
+                    }
+                }
             }
             CardDivider(start = 56)
         }
@@ -789,31 +1017,57 @@ private fun LabelledList(
 @Composable
 private fun Addresses(
     addresses: List<AddressFields>,
+    ids: LineIds,
     onChange: (List<AddressFields>) -> Unit,
 ) {
     val remove = stringResource(R.string.contact_form_remove)
+    var removed by remember { mutableStateOf(RemovedLines<AddressFields>()) }
 
     fun update(
         index: Int,
         edit: (AddressFields) -> AddressFields,
     ) = onChange(addresses.mapIndexed { i, a -> if (i == index) edit(a) else a })
     FormCard {
-        addresses.forEachIndexed { index, address ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-                RemoveButton(ContactEditorTags.remove("address", index), remove) {
-                    onChange(addresses.filterIndexed { i, _ -> i != index })
+        removed.slots(addresses).forEach { slot ->
+            when (slot) {
+                is LineSlot.Removed -> {
+                    val gone = slot.line.value
+                    RemovedRow(
+                        ContactLabels.address(gone.label),
+                        listOf(gone.street, gone.postalCode, gone.city, gone.region, gone.country)
+                            .filter { it.isNotBlank() }
+                            .joinToString(", "),
+                        ContactEditorTags.removed("address"),
+                    ) {
+                        val (back, now) = removed.undo(addresses, slot.line.id)
+                        removed = now
+                        onChange(back)
+                    }
                 }
-                LabelAndValue(
-                    label = { modifier ->
-                        LabelPicker(
-                            ContactLabels.address(address.label),
-                            ContactLabels.addressChoices,
-                            ContactEditorTags.label("address", index),
-                            modifier,
-                        ) { raw -> update(index) { it.copy(label = raw) } }
-                    },
-                    value = { modifier -> AddressParts(address, index, modifier) { edit -> update(index, edit) } },
-                )
+                is LineSlot.Kept -> {
+                    val index = slot.index
+                    val address = slot.value
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+                        RemoveButton(ContactEditorTags.remove("address", index), remove) {
+                            val (rest, now) = removed.remove(addresses, index, ids.next())
+                            removed = now
+                            onChange(rest)
+                        }
+                        LabelAndValue(
+                            label = { modifier ->
+                                LabelPicker(
+                                    ContactLabels.address(address.label),
+                                    ContactLabels.addressChoices,
+                                    ContactEditorTags.label("address", index),
+                                    modifier,
+                                ) { raw -> update(index) { it.copy(label = raw) } }
+                            },
+                            value = { modifier ->
+                                AddressParts(address, index, modifier) { edit -> update(index, edit) }
+                            },
+                        )
+                    }
+                }
             }
             CardDivider(start = 56)
         }
@@ -879,7 +1133,7 @@ private fun AddressParts(
 
 /**
  * The birthday: none yet is an Add row; set, its date with a minus, and a tap opens day, month and year
- * pickers in place with "Year unknown".
+ * pickers in place with "Year unknown". A removed birthday stays struck through with Undo.
  */
 @Composable
 private fun Birthday(
@@ -889,9 +1143,22 @@ private fun Birthday(
 ) {
     val parsed = ContactBirthday.parse(raw)
     var open by rememberSaveable { mutableStateOf(false) }
+    var removed by remember { mutableStateOf<String?>(null) }
     FormCard {
         if (raw.isEmpty()) {
+            removed?.let { before ->
+                RemovedRow(
+                    stringResource(R.string.person_birthday),
+                    birthdayText(ContactBirthday.parse(before), before, today),
+                    ContactEditorTags.removed("birthday"),
+                ) {
+                    removed = null
+                    onChange(before)
+                }
+                CardDivider(start = 56)
+            }
             AddRow(stringResource(R.string.contact_form_add_birthday), ContactEditorTags.BIRTHDAY) {
+                removed = null
                 onChange(BirthdayText.of(MonthDay.from(today), null))
                 open = true
             }
@@ -899,6 +1166,7 @@ private fun Birthday(
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             RemoveButton(ContactEditorTags.remove("birthday", 0), stringResource(R.string.contact_form_remove)) {
+                removed = raw
                 onChange("")
                 open = false
             }
@@ -907,6 +1175,7 @@ private fun Birthday(
                     Text(
                         stringResource(R.string.person_birthday),
                         style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = modifier.padding(start = 4.dp),
                     )
                 },
@@ -920,7 +1189,22 @@ private fun Birthday(
     }
 }
 
-/** The birthday as it reads, "12 March 1992" or "12 March"; a tap opens the pickers. */
+/** "12 March 1992", or "12 March" without a year; the stored text when it cannot be read. */
+@Composable
+private fun birthdayText(
+    parsed: ContactBirthday?,
+    raw: String,
+    today: LocalDate,
+): String {
+    val locale = LocalConfiguration.current.locales[0]
+    return parsed?.let {
+        DateTimeFormatter
+            .ofPattern(if (it.year != null) "d MMMM yyyy" else "d MMMM", locale)
+            .format(it.monthDay.atYear(it.year ?: today.year))
+    } ?: raw
+}
+
+/** The birthday as it reads; a tap opens the pickers. */
 @Composable
 private fun BirthdayValue(
     parsed: ContactBirthday?,
@@ -929,13 +1213,8 @@ private fun BirthdayValue(
     modifier: Modifier,
     onTap: () -> Unit,
 ) {
-    val locale = LocalConfiguration.current.locales[0]
     Text(
-        parsed?.let {
-            DateTimeFormatter
-                .ofPattern(if (it.year != null) "d MMMM yyyy" else "d MMMM", locale)
-                .format(it.monthDay.atYear(it.year ?: today.year))
-        } ?: raw,
+        birthdayText(parsed, raw, today),
         style = MaterialTheme.typography.bodyLarge,
         modifier =
             modifier
@@ -945,6 +1224,7 @@ private fun BirthdayValue(
     )
 }
 
+/** Day, month and year as the form's other fields look (outlined, named), each opening its list. */
 @Composable
 private fun BirthdayPickers(
     birthday: ContactBirthday,
@@ -955,29 +1235,57 @@ private fun BirthdayPickers(
     val year = birthday.year
     val month = birthday.monthDay.month
     val days = (1..month.maxLength()).toList()
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Choice(birthday.monthDay.dayOfMonth.toString(), days.map { it.toString() }, "day") { picked ->
-                onChange(BirthdayText.of(MonthDay.of(month, picked.toInt()), year))
-            }
+    val day: @Composable (Modifier) -> Unit = { modifier ->
+        Choice(
+            stringResource(R.string.contact_form_day),
+            birthday.monthDay.dayOfMonth.toString(),
+            days.map { it.toString() },
+            "day",
+            modifier,
+        ) { picked ->
+            onChange(BirthdayText.of(MonthDay.of(month, picked.toInt()), year))
+        }
+    }
+    val monthChoice: @Composable (Modifier) -> Unit = { modifier ->
+        Choice(
+            stringResource(R.string.contact_form_month),
+            month.getDisplayName(DateTextStyle.FULL_STANDALONE, locale),
+            Month.entries.map { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) },
+            "month",
+            modifier,
+        ) { picked ->
+            val m = Month.entries.first { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) == picked }
+            onChange(BirthdayText.of(MonthDay.of(m, birthday.monthDay.dayOfMonth.coerceAtMost(m.maxLength())), year))
+        }
+    }
+    val yearChoice: @Composable (Modifier) -> Unit = { modifier ->
+        if (year != null) {
             Choice(
-                month.getDisplayName(DateTextStyle.FULL_STANDALONE, locale),
-                Month.entries.map { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) },
-                "month",
+                stringResource(R.string.contact_form_year),
+                year.toString(),
+                (today.year downTo today.year - YEARS_BACK).map { it.toString() },
+                "year",
+                modifier,
             ) { picked ->
-                val m = Month.entries.first { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) == picked }
-                onChange(
-                    BirthdayText.of(MonthDay.of(m, birthday.monthDay.dayOfMonth.coerceAtMost(m.maxLength())), year),
-                )
+                onChange(BirthdayText.of(birthday.monthDay, picked.toInt()))
             }
-            if (year != null) {
-                Choice(
-                    year.toString(),
-                    (today.year downTo today.year - YEARS_BACK).map { it.toString() },
-                    "year",
-                ) { picked ->
-                    onChange(BirthdayText.of(birthday.monthDay, picked.toInt()))
-                }
+        } else {
+            Spacer(modifier)
+        }
+    }
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        // Side by side, each wide enough for its longest value; one under the other at the largest text.
+        if (largeText()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                day(Modifier.fillMaxWidth())
+                monthChoice(Modifier.fillMaxWidth())
+                if (year != null) yearChoice(Modifier.fillMaxWidth())
+            }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                day(Modifier.weight(DAY_WEIGHT))
+                monthChoice(Modifier.weight(MONTH_WEIGHT))
+                yearChoice(Modifier.weight(YEAR_WEIGHT))
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -999,6 +1307,9 @@ private fun BirthdayPickers(
 
 private const val YEARS_BACK = 120
 private const val DEFAULT_AGE = 30
+private const val DAY_WEIGHT = 0.85f
+private const val MONTH_WEIGHT = 1.65f
+private const val YEAR_WEIGHT = 1.1f
 
 /** A birthday as the server stores it: `1992-03-12`, or `--03-12` without a year. */
 private object BirthdayText {
@@ -1017,33 +1328,40 @@ private object BirthdayText {
         }
 }
 
+/**
+ * One part of a date as an outlined field with its name, like every other field of the form rather than a
+ * chip; a tap anywhere on it opens the list to pick from.
+ */
 @Composable
 private fun Choice(
+    label: String,
     shown: String,
     options: List<String>,
     tag: String,
+    modifier: Modifier,
     onPick: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    Box {
-        Surface(
-            shape = RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            modifier =
-                Modifier
-                    .clip(
-                        RoundedCornerShape(12.dp),
-                    ).clickable { menu = true }
-                    .testTag("contact-form-birthday-$tag"),
-        ) {
-            Row(
-                Modifier.padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(shown, style = MaterialTheme.typography.bodyLarge)
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-        }
+    Box(modifier) {
+        OutlinedTextField(
+            value = shown,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            label = { Text(label, maxLines = 1) },
+            // As a suffix rather than a trailing icon, which would take 48 dp of a narrow field.
+            suffix = { Icon(Icons.Default.ArrowDropDown, contentDescription = null, Modifier.size(20.dp)) },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        // The field only shows the value; the layer over it takes the tap, so no keyboard comes up.
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(top = 8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .clickable(role = Role.DropdownList) { menu = true }
+                .testTag("contact-form-birthday-$tag"),
+        )
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 320.dp)) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(option) }, onClick = {
@@ -1058,36 +1376,51 @@ private fun Choice(
 @Composable
 private fun Websites(
     urls: List<String>,
+    ids: LineIds,
     onChange: (List<String>) -> Unit,
 ) {
     val remove = stringResource(R.string.contact_form_remove)
     val label = stringResource(R.string.contact_form_website)
+    var removed by remember { mutableStateOf(RemovedLines<String>()) }
     FormCard {
-        urls.forEachIndexed { index, url ->
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                RemoveButton(ContactEditorTags.remove("website", index), remove) {
-                    onChange(urls.filterIndexed { i, _ -> i != index })
+        removed.slots(urls).forEach { slot ->
+            when (slot) {
+                is LineSlot.Removed ->
+                    RemovedRow(label, slot.line.value, ContactEditorTags.removed("website")) {
+                        val (back, now) = removed.undo(urls, slot.line.id)
+                        removed = now
+                        onChange(back)
+                    }
+                is LineSlot.Kept -> {
+                    val index = slot.index
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RemoveButton(ContactEditorTags.remove("website", index), remove) {
+                            val (rest, now) = removed.remove(urls, index, ids.next())
+                            removed = now
+                            onChange(rest)
+                        }
+                        LabelAndValue(
+                            label = { modifier ->
+                                Text(
+                                    label,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = modifier.padding(start = 4.dp),
+                                )
+                            },
+                            value = { modifier ->
+                                ValueField(
+                                    slot.value,
+                                    { text -> onChange(urls.mapIndexed { i, u -> if (i == index) text else u }) },
+                                    ContactEditorTags.value("website", index),
+                                    modifier,
+                                    keyboard = KeyboardType.Uri,
+                                    maxLines = VALUE_LINES,
+                                )
+                            },
+                        )
+                    }
                 }
-                LabelAndValue(
-                    label = { modifier ->
-                        Text(
-                            label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = modifier.padding(start = 4.dp),
-                        )
-                    },
-                    value = { modifier ->
-                        ValueField(
-                            url,
-                            { text -> onChange(urls.mapIndexed { i, u -> if (i == index) text else u }) },
-                            ContactEditorTags.value("website", index),
-                            modifier,
-                            keyboard = KeyboardType.Uri,
-                            maxLines = VALUE_LINES,
-                        )
-                    },
-                )
             }
             CardDivider(start = 56)
         }
@@ -1098,19 +1431,39 @@ private fun Websites(
     }
 }
 
-/** Every group of the book as a chip, ticked when the contact is in it; New group names one in place. */
+/**
+ * Every group of the book as a chip, ticked when the contact is in it; New group names one in place. A group
+ * the address book keeps the contact in is shown ticked with its lock, and cannot be untied here.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Groups(
     groups: List<String>,
     known: List<String>,
+    locked: List<String>,
     onChange: (List<String>) -> Unit,
 ) {
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(stringResource(R.string.person_groups))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            (known + groups).distinct().forEach { name ->
+            locked.forEach { name ->
+                val description = stringResource(R.string.contact_form_group_locked, name)
+                FilterChip(
+                    selected = true,
+                    enabled = false,
+                    onClick = {},
+                    label = { Text(name) },
+                    leadingIcon = {
+                        Icon(Icons.Default.Lock, contentDescription = null, Modifier.size(FilterChipDefaults.IconSize))
+                    },
+                    modifier =
+                        Modifier.semantics { contentDescription = description }.testTag(
+                            ContactEditorTags.group(name),
+                        ),
+                )
+            }
+            (known + groups).distinct().filterNot { it in locked }.forEach { name ->
                 val selected = name in groups
                 FilterChip(
                     selected = selected,
@@ -1160,9 +1513,8 @@ private fun Groups(
                     colors = plainFieldColors(),
                     modifier =
                         Modifier
-                            .weight(
-                                1f,
-                            ).clip(RoundedCornerShape(12.dp))
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
                             .testTag(ContactEditorTags.NEW_GROUP_NAME),
                 )
                 TextButton(onClick = add) { Text(stringResource(R.string.contacts_add)) }

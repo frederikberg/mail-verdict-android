@@ -27,7 +27,10 @@ import kotlinx.coroutines.Dispatchers
 import java.time.LocalDate
 import java.util.Locale
 
-/** An invented address book shaped like the one the design draws: a few hundred people, groups, two birthdays this week. */
+/**
+ * An invented address book shaped like the one the design draws: a few hundred people, eight groups, two
+ * birthdays this week, and the rows a tidy book hides.
+ */
 internal object ContactsTestData {
     val TODAY: LocalDate = LocalDate.of(2026, 12, 22)
 
@@ -166,7 +169,13 @@ internal object ContactsTestData {
                 "Mira Klein",
                 listOf("mira@example.com" to "home"),
                 urls = listOf("mira-klein.example.com/weblog"),
-                categories = listOf("Book club"),
+                // A note of several lines with a link in it, as people keep them.
+                notes =
+                    "Met at the climbing hall in 2019; she runs the Thursday book club since Jonas moved away. " +
+                        "The reading list is at https://lists.example.org/bookclub and she keeps it current.\n\n" +
+                        "Allergic to hazelnuts. Prefers a call to a message after 20:00. " +
+                        "Lent her the Ishiguro in March; she still has it.",
+                categories = listOf("Book club", "Neighbours"),
             ),
             lena,
             grace,
@@ -196,6 +205,10 @@ internal object ContactsTestData {
                             if (index % 4 == 1) add("Work")
                             if (index % 43 == 2) add("Climbing")
                             if (index % 61 == 3) add("Book club")
+                            if (index % 37 == 4) add("Neighbours")
+                            if (index % 23 == 5) add("Choir")
+                            if (index % 31 == 6) add("Running")
+                            if (index % 53 == 7) add("Board games")
                         }
                     val id = "p" + index.toString().padStart(3, '0')
                     contact(

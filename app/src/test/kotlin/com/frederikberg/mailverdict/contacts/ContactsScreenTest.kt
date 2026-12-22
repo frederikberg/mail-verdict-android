@@ -69,6 +69,7 @@ class ContactsScreenTest {
         dark: Boolean = false,
         selected: Set<String>? = null,
         group: GroupList? = null,
+        recent: List<com.frederikberg.mailverdict.contract.ContactResponse> = emptyList(),
     ) {
         compose.setContent {
             MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
@@ -76,7 +77,7 @@ class ContactsScreenTest {
                     state,
                     query,
                     results,
-                    recent = emptyList(),
+                    recent = recent,
                     today = ContactsTestData.TODAY,
                     offline = offline,
                     place = null,
@@ -92,6 +93,7 @@ class ContactsScreenTest {
                             callbacks.onAddCorrespondent,
                             onSelect = { events += "select" },
                             selection = selection,
+                            onMailShown = { events += "mail-shown" },
                         ),
                     selected = selected,
                     group = group,
@@ -105,19 +107,16 @@ class ContactsScreenTest {
         show(ContactsTestData.loaded)
 
         compose.onNodeWithText("318").assertIsDisplayed()
-        val family =
-            ContactsTestData.book
-                .chips()
-                .single { it.label == "Family" }
-                .count
-        compose.onNodeWithText("Family $family").assertIsDisplayed()
+        // The first group chip after All: its name with the group's size.
+        val first = ContactsTestData.book.chips().first { it.filter != ContactFilter.All }
+        compose.onNodeWithText("${first.label} ${first.count}").assertIsDisplayed()
         compose.onNodeWithText("today").assertIsDisplayed()
         compose.onNodeWithTag(ContactsTags.header("A")).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k1-2.png")
 
         compose.onNodeWithTag(ContactsTags.row("ben")).performClick()
-        compose.onNodeWithTag(ContactsTags.chip("Climbing")).performClick()
-        assertEquals(listOf("open:ben", "filter:${ContactFilter.Category("Climbing")}"), events)
+        compose.onNodeWithTag(ContactsTags.chip(first.label)).performClick()
+        assertEquals(listOf("open:ben", "filter:${first.filter}"), events)
     }
 
     @Test
@@ -279,6 +278,37 @@ class ContactsScreenTest {
             ).assertIsDisplayed()
         compose.onNodeWithTag(ContactsTags.DELETE_CONFIRM).performClick()
         assertEquals(listOf("toggle:ada", "delete"), events)
+    }
+
+    @Test
+    fun theFacesOfThoseLastMailedWithSitAboveTheList() {
+        val recent = with(ContactsTestData) { listOf(lena, sofia, everyone.first { it.id == "clara" }, maximiliane) }
+        show(ContactsTestData.loaded, recent = recent)
+        compose.onNodeWithText("Recently in your mail").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k1-1-recent.png")
+    }
+
+    /** A selection outlives a change of chip; the title says how many of the selected the list does not show. */
+    @Test
+    fun selectedContactsTheListDoesNotShowAreCounted() {
+        show(
+            ContactsTestData.loaded.copy(filter = ContactFilter.Category("Climbing")),
+            selected = setOf("lena", "ben", "ada"),
+        )
+        compose.onNodeWithText("3 selected, 2 not shown").assertIsDisplayed()
+    }
+
+    /** A group is mailed from its own page in one tap, to every member with an address. */
+    @Test
+    fun aGroupsListMailsEveryoneInIt() {
+        val state = ContactsTestData.loaded.copy(filter = ContactFilter.Category("Climbing"))
+        show(state, group = GroupList("Climbing") {})
+        val members =
+            state.book.rows(state.filter).count {
+                it is com.frederikberg.mailverdict.kit.contacts.ContactListItem.Row
+            }
+        compose.onNodeWithText("Mail all $members").performClick()
+        assertEquals(listOf("mail-shown"), events)
     }
 
     @Test

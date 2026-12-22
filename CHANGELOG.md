@@ -35,6 +35,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Contacts: a birthday stored without its year in Apple's form (the year 1604) shows no age; the list's counts
   wait for the whole book before they show; a search says it is still looking through the mail instead of
   showing "no contact" first; a refresh that fails says which copy is shown instead of the server's words.
+- Contact form: a line removed with the red minus (a number, an address, a website, the birthday, the photo)
+  stays in its place struck through with Undo; Discard on a restored draft can be undone until the person types
+  again; Add on one person no longer opens, or overwrites, the unfinished contact of another; why Save is off,
+  and a save that did not go through, are said under the bar wherever the person is in the form; a contact
+  that is only a number says what to add; an edit that changes nothing closes without asking the server;
+  day, month and year look like the form's other fields; the address book's own groups show with their lock.
+- Contacts: adding several to a group, a person to a group, and an address to a contact each offer Undo;
+  "All mail with" counts messages in words; the person page has no events section until it can act, labels
+  are all in lower case, and the name shows in the bar once scrolled away; a group's list mails everyone in
+  it; a selection says how many of the selected the list does not show; chip counts are lighter than names.
 
 ## [0.11.0] - 2026-12-22
 

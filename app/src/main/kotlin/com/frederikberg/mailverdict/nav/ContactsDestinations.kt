@@ -24,12 +24,17 @@ import kotlinx.serialization.Serializable
 @Serializable
 data object ContactsDestination : Route
 
-/** A person: a contact by [contactId], or any mail address ([email]) that is not one, with the [name] the mail gave it. */
+/**
+ * A person: a contact by [contactId], or any mail address ([email]) that is not one, with the [name] the mail
+ * gave it. [added] is an address just added to the contact from "Add to a contact...", which the page names
+ * with Undo.
+ */
 @Serializable
 data class ContactDestination(
     val contactId: String? = null,
     val email: String? = null,
     val name: String? = null,
+    val added: String? = null,
 ) : Route
 
 /**
@@ -117,6 +122,7 @@ fun NavGraphBuilder.contactsDestinations(
             onCopyToMyBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onCopyToAnotherBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onDeleted = { navController.backToList() },
+            added = route.added,
         )
     }
     composable<ContactEditorDestination> { entry ->
@@ -149,7 +155,7 @@ fun NavGraphBuilder.contactsDestinations(
             email = route.email,
             onBack = { navController.popBackStack() },
             onAdded = { contact ->
-                navController.navigate(ContactDestination(contactId = contact.id)) {
+                navController.navigate(ContactDestination(contactId = contact.id, added = route.email)) {
                     popUpTo<ContactPickerDestination> { inclusive = true }
                 }
             },

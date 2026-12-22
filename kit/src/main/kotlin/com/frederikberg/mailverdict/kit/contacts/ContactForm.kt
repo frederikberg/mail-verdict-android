@@ -59,6 +59,9 @@ data class AddressFields(
 /** The parts of the form a draft of an edit holds one by one; a list is one part, so nothing is merged inside it. */
 enum class ContactField { Name, Company, Title, Phones, Emails, Addresses, Birthday, Urls, Groups, Notes, Photo }
 
+/** Why a form cannot be saved yet: it holds nothing a contact is known by, or only a phone number. */
+enum class SaveBlock { Empty, NumberOnly }
+
 /**
  * What the contact form holds. The prefix, middle name and suffix of a name are not shown but carried, so
  * a save writes them back as they were. [photo] is null for "as it is", "" to remove the photo and a
@@ -84,10 +87,20 @@ data class ContactForm(
     val photo: String? = null,
     val addressbookId: String? = null,
 ) {
-    /** A contact needs a name, a company or one mail address. */
-    val canSave: Boolean
+    /**
+     * The one rule for when a contact can be saved: a name, a company, a mail address, or a phone number once
+     * the server takes a contact known only by its number ([NUMBER_IS_ENOUGH]). Null when it can.
+     */
+    val saveBlock: SaveBlock?
         get() =
-            listOf(given, family, company).any { it.isNotBlank() } || emails.any { it.value.isNotBlank() }
+            when {
+                listOf(given, family, company).any { it.isNotBlank() } || emails.any { it.value.isNotBlank() } -> null
+                phones.none { it.value.isNotBlank() } -> SaveBlock.Empty
+                NUMBER_IS_ENOUGH -> null
+                else -> SaveBlock.NumberOnly
+            }
+
+    val canSave: Boolean get() = saveBlock == null
 
     /** The fields in which this form differs from [base]. */
     fun changedFrom(
@@ -199,6 +212,13 @@ data class ContactForm(
 
     companion object {
         /**
+         * Whether the server saves a contact that has nothing but a phone number. It refuses one today
+         * ("A contact needs a name, a company or an email address"), so such a form says what to add instead
+         * of failing on Save; this is the one switch to turn when the server takes it.
+         */
+        const val NUMBER_IS_ENOUGH = false
+
+        /**
          * The form for [contact] as it is stored. A name stored the old way (the whole name in the family
          * name, nothing else) opens split at its last space, as a new contact's name from a mail is.
          */
@@ -230,17 +250,21 @@ data class ContactForm(
             )
         }
 
-        /** A new contact for someone known from a mail: [name] split at its last space, [email] its address. */
+        /**
+         * A new contact for someone known from a mail: [name] split at its last space, [email] its address under
+         * the first label of the mail menu ("private"), as a new address typed in the form gets.
+         */
         fun forNew(
             email: String? = null,
             name: String? = null,
             addressbookId: String? = null,
         ): ContactForm {
             val (given, family) = split(name.orEmpty())
+            val label = ContactLabels.emailChoices.first().second
             return ContactForm(
                 given = given,
                 family = family,
-                emails = listOfNotNull(email?.trim()?.takeIf { it.isNotEmpty() }?.let { LabelledValue(it) }),
+                emails = listOfNotNull(email?.trim()?.takeIf { it.isNotEmpty() }?.let { LabelledValue(it, label) }),
                 addressbookId = addressbookId,
             )
         }

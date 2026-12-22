@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,5 +93,24 @@ class ContactSelectionTest {
                     .contact("c")
                     ?.categories,
             )
+        }
+
+    /** Undo takes the group off only those the action put in it: Clara was in Climbing before and stays. */
+    @Test
+    fun undoingAGroupAddLeavesWhoWasAlreadyInIt() =
+        runBlocking {
+            val store = ContactStore(FakeBookSource(listOf(ben, clara, felix)), MemoryCopy(), scope)
+            store.refresh().join()
+
+            val added = ContactSelection.addToGroup(store, listOf(ben, clara, felix), "Climbing", "read-only")
+            // Meanwhile Ben was put in another group too: the Undo keeps that.
+            store.update("b", ContactUpdateRequest(categories = listOf("Climbing", "Work")))
+            val undone = ContactSelection.removeFromGroup(store, added.changed, "Climbing")
+
+            val book = store.state.value.book
+            assertEquals(listOf("Work"), book.contact("b")?.categories)
+            assertEquals(listOf("Climbing"), book.contact("c")?.categories)
+            assertEquals(emptyList<String>(), book.contact("f")?.categories)
+            assertEquals("Took 2 contacts out of Climbing", ContactSelection.ungroupOutcome("Climbing", undone))
         }
 }

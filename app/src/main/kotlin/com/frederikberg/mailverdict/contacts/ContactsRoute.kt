@@ -1,7 +1,9 @@
 package com.frederikberg.mailverdict.contacts
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +93,7 @@ fun ContactsRoute(
     val scope = rememberCoroutineScope()
     val readOnly = stringResource(R.string.contacts_group_read_only)
     val selectedAll = stringResource(R.string.contacts_selected_all)
+    val undo = stringResource(R.string.contact_form_undo)
 
     fun chosen() = selected.orEmpty().mapNotNull { state.book.contact(it) }
 
@@ -143,6 +146,10 @@ fun ContactsRoute(
                     onNew = { onNew(null, null) },
                     onAddCorrespondent = { onNew(it.email, it.name) },
                     onSelect = { selected = emptyList() },
+                    onMailShown = {
+                        val shown = state.book.rows(state.filter).mapNotNull { (it as? ContactListItem.Row)?.contact }
+                        onMail(ContactSelection.recipients(shown))
+                    },
                     selection =
                         SelectionCallbacks(
                             onToggle = { c ->
@@ -168,7 +175,18 @@ fun ContactsRoute(
                                 scope.launch {
                                     val outcome = ContactSelection.addToGroup(store, contacts, group, readOnly)
                                     finish(outcome)
-                                    snackbar.showSnackbar(ContactSelection.groupOutcome(group, outcome))
+                                    // Thirty put in the wrong group would be thirty forms to open: Undo takes
+                                    // the group off exactly those the action put in it.
+                                    val answer =
+                                        snackbar.showSnackbar(
+                                            ContactSelection.groupOutcome(group, outcome),
+                                            undo.takeIf { outcome.changed.isNotEmpty() },
+                                            duration = SnackbarDuration.Long,
+                                        )
+                                    if (answer == SnackbarResult.ActionPerformed) {
+                                        val back = ContactSelection.removeFromGroup(store, outcome.changed, group)
+                                        snackbar.showSnackbar(ContactSelection.ungroupOutcome(group, back))
+                                    }
                                 }
                             },
                             onDelete = {

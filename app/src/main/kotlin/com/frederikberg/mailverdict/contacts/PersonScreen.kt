@@ -52,20 +52,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
@@ -112,6 +115,7 @@ object PersonTags {
     const val ADD_TO_GROUP = "person-add-to-group"
     const val COPY_TO_ANOTHER_BOOK = "person-copy-to-another-book"
     const val NOTES = "person-notes"
+    const val BAR_NAME = "person-bar-name"
 
     fun action(name: String) = "person-action:$name"
 
@@ -191,10 +195,24 @@ fun PersonScreen(
     var groupMenu by remember { mutableStateOf(false) }
     val changeable = contact != null && !readOnly && !deleted
     val shareText = remember(person) { shareText(person) }
+    // Once the name in the header has scrolled under the bar, the bar says whose page this is.
+    var barBottom by remember { mutableFloatStateOf(0f) }
+    var nameBottom by remember { mutableFloatStateOf(Float.MAX_VALUE) }
+    val nameInBar = nameBottom <= barBottom
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {},
+                modifier = Modifier.onGloballyPositioned { barBottom = it.positionInRoot().y + it.size.height },
+                title = {
+                    if (nameInBar) {
+                        Text(
+                            shownName(person),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag(PersonTags.BAR_NAME),
+                        )
+                    }
+                },
                 navigationIcon = {
                     IconButton(onClick = callbacks.onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
@@ -293,7 +311,7 @@ fun PersonScreen(
         ) {
             if (deleted) DeletedBanner()
             if (readOnly && contact != null) ReadOnlyBanner(contact.addressbookName)
-            Header(person)
+            Header(person) { nameBottom = it }
             val actions =
                 when (person) {
                     is Person.Contact -> PersonActions.of(person.contact)
@@ -322,7 +340,8 @@ fun PersonScreen(
             }
             val called = calledName(person)
             mail?.takeIf { it.latest.isNotEmpty() }?.let { MailSection(called, it, callbacks) }
-            EventsSection(called, callbacks)
+            // No section until it can act: a heading over one greyed row would be on every page.
+            callbacks.onNewEvent?.let { EventsSection(called, it) }
             if (person is Person.Contact) {
                 val book = person.addressbook
                 Text(
@@ -411,13 +430,19 @@ private fun ReadOnlyBanner(addressbook: String) {
     }
 }
 
+/** The name the header shows in large: a contact's shown name, or the name the mail gave an address. */
+private fun shownName(person: Person): String =
+    when (person) {
+        is Person.Contact -> ContactNames.shown(person.contact)
+        is Person.Address -> person.name?.takeIf { it.isNotBlank() } ?: person.email
+    }
+
 @Composable
-private fun Header(person: Person) {
-    val name =
-        when (person) {
-            is Person.Contact -> ContactNames.shown(person.contact)
-            is Person.Address -> person.name?.takeIf { it.isNotBlank() } ?: person.email
-        }
+private fun Header(
+    person: Person,
+    onNameBottom: (Float) -> Unit,
+) {
+    val name = shownName(person)
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         when (person) {
             is Person.Contact -> ContactAvatar(person.contact, HEADER_AVATAR)
@@ -429,6 +454,7 @@ private fun Header(person: Person) {
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
+            modifier = Modifier.onGloballyPositioned { onNameBottom(it.positionInRoot().y + it.size.height) },
         )
         val subtitle =
             when (person) {
@@ -942,7 +968,7 @@ private fun MailSection(
             )
             mail.total?.let {
                 Text(
-                    it.toString(),
+                    pluralStringResource(R.plurals.person_messages, it, it),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -962,15 +988,14 @@ private fun MailSection(
 @Composable
 private fun EventsSection(
     called: String,
-    callbacks: PersonCallbacks,
+    newEvent: () -> Unit,
 ) {
     SectionTitle(stringResource(R.string.person_events_with, called))
-    val newEvent = callbacks.onNewEvent
     Card {
         Row(
             Modifier
                 .fillMaxWidth()
-                .then(if (newEvent != null) Modifier.clickable(onClick = newEvent) else Modifier.alpha(DISABLED_ALPHA))
+                .clickable(onClick = newEvent)
                 .padding(horizontal = 16.dp, vertical = 14.dp)
                 .testTag(PersonTags.NEW_EVENT),
             verticalAlignment = Alignment.CenterVertically,

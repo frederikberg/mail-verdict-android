@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.contacts
 
+import android.content.Context
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -10,12 +12,14 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.kit.contacts.ContactForm
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
@@ -24,6 +28,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,12 +68,23 @@ class ContactEditorScreenTest {
 
     private val groups = listOf("Book club", "Climbing", "Family", "Work")
 
+    /** The pictures use the 24-hour clock of the design's region; the form follows the phone's setting. */
+    @Before
+    fun clock() {
+        Settings.System.putString(
+            ApplicationProvider.getApplicationContext<Context>().contentResolver,
+            Settings.System.TIME_12_24,
+            "24",
+        )
+    }
+
     private fun view(
         form: ContactForm = ContactForm.of(lena),
         isNew: Boolean = false,
         dirty: Boolean = false,
         restored: RestoredNotice? = null,
         problem: String? = null,
+        discarded: Boolean = false,
     ) = ContactEditorView(
         form = form,
         isNew = isNew,
@@ -80,6 +96,7 @@ class ContactEditorScreenTest {
         addressbooks = ContactsTestData.books,
         restored = restored,
         problem = problem,
+        discarded = discarded,
     )
 
     /** The screen holding its form the way the route does, so typing reaches the fields. */
@@ -102,6 +119,7 @@ class ContactEditorScreenTest {
                             onDiscardRestored = { events += "discard-restored" },
                             onPhoto = { events += "photo:$it" },
                             onDelete = if (start.isNew) null else ({ events += "delete" }),
+                            onUndoDiscard = { events += "undo-discard" },
                         ),
                 )
             }
@@ -214,6 +232,51 @@ class ContactEditorScreenTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-refused.png")
     }
 
+    /** A slip onto the red minus costs one tap: the line stays in its place, struck through, until Undo. */
+    @Test
+    fun aRemovedLineStaysInPlaceWithUndoAndComesBackWithWhatItHeld() {
+        val form = show(view())
+
+        compose.onNodeWithTag(ContactEditorTags.remove("phone", 0)).performClick()
+        assertEquals(listOf("+49 241 555 0100"), form().phones.map { it.value })
+        compose.onNodeWithTag(ContactEditorTags.removed("phone")).assertIsDisplayed()
+        compose.onNodeWithContentDescription("Removed mobile +49 171 555 0142").assertExists()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-removed.png")
+
+        compose.onNodeWithTag(ContactEditorTags.removed("phone") + "-undo").performClick()
+        assertEquals(listOf("+49 171 555 0142", "+49 241 555 0100"), form().phones.map { it.value })
+        assertEquals(listOf("cell", "work"), form().phones.map { it.type })
+        compose.onNodeWithTag(ContactEditorTags.removed("phone")).assertDoesNotExist()
+    }
+
+    @Test
+    fun aDiscardedDraftCanBeBroughtBack() {
+        show(view(discarded = true, dirty = false))
+
+        compose.onNodeWithText("Discarded what you had typed.").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-discarded.png")
+        compose.onNodeWithTag(ContactEditorTags.DISCARDED_UNDO).performClick()
+        assertEquals(listOf("undo-discard"), events)
+    }
+
+    /** Why Save is off is said under the bar, so it is in view however far down the person typed. */
+    @Test
+    fun theReasonSaveIsOffStaysInViewAtTheEndOfTheForm() {
+        show(view(ContactForm(notes = "Met at the fair"), isNew = true))
+        compose.onNodeWithTag(ContactEditorTags.NOTES).performScrollTo()
+        compose
+            .onNodeWithText("A contact needs a name, a company or a mail address before it can be saved.")
+            .assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-save-off-scrolled.png")
+    }
+
+    @Test
+    fun aSaveThatDidNotGoThroughIsSaidUnderTheBar() {
+        show(view(problem = "Not saved: the server cannot be reached.", dirty = true))
+        compose.onNodeWithTag(ContactEditorTags.DELETE).performScrollTo()
+        compose.onNodeWithTag(ContactEditorTags.PROBLEM).assertIsDisplayed()
+    }
+
     @Test
     fun saveStaysOffWithItsReasonUntilTheContactHasANameACompanyOrAnAddress() {
         val form =
@@ -231,7 +294,8 @@ class ContactEditorScreenTest {
             )
 
         compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsNotEnabled()
-        compose.onNodeWithTag(ContactEditorTags.SAVE_REASON).assertIsDisplayed()
+        // A number alone: the words say what to add, so the number has somewhere to go.
+        compose.onNodeWithText("Add a name to save this number.").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-save-off.png")
 
         compose.onNodeWithTag(ContactEditorTags.GIVEN).performTextInput("Mira")
