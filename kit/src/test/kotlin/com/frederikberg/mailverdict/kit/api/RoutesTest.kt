@@ -2,12 +2,25 @@ package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.AccountCreateRequest
 import com.frederikberg.mailverdict.contract.AccountUpdateRequest
+import com.frederikberg.mailverdict.contract.AddressbookCreateRequest
 import com.frederikberg.mailverdict.contract.BulkActionKind
 import com.frederikberg.mailverdict.contract.BulkActionRequest
 import com.frederikberg.mailverdict.contract.BulkScopeFilter
+import com.frederikberg.mailverdict.contract.CalendarCreateRequest
+import com.frederikberg.mailverdict.contract.CalendarLinkRowIn
+import com.frederikberg.mailverdict.contract.CalendarLinksUpdateRequest
+import com.frederikberg.mailverdict.contract.CalendarUpdateRequest
 import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
+import com.frederikberg.mailverdict.contract.ContactCreateRequest
+import com.frederikberg.mailverdict.contract.ContactEmailIO
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
+import com.frederikberg.mailverdict.contract.DavAccountCreateRequest
+import com.frederikberg.mailverdict.contract.DavAccountUpdateRequest
+import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
+import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.FolderCreateRequest
 import com.frederikberg.mailverdict.contract.FolderPrefsUpdate
 import com.frederikberg.mailverdict.contract.IdentityCreate
@@ -30,6 +43,7 @@ import com.frederikberg.mailverdict.contract.PushChannel
 import com.frederikberg.mailverdict.contract.PushSubscriptionCreate
 import com.frederikberg.mailverdict.contract.PushSubscriptionKeys
 import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
+import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.contract.StageReorderRequest
 import com.frederikberg.mailverdict.contract.StageUpdateRequest
@@ -55,6 +69,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.io.IOException
+import java.time.YearMonth
+import java.time.ZoneId
 
 /**
  * Every route the client names exists in the server's published contract, with a method it accepts,
@@ -304,6 +320,56 @@ class RoutesTest {
         call { api.getAssistantNotes() }
         call { api.updateAssistantNotes("notes") }
         call { api.getContact(id) }
+        call { api.listEvents(YearMonth.of(2026, 12), ZoneId.of("Europe/Berlin"), listOf(id, id)) }
+        call {
+            api.createEvent(
+                EventCreateRequest(id, "Dentist", "2026-12-21T15:30:00", "2026-12-21T16:30:00", tz = "Europe/Berlin"),
+            )
+        }
+        call {
+            api.updateEvent(
+                id,
+                EventUpdateRequest(
+                    summary = "Dentist",
+                    scope = RecurrenceScope.This,
+                    recurrenceId = "20261221T143000Z",
+                ),
+            )
+        }
+        call { api.deleteEvent(id) }
+        call { api.deleteEvent(id, EventDeleteRequest(RecurrenceScope.This, "20261221T143000Z")) }
+        call { api.createCalendar(CalendarCreateRequest(id, "Climbing", "#22c55e")) }
+        call {
+            api.updateCalendar(
+                id,
+                CalendarUpdateRequest(isVisible = false, colorOverride = CalendarUpdateRequest.color(null)),
+            )
+        }
+        call { api.deleteCalendar(id, 12) }
+        call { api.getCalendarLinks() }
+        call { api.putCalendarLinks(CalendarLinksUpdateRequest(3, listOf(CalendarLinkRowIn(id, listOf(id), id)))) }
+        call { api.listDavAccounts() }
+        call { api.getDavAccount(id) }
+        call {
+            api.createDavAccount(
+                DavAccountCreateRequest("Nextcloud", "https://cloud.example.com/remote.php/dav/", "alex", "x"),
+            )
+        }
+        call { api.updateDavAccount(id, DavAccountUpdateRequest(isActive = false)) }
+        call { api.deleteDavAccount(id) }
+        call { api.syncDavAccount(id) }
+        call { api.listContacts(id, "ada", "category:Family", 200, "c") }
+        call { api.resolveContact("ada@example.com") }
+        call {
+            api.createContact(
+                ContactCreateRequest(id, "Ada Lovelace", listOf(ContactEmailIO("ada@example.com", "work"))),
+            )
+        }
+        call { api.updateContact(id, ContactUpdateRequest(notes = "", photoDataUrl = "")) }
+        call { api.deleteContact(id) }
+        call { api.listContactGroups(id) }
+        call { api.listAddressbooks() }
+        call { api.createAddressbook(AddressbookCreateRequest(id, "Friends")) }
 
         assertTrue("the client sent ${sent.size} requests", sent.size >= 30)
         for (request in sent) {

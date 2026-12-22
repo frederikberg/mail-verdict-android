@@ -74,6 +74,12 @@ data class InvitationCardModel(
             return identities.firstOrNull { it.id == identityId }
         }
 
+    /** The calendar the event sits in; null until the event is read or when the calendar list lacks it. */
+    val eventCalendar: CalendarResponse? get() = calendars.firstOrNull { it.id == event?.calendarId }
+
+    /** The server refuses an answer in a read-only calendar, so the card does not offer one. */
+    val isReadOnly: Boolean get() = event?.let { eventCalendar?.readOnly ?: it.readOnly } ?: false
+
     val displayedPartstat: Partstat? get() = optimisticPartstat ?: event?.partstat
 
     val showsAnswers: Boolean get() = isInCalendar && event?.partstat != null
@@ -227,6 +233,9 @@ data class InvitationCard(
     }
 
     companion object {
+        /** What the card says where the answer buttons are disabled because the event's calendar is read-only. */
+        const val READ_ONLY_NOTE = "This calendar is read-only."
+
         fun from(
             model: InvitationCardModel,
             zone: ZoneId = ZoneId.systemDefault(),
@@ -398,12 +407,13 @@ data class InvitationCard(
                     reply to
                         CardButton(
                             reply.label,
-                            enabled = idle && identity != null,
+                            enabled = idle && identity != null && !model.isReadOnly,
                             busy = model.busy == CardBusy.Responding(reply),
                             prominent = model.displayedPartstat == reply.partstat,
                         )
                 }
             val notes = mutableListOf<String>()
+            if (model.isReadOnly) notes += READ_ONLY_NOTE
             if (identity == null) notes += "This calendar has no identity to reply from."
             if (model.answeredSilently) notes += "Not sent to the organizer"
             var sending: String? = null

@@ -173,6 +173,28 @@ class InvitationCardTest {
     }
 
     @Test
+    fun answeringIsDisabledInAReadOnlyCalendarAndTheCardSaysSo() {
+        val model = CalendarFixtures.imported()
+        val readOnly =
+            model.copy(
+                calendars = listOf(CalendarFixtures.calendar(CalendarFixtures.IDENTITY, readOnly = true)),
+            )
+
+        val answers = card(readOnly).section<Section.Answers>()!!
+
+        assertTrue(answers.buttons.none { it.second.enabled })
+        assertTrue(InvitationCard.READ_ONLY_NOTE in answers.notes)
+        assertTrue(card(model).section<Section.Answers>()!!.buttons.all { it.second.enabled })
+    }
+
+    @Test
+    fun theEventsOwnFlagDecidesWhenTheCalendarListLacksItsCalendar() {
+        val model = CalendarFixtures.imported().copy(calendars = emptyList())
+        assertFalse(model.copy(event = CalendarFixtures.event(Partstat.NeedsAction)).isReadOnly)
+        assertTrue(model.copy(event = CalendarFixtures.event(Partstat.NeedsAction).copy(readOnly = true)).isReadOnly)
+    }
+
+    @Test
     fun theTappedAnswerShowsFilledBeforeTheServerAnswers() {
         val answers =
             card(CalendarFixtures.imported().copy(optimisticPartstat = Partstat.Tentative)).section<Section.Answers>()!!

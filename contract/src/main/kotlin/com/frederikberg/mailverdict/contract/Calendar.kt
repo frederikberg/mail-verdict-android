@@ -6,11 +6,14 @@ import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
 
 /*
- * The calendar shapes a message's invitation card needs: the invitation itself, the event it became,
- * the calendars it can go to, and the two writes (add it, answer it). Calendar screens are not part of
- * this app.
+ * The calendar shapes: the invitation a message carries, the event it became, the calendars, the event
+ * list of one month, the event and calendar writes, the identity-to-calendar links and the calendar
+ * servers (DAV accounts) behind them.
  */
 
 /** An attendee's answer to an event. */
@@ -27,6 +30,22 @@ value class Partstat(
         val Declined = Partstat("declined")
         val Tentative = Partstat("tentative")
         val known: Set<String> = setOf(NeedsAction.raw, Accepted.raw, Declined.raw, Tentative.raw)
+    }
+}
+
+/** Which events of a series a change or a delete reaches. The server answers 422 to [Following]. */
+@Serializable
+@JvmInline
+value class RecurrenceScope(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val This = RecurrenceScope("this")
+        val All = RecurrenceScope("all")
+        val Following = RecurrenceScope("following")
+        val known: Set<String> = setOf(This.raw, All.raw, Following.raw)
     }
 }
 
@@ -214,4 +233,229 @@ data class CalendarResponse(
     @SerialName("default_reminder_minutes") val defaultReminderMinutes: Int? = null,
     @SerialName("reminders_enabled") val remindersEnabled: Boolean? = null,
     @SerialName("resolved_default_reminder_minutes") val resolvedDefaultReminderMinutes: Int? = null,
+)
+
+/**
+ * `GET /calendar/events`: the events overlapping one month, a series expanded to its occurrences and the
+ * list sorted by start. An event spanning a month edge is in both months' answers. [truncated] says the
+ * server's time budget ran out, so events are missing and an empty list is not proof of an empty month.
+ */
+@Serializable
+data class EventListResponse(
+    val events: List<EventInstanceOut>,
+    val truncated: Boolean = false,
+)
+
+@Serializable
+data class EventAttendeeIn(
+    val email: String,
+    val cn: String? = null,
+)
+
+/**
+ * `POST /calendar/events`. A timed event with [tz] is read as the wall-clock time written in
+ * [dtstart] and [dtend] (no offset) in that zone; an all-day event sends midnight UTC of its days, with
+ * the exclusive last day in [dtend] and no [tz]. [attendees] are mailed an invitation at once. A [uid]
+ * makes the create idempotent per calendar. [reminders] null is none.
+ */
+@Serializable
+data class EventCreateRequest(
+    @SerialName("calendar_id") val calendarId: String,
+    val summary: String,
+    val dtstart: String,
+    val dtend: String,
+    val uid: String? = null,
+    val tz: String? = null,
+    @SerialName("all_day") @EncodeDefault val allDay: Boolean = false,
+    val location: String? = null,
+    val description: String? = null,
+    val rrule: String? = null,
+    val attendees: List<EventAttendeeIn>? = null,
+    val reminders: List<EventReminder>? = null,
+    /** `opaque` or `transparent`. */
+    val transparency: String? = null,
+)
+
+/**
+ * `PATCH /calendar/events/{object_id}`: a field left out stays as it is. [dtstart] and [dtend] are
+ * instants against the zone the event already has; the server refuses `attendees` and `tz` here, so this
+ * request has neither. An empty [rrule] removes the repeat rule, an empty [reminders] list removes every
+ * reminder. [scope] [RecurrenceScope.This] needs [recurrenceId]; [recurrenceId] with any other scope is
+ * refused.
+ */
+@Serializable
+data class EventUpdateRequest(
+    @SerialName("calendar_id") val calendarId: String? = null,
+    val summary: String? = null,
+    val dtstart: String? = null,
+    val dtend: String? = null,
+    @SerialName("all_day") val allDay: Boolean? = null,
+    val location: String? = null,
+    val description: String? = null,
+    val rrule: String? = null,
+    val scope: RecurrenceScope? = null,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+    val reminders: List<EventReminder>? = null,
+    /** `opaque` or `transparent`. */
+    val transparency: String? = null,
+)
+
+/** The optional body of `DELETE /calendar/events/{object_id}`; none deletes the whole event or series. */
+@Serializable
+data class EventDeleteRequest(
+    val scope: RecurrenceScope? = null,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+)
+
+/** `POST /calendars`: a new calendar on one of the person's calendar servers. */
+@Serializable
+data class CalendarCreateRequest(
+    @SerialName("dav_account_id") val davAccountId: String,
+    @SerialName("display_name") val displayName: String,
+    val color: String? = null,
+)
+
+/**
+ * `PATCH /calendars/{id}`: a field left out stays as it is. The four that fall back to an inherited
+ * value when cleared are [JsonElement]s, because the server reads a clear only from an explicit `null`:
+ * left out (Kotlin null), cleared ([JsonNull]) and set are three values, built by [color], [identity],
+ * [reminderMinutes] and [remindersOn]. [intake] is `none`, `import` or `import_and_link`.
+ */
+@Serializable
+data class CalendarUpdateRequest(
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("color_override") val colorOverride: JsonElement? = null,
+    @SerialName("is_visible") val isVisible: Boolean? = null,
+    @SerialName("is_enabled") val isEnabled: Boolean? = null,
+    @SerialName("identity_id") val identityId: JsonElement? = null,
+    val intake: String? = null,
+    @SerialName("default_reminder_minutes") val defaultReminderMinutes: JsonElement? = null,
+    @SerialName("reminders_enabled") val remindersEnabled: JsonElement? = null,
+) {
+    companion object {
+        /** A colour to set, or `null` to go back to the server's own. */
+        fun color(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+
+        /** An identity to link, or `null` to unlink. */
+        fun identity(value: String?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+
+        /** Minutes before the start to remind, or `null` to follow the person's own default. */
+        fun reminderMinutes(value: Int?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+
+        /** Reminders on or off for this calendar, or `null` to follow the person's own default. */
+        fun remindersOn(value: Boolean?): JsonElement = value?.let(::JsonPrimitive) ?: JsonNull
+    }
+}
+
+/** One mail identity and the calendars it owns, in `GET /calendar/links`. */
+@Serializable
+data class CalendarLinkRowOut(
+    @SerialName("identity_id") val identityId: String,
+    @SerialName("identity_address") val identityAddress: String,
+    @SerialName("account_id") val accountId: String,
+    @SerialName("calendar_ids") val calendarIds: List<String>,
+    /** The one calendar the identity's invitations are added to; null when it owns none. */
+    @SerialName("receives_invitations_calendar_id") val receivesInvitationsCalendarId: String? = null,
+)
+
+/** The whole identity-to-calendar mapping; [baseRevision] is what a replacement is checked against. */
+@Serializable
+data class CalendarLinksOut(
+    @SerialName("base_revision") val baseRevision: Int,
+    val rows: List<CalendarLinkRowOut>,
+)
+
+@Serializable
+data class CalendarLinkRowIn(
+    @SerialName("identity_id") val identityId: String,
+    @SerialName("calendar_ids") val calendarIds: List<String>,
+    @SerialName("receives_invitations_calendar_id") val receivesInvitationsCalendarId: String? = null,
+)
+
+/**
+ * `PUT /calendar/links`: replaces the whole mapping, refused with 409 when [baseRevision] is no longer
+ * the server's. An identity with calendars names exactly one that receives its invitations.
+ */
+@Serializable
+data class CalendarLinksUpdateRequest(
+    @SerialName("base_revision") val baseRevision: Int,
+    val rows: List<CalendarLinkRowIn>,
+)
+
+/** What a calendar server's sync has reached: `created`, `syncing`, `active`, `error` or `disabled`. */
+@Serializable
+@JvmInline
+value class DavAccountState(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val Created = DavAccountState("created")
+        val Syncing = DavAccountState("syncing")
+        val Active = DavAccountState("active")
+        val Error = DavAccountState("error")
+        val Disabled = DavAccountState("disabled")
+        val known: Set<String> = setOf(Created.raw, Syncing.raw, Active.raw, Error.raw, Disabled.raw)
+    }
+}
+
+/** Whether a collection of a calendar server holds events or contacts. */
+@Serializable
+@JvmInline
+value class DavCollectionKind(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val Calendar = DavCollectionKind("calendar")
+        val Addressbook = DavCollectionKind("addressbook")
+        val known: Set<String> = setOf(Calendar.raw, Addressbook.raw)
+    }
+}
+
+@Serializable
+data class DavCollectionSummary(
+    val id: String,
+    val kind: DavCollectionKind,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("sync_tier") val syncTier: String? = null,
+    @SerialName("initial_sync_done") val initialSyncDone: Boolean,
+    @SerialName("total_count") val totalCount: Int,
+    @SerialName("backfill_total") val backfillTotal: Int? = null,
+    @SerialName("last_synced_at") val lastSyncedAt: String? = null,
+)
+
+/** `GET /dav-accounts`: one calendar and contacts server of the person's, with its collections. */
+@Serializable
+data class DavAccountResponse(
+    val id: String,
+    val name: String,
+    @SerialName("discovery_url") val discoveryUrl: String,
+    val username: String,
+    @SerialName("is_active") val isActive: Boolean,
+    val state: DavAccountState,
+    @SerialName("state_error") val stateError: String? = null,
+    @SerialName("last_polled_at") val lastPolledAt: String? = null,
+    val collections: List<DavCollectionSummary> = emptyList(),
+    @SerialName("created_at") val createdAt: String,
+    @SerialName("updated_at") val updatedAt: String,
+)
+
+/** `POST /dav-accounts`: the server finds the person's calendars and address books from [discoveryUrl]. */
+@Serializable
+data class DavAccountCreateRequest(
+    val name: String,
+    @SerialName("discovery_url") val discoveryUrl: String,
+    val username: String,
+    val password: String,
+)
+
+/** `PATCH /dav-accounts/{id}`: a field left out stays as it is. */
+@Serializable
+data class DavAccountUpdateRequest(
+    val name: String? = null,
+    val password: String? = null,
+    @SerialName("is_active") val isActive: Boolean? = null,
 )

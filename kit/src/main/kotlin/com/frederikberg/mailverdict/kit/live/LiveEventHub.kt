@@ -40,9 +40,9 @@ enum class ConnectionState {
  * One instance for the whole app, never one per screen: the server's event ring has no notion of a
  * connection "for screen X", and a second stream buys nothing but a second reconnect cycle.
  *
- * Mail-burst events (`mail.new`, `.updated`, `.deleted`, `folder.synced`) are held and delivered at
- * most once every [COALESCE_MS]: an initial sync inserting hundreds of rows in a few seconds would
- * otherwise ask every open list to re-render hundreds of times. Everything else is delivered the
+ * Burst events (`mail.new`, `.updated`, `.deleted`, `folder.synced`, `calendar.object`, `contact.object`)
+ * are held and delivered at most once every [COALESCE_MS]: an initial sync inserting hundreds of rows in
+ * a few seconds would otherwise ask every open list to re-render hundreds of times. Everything else is delivered the
  * moment it arrives, since a badge or a settings refetch should never wait on a timer.
  *
  * [clientFactory] builds the stream around the hub's own callbacks, so the hub never sees
@@ -185,6 +185,8 @@ class LiveEventHub(
             is LiveInvalidation.MailUpdated,
             is LiveInvalidation.MailDeleted,
             is LiveInvalidation.FolderSynced,
+            is LiveInvalidation.CalendarObjectChanged,
+            is LiveInvalidation.ContactChanged,
             ->
                 synchronized(lock) {
                     pending += event

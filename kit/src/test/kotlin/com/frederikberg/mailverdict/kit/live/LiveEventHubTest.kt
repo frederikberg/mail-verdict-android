@@ -99,7 +99,56 @@ class LiveEventHubTest {
             map("outbox.updated", """{"id":"o","changed":[],"status":"sent","kind":"send"}"""),
         )
         assertEquals(LiveInvalidation.InvitationOrEventChanged, map("outbox.updated", """{"id":"o","itip":"reply"}"""))
-        assertEquals(LiveInvalidation.InvitationOrEventChanged, map("calendar.object"))
+    }
+
+    /** The months an event touches are read from its own start and end, so only those are read again. */
+    @Test
+    fun aCalendarObjectCarriesWhatNarrowsTheMonthsToReadAgain() {
+        assertEquals(
+            LiveInvalidation.CalendarObjectChanged(
+                "o",
+                "c",
+                "update",
+                "2026-12-24T18:00:00+00:00",
+                "2026-12-24T19:00:00+00:00",
+                false,
+            ),
+            map(
+                "calendar.object",
+                """{"id":"o","dav_account_id":"d","op":"update","calendar_id":"c",
+                |"dtstart":"2026-12-24T18:00:00+00:00","dtend":"2026-12-24T19:00:00+00:00","is_recurring":false}
+                """.trimMargin(),
+            ),
+        )
+        assertEquals(
+            "a payload that names no dates leaves every month to be read again",
+            LiveInvalidation.CalendarObjectChanged("o", "c", "delete", null, null, null),
+            map(
+                "calendar.object",
+                """{"id":"o","op":"delete","calendar_id":"c","dtstart":null,"dtend":null,"is_recurring":null}""",
+            ),
+        )
+    }
+
+    @Test
+    fun theOtherCalendarAndContactEventsNameWhatMoved() {
+        assertEquals(
+            LiveInvalidation.CalendarsChanged("d", "c"),
+            map("calendar.collection", """{"dav_account_id":"d","calendar_id":"c"}"""),
+        )
+        assertEquals(
+            LiveInvalidation.CalendarServersChanged("d"),
+            map("calendar.account", """{"dav_account_id":"d"}"""),
+        )
+        assertEquals(LiveInvalidation.CalendarLinksChanged, map("calendar.links_changed"))
+        assertEquals(
+            LiveInvalidation.ContactChanged("p", "b", "insert"),
+            map("contact.object", """{"id":"p","dav_account_id":"d","op":"insert","addressbook_id":"b"}"""),
+        )
+        assertEquals(
+            LiveInvalidation.AddressbooksChanged("d", "b"),
+            map("contact.collection", """{"dav_account_id":"d","addressbook_id":"b"}"""),
+        )
     }
 
     /** A new name in the contract fails here until someone decides what it means; ignoring it must be a visible choice. */
@@ -171,6 +220,28 @@ class LiveEventHubTest {
                     (it.invalidation as LiveInvalidation.MailNew).messageId
                 },
             )
+        }
+
+    /** A calendar or address book arriving from a server in the background is a burst too: hundreds of rows, one delivery. */
+    @Test
+    fun aBurstOfCalendarAndContactRowsIsDeliveredAsOneBatch() =
+        runTest {
+            val rig = rig()
+            val stream = rig.transport.next()
+            rig.hub.connect()
+            runCurrent()
+            stream.send(
+                "event: calendar.object\ndata: {\"id\":\"1\"}\n\n" +
+                    "event: contact.object\ndata: {\"id\":\"2\"}\n\n" +
+                    "event: calendar.object\ndata: {\"id\":\"3\"}\n\n",
+            )
+            runCurrent()
+            assertTrue("held until the window ends", rig.batches.isEmpty())
+
+            advanceTimeBy(LiveEventHub.COALESCE_MS)
+            runCurrent()
+            assertEquals(1, rig.batches.size)
+            assertEquals(3, rig.batches.single().size)
         }
 
     /** The hold delays delivery, so each event keeps the moment its own record arrived: that is what tells a store whether its re-read began before the change. */

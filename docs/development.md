@@ -342,6 +342,14 @@ calendar, one waiting for an answer), and orders and tickets (`OrderFixtures`): 
 ticket timeline and one ticket with a code. Fixture mode serves JSON only, so a code's image is not
 served and the code shows its failure mark.
 
+Calendar and contacts have their own fixtures (`EventFixtures`, `ContactFixtures`): five calendars on one
+calendar server, events of every kind the calendar draws (a series, an invitation to answer, a cancelled
+event, an event in another time zone, a read-only calendar's day) and an address book with groups,
+birthdays and a read-only shared book. Their days are counted from the day the app starts and their times
+read in the phone's zone, so a screen shows the same week whenever it is looked at; a test passes its own
+day and zone to `Fixtures.calendarAndContactRoutes`. A write answers a canned result. The calendar and
+contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run.
+
 ## Debug server
 
 A debug build listens on `127.0.0.1:8765` for `/health`, `/state` and `/logs?level=WARN`.
