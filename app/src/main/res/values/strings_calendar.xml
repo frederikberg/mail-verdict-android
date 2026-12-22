@@ -6,6 +6,7 @@
     <string name="calendar_month_strip_open">Show the month</string>
     <string name="calendar_month_strip_close">Show the week</string>
     <string name="calendar_week_number">W%1$d</string>
+    <string name="calendar_day_not_known">Not loaded yet</string>
 
     <plurals name="calendar_invitations_wait">
         <item quantity="one">%1$d invitation waits for you</item>
@@ -13,10 +14,10 @@
     </plurals>
     <string name="calendar_first_sync_title">Fetching your calendars.</string>
     <string name="calendar_first_sync_body">Events appear as they arrive; you can use what is here.</string>
-    <string name="calendar_truncated_title">Some events may be missing in %1$s.</string>
+    <string name="calendar_truncated">Some events may be missing in %1$s.</string>
     <string name="calendar_not_refreshed">Could not refresh · copy from %1$s</string>
+    <string name="calendar_not_refreshed_plain">Could not refresh</string>
     <string name="calendar_retry">Retry</string>
-    <string name="calendar_truncated_body">The server ran out of time working out repeating events.</string>
     <string name="calendar_load_again">Load again</string>
 
     <string name="calendar_day_today">Today</string>
@@ -24,6 +25,8 @@
     <string name="calendar_day_yesterday">Yesterday</string>
     <string name="calendar_nothing_today">Nothing planned today</string>
     <string name="calendar_nothing_planned">Nothing planned</string>
+    <string name="calendar_nothing_known_today">Nothing known for today yet</string>
+    <string name="calendar_nothing_known">Nothing known for this day yet</string>
     <string name="calendar_all_day">all-day</string>
     <string name="calendar_day_of">day %1$d/%2$d</string>
     <string name="calendar_until">until</string>
@@ -35,7 +38,7 @@
     <string name="calendar_free">Does not block time</string>
     <string name="calendar_waiting">Not sent yet · on this phone only</string>
     <string name="calendar_refused">Not saved: %1$s</string>
-    <string name="calendar_pill_answer">Answer</string>
+    <string name="calendar_pill_answer">No answer</string>
     <string name="calendar_repeats">Repeats</string>
 
     <string name="calendar_loading_month">Loading %1$s…</string>

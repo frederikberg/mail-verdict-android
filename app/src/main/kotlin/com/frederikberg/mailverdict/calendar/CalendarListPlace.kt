@@ -30,6 +30,17 @@ fun CalendarRow.day(today: LocalDate): LocalDate? =
         else -> null
     }
 
+/** The month a row belongs to; null for a row of no month (the List's edges). */
+fun CalendarRow.month(today: LocalDate): YearMonth? =
+    day(today)?.let(YearMonth::from)
+        ?: when (this) {
+            is CalendarRow.MonthTitle -> month
+            is CalendarRow.Truncated -> month
+            is CalendarRow.MonthUnknown -> month
+            CalendarRow.Syncing -> YearMonth.from(today)
+            else -> null
+        }
+
 /**
  * Where a jump to [day] lands: its title once it is listed. Until then the row standing for its month,
  * or the next day listed, is a stop on the way ([resolved] false): the chosen day joins the List as
@@ -55,6 +66,25 @@ fun jumpTarget(
                 !row.atStart
         }
     return if (after >= 0) JumpTarget(after, resolved = false) else null
+}
+
+/**
+ * The row a jump to [day] puts at the top, given its listed title at [index]: in a month the server could
+ * not finish, the month's name and the line that says so, as long as the day still lands in the upper half
+ * of a [viewportPx] screen, so a day opened there is not read as free without the line saying it may not be.
+ */
+fun landing(
+    rows: List<CalendarRow>,
+    day: LocalDate,
+    index: Int,
+    heightPx: (CalendarRow) -> Int,
+    viewportPx: Int,
+): Int {
+    val month = YearMonth.from(day)
+    if (rows.none { it is CalendarRow.Truncated && it.month == month }) return index
+    val title = rows.indexOfFirst { it is CalendarRow.MonthTitle && it.month == month }
+    if (title !in 0 until index) return index
+    return if ((title until index).sumOf { heightPx(rows[it]) } <= viewportPx / 2) title else index
 }
 
 /**
@@ -110,7 +140,14 @@ fun HoldPlace(
     LaunchedEffect(listState, jumpTo, keys) {
         val day = jumpTo ?: return@LaunchedEffect
         val target = jumpTarget(rows, day) ?: return@LaunchedEffect
-        listState.requestScrollToItem(target.index)
+        if (target.resolved) {
+            val viewport = snapshotFlow { listState.layoutInfo }.first { it.viewportSize.height > 0 }
+            listState.requestScrollToItem(
+                landing(rows, day, target.index, heightPx, viewport.viewportSize.height - viewport.afterContentPadding),
+            )
+        } else {
+            listState.requestScrollToItem(target.index)
+        }
         if (target.resolved) {
             // The request is an index, applied by the next layout. Rows changing before then move the day to
             // another index and restart this effect, so the jump is over only once a layout has applied it.

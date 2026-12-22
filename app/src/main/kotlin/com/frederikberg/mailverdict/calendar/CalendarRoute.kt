@@ -72,9 +72,6 @@ fun CalendarRoute(
     val zone = remember { ZoneId.systemDefault() }
     val now = rememberNow(graph.calendarClock)
     val today = now.atZone(zone).toLocalDate()
-    // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
-    // while the phone was locked.
-    LaunchedEffect(today) { store.arrive() }
     val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today, state.showDeclined) }
     CalendarScreen(
         calendarScreenState(state, model, now, zone, today, reachability),
@@ -89,6 +86,9 @@ fun CalendarRoute(
             onViewport = store::saveViewport,
             onBack = onBack,
             onOpenEvent = onOpenEvent,
+            // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
+            // while the phone was locked; the screen holds it back while the reader's finger moves the List.
+            onNewDay = store::arrive,
         ),
     )
 }
@@ -125,6 +125,7 @@ fun calendarScreenState(
     val failed = state.status(month) as? MonthStatus.Failed
     val loaded = state.status(month) as? MonthStatus.Loaded
     val online = reachability == Reachability.Online
+    val refreshFailed = online && state.months.values.any { it is MonthStatus.Loaded && it.refreshFailed }
     val error =
         when {
             state.loadedMonths.isNotEmpty() || failed == null -> null
@@ -140,8 +141,10 @@ fun calendarScreenState(
         zone = zone,
         reachability = reachability,
         savedAtMs = loaded?.savedAtMs?.takeIf { !online },
-        // Offline, the capsule already says the copy is what shows.
-        notRefreshedSince = loaded?.takeIf { online && it.refreshFailed }?.savedAtMs,
+        // Offline, the capsule already says the copy is what shows. Whether the line shows does not depend on
+        // the month in view, only its words do.
+        refreshFailed = refreshFailed,
+        notRefreshedSince = loaded?.takeIf { refreshFailed && it.refreshFailed }?.savedAtMs,
         error = error,
         viewport = state.viewport,
         invitations = state.invitations,

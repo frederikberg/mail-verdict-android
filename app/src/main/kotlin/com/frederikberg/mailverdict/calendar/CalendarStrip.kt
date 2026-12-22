@@ -3,6 +3,9 @@ package com.frederikberg.mailverdict.calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,15 +25,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,10 +48,10 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
-import java.time.temporal.IsoFields
 
 private const val WEEK_PAGES = 10_400
 private const val MONTH_PAGES = 2_400
+private const val MONTH_WEEKS = 6
 private val WEEK_COLUMN = 40.dp
 private val DAY_ROW = 52.dp
 
@@ -84,7 +92,8 @@ fun WeekStrip(days: StripDays) {
 /**
  * The selected day's month, one page per month. A swipe the person makes to another month selects the
  * same day there (the last day of a shorter month), so the month on screen is always the month named
- * above it and the List goes with it.
+ * above it and the List goes with it. Every month has [MONTH_WEEKS] week rows, the weeks after it filling
+ * the rest, so the strip is one height whichever month it shows and the List under it never moves.
  */
 @Composable
 fun MonthStrip(days: StripDays) {
@@ -100,13 +109,59 @@ fun MonthStrip(days: StripDays) {
         HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
             val month = base.plusMonths((page - MONTH_PAGES / 2).toLong())
             val first = days.format.weekStart(month.atDay(1))
-            val weeks = (ChronoUnit.DAYS.between(first, month.atEndOfMonth()) / 7 + 1).toInt()
             Column {
-                repeat(weeks) { WeekRow(first.plusWeeks(it.toLong()), days, month) }
+                repeat(MONTH_WEEKS) { WeekRow(first.plusWeeks(it.toLong()), days, month) }
             }
         }
     }
 }
+
+/**
+ * The week strip or, when [open], the month strip, with the gesture that switches them: a pull down opens
+ * the month, a push up closes it. Sideways swipes stay the pages'. Under the open month a handle shows
+ * that it can be pushed back.
+ */
+@Composable
+fun Strips(
+    days: StripDays,
+    open: Boolean,
+    onOpen: (Boolean) -> Unit,
+) {
+    val density = LocalDensity.current
+    var pulled by remember { mutableFloatStateOf(0f) }
+    val toggle by rememberUpdatedState(onOpen)
+    val isOpen by rememberUpdatedState(open)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .draggable(
+                rememberDraggableState { pulled += it },
+                Orientation.Vertical,
+                onDragStarted = { pulled = 0f },
+                onDragStopped = {
+                    val threshold = with(density) { PULL.toPx() }
+                    if (pulled > threshold && !isOpen) toggle(true)
+                    if (pulled < -threshold && isOpen) toggle(false)
+                    pulled = 0f
+                },
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (open) MonthStrip(days) else WeekStrip(days)
+        if (open) {
+            Box(
+                Modifier
+                    .padding(top = 4.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.outlineVariant)
+                    .testTag(CalendarTags.HANDLE),
+            )
+        }
+    }
+}
+
+private val PULL = 24.dp
 
 /**
  * Turns [pager] to [selectedPage] whenever the selection moves. The pager only ever settles elsewhere
@@ -153,9 +208,9 @@ private fun WeekRow(
     Row(Modifier.fillMaxWidth().height(DAY_ROW), verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (month == null) {
-                stringResource(R.string.calendar_week_number, start.plusDays(3).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
+                stringResource(R.string.calendar_week_number, days.format.weekNumber(start))
             } else {
-                "${start.plusDays(3).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+                "${days.format.weekNumber(start)}"
             },
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
@@ -209,7 +264,13 @@ private fun DayCell(
         Spacer(Modifier.height(3.dp))
         Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
             if (!days.model.isKnown(day)) {
-                Box(Modifier.size(5.dp).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+                val notKnown = stringResource(R.string.calendar_day_not_known)
+                Box(
+                    Modifier
+                        .size(5.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                        .semantics { contentDescription = notKnown },
+                )
             } else {
                 for (color in days.model.dayColors[day].orEmpty()) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(Color(CalendarColor.argb(color))))

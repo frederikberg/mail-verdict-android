@@ -39,7 +39,15 @@ class CalendarFormat(
     private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
     private val savedFormat = DateTimeFormatter.ofPattern("d MMM", locale)
 
-    val firstDayOfWeek: DayOfWeek = WeekFields.of(region).firstDayOfWeek
+    private val weeks = WeekFields.of(region)
+
+    val firstDayOfWeek: DayOfWeek = weeks.firstDayOfWeek
+
+    /**
+     * The number of the week starting on [weekStart], as the phone's region counts weeks: ISO where weeks
+     * start on Monday, so the number holds for every day of the row, also where they start on Sunday.
+     */
+    fun weekNumber(weekStart: LocalDate): Int = weekStart.get(weeks.weekOfWeekBasedYear())
 
     fun time(instant: Instant): String = clock.time(instant)
 

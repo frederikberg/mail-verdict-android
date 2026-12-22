@@ -273,6 +273,54 @@ class CalendarListModelTest {
     }
 
     @Test
+    fun aMonthTheServerCouldNotFinishSaysSoUnderItsNameAndItsFreeDaysAreNotCalledFree() {
+        val jan = YearMonth.of(2027, 1)
+        val feb = YearMonth.of(2027, 2)
+        val rows =
+            model(
+                state(
+                    event("a", "2026-12-22T08:00:00Z", "2026-12-22T09:00:00Z"),
+                    months =
+                        mapOf(
+                            dec to MonthStatus.Loaded(0, true, false),
+                            jan to MonthStatus.Loaded(0, true, false),
+                            feb to MonthStatus.Loaded(0, false, false),
+                        ),
+                ),
+            ).rows
+        val keys = rows.map { it.key }
+
+        // December has listed days: its line follows its name, before its first day.
+        val december = keys.indexOf("month:2026-12")
+        assertEquals("truncated:2026-12", keys[december + 1])
+        assertEquals("day:2026-12-21", keys[december + 2])
+        // Today is free in a month that may miss events: nothing is known, not "nothing planned".
+        assertEquals(
+            CalendarRow.FreeDay(today, isToday = true, unfinished = true),
+            rows.first { it.key == "free:$today" },
+        )
+        // January lists no day at all, yet its name and its line stand where January is, before February.
+        val january = keys.indexOf("month:2027-01")
+        assertEquals("truncated:2027-01", keys[january + 1])
+        assertTrue("January's line before anything of February", january + 1 < keys.indexOf("unknown:2027-03"))
+        assertTrue(rows.none { it is CalendarRow.Truncated && it.month == feb })
+        assertEquals(rows.size, keys.toSet().size)
+    }
+
+    @Test
+    fun aFreeDayInAFinishedMonthIsFree() {
+        val rows = model(state()).rows
+        assertEquals(
+            CalendarRow.FreeDay(today, isToday = true, unfinished = false),
+            rows.first {
+                it.key ==
+                    "free:$today"
+            },
+        )
+        assertTrue(rows.none { it is CalendarRow.Truncated })
+    }
+
+    @Test
     fun everyRowKeyIsUniqueAcrossTheWholeWindow() {
         val rows =
             model(

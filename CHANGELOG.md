@@ -35,6 +35,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   had been placed around the real time, which listed the running event on two days near midnight.
 - A credential renewed by a request still in flight when the session ended was stored again after the sign-out
   had removed it, so the next start could sign in by itself.
+- Calendar List: nothing above the List changes height while the reader scrolls (the open month always has six
+  week rows, a month the server could not finish says so in a grey line under its name, and lines arriving by
+  themselves wait until the List rests); a free day in such a month reads "Nothing known for this day yet"; an
+  event waiting on the phone is drawn at full strength; the title names the month of the rows on screen; a pull
+  on the week strip opens the month and a push closes it; the day's title and a title at large text wrap instead of
+  leaving an empty band or breaking "in 24 months"; week numbers follow the phone's region; a month being read
+  shows a spinner; an unanswered invitation's pill reads "No answer"; the offline capsule keeps the waiting count
+  beside Today; a day turning while the finger moves the List leaves the reader where they are.
 - Contacts: a birthday stored without its year in Apple's form (the year 1604) shows no age; the list's counts
   wait for the whole book before they show; a search says it is still looking through the mail instead of
   showing "no contact" first; a refresh that fails says which copy is shown instead of the server's words.
