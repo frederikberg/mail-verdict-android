@@ -209,6 +209,11 @@ fun AppNavigation(
     val assistantEntry = assistantMailboxesEntry(graph, connection) { navController.navigate(AssistantRoutes.Chats) }
     val ordersLabel = stringResource(R.string.orders_title)
     val spamReviewEntry = spamReviewMailboxesEntry { navController.navigate(SpamReviewDestination) }
+    val calendarEntry =
+        calendarMailboxesEntry(
+            graph,
+            stringResource(R.string.calendar_title),
+        ) { navController.navigate(CalendarDestination()) }
     val contactsEntry =
         contactsMailboxesEntry(
             graph,
@@ -226,6 +231,7 @@ fun AppNavigation(
                     onClick = { navController.navigate(OrdersDestination()) },
                 ),
             )
+            calendarEntry?.let(::add)
             contactsEntry?.let(::add)
         }
 

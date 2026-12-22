@@ -1,0 +1,132 @@
+package com.frederikberg.mailverdict.calendar
+
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
+import java.time.temporal.WeekFields
+import java.util.Locale
+
+/**
+ * Dates and times as the phone's region writes them: its clock style and its first day of the week,
+ * with the year only when it is not the current one.
+ */
+class CalendarFormat(
+    private val locale: Locale,
+    private val zone: ZoneId,
+    clock24: Boolean,
+    private val today: LocalDate,
+) {
+    private val timeFormat = DateTimeFormatter.ofPattern(if (clock24) "HH:mm" else "h:mm a", locale)
+    private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
+    private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
+    private val savedFormat = DateTimeFormatter.ofPattern("d MMM", locale)
+
+    val firstDayOfWeek: DayOfWeek = WeekFields.of(locale).firstDayOfWeek
+
+    fun time(instant: Instant): String = timeFormat.format(instant.atZone(zone))
+
+    /** "Tue 02:00": the end of an event that runs into another day. */
+    fun weekdayTime(instant: Instant): String {
+        val at = instant.atZone(zone)
+        return at.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " " + timeFormat.format(at)
+    }
+
+    /** "Monday 21 December", with the year when it is not this one. */
+    fun dayTitle(day: LocalDate): String = (if (day.year == today.year) dayFormat else dayYearFormat).format(day)
+
+    /** When a copy was saved: the time today, the day and time before. */
+    fun savedAt(ms: Long): String {
+        val at = Instant.ofEpochMilli(ms).atZone(zone)
+        return if (at.toLocalDate() ==
+            today
+        ) {
+            timeFormat.format(at)
+        } else {
+            savedFormat.format(at) + " " + timeFormat.format(at)
+        }
+    }
+
+    fun monthName(month: YearMonth): String = month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
+
+    fun monthWithYear(
+        month: YearMonth,
+        alwaysYear: Boolean = false,
+    ): String = if (!alwaysYear && month.year == today.year) monthName(month) else "${monthName(month)} ${month.year}"
+
+    /** One letter per weekday, in the order the phone's week runs. */
+    fun weekdayLetters(): List<Pair<DayOfWeek, String>> =
+        (0L until 7L)
+            .map {
+                firstDayOfWeek.plus(
+                    it,
+                )
+            }.map { it to it.getDisplayName(TextStyle.NARROW_STANDALONE, locale) }
+
+    fun weekStart(day: LocalDate): LocalDate {
+        val back = (day.dayOfWeek.value - firstDayOfWeek.value + 7) % 7
+        return day.minusDays(back.toLong())
+    }
+}
+
+@Composable
+fun rememberCalendarFormat(
+    zone: ZoneId,
+    today: LocalDate,
+): CalendarFormat {
+    val context = LocalContext.current
+    val locale = LocalConfiguration.current.locales[0]
+    val clock24 =
+        android.text.format.DateFormat
+            .is24HourFormat(context)
+    return remember(locale, zone, clock24, today) { CalendarFormat(locale, zone, clock24, today) }
+}
+
+/**
+ * The few colours with one meaning each: red is now (the running event, the time, today), blue is later
+ * today, amber is something that waits for the person. Fixed hues, tuned for the light or dark surface.
+ */
+data class CalendarColors(
+    val now: Color,
+    val nowContainer: Color,
+    val next: Color,
+    val nextContainer: Color,
+    val waits: Color,
+    val waitsContainer: Color,
+)
+
+@Composable
+fun rememberCalendarColors(): CalendarColors {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    return remember(dark) {
+        if (dark) {
+            CalendarColors(
+                now = Color(0xFFFF6B5E),
+                nowContainer = Color(0xFF4A1B17),
+                next = Color(0xFF8AB4F8),
+                nextContainer = Color(0xFF1B2B45),
+                waits = Color(0xFFF5B54A),
+                waitsContainer = Color(0xFF3D2C10),
+            )
+        } else {
+            CalendarColors(
+                now = Color(0xFFC62828),
+                nowContainer = Color(0xFFFBE3E1),
+                next = Color(0xFF1D4ED8),
+                nextContainer = Color(0xFFDDE7F7),
+                waits = Color(0xFF9A5B00),
+                waitsContainer = Color(0xFFF6E7D2),
+            )
+        }
+    }
+}

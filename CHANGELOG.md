@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Calendar logic in the kit (reading a typed event line, repeat rules, days, grid layout, time rules), checked
   against case files shared with the iPhone app; no screen uses it yet.
+- The calendar's List view, reachable only in a fixture run: events kept on the phone by month with a queue for
+  events made offline, the week and month strips, and every loading, offline and empty state.
 
 ### Fixed
 

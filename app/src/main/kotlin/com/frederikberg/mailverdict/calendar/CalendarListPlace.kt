@@ -1,0 +1,211 @@
+package com.frederikberg.mailverdict.calendar
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import com.frederikberg.mailverdict.kit.calendar.CalendarRow
+import com.frederikberg.mailverdict.kit.calendar.CalendarViewport
+import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** The day a row belongs to; null for a row that stands for no one day. */
+fun CalendarRow.day(today: LocalDate): LocalDate? =
+    when (this) {
+        is CalendarRow.DayTitle -> day
+        is CalendarRow.Event -> day
+        is CalendarRow.FreeDay -> day
+        is CalendarRow.NowLine -> today
+        else -> null
+    }
+
+/**
+ * Where a jump to [day] lands: its title once it is listed. Until then the row standing for its month,
+ * or the next day listed, is a stop on the way ([resolved] false): the chosen day joins the List as
+ * soon as the store has taken the choice, or when its month arrives.
+ */
+data class JumpTarget(
+    val index: Int,
+    val resolved: Boolean,
+)
+
+fun jumpTarget(
+    rows: List<CalendarRow>,
+    day: LocalDate,
+): JumpTarget? {
+    val title = rows.indexOfFirst { it is CalendarRow.DayTitle && it.day == day }
+    if (title >= 0) return JumpTarget(title, resolved = true)
+    val month = rows.indexOfFirst { it is CalendarRow.MonthUnknown && it.month == YearMonth.from(day) }
+    if (month >= 0) return JumpTarget(month, resolved = false)
+    val after =
+        rows.indexOfFirst { row ->
+            row.day(day)?.let { it > day } == true ||
+                row is CalendarRow.Edge &&
+                !row.atStart
+        }
+    return if (after >= 0) JumpTarget(after, resolved = false) else null
+}
+
+/**
+ * The List's viewport, one per window: a re-centred List starts where its jump puts it. The first
+ * visit opens at the saved place, by the identity of the row that was at the top, else at [day].
+ */
+@Composable
+fun rememberCalendarListState(
+    window: CalendarWindow,
+    rows: List<CalendarRow>,
+    saved: CalendarViewport?,
+    day: LocalDate,
+): LazyListState =
+    remember(window) {
+        val index = saved?.let { anchor -> rows.indexOfFirst { it.key == anchor.rowKey } } ?: -1
+        if (saved != null && index >= 0) {
+            LazyListState(index, saved.offsetPx)
+        } else {
+            LazyListState(jumpTarget(rows, day)?.index ?: 0)
+        }
+    }
+
+/**
+ * Keeps the reader's place while rows change around them. Rows are keyed, so the list itself keeps the
+ * row at the top of the viewport where it was when rows land above it. What it cannot do is hold a row
+ * that is gone, the usual case being the reader resting on a month's "Loading" row as its days arrive:
+ * then the first row still on screen that survives the change is held at the pixel it had, worked out
+ * from the rows' known heights, in the frame the change is drawn.
+ *
+ * A pending jump wins: once its day is listed the List goes there in one write.
+ */
+@Composable
+fun HoldPlace(
+    listState: LazyListState,
+    rows: List<CalendarRow>,
+    heightPx: (CalendarRow) -> Int,
+    jumpTo: LocalDate?,
+    onJumped: () -> Unit,
+) {
+    val holder = remember(listState) { KeysHolder() }
+    val keys = rows.map { it.key }
+    if (keys != holder.previous) {
+        val previous = holder.previous
+        holder.previous = keys
+        if (jumpTo == null && previous.isNotEmpty()) {
+            // Composition runs before this change is laid out, so the place read here is the one the reader had.
+            val position = Snapshot.withoutReadObservation { heldPosition(listState, rows, keys, heightPx) }
+            if (position != null) SideEffect { listState.requestScrollToItem(position.first, position.second) }
+        }
+    }
+    val jumped by rememberUpdatedState(onJumped)
+    LaunchedEffect(listState, jumpTo, keys) {
+        val day = jumpTo ?: return@LaunchedEffect
+        val target = jumpTarget(rows, day) ?: return@LaunchedEffect
+        listState.requestScrollToItem(target.index)
+        if (target.resolved) jumped()
+    }
+    // A gesture of the reader's own ends any jump still waiting for its month.
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.filter { it }.collect { jumped() }
+    }
+}
+
+private class KeysHolder {
+    var previous: List<String> = emptyList()
+}
+
+/**
+ * Where to put the list so the first visible row that survives into [keys] stays at the pixel it is
+ * at, or null when the row at the top survives and the list holds it by itself.
+ */
+internal fun heldPosition(
+    listState: LazyListState,
+    rows: List<CalendarRow>,
+    keys: List<String>,
+    heightPx: (CalendarRow) -> Int,
+): Pair<Int, Int>? {
+    val visible = listState.layoutInfo.visibleItemsInfo
+    if (visible.isEmpty()) return null
+    val indexOf = keys.withIndex().associate { (index, key) -> key to index }
+    if (visible.first().key in indexOf) return null
+    val anchor = visible.firstOrNull { it.key in indexOf } ?: return null
+    var index = indexOf.getValue(anchor.key as String)
+    var top = anchor.offset
+    while (top > 0 && index > 0) {
+        index--
+        top -= heightPx(rows[index])
+    }
+    return if (top > 0) 0 to 0 else index to -top
+}
+
+/** Moves the selected day only while the reader's own finger, or the fling it started, moves the List. */
+@Composable
+fun FollowFinger(
+    listState: LazyListState,
+    rows: List<CalendarRow>,
+    today: LocalDate,
+    onDay: (LocalDate) -> Unit,
+) {
+    val current by rememberUpdatedState(rows)
+    val report by rememberUpdatedState(onDay)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (!listState.isScrollInProgress) return@snapshotFlow null
+            val info = listState.layoutInfo
+            // The row the reader is reading: the first one still showing more than a sliver.
+            info.visibleItemsInfo
+                .firstOrNull { it.offset + it.size > info.viewportStartOffset + it.size / 3 }
+                ?.let { current.getOrNull(it.index)?.day(today) }
+        }.filterNotNull().distinctUntilChanged().collect { report(it) }
+    }
+}
+
+/** Asks for a month the reader is coming near, two screens before they reach it. */
+@Composable
+fun ReadAhead(
+    listState: LazyListState,
+    rows: List<CalendarRow>,
+    onNeed: (YearMonth) -> Unit,
+) {
+    val current = rememberUpdatedState(rows)
+    val need by rememberUpdatedState(onNeed)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            val visible = listState.layoutInfo.visibleItemsInfo
+            val first = visible.firstOrNull()?.index ?: return@snapshotFlow emptySet()
+            val last = visible.last().index
+            val reach = maxOf(visible.size, 1) * 2
+            val all = current.value
+            (maxOf(0, first - reach)..minOf(all.lastIndex, last + reach))
+                .mapNotNull {
+                    (all[it] as? CalendarRow.MonthUnknown)
+                        ?.takeIf { row ->
+                            row.reason ==
+                                CalendarRow.MonthUnknown.Reason.Loading
+                        }?.month
+                }.toSet()
+        }.distinctUntilChanged().collect { months -> months.forEach(need) }
+    }
+}
+
+/** Tells the store where the List rests, for the next visit. */
+@Composable
+fun ReportPlace(
+    listState: LazyListState,
+    onViewport: (CalendarViewport?) -> Unit,
+) {
+    val report by rememberUpdatedState(onViewport)
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            listState.layoutInfo.visibleItemsInfo
+                .firstOrNull()
+                ?.let { (it.key as? String)?.let { key -> CalendarViewport(key, -it.offset) } }
+        }.distinctUntilChanged().collect { report(it) }
+    }
+}

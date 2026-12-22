@@ -1,10 +1,17 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.calendar.CalendarRoute
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import kotlinx.serialization.Serializable
+import java.time.LocalDate
 
 /** The calendar; [day] (`yyyy-MM-dd`) opens it on that day, none on today. */
 @Serializable
@@ -39,10 +46,34 @@ data object EventSearchDestination : Route
 @Serializable
 data object CalendarSettingsDestination : Route
 
+/**
+ * The way into the calendar while the area has no place in the app's navigation: a row on Mailboxes, in
+ * a fixture run only. Null otherwise, so a person using the app never meets it.
+ */
+fun calendarMailboxesEntry(
+    graph: AppGraph,
+    label: String,
+    onOpen: () -> Unit,
+): MailboxesEntry? =
+    if (graph.fixtureMode && graph.calendarContactsSwitchOn) {
+        MailboxesEntry("calendar", label, Icons.Default.DateRange, onClick = onOpen)
+    } else {
+        null
+    }
+
 /** The calendar screens. */
 fun NavGraphBuilder.calendarDestinations(
     graph: AppGraph,
     connection: Connection,
     navController: NavHostController,
 ) {
+    composable<CalendarDestination> { entry ->
+        val route = entry.toRoute<CalendarDestination>()
+        CalendarRoute(
+            graph = graph,
+            connection = connection,
+            day = route.day?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            onBack = { navController.popBackStack() },
+        )
+    }
 }

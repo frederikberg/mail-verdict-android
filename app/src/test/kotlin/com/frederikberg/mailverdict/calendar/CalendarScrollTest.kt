@@ -1,0 +1,256 @@
+package com.frederikberg.mailverdict.calendar
+
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.kit.calendar.CalendarRow
+import com.frederikberg.mailverdict.kit.calendar.CalendarState
+import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
+import com.frederikberg.mailverdict.kit.calendar.MonthStatus
+import com.frederikberg.mailverdict.kit.live.Reachability
+import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneOffset
+
+/**
+ * The List's scroll properties, measured on the real screen, each assertion naming its numbers: every
+ * row lays out at the height it was given before anyone saw it, a range of months landing above the
+ * reader leaves the row they read where it was, and the selected day follows only the reader's own
+ * scrolling while a jump is one write.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "en-rGB-w390dp-h844dp-xxhdpi")
+class CalendarScrollTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val today = CalendarTestData.today
+    private val nov = YearMonth.of(2026, 11)
+    private val dec = YearMonth.of(2026, 12)
+    private val jan = YearMonth.of(2027, 1)
+
+    /** Three events a day, one with a title and a place far longer than a row can show. */
+    private fun monthEvents(month: YearMonth): List<EventInstanceOut> =
+        (1..month.lengthOfMonth()).flatMap { day ->
+            val date = month.atDay(day)
+            listOf(9, 12, 15).map { hour ->
+                val start = date.atTime(hour, 0).toInstant(ZoneOffset.UTC)
+                EventInstanceOut(
+                    objectId = "e-$date-$hour",
+                    calendarId = "c1",
+                    uid = "e-$date-$hour",
+                    summary =
+                        if (hour ==
+                            12
+                        ) {
+                            "A meeting whose title goes on and on ".repeat(6)
+                        } else {
+                            "Event $date $hour"
+                        },
+                    dtstart = start.toString(),
+                    dtend = start.plusSeconds(3600).toString(),
+                    allDay = false,
+                    location = if (hour == 12) "Room ".repeat(40) else null,
+                    status = "confirmed",
+                    sequence = 0,
+                    isRecurring = hour == 15,
+                    isException = false,
+                    pending = false,
+                    readOnly = false,
+                    transparency = "opaque",
+                )
+            }
+        }
+
+    private fun state(
+        loaded: List<YearMonth>,
+        selected: LocalDate = today,
+    ) = CalendarState(
+        CalendarWindow(today),
+        selectedDay = selected,
+        openedOn = today,
+        months = loaded.associateWith { MonthStatus.Loaded(0, false, false) },
+        events = loaded.associateWith { monthEvents(it) },
+        calendars = emptyList(),
+    )
+
+    private class Harness {
+        var screen by mutableStateOf<CalendarScreenState?>(null)
+        lateinit var listState: LazyListState
+        lateinit var scope: CoroutineScope
+        lateinit var heightPx: (CalendarRow) -> Int
+        val scrolledTo = mutableListOf<LocalDate>()
+        val selected = mutableListOf<LocalDate>()
+    }
+
+    private fun show(state: CalendarState): Harness {
+        val harness = Harness()
+        harness.screen = CalendarTestData.screenState(state, Reachability.Online)
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                harness.scope = rememberCoroutineScope()
+                val screen = harness.screen!!
+                val metrics = rememberCalendarRowMetrics()
+                val density = LocalDensity.current
+                harness.heightPx = { with(density) { metrics.heightOf(it).roundToPx() } }
+                val listState =
+                    rememberCalendarListState(screen.window, screen.model.rows, screen.viewport, screen.selectedDay)
+                harness.listState = listState
+                CalendarScreen(
+                    screen,
+                    CalendarCallbacks(
+                        onSelectDay = { harness.selected += it },
+                        onScrolledToDay = { harness.scrolledTo += it },
+                        onNeedMonth = {},
+                        onRetryMonth = {},
+                        onReloadMonth = {},
+                        onRetry = {},
+                        onRefresh = {},
+                        onViewport = {},
+                    ),
+                    listState,
+                )
+            }
+        }
+        compose.waitForIdle()
+        return harness
+    }
+
+    private fun Harness.update(state: CalendarState) {
+        screen = CalendarTestData.screenState(state, Reachability.Online)
+        compose.waitForIdle()
+    }
+
+    private fun Harness.rows() = screen!!.model.rows
+
+    /** Each visible row's key and its top, in pixels from the top of the List. */
+    private fun Harness.visible(): List<Pair<String, Int>> =
+        listState.layoutInfo.visibleItemsInfo.map { (it.key as String) to it.offset }
+
+    private fun Harness.scrollTo(
+        index: Int,
+        offset: Int = 0,
+    ) {
+        compose.runOnIdle { scope.launch { listState.scrollToItem(index, offset) } }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun everyRowLaysOutAtTheHeightItWasGivenBeforeAnyoneSawIt() {
+        val harness = show(state(listOf(nov, dec, jan)))
+        val rows = harness.rows()
+        val start = rows.indexOfFirst { it is CalendarRow.MonthTitle && it.month == nov }
+        val sample = rows.subList(start, start + 200)
+        val predicted = sample.sumOf { harness.heightPx(it) }
+
+        val measured = mutableMapOf<String, Int>()
+        var index = start
+        while (index < start + 200) {
+            harness.scrollTo(index)
+            harness.listState.layoutInfo.visibleItemsInfo
+                .forEach { measured[it.key as String] = it.size }
+            index += maxOf(1, harness.listState.layoutInfo.visibleItemsInfo.size - 1)
+        }
+        val wrong =
+            sample
+                .filter {
+                    measured[it.key] != harness.heightPx(it)
+                }.map { "${it.key}: ${measured[it.key]} != ${harness.heightPx(it)}" }
+
+        assertEquals("rows measured of the sample", 200, sample.count { it.key in measured })
+        assertEquals("rows whose measured height differs from the one given before layout: $wrong", 0, wrong.size)
+        assertEquals(
+            "summed heights of the same 200 rows, given vs. measured",
+            predicted,
+            sample.sumOf {
+                measured.getValue(it.key)
+            },
+        )
+    }
+
+    @Test
+    fun aRangeLandingAboveLeavesTheReadRowWhereItWas() {
+        val harness = show(state(listOf(dec, jan), selected = LocalDate.of(2026, 12, 3)))
+        val titleIndex = harness.rows().indexOfFirst { it.key == "day:2026-12-03" }
+        harness.scrollTo(titleIndex, 37)
+        val before = harness.visible().first()
+        assertEquals("day:2026-12-03", before.first)
+
+        harness.update(state(listOf(nov, dec, jan), selected = LocalDate.of(2026, 12, 3)))
+
+        val after = harness.visible().first()
+        val added = harness.rows().count { it is CalendarRow.Event && it.day.month == nov.month }
+        assertTrue("rows that landed above: $added", added > 80)
+        assertEquals("the row at the top, before ($before) and after ($after)", before, after)
+    }
+
+    @Test
+    fun aReaderRestingOnTheLoadingRowKeepsTheRowBelowItAtItsPixel() {
+        val harness = show(state(listOf(dec, jan), selected = LocalDate.of(2026, 12, 1)))
+        val unknown = harness.rows().indexOfFirst { it.key == "unknown:2026-11" }
+        harness.scrollTo(unknown, harness.heightPx(harness.rows()[unknown]) / 2)
+        val (topKey, _) = harness.visible().first()
+        val (anchorKey, anchorTop) = harness.visible()[1]
+        assertEquals("unknown:2026-11", topKey)
+
+        harness.update(state(listOf(nov, dec, jan), selected = LocalDate.of(2026, 12, 1)))
+
+        val after = harness.visible().toMap()
+        assertEquals("$anchorKey's top, before $anchorTop and after ${after[anchorKey]}", anchorTop, after[anchorKey])
+        assertTrue("the Loading row is gone", "unknown:2026-11" !in after)
+    }
+
+    @Test
+    fun theSelectedDayFollowsTheFingerButNotAJump() {
+        val harness = show(state(listOf(nov, dec, jan)))
+
+        compose.onNodeWithTag(CalendarTags.day(LocalDate.of(2026, 12, 23))).performClick()
+        harness.update(state(listOf(nov, dec, jan), selected = LocalDate.of(2026, 12, 23)))
+        assertEquals(listOf(LocalDate.of(2026, 12, 23)), harness.selected)
+        assertEquals("the jump lands its day at the top", "day:2026-12-23" to 0, harness.visible().first())
+        assertEquals("days reported as scrolled to by the jump", emptyList<LocalDate>(), harness.scrolledTo)
+
+        compose.onNodeWithTag(CalendarTags.LIST).performTouchInput { swipeUp() }
+        compose.waitForIdle()
+        assertTrue(
+            "days reported while the finger moved the List: ${harness.scrolledTo}",
+            harness.scrolledTo.isNotEmpty(),
+        )
+        assertTrue(harness.scrolledTo.last() > LocalDate.of(2026, 12, 23))
+    }
+
+    @Test
+    fun aJumpToADayNotKnownYetWaitsOnItsMonthAndLandsOnTheDayOnceItArrives() {
+        val harness = show(state(listOf(dec)))
+        val target = LocalDate.of(2027, 1, 2)
+
+        compose.onNodeWithTag(CalendarTags.TITLE).performClick()
+        compose.onNodeWithTag(CalendarTags.day(target)).performClick()
+        harness.update(state(listOf(dec), selected = target))
+        assertEquals("unknown:2027-01" to 0, harness.visible().first())
+
+        harness.update(state(listOf(dec, jan), selected = target))
+        assertEquals("day:2027-01-02" to 0, harness.visible().first())
+    }
+}

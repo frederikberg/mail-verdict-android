@@ -1,0 +1,214 @@
+package com.frederikberg.mailverdict.calendar
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.kit.calendar.CalendarColor
+import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.temporal.ChronoUnit
+import java.time.temporal.IsoFields
+
+private const val WEEK_PAGES = 10_400
+private const val MONTH_PAGES = 2_400
+private val WEEK_COLUMN = 40.dp
+private val DAY_ROW = 52.dp
+
+/** What a strip shows of each day: the selection, today, and the day's three states as dots. */
+class StripDays(
+    val today: LocalDate,
+    val selected: LocalDate,
+    val model: CalendarListModel,
+    val format: CalendarFormat,
+    val colors: CalendarColors,
+    val onSelect: (LocalDate) -> Unit,
+)
+
+/**
+ * The week holding the selected day, one page per week. A swipe the person makes to another week
+ * selects the same weekday there; the selection moving for any other reason turns the strip with it
+ * and selects nothing.
+ */
+@Composable
+fun WeekStrip(days: StripDays) {
+    val base = remember(days.today, days.format) { days.format.weekStart(days.today) }
+    val pageOf = { day: LocalDate ->
+        WEEK_PAGES / 2 + ChronoUnit.WEEKS.between(base, days.format.weekStart(day)).toInt()
+    }
+    val pager = rememberPagerState(initialPage = pageOf(days.selected)) { WEEK_PAGES }
+    FollowSelection(pager, pageOf(days.selected)) { page ->
+        days.onSelect(days.selected.plusWeeks((page - pageOf(days.selected)).toLong()))
+    }
+    Column(Modifier.fillMaxWidth().testTag(CalendarTags.WEEK_STRIP)) {
+        WeekdayLetters(days.format)
+        HorizontalPager(pager, Modifier.fillMaxWidth().height(DAY_ROW)) { page ->
+            val start = base.plusWeeks((page - WEEK_PAGES / 2).toLong())
+            WeekRow(start, days, month = null)
+        }
+    }
+}
+
+/** The selected day's month, one page per month; a swipe moves a month and selects nothing. */
+@Composable
+fun MonthStrip(days: StripDays) {
+    val base = remember(days.today) { YearMonth.from(days.today) }
+    val selectedMonth = YearMonth.from(days.selected)
+    val pageOf = { month: YearMonth -> MONTH_PAGES / 2 + ChronoUnit.MONTHS.between(base, month).toInt() }
+    val pager = rememberPagerState(initialPage = pageOf(selectedMonth)) { MONTH_PAGES }
+    FollowSelection(pager, pageOf(selectedMonth)) {}
+    Column(Modifier.fillMaxWidth().testTag(CalendarTags.MONTH_STRIP)) {
+        WeekdayLetters(days.format)
+        HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
+            val month = base.plusMonths((page - MONTH_PAGES / 2).toLong())
+            val first = days.format.weekStart(month.atDay(1))
+            val weeks = (ChronoUnit.DAYS.between(first, month.atEndOfMonth()) / 7 + 1).toInt()
+            Column {
+                repeat(weeks) { WeekRow(first.plusWeeks(it.toLong()), days, month) }
+            }
+        }
+    }
+}
+
+/**
+ * Turns [pager] to [selectedPage] whenever the selection moves. The pager only ever settles elsewhere
+ * because the person swiped it, and that page goes to [onSwiped].
+ */
+@Composable
+private fun FollowSelection(
+    pager: PagerState,
+    selectedPage: Int,
+    onSwiped: (Int) -> Unit,
+) {
+    val swiped by rememberUpdatedState(onSwiped)
+    val selected by rememberUpdatedState(selectedPage)
+    LaunchedEffect(selectedPage) {
+        if (pager.currentPage != selectedPage) pager.scrollToPage(selectedPage)
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { pager.settledPage }.collect { page -> if (page != selected) swiped(page) }
+    }
+}
+
+@Composable
+private fun WeekdayLetters(format: CalendarFormat) {
+    Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Spacer(Modifier.width(WEEK_COLUMN))
+        for ((_, letter) in format.weekdayLetters()) {
+            Text(
+                letter,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.weight(1f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WeekRow(
+    start: LocalDate,
+    days: StripDays,
+    month: YearMonth?,
+) {
+    Row(Modifier.fillMaxWidth().height(DAY_ROW), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (month == null) {
+                stringResource(R.string.calendar_week_number, start.plusDays(3).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR))
+            } else {
+                "${start.plusDays(3).get(IsoFields.WEEK_OF_WEEK_BASED_YEAR)}"
+            },
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.outline,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.width(WEEK_COLUMN),
+        )
+        for (offset in 0L until 7L) {
+            val day = start.plusDays(offset)
+            DayCell(day, days, outside = month != null && YearMonth.from(day) != month, Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun DayCell(
+    day: LocalDate,
+    days: StripDays,
+    outside: Boolean,
+    modifier: Modifier,
+) {
+    val isToday = day == days.today
+    val isSelected = day == days.selected
+    val ink = MaterialTheme.colorScheme.onSurface
+    val circle =
+        when {
+            isSelected && isToday -> days.colors.now
+            isSelected -> ink
+            else -> Color.Transparent
+        }
+    val number =
+        when {
+            isSelected -> MaterialTheme.colorScheme.surface
+            isToday -> days.colors.now
+            outside -> MaterialTheme.colorScheme.outline
+            else -> ink
+        }
+    Column(
+        modifier
+            .clickable { days.onSelect(day) }
+            .testTag(CalendarTags.day(day)),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.size(34.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+            Text(
+                "${day.dayOfMonth}",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                color = number,
+            )
+        }
+        Spacer(Modifier.height(3.dp))
+        Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (!days.model.isKnown(day)) {
+                Box(Modifier.size(5.dp).border(1.dp, MaterialTheme.colorScheme.outline, CircleShape))
+            } else {
+                for (color in days.model.dayColors[day].orEmpty()) {
+                    Box(Modifier.size(5.dp).clip(CircleShape).background(Color(CalendarColor.argb(color))))
+                }
+            }
+        }
+    }
+}
