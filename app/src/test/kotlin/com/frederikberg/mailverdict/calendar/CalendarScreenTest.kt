@@ -2,14 +2,26 @@ package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
@@ -85,7 +97,73 @@ class CalendarScreenTest {
         compose.waitForIdle()
     }
 
+    /**
+     * Whether [layout] shows fewer lines than its words take at its width and line limit, which only a height
+     * too small for it does (a line ending in "…" at the limit is the limit, not a cut), or draws a line below
+     * the [height] its node was given.
+     */
+    private fun cutByHeight(
+        layout: TextLayoutResult,
+        height: Int,
+    ): Boolean {
+        val input = layout.layoutInput
+        val whole =
+            TextMeasurer(input.fontFamilyResolver, input.density, input.layoutDirection).measure(
+                input.text,
+                input.style,
+                softWrap = input.softWrap,
+                maxLines = input.maxLines,
+                constraints = Constraints(maxWidth = input.constraints.maxWidth),
+            )
+        return whole.lineCount > layout.lineCount || layout.getLineBottom(layout.lineCount - 1) > height + 0.5f
+    }
+
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-$name.png")
+
+    /**
+     * Every word of every List row on screen lies whole inside the height the row was given before layout:
+     * a row whose words wrap to more lines than it reserved would cut them, silently, at its clip.
+     */
+    private fun assertNoRowCutsItsWords() {
+        val rows =
+            compose
+                .onAllNodes(
+                    SemanticsMatcher("a List row") {
+                        it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("calendar-row:") == true
+                    },
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+        assertTrue("rows on screen: ${rows.size}", rows.size > 2)
+        val cut = mutableListOf<String>()
+        var texts = 0
+        for (row in rows) {
+            val bottom = row.positionInRoot.y + row.size.height
+            val tag = row.config[SemanticsProperties.TestTag]
+
+            fun walk(node: SemanticsNode) {
+                for (child in node.children) {
+                    val words = child.config.getOrNull(SemanticsProperties.Text)
+                    if (words != null) {
+                        texts++
+                        val layouts = mutableListOf<TextLayoutResult>()
+                        child.config
+                            .getOrNull(SemanticsActions.GetTextLayoutResult)
+                            ?.action
+                            ?.invoke(layouts)
+                        val layout = layouts.firstOrNull()
+                        val overflows = layout != null && cutByHeight(layout, child.size.height)
+                        if (overflows || child.positionInRoot.y + child.size.height > bottom + 1) {
+                            cut += "$tag: ${words.joinToString()}"
+                        }
+                    }
+                    walk(child)
+                }
+            }
+            walk(row)
+        }
+        assertTrue("texts looked at: $texts", texts > 2)
+        assertEquals("words cut by their row", emptyList<String>(), cut)
+    }
 
     /** The fixture server, with [failures] standing in for what a real one can do wrong. */
     private class Backend(
@@ -140,13 +218,27 @@ class CalendarScreenTest {
     fun atTheLargestTextTimesSitAboveTitlesWholeAndTheHeaderStaysReadable() {
         show(CalendarTestData.screenState(CalendarTestData.opened().state.value), fontScale = 2f)
         compose.onNodeWithText("13:30 – 14:30").assertIsDisplayed()
+        assertNoRowCutsItsWords()
         capture("c1-2-large")
     }
 
     @Test
     fun atALargeTextSize() {
         show(CalendarTestData.screenState(CalendarTestData.opened().state.value), fontScale = 1.5f)
+        assertNoRowCutsItsWords()
         capture("c1-2-larger")
+    }
+
+    @Test
+    fun atTheLargestTextInTheDark() {
+        show(CalendarTestData.screenState(CalendarTestData.opened().state.value), dark = true, fontScale = 2f)
+        capture("c1-3-dark-large")
+    }
+
+    @Test
+    fun atTheNormalTextSizeNoRowCutsItsWords() {
+        show(CalendarTestData.screenState(CalendarTestData.opened().state.value))
+        assertNoRowCutsItsWords()
     }
 
     @Test
@@ -197,6 +289,41 @@ class CalendarScreenTest {
                 store.state.first { (it.status(YearMonth.from(today)) as? MonthStatus.Loaded)?.refreshFailed == true }
             }
         }
+
+    @Test
+    fun theOpenMonthIsOneHeightWhicheverMonthItShows() {
+        show(CalendarTestData.screenState(CalendarTestData.opened().state.value))
+        compose.onNodeWithTag(CalendarTags.TITLE).performClick()
+        // December 2026 spans five weeks on a Monday-first phone, February 2027 four.
+        val december =
+            compose
+                .onNodeWithTag(CalendarTags.MONTH_STRIP)
+                .fetchSemanticsNode()
+                .size.height
+        compose.onNodeWithTag(CalendarTags.MONTH_STRIP).performTouchInput { swipeLeft() }
+        compose.onNodeWithTag(CalendarTags.MONTH_STRIP).performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(listOf("select:2027-01-22", "select:2027-02-22"), events.filter { it.startsWith("select:") })
+        assertEquals(
+            "the open month's height in December and in February",
+            december,
+            compose
+                .onNodeWithTag(CalendarTags.MONTH_STRIP)
+                .fetchSemanticsNode()
+                .size.height,
+        )
+    }
+
+    @Test
+    fun aPullOnTheWeekOpensTheMonthAndAPushClosesIt() {
+        show(CalendarTestData.screenState(CalendarTestData.opened().state.value))
+        compose.onNodeWithTag(CalendarTags.WEEK_STRIP).performTouchInput { swipeDown() }
+        compose.onNodeWithTag(CalendarTags.MONTH_STRIP).assertIsDisplayed()
+        compose.onNodeWithTag(CalendarTags.HANDLE).assertIsDisplayed()
+        compose.onNodeWithTag(CalendarTags.MONTH_STRIP).performTouchInput { swipeUp() }
+        compose.onNodeWithTag(CalendarTags.WEEK_STRIP).assertIsDisplayed()
+        compose.onNodeWithTag(CalendarTags.HANDLE).assertDoesNotExist()
+    }
 
     @Test
     fun theMonthStripOpensFromTheTitleAndATapSelectsADay() {
@@ -278,6 +405,7 @@ class CalendarScreenTest {
     @Test
     fun offlineAtTheLargestText() {
         show(offlineWithAWaitingAndARefusedEvent(), fontScale = 2f)
+        assertNoRowCutsItsWords()
         capture("c9-3-large")
     }
 
@@ -295,32 +423,48 @@ class CalendarScreenTest {
         capture("c9-4")
     }
 
+    /**
+     * The first Sunday at least six days ahead opened from the strip, as the iPhone's picture of this screen
+     * opens it, in a month the server could not finish: the range around December, from November, is one
+     * request, and the server marks the whole span.
+     */
+    private fun anEmptyDayInAnUnfinishedMonth(): CalendarScreenState {
+        val routes = CalendarTestData.routes().toMutableMap()
+        val key = "GET /api/calendar/events?start=2026-11-01"
+        routes[key] = routes.getValue(key).replace("\"truncated\":false", "\"truncated\":true")
+        val store = CalendarTestData.opened(CalendarTestData.store(ApiCalendarBackend(CalendarTestData.api(routes))))
+        store.select(LocalDate.of(2027, 1, 3))
+        return CalendarTestData.screenState(store.state.value)
+    }
+
+    @Test
+    fun anEmptyDayInAMonthTheServerCouldNotFinishIsNotCalledFreeAndTheLineSitsUnderItsMonth() {
+        show(anEmptyDayInAnUnfinishedMonth())
+
+        // The jump to the day puts January's name and its line on top, the day still in view.
+        compose.onNodeWithTag(CalendarTags.row("month:2027-01")).assertIsDisplayed()
+        compose.onNodeWithText("Some events may be missing in January 2027.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Nothing known for this day yet").assertIsDisplayed()
+        compose.onNodeWithTag(CalendarTags.row("truncated:2027-01")).performClick()
+        assertEquals("reload:2027-01", events.last())
+        capture("c9-5")
+    }
+
+    @Test
+    fun anUnfinishedMonthAtTheLargestText() {
+        show(anEmptyDayInAnUnfinishedMonth(), fontScale = 2f)
+        assertNoRowCutsItsWords()
+        capture("c9-5-large")
+    }
+
     @Test
     fun anEmptyDayOpenedFromTheStripIsFree() {
-        // The first Sunday at least six days ahead, as the iPhone's picture of this screen opens.
         val sunday = LocalDate.of(2027, 1, 3)
         val store = CalendarTestData.opened()
         store.select(sunday)
         show(CalendarTestData.screenState(store.state.value))
 
-        compose.onNodeWithTag(CalendarTags.row("free:$sunday")).assertIsDisplayed()
-        capture("c9-5")
-    }
-
-    @Test
-    fun aMonthTheServerCouldNotFinishSaysSo() {
-        val routes = CalendarTestData.routes().toMutableMap()
-        // The range around December, from November, is one request: the server marks the whole span.
-        val key = "GET /api/calendar/events?start=2026-11-01"
-        routes[key] = routes.getValue(key).replace("\"truncated\":false", "\"truncated\":true")
-        val store = CalendarTestData.opened(CalendarTestData.store(ApiCalendarBackend(CalendarTestData.api(routes))))
-        store.select(LocalDate.of(2026, 12, 29))
-        show(CalendarTestData.screenState(store.state.value))
-
-        compose.onNodeWithTag(CalendarTags.TRUNCATED).assertIsDisplayed()
-        compose.onNodeWithTag(CalendarTags.LOAD_AGAIN).performClick()
-        assertEquals("reload:2026-12", events.last())
-        capture("c9-5-truncated")
+        compose.onNodeWithText("Nothing planned").assertIsDisplayed()
     }
 
     @Test
@@ -339,6 +483,8 @@ class CalendarScreenTest {
         store.select(LocalDate.of(2027, 3, 10))
         show(CalendarTestData.screenState(store.state.value, Reachability.Offline))
         compose.onNodeWithText("March 2027 to December 2028 are not saved on this phone.").assertIsDisplayed()
+        // The List cannot bring the not-saved run to its top: the title names the rows on screen.
+        compose.onNode(hasTestTag(CalendarTags.TITLE) and hasText("February", substring = true)).assertExists()
         capture("c9-8")
     }
 
@@ -364,6 +510,7 @@ class CalendarScreenTest {
     @Test
     fun theEndAtTheLargestText() {
         show(atTheEnd(), fontScale = 2f)
+        assertNoRowCutsItsWords()
         capture("c9-9-large")
     }
 

@@ -33,12 +33,27 @@ sealed interface CalendarRow {
         override val key get() = "day:$day"
     }
 
-    /** A known day without events: today, or the day the person picked. */
+    /**
+     * A known day without events: today, or the day the person picked. [unfinished] when its month is one
+     * the server could not finish, so the day may not be free after all.
+     */
     data class FreeDay(
         val day: LocalDate,
         val isToday: Boolean,
+        val unfinished: Boolean = false,
     ) : CalendarRow {
         override val key get() = "free:$day"
+    }
+
+    /**
+     * Under a month's name: the server could not finish [month], so some of its events may be missing. It
+     * belongs to that month and scrolls with it, so nothing above the List changes height as the reader
+     * passes the month.
+     */
+    data class Truncated(
+        val month: YearMonth,
+    ) : CalendarRow {
+        override val key get() = "truncated:$month"
     }
 
     data class Event(
@@ -176,8 +191,6 @@ data class CalendarListModel(
     /** Each known day that has events, with up to three distinct calendar colours in the calendars' order. */
     val dayColors: Map<LocalDate, List<String>>,
     val knownMonths: Set<YearMonth>,
-    /** Known months the server could not finish. */
-    val truncatedMonths: Set<YearMonth>,
     /** A calendar server is still on its first sync: events arrive as it goes. */
     val firstSync: Boolean,
     /** Events created on the phone that wait for a connection; a refused one does not wait. */
@@ -253,9 +266,28 @@ data class CalendarListModel(
             val rows = mutableListOf<CalendarRow>(CalendarRow.Edge(atStart = true))
             val items =
                 CalendarDays.listItems(days, known, state.window.first, state.window.last, today, state.selectedDay)
+            val truncated =
+                state.months
+                    .filterValues { it is MonthStatus.Loaded && it.truncated }
+                    .keys
+            // A month the server could not finish says so under its name, also when none of its days is
+            // listed: then its name and that line stand alone where the month is.
+            val unsaid = ArrayDeque(truncated.filter { it in state.window.first..state.window.last }.sorted())
+
+            fun sayTruncatedBefore(month: YearMonth?) {
+                while (unsaid.isNotEmpty() && (month == null || unsaid.first() < month)) {
+                    val first = unsaid.removeFirst()
+                    rows += CalendarRow.MonthTitle(first)
+                    rows += CalendarRow.Truncated(first)
+                }
+            }
             for (item in items) {
+                sayTruncatedBefore(item.month)
                 when (item) {
-                    is CalendarListItem.Month -> rows += CalendarRow.MonthTitle(item.month)
+                    is CalendarListItem.Month -> {
+                        rows += CalendarRow.MonthTitle(item.month)
+                        if (unsaid.firstOrNull() == item.month) rows += CalendarRow.Truncated(unsaid.removeFirst())
+                    }
                     is CalendarListItem.NotLoaded -> {
                         val reason = unknownReason(state.status(item.month), state.online)
                         val before = rows.last()
@@ -274,7 +306,8 @@ data class CalendarListModel(
                         rows += CalendarRow.DayTitle(item.day, item.fromToday)
                         val entries = days[item.day].orEmpty()
                         if (entries.isEmpty()) {
-                            rows += CalendarRow.FreeDay(item.day, item.day == today)
+                            rows +=
+                                CalendarRow.FreeDay(item.day, item.day == today, YearMonth.from(item.day) in truncated)
                         } else if (item.day != today) {
                             entries.mapTo(rows) { eventRow(it, null) }
                         } else {
@@ -289,6 +322,7 @@ data class CalendarListModel(
                     }
                 }
             }
+            sayTruncatedBefore(null)
             rows += CalendarRow.Edge(atStart = false)
 
             // A day's dots follow the order of the calendars, so a calendar's dot keeps its place from day to day.
@@ -311,14 +345,20 @@ data class CalendarListModel(
                 rows = rows,
                 dayColors = dayColors,
                 knownMonths = known,
-                truncatedMonths =
-                    state.months
-                        .filterValues { it is MonthStatus.Loaded && it.truncated }
-                        .keys,
                 firstSync = firstSync,
                 waiting = state.queue.count { it.isWaiting },
             )
         }
+
+        /** The month an item of the List belongs to. */
+        private val CalendarListItem.month: YearMonth
+            get() =
+                when (this) {
+                    is CalendarListItem.Month -> month
+                    is CalendarListItem.NotLoaded -> month
+                    is CalendarListItem.Day -> YearMonth.from(day)
+                    is CalendarListItem.Entry -> YearMonth.from(entry.day)
+                }
 
         private fun unknownReason(
             status: MonthStatus?,

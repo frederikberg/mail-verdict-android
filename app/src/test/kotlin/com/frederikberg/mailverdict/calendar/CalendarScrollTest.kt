@@ -5,7 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -102,6 +104,7 @@ class CalendarScrollTest {
         lateinit var heightPx: (CalendarRow) -> Int
         val scrolledTo = mutableListOf<LocalDate>()
         val selected = mutableListOf<LocalDate>()
+        var newDays = 0
     }
 
     private fun show(state: CalendarState): Harness {
@@ -128,6 +131,7 @@ class CalendarScrollTest {
                         onRetry = {},
                         onRefresh = {},
                         onViewport = {},
+                        onNewDay = { harness.newDays++ },
                     ),
                     listState,
                 )
@@ -143,6 +147,30 @@ class CalendarScrollTest {
     }
 
     private fun Harness.rows() = screen!!.model.rows
+
+    /** The List's top row and where it is drawn on the screen, in pixels from the top of the screen. */
+    private fun Harness.topOnScreen(): Pair<String, Float> {
+        val key = listState.layoutInfo.visibleItemsInfo[1].key as String
+        return key to
+            compose
+                .onNodeWithTag(CalendarTags.row(key))
+                .fetchSemanticsNode()
+                .positionInRoot.y
+    }
+
+    /** A finger put on the List and moved past the touch slop, still down. */
+    private fun fingerMovesTheList() {
+        compose.onNodeWithTag(CalendarTags.LIST).performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -(viewConfiguration.touchSlop + 60f)))
+        }
+        compose.waitForIdle()
+    }
+
+    private fun fingerLifts() {
+        compose.onNodeWithTag(CalendarTags.LIST).performTouchInput { up() }
+        compose.waitForIdle()
+    }
 
     /** Each visible row's key and its top, in pixels from the top of the List. */
     private fun Harness.visible(): List<Pair<String, Int>> =
@@ -252,5 +280,35 @@ class CalendarScrollTest {
 
         harness.update(state(listOf(dec, jan), selected = target))
         assertEquals("day:2027-01-02" to 0, harness.visible().first())
+    }
+
+    @Test
+    fun aLineArrivingAboveTheListWhileTheFingerMovesItWaitsUntilTheListRests() {
+        val harness = show(state(listOf(nov, dec, jan)))
+        fingerMovesTheList()
+        val under = harness.topOnScreen()
+
+        harness.update(state(listOf(nov, dec, jan)).copy(invitations = 3))
+        assertEquals("the row under the finger, before and after the count arrived", under, harness.topOnScreen())
+        compose.onNodeWithTag(CalendarTags.INVITATIONS).assertDoesNotExist()
+
+        fingerLifts()
+        compose.onNodeWithTag(CalendarTags.INVITATIONS).assertIsDisplayed()
+    }
+
+    @Test
+    fun aDayTurningUnderTheFingerLeavesTheReaderWhereTheyAre() {
+        val harness = show(state(listOf(nov, dec, jan)))
+        val opened = harness.newDays
+        fingerMovesTheList()
+
+        harness.screen = harness.screen!!.copy(today = today.plusDays(1))
+        compose.waitForIdle()
+        assertEquals("new days taken while the finger moved the List", opened, harness.newDays)
+
+        fingerLifts()
+        harness.screen = harness.screen!!.copy(today = today.plusDays(2))
+        compose.waitForIdle()
+        assertEquals("new days taken with the List at rest", opened + 1, harness.newDays)
     }
 }

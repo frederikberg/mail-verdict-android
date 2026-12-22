@@ -46,6 +46,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -88,8 +90,7 @@ object CalendarTags {
     const val TITLE = "calendar-title"
     const val INVITATIONS = "calendar-invitations"
     const val FIRST_SYNC = "calendar-first-sync"
-    const val TRUNCATED = "calendar-truncated"
-    const val LOAD_AGAIN = "calendar-load-again"
+    const val HANDLE = "calendar-handle"
     const val TODAY = "calendar-today"
     const val CAPSULE = "calendar-capsule"
     const val ERROR = "calendar-error"
@@ -117,7 +118,9 @@ data class CalendarScreenState(
     val reachability: Reachability,
     /** When the selected day's month was read, if what shows is the phone's copy while the server is out of reach. */
     val savedAtMs: Long?,
-    /** When the selected day's month was last read, if the server is reachable and the last read of it failed. */
+    /** The server is reachable and a read of a month the phone holds failed: what shows may be old. */
+    val refreshFailed: Boolean = false,
+    /** When the selected day's month was last read, if [refreshFailed] and its own read is one that failed. */
     val notRefreshedSince: Long? = null,
     /** Nothing is known and the first read failed: the whole List is this message. */
     val error: CalendarError?,
@@ -149,6 +152,8 @@ class CalendarCallbacks(
     val onBack: (() -> Unit)? = null,
     val onOpenEvent: ((CalendarRow.Event) -> Unit)? = null,
     val onOpenInvitations: (() -> Unit)? = null,
+    /** The day turned while the List was at rest: the calendar opens on the new day. */
+    val onNewDay: () -> Unit = {},
 )
 
 /**
@@ -184,7 +189,27 @@ fun CalendarScreen(
         jumpTo = day
         callbacks.onSelectDay(day)
     }
-    val month = YearMonth.from(state.selectedDay)
+    val rows = state.model.rows
+    val shownRows by rememberUpdatedState(rows)
+    // The title names the month of the rows being read, also where the List cannot bring the selected day to
+    // its top (a day inside months not saved, at the end of what is known).
+    val monthInView by remember(listState, state.today) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            info.visibleItemsInfo
+                .filter { it.offset + it.size > info.viewportStartOffset + it.size / 3 }
+                .firstNotNullOfOrNull { shownRows.getOrNull(it.index)?.month(state.today) }
+        }
+    }
+    val month = monthInView ?: YearMonth.from(state.selectedDay)
+    // A day turning while the reader's finger moves the List leaves them where they are; the next opening
+    // starts on the new day.
+    LaunchedEffect(state.today) { if (!listState.isScrollInProgress) callbacks.onNewDay() }
+    // The lines above the List change only while it is at rest, so nothing moves under the reader's finger.
+    val lines = HeaderLines(state.invitations ?: 0, state.refreshFailed, state.notRefreshedSince, state.model.firstSync)
+    var shownLines by remember { mutableStateOf(lines) }
+    val scrolling = listState.isScrollInProgress
+    LaunchedEffect(lines, scrolling) { if (!scrolling) shownLines = lines }
     val stripToggle =
         stringResource(if (monthStripOpen) R.string.calendar_month_strip_close else R.string.calendar_month_strip_open)
 
@@ -232,15 +257,14 @@ fun CalendarScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             val days = StripDays(state.today, state.selectedDay, state.model, format, colors, jump)
-            CappedFontScale { if (monthStripOpen) MonthStrip(days) else WeekStrip(days) }
-            Banners(state, colors, format, callbacks)
+            CappedFontScale { Strips(days, monthStripOpen) { monthStripOpen = it } }
+            Banners(shownLines, format, colors, callbacks)
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             Box(Modifier.weight(1f)) {
                 val error = state.error
                 if (error != null) {
                     ErrorPage(error, callbacks.onRetry)
                 } else {
-                    val rows = state.model.rows
                     val heightPx = { row: CalendarRow -> with(density) { metrics.heightOf(row).roundToPx() } }
                     HoldPlace(listState, rows, heightPx, jumpTo) { jumpTo = null }
                     FollowFinger(listState, rows, state.today, callbacks.onScrolledToDay)
@@ -253,8 +277,10 @@ fun CalendarScreen(
                             format,
                             colors,
                             metrics,
+                            rememberCalendarRowWords(format),
                             callbacks.onOpenEvent,
                             callbacks.onRetryMonth,
+                            callbacks.onReloadMonth,
                         )
                     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     LazyColumn(
@@ -266,7 +292,6 @@ fun CalendarScreen(
                             CalendarListRow(row, context)
                         }
                     }
-                    val shownRows by rememberUpdatedState(rows)
                     // Today is in view when a row of its own is, or the row standing for its month while it loads.
                     val todayShown by remember(listState, state.today) {
                         derivedStateOf {
@@ -315,17 +340,26 @@ private fun MoreMenu(onRefresh: () -> Unit) {
     }
 }
 
-/** The lines fixed under the strip: what waits for the person, the first sync, a month the server could not finish. */
+/** What the lines fixed under the strip say. */
+private data class HeaderLines(
+    val invitations: Int,
+    val refreshFailed: Boolean,
+    val notRefreshedSince: Long?,
+    val firstSync: Boolean,
+)
+
+/**
+ * The lines fixed under the strip: what waits for the person, a refresh that failed, the first sync. None
+ * depends on where the reader is: what belongs to one month is a row of the List at that month.
+ */
 @Composable
 private fun Banners(
-    state: CalendarScreenState,
-    colors: CalendarColors,
+    lines: HeaderLines,
     format: CalendarFormat,
+    colors: CalendarColors,
     callbacks: CalendarCallbacks,
 ) {
-    val model = state.model
-    val month = YearMonth.from(state.selectedDay)
-    val invitations = state.invitations ?: 0
+    val invitations = lines.invitations
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
         if (invitations > 0) {
             val open = callbacks.onOpenInvitations
@@ -373,8 +407,7 @@ private fun Banners(
                 }
             }
         }
-        val notRefreshed = state.notRefreshedSince
-        if (notRefreshed != null) {
+        if (lines.refreshFailed) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 14.dp, top = 2.dp).testTag(CalendarTags.NOT_REFRESHED),
                 verticalAlignment = Alignment.CenterVertically,
@@ -387,9 +420,12 @@ private fun Banners(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    stringResource(R.string.calendar_not_refreshed, format.savedAt(notRefreshed)),
+                    lines.notRefreshedSince?.let { stringResource(R.string.calendar_not_refreshed, format.savedAt(it)) }
+                        ?: stringResource(R.string.calendar_not_refreshed_plain),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = callbacks.onRefresh, modifier = Modifier.testTag(CalendarTags.RETRY_REFRESH)) {
@@ -397,7 +433,7 @@ private fun Banners(
                 }
             }
         }
-        if (model.firstSync) {
+        if (lines.firstSync) {
             Notice(
                 icon = Icons.Default.Refresh,
                 title = stringResource(R.string.calendar_first_sync_title),
@@ -405,17 +441,6 @@ private fun Banners(
                 container = MaterialTheme.colorScheme.surfaceVariant,
                 tint = MaterialTheme.colorScheme.primary,
                 tag = CalendarTags.FIRST_SYNC,
-            )
-        }
-        if (month in model.truncatedMonths) {
-            Notice(
-                icon = Icons.Default.Warning,
-                title = stringResource(R.string.calendar_truncated_title, format.monthName(month)),
-                body = stringResource(R.string.calendar_truncated_body),
-                container = colors.waitsContainer,
-                tint = colors.waits,
-                tag = CalendarTags.TRUNCATED,
-                action = stringResource(R.string.calendar_load_again) to { callbacks.onReloadMonth(month) },
             )
         }
     }
@@ -429,14 +454,12 @@ private fun Notice(
     container: Color,
     tint: Color,
     tag: String,
-    action: Pair<String, () -> Unit>? = null,
 ) {
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = container,
         modifier = Modifier.fillMaxWidth().padding(top = 6.dp).testTag(tag),
     ) {
-        // The action sits beside the words rather than under them, so the notice takes as few lines as it can.
         Row(
             Modifier.padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -452,18 +475,13 @@ private fun Notice(
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            if (action != null) {
-                TextButton(onClick = action.second, modifier = Modifier.testTag(CalendarTags.LOAD_AGAIN)) {
-                    Text(action.first)
-                }
-            }
         }
     }
 }
 
 /**
- * The slot above the bottom edge: Today while today is off screen, and the offline capsule. Both at
- * once share it, the capsule cut to its icon and the save time so Today stays reachable.
+ * The slot above the bottom edge: the offline capsule and Today while today is off screen. Both at once
+ * share it, the capsule cut to the save time and what waits so Today stays reachable.
  */
 @Composable
 private fun BottomSlot(
@@ -480,6 +498,45 @@ private fun BottomSlot(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (offline) {
+            val saved = state.savedAtMs?.let { format.savedAt(it) }
+            val offlineWord =
+                if (state.reachability == Reachability.Offline) {
+                    R.string.calendar_offline
+                } else {
+                    R.string.calendar_server_unreachable
+                }
+            val why = stringResource(offlineWord)
+            val waiting =
+                state.model.waiting
+                    .takeIf { it > 0 }
+                    ?.let { waitingText(it) }
+            val parts =
+                if (showToday) {
+                    listOfNotNull(saved ?: why, waiting)
+                } else {
+                    listOfNotNull(why, saved?.let { stringResource(R.string.calendar_saved_at, it) }, waiting)
+                }
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = MaterialTheme.colorScheme.inverseSurface,
+                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                modifier = Modifier.testTag(CalendarTags.CAPSULE),
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        ImageVector.vectorResource(R.drawable.ic_calendar_offline),
+                        contentDescription = stringResource(R.string.calendar_offline),
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         if (showToday) {
             Surface(
                 shape = RoundedCornerShape(50),
@@ -503,47 +560,6 @@ private fun BottomSlot(
                         style = MaterialTheme.typography.titleSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )
-                }
-            }
-        }
-        if (offline) {
-            val saved = state.savedAtMs?.let { format.savedAt(it) }
-            val offlineWord =
-                if (state.reachability == Reachability.Offline) {
-                    R.string.calendar_offline
-                } else {
-                    R.string.calendar_server_unreachable
-                }
-            val why = stringResource(offlineWord)
-            val parts =
-                if (showToday) {
-                    listOf(saved ?: why)
-                } else {
-                    listOfNotNull(
-                        why,
-                        saved?.let { stringResource(R.string.calendar_saved_at, it) },
-                        state.model.waiting
-                            .takeIf { it > 0 }
-                            ?.let { waitingText(it) },
-                    )
-                }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.inverseSurface,
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.testTag(CalendarTags.CAPSULE),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        ImageVector.vectorResource(R.drawable.ic_calendar_offline),
-                        contentDescription = stringResource(R.string.calendar_offline),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
                 }
             }
         }
