@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Calendar logic in the kit (reading a typed event line, repeat rules, days, grid layout, time rules), checked
+  against case files shared with the iPhone app; no screen uses it yet.
+
 ### Fixed
 
 - The invitation card no longer offers Accept, Tentative and Decline for an event in a read-only calendar; it
