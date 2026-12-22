@@ -234,6 +234,25 @@ class SessionControllerTest {
         assertEquals(1, states.count { it is SessionState.SignedOut })
     }
 
+    /**
+     * A request still in flight when the session ended is refused too, and its renewal succeeds at the provider:
+     * the credential it brings back is never stored, or the next launch would sign in again by itself.
+     */
+    @Test
+    fun aRenewalAfterTheSessionEndedStoresNothing() {
+        val controller = controller()
+        signIn(controller)
+        val connection = signedInConnection(controller)
+        server.script("/api/me", TestServer.jsonError(401, "token_expired"))
+        runCatching { runBlocking { connection.api.getMe() } }
+        assertNull(tokens.read())
+
+        runCatching { runBlocking { connection.api.getMe() } }
+
+        assertNull(tokens.read())
+        assertTrue(controller.state.value is SessionState.SignedOut)
+    }
+
     /** A refusal that arrives while another is still ending the session must not return before the sign-in screen is showing. */
     @Test
     fun aSecondRefusalReturnsOnlyOnceTheSessionHasEnded() {
