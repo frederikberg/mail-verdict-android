@@ -89,7 +89,7 @@ class CalendarScreenTest {
         show(CalendarTestData.screenState(store.state.value))
 
         compose.onNodeWithText("Today · Monday 21 December").assertIsDisplayed()
-        compose.onNodeWithText("Now, 32 min left").assertIsDisplayed()
+        compose.onNodeWithText("Now · 32 min left").assertIsDisplayed()
         compose.onNodeWithText("in 2 h 32 min").assertIsDisplayed()
         compose.onNodeWithText("Video call").assertIsDisplayed()
         compose.onNodeWithTag(CalendarTags.row("now")).assertIsDisplayed()
