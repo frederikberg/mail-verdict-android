@@ -66,7 +66,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -769,47 +768,44 @@ private fun AnswerBar(
     colors: CalendarColors,
 ) {
     var wholeSeries by rememberSaveable { mutableStateOf(false) }
-    Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.testTag(EventPageTags.ANSWER_BAR)) {
-        Column(
-            Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                stringResource(R.string.calendar_event_answer_as, bar.address),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (bar.offersSeriesChoice) {
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    val choices =
-                        listOf(
-                            false to R.string.calendar_event_this_event,
-                            true to R.string.calendar_event_whole_series,
-                        )
-                    choices.forEachIndexed { index, (series, label) ->
-                        SegmentedButton(
-                            selected = wholeSeries == series,
-                            onClick = { wholeSeries = series },
-                            shape = SegmentedButtonDefaults.itemShape(index, choices.size),
-                            icon = {},
-                        ) { Text(stringResource(label), maxLines = 1) }
+    // The bar stays at the bottom of every page, so it stops growing at a large text size, as the List's header does:
+    // the page above it is where large text goes, and three answers stay side by side, whole.
+    CappedFontScale {
+        Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.testTag(EventPageTags.ANSWER_BAR)) {
+            Column(
+                Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.calendar_event_answer_as, bar.address),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (bar.offersSeriesChoice) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        val choices =
+                            listOf(
+                                false to R.string.calendar_event_this_event,
+                                true to R.string.calendar_event_whole_series,
+                            )
+                        choices.forEachIndexed { index, (series, label) ->
+                            SegmentedButton(
+                                selected = wholeSeries == series,
+                                onClick = { wholeSeries = series },
+                                shape = SegmentedButtonDefaults.itemShape(index, choices.size),
+                                icon = {},
+                            ) { Text(stringResource(label), maxLines = 1) }
+                        }
                     }
                 }
-            }
-            val answers =
-                listOf(
-                    Partstat.Accepted to R.string.calendar_event_accept,
-                    Partstat.Tentative to R.string.calendar_event_tentative,
-                    Partstat.Declined to R.string.calendar_event_decline,
-                )
-            // Three across while every word fits whole; at large text one under the other.
-            if (LocalDensity.current.fontScale <= STACKED_ANSWERS_FONT_SCALE) {
+                val answers =
+                    listOf(
+                        Partstat.Accepted to R.string.calendar_event_accept,
+                        Partstat.Tentative to R.string.calendar_event_tentative,
+                        Partstat.Declined to R.string.calendar_event_decline,
+                    )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((answer, label) in answers) AnswerButton(answer, label, bar.current, Modifier.weight(1f))
-                }
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    for ((answer, label) in answers) AnswerButton(answer, label, bar.current, Modifier.fillMaxWidth())
                 }
             }
         }
@@ -874,5 +870,3 @@ private fun StandIn(
         }
     }
 }
-
-private const val STACKED_ANSWERS_FONT_SCALE = 1.3f

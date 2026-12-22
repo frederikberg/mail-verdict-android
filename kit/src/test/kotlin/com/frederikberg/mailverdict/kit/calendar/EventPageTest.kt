@@ -482,6 +482,14 @@ class EventPageTest {
         assertNull(EventPage.openLink("file:///etc/passwd"))
     }
 
+    /** The List calls a place that is only a link a video call; the page must reach that link, whatever the service. */
+    @Test
+    fun aPlaceThatIsOnlyALinkOfAnUnnamedServiceIsJoined() {
+        val call = page(event(location = "https://meet.example.com/mira"))
+        assertEquals(EventPage.Action.Join("https://meet.example.com/mira", "Join video call"), call.actions.first())
+        assertNull(call.place)
+    }
+
     @Test
     fun aPlaceThatIsOnlyALinkIsAMeetingNotADirection() {
         assertNull(EventPage.place("https://zoom.us/j/123"))

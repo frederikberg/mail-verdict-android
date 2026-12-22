@@ -358,9 +358,8 @@ data class EventPage(
                 if (look.cancelled) {
                     null
                 } else {
-                    EventLinks.meetingLink(
-                        listOf(event.location, event.description, event.url),
-                    )
+                    EventLinks.meetingLink(listOf(event.location, event.description, event.url))
+                        ?: callLink(event.location)
                 }
             val place = place(event.location)
             val actions = mutableListOf<Action>()
@@ -667,6 +666,21 @@ data class EventPage(
                 rest.ifEmpty { null },
                 "geo:0,0?q=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20"),
             )
+        }
+
+        /**
+         * A place that is nothing but a link of a meeting service the phone does not name: the List calls it a
+         * video call, so the page joins it rather than leaving the link unreachable.
+         */
+        private fun callLink(location: String?): EventLinks.MeetingLink? {
+            if (location.isNullOrBlank() || place(location) != null) return null
+            val url =
+                EventLinks
+                    .split(location)
+                    .filterIsInstance<EventLinks.Part.Url>()
+                    .firstOrNull()
+                    ?.url ?: return null
+            return EventLinks.MeetingLink(url, "Join video call")
         }
 
         /** "Open in ns.nl"; only an http or https link. */
