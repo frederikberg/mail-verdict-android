@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -31,29 +32,31 @@ class CalendarFormat(
     private val today: LocalDate,
 ) {
     private val locale = Locale.ENGLISH
-    private val timeFormat = DateTimeFormatter.ofPattern(if (clock24) "HH:mm" else "h:mm a", locale)
+
+    /** Times as this phone writes them; the event page's words are built with it in the kit. */
+    val clock = CalendarClock(zone, clock24)
     private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
     private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
     private val savedFormat = DateTimeFormatter.ofPattern("d MMM", locale)
 
     val firstDayOfWeek: DayOfWeek = WeekFields.of(region).firstDayOfWeek
 
-    fun time(instant: Instant): String = timeFormat.format(instant.atZone(zone))
+    fun time(instant: Instant): String = clock.time(instant)
 
     /** "Tue 02:00": the end of an event that runs into another day. */
     fun weekdayTime(instant: Instant): String {
         val at = instant.atZone(zone)
-        return at.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " " + timeFormat.format(at)
+        return at.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) + " " + clock.wallTime(at.toLocalDateTime())
     }
 
     /** A wall-clock time as [time] writes it; the width of the List's time column is measured from these. */
-    fun wallTime(at: LocalDateTime): String = timeFormat.format(at)
+    fun wallTime(at: LocalDateTime): String = clock.wallTime(at)
 
     /** A weekday and time as [weekdayTime] writes it. */
     fun wallWeekdayTime(
         weekday: DayOfWeek,
         at: LocalTime,
-    ): String = weekday.getDisplayName(TextStyle.SHORT, locale) + " " + timeFormat.format(at)
+    ): String = weekday.getDisplayName(TextStyle.SHORT, locale) + " " + clock.wallTime(at)
 
     /** "March to June 2027", "November 2027 to February 2028". */
     fun monthSpan(
@@ -75,9 +78,9 @@ class CalendarFormat(
         return if (at.toLocalDate() ==
             today
         ) {
-            timeFormat.format(at)
+            clock.wallTime(at.toLocalDateTime())
         } else {
-            savedFormat.format(at) + " " + timeFormat.format(at)
+            savedFormat.format(at) + " " + clock.wallTime(at.toLocalDateTime())
         }
     }
 
@@ -118,7 +121,8 @@ fun rememberCalendarFormat(
 
 /**
  * The few colours with one meaning each: red is now (the running event, the time, today), blue is later
- * today, amber is something that waits for the person. Fixed hues, tuned for the light or dark surface.
+ * today, amber is something that waits for the person, green a guest's Accepted. Fixed hues, tuned for
+ * the light or dark surface.
  */
 data class CalendarColors(
     val now: Color,
@@ -127,6 +131,7 @@ data class CalendarColors(
     val nextContainer: Color,
     val waits: Color,
     val waitsContainer: Color,
+    val accepted: Color,
 )
 
 @Composable
@@ -141,6 +146,7 @@ fun rememberCalendarColors(): CalendarColors {
                 nextContainer = Color(0xFF1B2B45),
                 waits = Color(0xFFF5B54A),
                 waitsContainer = Color(0xFF3D2C10),
+                accepted = Color(0xFF6CCB8A),
             )
         } else {
             CalendarColors(
@@ -150,6 +156,7 @@ fun rememberCalendarColors(): CalendarColors {
                 nextContainer = Color(0xFFDDE7F7),
                 waits = Color(0xFF9A5B00),
                 waitsContainer = Color(0xFFF6E7D2),
+                accepted = Color(0xFF15803D),
             )
         }
     }

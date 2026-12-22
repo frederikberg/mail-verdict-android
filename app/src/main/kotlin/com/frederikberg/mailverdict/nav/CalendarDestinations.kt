@@ -1,15 +1,29 @@
 package com.frederikberg.mailverdict.nav
 
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.calendar.CalendarRoute
+import com.frederikberg.mailverdict.calendar.EventPageNavigation
+import com.frederikberg.mailverdict.calendar.EventPageRoute
+import com.frederikberg.mailverdict.calendar.calendarStore
+import com.frederikberg.mailverdict.compose.toRoute
+import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.compose.MailtoLink
+import com.frederikberg.mailverdict.kit.reader.PlaceResolution
+import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
+import com.frederikberg.mailverdict.maillist.mailArea
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
 
@@ -74,6 +88,65 @@ fun NavGraphBuilder.calendarDestinations(
             connection = connection,
             day = route.day?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             onBack = { navController.popBackStack() },
+            onOpenEvent = { row ->
+                navController.navigate(EventDestination(row.event.objectId, row.event.recurrenceId))
+            },
+        )
+    }
+    composable<EventDestination> { entry ->
+        val route = entry.toRoute<EventDestination>()
+        val scope = rememberCoroutineScope()
+        val context = LocalContext.current
+        EventPageRoute(
+            graph = graph,
+            connection = connection,
+            key = EventKey(route.objectId.lowercase(), route.recurrenceId),
+            navigation =
+                EventPageNavigation(
+                    onBack = { navController.popBackStack() },
+                    onShowInCalendar = { day ->
+                        graph.calendarStore(connection).select(day)
+                        if (!navController.popBackStack<CalendarDestination>(inclusive = false)) {
+                            navController.navigate(CalendarDestination(day.toString())) {
+                                popUpTo<EventDestination> { inclusive = true }
+                            }
+                        }
+                    },
+                    onOpenPerson = {
+                        email,
+                        name,
+                        ->
+                        navController.navigate(ContactDestination(email = email, name = name))
+                    },
+                    onMail = { to, subject ->
+                        navController.navigate(
+                            ComposeIntent(
+                                ComposeIntent.Kind.Mailto(MailtoLink(to = to, subject = subject).toUrl()),
+                            ).toRoute(),
+                        )
+                    },
+                    // The reader alone, paging through the list the message lives in, so Back returns to the event.
+                    onOpenMessage = { messageId ->
+                        scope.launch {
+                            val resolver = graph.mailArea(connection).resolver
+                            when (val found = resolver.resolve(messageId)) {
+                                is PlaceResolution.NotFound ->
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            found.message,
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                is PlaceResolution.Found ->
+                                    resolver.place(connection.api, messageId)?.let { place ->
+                                        navController.navigate(
+                                            place.listRoute().readerRoute(place.messageId, place.folderIds),
+                                        )
+                                    }
+                            }
+                        }
+                    },
+                ),
         )
     }
 }

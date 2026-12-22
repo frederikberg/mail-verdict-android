@@ -352,6 +352,19 @@ the clock style and the first day of the week follow the phone's region. A fixtu
 Calendar row on Mailboxes; its events (`EventFixtures`) tell the same story as the iPhone app's fixtures, placed
 around the moment of launch, so a screen id shows the same events on both phones.
 
+Months are asked for as spans of days (`start` to an exclusive `end`, at most 100 days, `CalendarRanges`) and the
+answer is split back into the months its events touch; a span the server could not finish marks every month of it.
+The invitations line shows the server's count (`GET /calendar/invitations/count`), read when the calendar opens or
+refreshes and again on `calendar.invitations` and `calendar.object`, since an answer given in another calendar app
+reaches the server only as an event change; until the server has answered once the line is absent.
+
+An event's page (`EventPageStore`, `EventPage` in `kit/calendar`) is opened from a List row and shows at once what
+the calendar store holds, then reads the event alone (`GET /calendar/events/{id}` with the phone's zone): a newer copy
+goes into the List as well, a 404 says the event was deleted and takes it out of the List. What the page shows for
+the person's part in the event and its state is worked out in the kit, from the same cases as the iPhone kit's page
+model, so both phones draw one page alike. Its fixture events (`EventFixtures.routes(..., pageEvents = true)`) are the
+iPhone's for its `c6-*` pictures.
+
 ## Fixture mode
 
 A debug build started with the launch flag serves canned data from `:kit`'s `Fixtures` instead of

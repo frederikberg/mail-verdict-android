@@ -351,7 +351,7 @@ fun AppNavigation(
 }
 
 /** The list route that shows [MessagePlace.messageId] in the place it belongs. */
-private fun MessagePlace.listRoute(): Route.MailList =
+internal fun MessagePlace.listRoute(): Route.MailList =
     when (val scope = scope) {
         is ListScope.Folder -> Route.MailList(title, scope.accountId, scope.folderId, aroundMessageId = messageId)
         is ListScope.Unified ->
