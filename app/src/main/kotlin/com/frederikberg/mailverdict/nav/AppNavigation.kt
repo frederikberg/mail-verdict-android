@@ -209,6 +209,11 @@ fun AppNavigation(
     val assistantEntry = assistantMailboxesEntry(graph, connection) { navController.navigate(AssistantRoutes.Chats) }
     val ordersLabel = stringResource(R.string.orders_title)
     val spamReviewEntry = spamReviewMailboxesEntry { navController.navigate(SpamReviewDestination) }
+    val contactsEntry =
+        contactsMailboxesEntry(
+            graph,
+            stringResource(R.string.contacts_title),
+        ) { navController.navigate(ContactsDestination) }
     val mailboxesEntries =
         buildList<MailboxesEntry> {
             add(assistantEntry)
@@ -221,6 +226,7 @@ fun AppNavigation(
                     onClick = { navController.navigate(OrdersDestination()) },
                 ),
             )
+            contactsEntry?.let(::add)
         }
 
     Box(Modifier.fillMaxSize()) {
