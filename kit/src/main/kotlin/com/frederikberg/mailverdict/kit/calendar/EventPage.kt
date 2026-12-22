@@ -428,7 +428,7 @@ data class EventPage(
                 } else {
                     StatusLine(
                         StatusLine.Kind.CouldNotBeSaved,
-                        "Could not be saved: ${entry.refusal?.trimEnd('.')}.",
+                        "Could not be saved: ${midSentence(entry.refusal.orEmpty().trimEnd('.'))}.",
                         "What you entered is kept on this phone.",
                         StatusLine.Tone.Failure,
                         StatusAction.DiscardQueued(entry.uid),
@@ -474,6 +474,10 @@ data class EventPage(
         // Parts
 
         fun title(summary: String): String = summary.trim().ifEmpty { NO_TITLE }
+
+        /** The server's own sentence, read on after a colon: "This calendar is read-only" without its capital, an acronym kept. */
+        private fun midSentence(text: String): String =
+            if (text.getOrNull(1)?.isLowerCase() == true) text.replaceFirstChar { it.lowercaseChar() } else text
 
         private fun offlineLine(
             saved: Instant,

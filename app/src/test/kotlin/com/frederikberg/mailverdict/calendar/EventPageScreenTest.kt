@@ -371,7 +371,7 @@ class EventPageScreenTest {
                     ).also { store.drain() }
             }
         show(view(store, backend, entry.key))
-        compose.onNodeWithText("Could not be saved: This calendar is read-only.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Could not be saved: this calendar is read-only.", substring = true).assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.statusAction(EventPage.StatusLine.Kind.CouldNotBeSaved)).performClick()
         assertEquals("status:DiscardQueued(uid=u-parcel)", events.last())
         capture("c6-queued")

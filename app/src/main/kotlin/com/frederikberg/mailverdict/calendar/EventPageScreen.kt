@@ -66,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -303,10 +304,24 @@ private fun StatusLine(
                 MaterialTheme.colorScheme.onSurfaceVariant to
                     MaterialTheme.colorScheme.surfaceVariant
             EventPage.StatusLine.Tone.Warning -> colors.waits to colors.waitsContainer
+            // A tint of the error colour rather than its container, which is loud in the dark theme.
             EventPage.StatusLine.Tone.Failure ->
                 MaterialTheme.colorScheme.error to
-                    MaterialTheme.colorScheme.errorContainer
+                    MaterialTheme.colorScheme.error.copy(alpha = 0.14f)
         }
+    if (line.kind == EventPage.StatusLine.Kind.ReadOnly) {
+        // A quiet line, as the design draws it: a fact about the calendar, not a fault.
+        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp).testTag(EventPageTags.status(line.kind))) {
+            Icon(Icons.Default.Lock, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(12.dp))
+            Text(
+                line.lead,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        return
+    }
     val action = line.action
     val title = line.actionTitle
     Line(
@@ -356,7 +371,12 @@ private fun Line(
             Column(Modifier.weight(1f)) {
                 Text(
                     buildAnnotatedString {
-                        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(lead) }
+                        // A lead with words after it is their headline; a lead alone is the whole sentence.
+                        if (text == null) {
+                            append(lead)
+                        } else {
+                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(lead) }
+                        }
                         if (text != null) append(" $text")
                     },
                     style = MaterialTheme.typography.bodyMedium,
@@ -776,10 +796,21 @@ private fun AnswerBar(
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AnswerButton(Partstat.Accepted, R.string.calendar_event_accept, bar.current, Modifier.weight(1f))
-                AnswerButton(Partstat.Tentative, R.string.calendar_event_tentative, bar.current, Modifier.weight(1f))
-                AnswerButton(Partstat.Declined, R.string.calendar_event_decline, bar.current, Modifier.weight(1f))
+            val answers =
+                listOf(
+                    Partstat.Accepted to R.string.calendar_event_accept,
+                    Partstat.Tentative to R.string.calendar_event_tentative,
+                    Partstat.Declined to R.string.calendar_event_decline,
+                )
+            // Three across while every word fits whole; at large text one under the other.
+            if (LocalDensity.current.fontScale <= STACKED_ANSWERS_FONT_SCALE) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for ((answer, label) in answers) AnswerButton(answer, label, bar.current, Modifier.weight(1f))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    for ((answer, label) in answers) AnswerButton(answer, label, bar.current, Modifier.fillMaxWidth())
+                }
             }
         }
     }
@@ -843,3 +874,5 @@ private fun StandIn(
         }
     }
 }
+
+private const val STACKED_ANSWERS_FONT_SCALE = 1.3f
