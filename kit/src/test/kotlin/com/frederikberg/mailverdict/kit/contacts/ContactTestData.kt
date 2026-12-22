@@ -2,9 +2,11 @@ package com.frederikberg.mailverdict.kit.contacts
 
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactAddressIO
+import com.frederikberg.mailverdict.contract.ContactCreateRequest
 import com.frederikberg.mailverdict.contract.ContactEmailIO
 import com.frederikberg.mailverdict.contract.ContactPhoneIO
 import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.net.ApiError
 
 internal fun contact(
@@ -38,42 +40,127 @@ internal fun contact(
 )
 
 /**
- * The server's `GET /contacts` as it behaves: pages in its order, the cursor an offset into that order.
- * [contacts] can be replaced between calls, as the book changes on the server; [failAt] makes the
- * request starting at that offset fail as with no reception.
+ * The server's contact routes as they behave: `GET /contacts` pages in the order of the shown name and the
+ * id, the cursor naming the last contact read; the first page carries the book's size and a token, and
+ * `changes` answers every contact written and every id removed after a token. [contacts] can be replaced
+ * between calls, as the book changes on the server, and each change is stamped with the next moment;
+ * [failAt] makes the page starting after that many contacts fail as with no reception, [expired] makes
+ * `changes` ask for the whole book.
  */
 internal class FakeBookSource(
-    var contacts: List<ContactResponse>,
+    contacts: List<ContactResponse>,
     private val pageSize: Int = 200,
 ) : ContactBookSource {
+    private var now = 0
+    private val written = LinkedHashMap<String, Pair<ContactResponse, Int>>()
+    private val removedAt = HashMap<String, Int>()
+
+    init {
+        contacts.forEach { written[it.id] = it to now }
+    }
+
+    var contacts: List<ContactResponse>
+        get() = written.values.map { it.first }
+        set(value) {
+            val ids = value.map { it.id }.toSet()
+            (written.keys - ids).forEach {
+                written.remove(it)
+                removedAt[it] = ++now
+            }
+            value.forEach { contact ->
+                if (written[contact.id]?.first != contact) written[contact.id] = contact to ++now
+            }
+        }
+
     var failAt: Int? = null
+    var expired = false
     val cursorsAsked = mutableListOf<String?>()
+    val tokensAsked = mutableListOf<String>()
     val contactsAsked = mutableListOf<String>()
 
-    /** What `GET /contacts/{id}` answers; by default whatever the book holds. */
-    var single: (String) -> ContactResponse? = { id -> contacts.firstOrNull { it.id == id } }
+    /** Runs after a page is answered, before the next is asked for: the book changing under a read. */
+    var afterPage: (Int) -> Unit = {}
 
     var books: List<AddressbookSummaryResponse> = emptyList()
     var cards: List<ContactGroupCard> = emptyList()
+    var lastMailed: List<String> = emptyList()
+
+    /** What a write answers instead of succeeding, per contact id ("new" for a create). */
+    val refusals = HashMap<String, ApiError>()
+
+    private fun ordered() = contacts.sortedWith(compareBy({ it.summary }, { it.id }))
 
     override suspend fun page(cursor: String?): ContactPage {
         cursorsAsked += cursor
-        val offset = cursor?.toInt() ?: 0
+        val all = ordered()
+        val offset =
+            cursor?.let { last -> all.count { compareKeys(it.summary to it.id, keyOf(last)) <= 0 } } ?: 0
         if (offset == failAt) throw ApiError.Transport("no route to host")
-        val slice = contacts.drop(offset).take(pageSize)
-        val next = offset + slice.size
-        val more = next < contacts.size
-        return ContactPage(slice, if (more) next.toString() else null, more)
+        val slice = all.drop(offset).take(pageSize)
+        val more = offset + slice.size < all.size
+        val page =
+            ContactPage(
+                slice,
+                if (more) cursorOf(slice.last()) else null,
+                more,
+                total = all.size.takeIf { cursor == null },
+                syncToken = now.toString().takeIf { cursor == null },
+            )
+        afterPage(cursorsAsked.size)
+        return page
+    }
+
+    private fun keyOf(cursor: String) = cursor.substringBefore('|') to cursor.substringAfter('|')
+
+    private fun compareKeys(
+        a: Pair<String, String>,
+        b: Pair<String, String>,
+    ): Int = compareBy<Pair<String, String>>({ it.first }, { it.second }).compare(a, b)
+
+    override suspend fun changes(token: String): ContactChangeSet? {
+        tokensAsked += token
+        if (expired) return null
+        val since = token.toInt()
+        return ContactChangeSet(
+            written.values.filter { it.second > since }.map { it.first },
+            removedAt.filterValues { it > since }.keys.toList(),
+            now.toString(),
+        )
     }
 
     override suspend fun contact(id: String): ContactResponse? {
         contactsAsked += id
-        return single(id)
+        return written[id]?.first
     }
 
     override suspend fun addressbooks() = books
 
     override suspend fun groupCards() = cards
+
+    override suspend fun recent() = lastMailed.mapNotNull { written[it]?.first }
+
+    override suspend fun create(request: ContactCreateRequest): ContactResponse {
+        refusals["new"]?.let { throw it }
+        val made = contact("new${written.size}", request.name?.let { "${it.given} ${it.family}".trim() } ?: "")
+        contacts = contacts + made
+        return made
+    }
+
+    override suspend fun update(
+        id: String,
+        request: ContactUpdateRequest,
+    ): ContactResponse {
+        refusals[id]?.let { throw it }
+        val was = written.getValue(id).first
+        val changed = was.copy(notes = request.notes ?: was.notes, categories = request.categories ?: was.categories)
+        contacts = contacts.map { if (it.id == id) changed else it }
+        return changed
+    }
+
+    override suspend fun delete(id: String) {
+        refusals[id]?.let { throw it }
+        contacts = contacts.filterNot { it.id == id }
+    }
 }
 
 /** A copy kept in memory, shared by two stores the way two launches share the file. */
@@ -86,6 +173,9 @@ internal class MemoryCopy(
         this.saved = saved
     }
 }
+
+/** The cursor the fake server hands out after [contact]: its shown name and id, the key the pages are ordered by. */
+internal fun cursorOf(contact: ContactResponse) = "${contact.summary}|${contact.id}"
 
 internal fun people(count: Int): List<ContactResponse> =
     (1..count).map { n ->

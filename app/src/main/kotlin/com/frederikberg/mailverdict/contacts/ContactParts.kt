@@ -77,9 +77,9 @@ fun highlighted(
         }
     }
 
-/** The contact's own photo on this server; a photo elsewhere is never fetched as is. */
+/** The contact's own photo on this server, by its version; a photo elsewhere is never fetched as is. */
 val ContactResponse.photoSource: AvatarPhotoSource?
-    get() = photo?.takeIf { it.kind == ContactPhotoKind.Embedded }?.let { AvatarPhotoSource.Embedded(id) }
+    get() = photo?.takeIf { it.kind == ContactPhotoKind.Embedded }?.let { AvatarPhotoSource.Embedded(id, it.version) }
 
 /** The address an avatar's colour is picked by, so a person has the same colour here as beside their mail. */
 val ContactResponse.avatarIdentity: String

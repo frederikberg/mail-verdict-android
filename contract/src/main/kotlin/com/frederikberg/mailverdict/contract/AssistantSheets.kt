@@ -20,17 +20,40 @@ data class ContactPhoneIO(
     val type: String? = null,
 )
 
+/**
+ * A postal address as read: [text] is the filled parts joined by ", " (street, city, region, postal code,
+ * country); the parts are always filled by the server, "" when empty, and absent only from an older one.
+ */
 @Serializable
 data class ContactAddressIO(
     val text: String,
     val label: String? = null,
+    val street: String? = null,
+    @SerialName("postal_code") val postalCode: String? = null,
+    val city: String? = null,
+    val region: String? = null,
+    val country: String? = null,
 )
 
-/** Where a contact's photo is: this server's own photo route, or a third party's address that is never fetched as is. */
+/** A contact's structured name (the card's N); each part is "" when empty. */
+@Serializable
+data class ContactNameIO(
+    val given: String = "",
+    val family: String = "",
+    val additional: String = "",
+    val prefix: String = "",
+    val suffix: String = "",
+)
+
+/**
+ * Where a contact's photo is: this server's own photo route, or a third party's address that is never
+ * fetched as is. [version] changes whenever the picture does, so a cache keyed by it never shows an old one.
+ */
 @Serializable
 data class ContactPhotoOut(
     val kind: ContactPhotoKind,
     val url: String,
+    val version: String? = null,
 )
 
 /** `GET /contacts/{id}`: one contact, parsed from its vCard. */
@@ -40,7 +63,10 @@ data class ContactResponse(
     @SerialName("addressbook_id") val addressbookId: String,
     @SerialName("addressbook_name") val addressbookName: String,
     @SerialName("read_only") val readOnly: Boolean,
+    /** The name shown (the card's FN). */
     val summary: String,
+    /** Null when the card has no N; a card written as one string reads as the whole name in [ContactNameIO.family]. */
+    val name: ContactNameIO? = null,
     val emails: List<ContactEmailIO> = emptyList(),
     val organization: String? = null,
     val title: String? = null,

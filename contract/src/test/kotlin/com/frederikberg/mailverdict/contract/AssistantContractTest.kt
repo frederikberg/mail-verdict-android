@@ -69,6 +69,7 @@ object AssistantContractModels {
             "ContactEmailIO" to ContactEmailIO.serializer(),
             "ContactPhoneIO" to ContactPhoneIO.serializer(),
             "ContactAddressIO" to ContactAddressIO.serializer(),
+            "ContactNameIO" to ContactNameIO.serializer(),
             "ContactPhotoOut" to ContactPhotoOut.serializer(),
             "ContactResponse" to ContactResponse.serializer(),
         )

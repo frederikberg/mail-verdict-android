@@ -12,6 +12,8 @@ import kotlinx.serialization.Serializable
 data class ContactPhotoIndexEntry(
     @SerialName("contact_id") val contactId: String,
     @SerialName("photo_url") val photoUrl: String,
+    /** Changes whenever an embedded picture does; null for a third party's photo. */
+    val version: String? = null,
 )
 
 /** Sender photos of the address book by lower-cased address; [partial] says the scan stopped before the end of the book. */

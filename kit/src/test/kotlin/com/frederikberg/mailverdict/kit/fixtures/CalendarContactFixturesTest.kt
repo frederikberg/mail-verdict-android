@@ -106,7 +106,7 @@ class CalendarContactFixturesTest {
             assertEquals(contact, api.resolveContact("lena@example.com")?.id)
             assertNull(api.resolveContact(ContactFixtures.STRANGER))
             api.createContact(
-                ContactCreateRequest(ContactFixtures.BOOK, "Ada", listOf(ContactEmailIO("a@example.com"))),
+                ContactCreateRequest(ContactFixtures.BOOK, "Ada", emails = listOf(ContactEmailIO("a@example.com"))),
             )
             api.updateContact(contact, ContactUpdateRequest(notes = "x"))
             api.deleteContact(contact)

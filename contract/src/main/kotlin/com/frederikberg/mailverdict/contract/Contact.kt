@@ -33,12 +33,54 @@ value class ContactSource(
     }
 }
 
-/** `GET /contacts`: one page in the server's order; pass [nextCursor] back for the next while [hasMore]. */
+/**
+ * `GET /contacts`: one page in the server's order (the shown name, then the id); pass [nextCursor] back for
+ * the next while [hasMore]. The cursor names the last contact read, so a contact deleted meanwhile shifts
+ * nothing. The first page alone carries [total] (null under a category filter) and [syncToken], the moment
+ * `GET /contacts/changes` reads on from.
+ */
 @Serializable
 data class ContactListResponse(
     val contacts: List<ContactResponse>,
     @SerialName("has_more") val hasMore: Boolean,
     @SerialName("next_cursor") val nextCursor: String? = null,
+    val total: Int? = null,
+    @SerialName("sync_token") val syncToken: String? = null,
+)
+
+/**
+ * `GET /contacts/changes?since=`: every contact written in any of the person's address books since the
+ * token, and the ids deleted (or turned into group cards). An entry can repeat across answers; [changed] is
+ * applied by id and [removed] is idempotent.
+ */
+@Serializable
+data class ContactChangesResponse(
+    val changed: List<ContactResponse>,
+    val removed: List<String>,
+    @SerialName("sync_token") val syncToken: String,
+)
+
+/**
+ * `GET /contacts/recent`: the contacts last mailed with, most recent first. Each also carries
+ * `last_exchanged_at`, which the phone does not show.
+ */
+@Serializable
+data class RecentContactsResponse(
+    val contacts: List<ContactResponse>,
+)
+
+/**
+ * A postal address as written: sent with any of its parts it is stored structured (the post office box and
+ * extended address nobody shows are kept from the line it replaces), a part left out counting as empty.
+ */
+@Serializable
+data class ContactAddressIn(
+    val label: String? = null,
+    val street: String = "",
+    @SerialName("postal_code") val postalCode: String = "",
+    val city: String = "",
+    val region: String = "",
+    val country: String = "",
 )
 
 /**
@@ -75,18 +117,20 @@ data class ContactGroupsResponse(
 )
 
 /**
- * `POST /contacts`. [photoDataUrl] is a `data:` URL of at most 1,400,000 characters (jpeg, png, gif or
- * webp). The server keeps the name as one string and an address as one line of text.
+ * `POST /contacts`. Without [summary] the shown name is made from [name], else the company, else the first
+ * mail address; a contact with none of them is refused. [photoDataUrl] is a `data:` URL of at most
+ * 1,400,000 characters (jpeg, png, gif or webp).
  */
 @Serializable
 data class ContactCreateRequest(
     @SerialName("addressbook_id") val addressbookId: String,
     val summary: String? = null,
+    val name: ContactNameIO? = null,
     val emails: List<ContactEmailIO> = emptyList(),
     val organization: String? = null,
     val title: String? = null,
     val phones: List<ContactPhoneIO> = emptyList(),
-    val addresses: List<ContactAddressIO> = emptyList(),
+    val addresses: List<ContactAddressIn> = emptyList(),
     val birthday: String? = null,
     val urls: List<String> = emptyList(),
     val notes: String? = null,
@@ -96,16 +140,18 @@ data class ContactCreateRequest(
 
 /**
  * `PATCH /contacts/{id}`: a field left out stays as it is, a given one replaces the stored value whole,
- * and an empty text or list (an empty [photoDataUrl] for the photo) clears it.
+ * and an empty text or list (an empty [photoDataUrl] for the photo) clears it. [name] without [summary]
+ * also sets the shown name from it. An entry of a list sent back as it was read keeps its stored line.
  */
 @Serializable
 data class ContactUpdateRequest(
     val summary: String? = null,
+    val name: ContactNameIO? = null,
     val emails: List<ContactEmailIO>? = null,
     val organization: String? = null,
     val title: String? = null,
     val phones: List<ContactPhoneIO>? = null,
-    val addresses: List<ContactAddressIO>? = null,
+    val addresses: List<ContactAddressIn>? = null,
     val birthday: String? = null,
     val urls: List<String>? = null,
     val notes: String? = null,

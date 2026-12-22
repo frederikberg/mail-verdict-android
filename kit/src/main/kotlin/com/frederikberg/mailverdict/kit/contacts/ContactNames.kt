@@ -5,8 +5,8 @@ import com.frederikberg.mailverdict.contract.ContactResponse
 import java.text.Normalizer
 
 /**
- * How a contact is named on screen and where the list files it. The server hands the name over as one
- * string (`summary`); every screen reads it through [shown], so structured names change this one place.
+ * How a contact is named on screen and where the list files it. The name shown is the card's own (`summary`,
+ * first name first); every screen reads it through [shown].
  */
 object ContactNames {
     /** The section of contacts whose shown name starts with no letter, a contact without a name included. */
@@ -43,14 +43,26 @@ object ContactNames {
             .joinToString(" · ")
 
     /**
-     * A postal address as the lines it is read in. The server keeps an address as one line of text with
-     * its parts joined by ", ", so the parts are put back on their own lines.
+     * A postal address as the lines it is read in: street, postal code and city, region, country. An
+     * address from a server without the parts is its text split where the parts were joined.
      */
-    fun addressLines(address: ContactAddressIO): List<String> =
-        address.text
-            .split(',')
+    fun addressLines(address: ContactAddressIO): List<String> {
+        val parts = listOf(address.street, address.postalCode, address.city, address.region, address.country)
+        if (parts.all { it.isNullOrBlank() }) {
+            return address.text
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+        }
+        return listOf(
+            address.street.orEmpty(),
+            "${address.postalCode.orEmpty().trim()} ${address.city.orEmpty().trim()}",
+            address.region.orEmpty(),
+            address.country.orEmpty(),
+        ).flatMap { it.lines() }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+    }
 
     /** Lower case, accents taken off: what search and sections compare. */
     internal fun fold(text: String): String =

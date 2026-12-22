@@ -2,12 +2,14 @@ package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.AddressbookCreateRequest
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
+import com.frederikberg.mailverdict.contract.ContactChangesResponse
 import com.frederikberg.mailverdict.contract.ContactCreateRequest
 import com.frederikberg.mailverdict.contract.ContactGroupsResponse
 import com.frederikberg.mailverdict.contract.ContactListResponse
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
+import com.frederikberg.mailverdict.contract.RecentContactsResponse
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.nullable
@@ -43,6 +45,18 @@ suspend fun ApiClient.listContacts(
                 "cursor" to cursor,
             ),
     )
+
+/**
+ * What changed in the person's address books since [since] (a first page's or the previous answer's
+ * `sync_token`). A 410 means the token is too old or the calendar servers changed: read the whole list
+ * again; a 400 means the server never issued it.
+ */
+suspend fun ApiClient.contactChanges(since: String): ContactChangesResponse =
+    send(ContactChangesResponse.serializer(), "/contacts/changes", query = query("since" to since))
+
+/** The contacts last mailed with, most recent first; [limit] is 1 to 50. */
+suspend fun ApiClient.recentContacts(limit: Int = 12): RecentContactsResponse =
+    send(RecentContactsResponse.serializer(), "/contacts/recent", query = query("limit" to limit))
 
 /** One contact. */
 suspend fun ApiClient.getContact(contactId: String): ContactResponse =

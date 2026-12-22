@@ -8,8 +8,9 @@ import java.time.format.DateTimeFormatter
  * from [routes]'s `today`, so the "today" and "this week" marks of a list have something to mark.
  *
  * `GET /contacts` answers the whole book in one page, narrowed only by the `addressbook_id` and `group`
- * parameters; `q` and `cursor` are not looked at. A photo is described but its bytes are not served,
- * because the interceptor answers JSON only.
+ * parameters; `q` and `cursor` are not looked at. `GET /contacts/changes` answers that nothing changed.
+ * Names are structured except Ivan Petrov's, which is stored the old way, as one string in the family
+ * name. A photo is described but its bytes are not served, because the interceptor answers JSON only.
  */
 object ContactFixtures {
     val BOOK = EventFixtures.id('a', 1)
@@ -20,6 +21,8 @@ object ContactFixtures {
     val BEN = contactId(3)
     val NO_NAME = contactId(12)
     val SHARED = contactId(13)
+
+    private const val SYNC_TOKEN = "fixture-token"
 
     /** An address that mailed the person but is in no address book. */
     const val STRANGER = "stranger@example.net"
@@ -46,28 +49,47 @@ object ContactFixtures {
         val organization: String? = null,
         val title: String? = null,
         val phones: List<Pair<String, String>> = emptyList(),
-        val address: String? = null,
+        /** Street, postal code, city, region, country. */
+        val address: List<String>? = null,
         val birthday: String? = null,
         val notes: String? = null,
         val groups: List<String> = emptyList(),
         val photo: Boolean = false,
         val book: Book = books.first(),
         val urls: List<String> = emptyList(),
+        val oneStringName: Boolean = false,
     ) {
         val id: String get() = contactId(n)
+
+        private val nameJson: String get() =
+            when {
+                name.isEmpty() -> "null"
+                oneStringName -> """{"given":"","family":"$name","additional":"","prefix":"","suffix":""}"""
+                else ->
+                    """{"given":"${name.substringBeforeLast(' ')}","family":"${name.substringAfterLast(' ')}",""" +
+                        """"additional":"","prefix":"","suffix":""}"""
+            }
+
+        private val addressJson: String get() =
+            address
+                ?.let { (street, code, city, region, country) ->
+                    val text = listOf(street, city, region, code, country).filter { it.isNotEmpty() }.joinToString(", ")
+                    """{"text":"$text","label":"home","street":"$street","postal_code":"$code","city":"$city",""" +
+                        """"region":"$region","country":"$country"}"""
+                }.orEmpty()
 
         val json: String get() =
             """
             {"id":"$id","addressbook_id":"${book.id}","addressbook_name":"${book.name}","read_only":${book.readOnly},
-             "summary":"$name","emails":[${emails.joinToString(
+             "summary":"$name","name":$nameJson,"emails":[${emails.joinToString(
                 ",",
             ) { """{"email":"${it.first}","type":"${it.second}"}""" }}],
              "organization":${text(organization)},"title":${text(title)},
              "phones":[${phones.joinToString(",") { """{"number":"${it.first}","type":"${it.second}"}""" }}],
-             "addresses":[${address?.let { """{"text":"$it","label":"home"}""" }.orEmpty()}],
+             "addresses":[$addressJson],
              "birthday":${text(birthday)},"urls":[${urls.joinToString(",") { "\"$it\"" }}],"notes":${text(notes)},
              "categories":[${groups.joinToString(",") { "\"$it\"" }}],
-             "photo":${if (photo) """{"kind":"embedded","url":"/api/contacts/$id/photo"}""" else "null"}}
+             "photo":${if (photo) """{"kind":"embedded","url":"/api/contacts/$id/photo","version":"1a2b-3c4d"}""" else "null"}}
             """.trimIndent()
 
         private fun text(value: String?) = value?.let { "\"$it\"" } ?: "null"
@@ -85,7 +107,7 @@ object ContactFixtures {
                 title = "Product designer",
                 phones = listOf("+49 171 555 0101" to "cell", "+49 241 555 0100" to "work"),
                 urls = listOf("https://lena-hofmann.example.com"),
-                address = "Lindenstraße 4, 52062 Aachen",
+                address = listOf("Lindenstraße 4", "52062", "Aachen", "", "Germany"),
                 birthday = dayFormat.format(today.plusDays(100).minusYears(34)),
                 groups = listOf("Family", "Climbing"),
                 photo = true,
@@ -128,7 +150,7 @@ object ContactFixtures {
                 groups = listOf("Work"),
             ),
             Person(9, "Hannah Weiss", listOf("hannah@example.com" to "home"), groups = listOf("Work")),
-            Person(10, "Ivan Petrov", listOf("ivan@example.org" to "home")),
+            Person(10, "Ivan Petrov", listOf("ivan@example.org" to "home"), oneStringName = true),
             Person(
                 11,
                 "Julia Roth",
@@ -162,8 +184,13 @@ object ContactFixtures {
 
             fun page(list: List<Person>) = """{"contacts":[${list.joinToString(
                 ",",
-            ) { it.json }}],"has_more":false,"next_cursor":null}"""
+            ) { it.json }}],"has_more":false,"next_cursor":null,"total":${list.size},"sync_token":"$SYNC_TOKEN"}"""
             put("GET /api/contacts", page(everyone))
+            put("GET /api/contacts/changes", """{"changed":[],"removed":[],"sync_token":"$SYNC_TOKEN"}""")
+            put(
+                "GET /api/contacts/recent",
+                """{"contacts":[${listOf(1, 3, 2, 7).joinToString(",") { n -> everyone.first { it.n == n }.json }}]}""",
+            )
             for (book in books) {
                 put(
                     "GET /api/contacts?addressbook_id=${book.id}",
