@@ -1,0 +1,438 @@
+package com.frederikberg.mailverdict.kit.calendar
+
+import com.frederikberg.mailverdict.contract.CalendarResponse
+import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.kit.format.MailFormat
+import com.frederikberg.mailverdict.kit.live.LiveEvent
+import com.frederikberg.mailverdict.kit.live.LiveInvalidation
+import com.frederikberg.mailverdict.kit.live.Reachability
+import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.util.UUID
+
+/** What the store knows of one month. A month it was never asked for has no status. */
+sealed interface MonthStatus {
+    /** Read for the first time; nothing of it is known yet. */
+    data object Loading : MonthStatus
+
+    /**
+     * Known: read at [savedAtMs]. [fromCopy] while it is the phone's saved copy and has not been read
+     * again since the store started; [refreshing] while a read of it is under way; [truncated] when the
+     * server ran out of time and events may be missing.
+     */
+    data class Loaded(
+        val savedAtMs: Long,
+        val truncated: Boolean,
+        val fromCopy: Boolean,
+        val refreshing: Boolean = false,
+    ) : MonthStatus
+
+    /** Never known: the read failed. [status] is the HTTP status when the server answered. */
+    data class Failed(
+        val message: String,
+        val status: Int?,
+    ) : MonthStatus
+}
+
+/** Where the List was left: the row at the top of the viewport and how far into it. */
+data class CalendarViewport(
+    val rowKey: String,
+    val offsetPx: Int,
+)
+
+data class CalendarState(
+    val window: CalendarWindow,
+    val selectedDay: LocalDate,
+    /** The day the screen was last opened on: a new day opens on today again. */
+    val openedOn: LocalDate,
+    val months: Map<YearMonth, MonthStatus> = emptyMap(),
+    /** Each known month's events, as the server answered for it. An event crossing a month edge is in both. */
+    val events: Map<YearMonth, List<EventInstanceOut>> = emptyMap(),
+    /** Null until read once, from the server or the copy. */
+    val calendars: List<CalendarResponse>? = null,
+    val ownAddresses: Set<String> = emptySet(),
+    val queue: List<QueuedCreate> = emptyList(),
+    val viewport: CalendarViewport? = null,
+    val online: Boolean = true,
+) {
+    val loadedMonths: Set<YearMonth> get() = months.filterValues { it is MonthStatus.Loaded }.keys
+
+    fun status(month: YearMonth): MonthStatus? = months[month]
+}
+
+/**
+ * The calendar kept on the phone for one sign-in. Months are read in ranges around the reader and kept,
+ * with the calendars and the queue of events created offline, in [copy]; a cold start shows that copy
+ * at once and reads again quietly. Each day is in one of three states: a known month's day with its
+ * events, a known month's free day, or a day of a month not known (loading, failed, offline), which is
+ * never shown as free.
+ *
+ * Live changes read again only the months they can touch; a reconnect or resync asks the changes feed,
+ * or reads every known month again where the server has none. Events created on the phone wait in a
+ * queue with a uid of their own until the server takes them; one it refuses stays, with the reason.
+ */
+class CalendarStore(
+    private val backend: CalendarBackend,
+    private val copy: CalendarCopy,
+    private val scope: CoroutineScope,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val today: () -> LocalDate = { LocalDate.now(zone()) },
+    private val clockMs: () -> Long = System::currentTimeMillis,
+    private val newUid: () -> String = { UUID.randomUUID().toString() },
+) {
+    private val _state =
+        today().let { day -> MutableStateFlow(CalendarState(CalendarWindow(day), selectedDay = day, openedOn = day)) }
+    val state: StateFlow<CalendarState> = _state.asStateFlow()
+
+    private val restoreLock = Mutex()
+    private var restored = false
+    private val drainLock = Mutex()
+    private var changesToken: String? = null
+
+    /**
+     * Shows the saved copy, then reads the calendars and the range around the selected day again, and
+     * sends what waits in the queue. Calling it again reads again.
+     */
+    suspend fun open() {
+        restore()
+        readDirectory()
+        val around = state.value.window.rangeOf(YearMonth.from(state.value.selectedDay))
+        read(around, force = true)
+        // Offline, the current month and the two after it are always on the phone.
+        val current = YearMonth.from(today())
+        read((0L..2L).map { current.plusMonths(it) }.filter { it in state.value.window && it !in around }, force = true)
+        drain()
+    }
+
+    /**
+     * Coming back to the calendar: on a new day it opens on today, with a fresh window and no place to
+     * restore; on the same day it stays where it was left.
+     */
+    fun arrive() {
+        val day = today()
+        if (_state.value.openedOn == day) return
+        _state.update { it.copy(window = CalendarWindow(day), selectedDay = day, openedOn = day, viewport = null) }
+    }
+
+    /** Follows the server's live changes and whether it can be reached; once per store. */
+    fun follow(
+        live: Flow<List<LiveEvent>>,
+        reachability: Flow<Reachability>,
+    ) {
+        scope.launch { live.collect { batch -> onLive(batch.map { it.invalidation }) } }
+        scope.launch {
+            var wasOnline = true
+            reachability.map { it == Reachability.Online }.distinctUntilChanged().collect { online ->
+                _state.update { it.copy(online = online) }
+                if (online && !wasOnline) catchUp()
+                wasOnline = online
+            }
+        }
+    }
+
+    /** The reader came near [month]: its range is read unless it is known, being read or failed. */
+    fun need(month: YearMonth) {
+        val range = _state.value.window.rangeOf(month)
+        if (range.all { _state.value.status(it) != null }) return
+        scope.launch { read(range.filter { _state.value.status(it) == null }, force = false) }
+    }
+
+    /** Reads [month]'s range again, failed months included: Try again. */
+    fun retry(month: YearMonth) {
+        scope.launch { read(_state.value.window.rangeOf(month), force = true) }
+    }
+
+    /** Reads one month again: Load again on a month the server could not finish. */
+    fun reload(month: YearMonth) {
+        scope.launch { read(listOf(month), force = true) }
+    }
+
+    /** Refresh: the calendars and every known month. */
+    fun refresh() {
+        scope.launch {
+            readDirectory()
+            read(_state.value.loadedMonths.toList(), force = true)
+            drain()
+        }
+    }
+
+    /** The person chose [day]. A day beyond the List's edge re-centres the List on it. */
+    fun select(day: LocalDate) {
+        _state.update { state ->
+            if (day in state.window) {
+                state.copy(selectedDay = day)
+            } else {
+                state.copy(selectedDay = day, window = CalendarWindow(day), viewport = null)
+            }
+        }
+    }
+
+    fun saveViewport(viewport: CalendarViewport?) {
+        _state.update { it.copy(viewport = viewport) }
+    }
+
+    /**
+     * Keeps [request] on the phone and sends it when the server can be reached. A request without a uid
+     * gets one, so a send repeated after a lost answer creates the event once. An event with guests is
+     * never queued: its invitations would go out hours later, unseen.
+     */
+    suspend fun enqueue(request: EventCreateRequest): QueuedCreate {
+        require(request.attendees.isNullOrEmpty()) { "an event with guests is sent with a connection, never queued" }
+        val entry = QueuedCreate(request.copy(uid = request.uid ?: newUid()), clockMs())
+        updateQueue { it + entry }
+        scope.launch { drain() }
+        return entry
+    }
+
+    /** Drops a queued event; the person discarded it. */
+    suspend fun discard(uid: String) {
+        updateQueue { queue -> queue.filterNot { it.uid == uid } }
+    }
+
+    /**
+     * Sends every waiting entry, oldest first, one at a time. An entry the server takes leaves the queue
+     * and its event is shown in its place at once; one it refuses stays with the reason; one that does
+     * not reach the server stops the round, to be sent again on the next connection.
+     */
+    suspend fun drain() {
+        drainLock.withLock {
+            for (entry in _state.value.queue.filter { it.isWaiting }) {
+                val created =
+                    try {
+                        backend.create(entry.request)
+                    } catch (e: ApiError) {
+                        if (!e.isRefusal()) return
+                        updateQueue { queue ->
+                            queue.map {
+                                if (it.uid ==
+                                    entry.uid
+                                ) {
+                                    it.copy(refusal = e.userMessage)
+                                } else {
+                                    it
+                                }
+                            }
+                        }
+                        continue
+                    }
+                // One change: the queued row and the event the server made never show side by side.
+                _state.update { state ->
+                    state.copy(
+                        events = merged(state, listOf(created), emptySet()),
+                        queue = state.queue.filterNot { it.uid == entry.uid },
+                    )
+                }
+                copy.saveQueue(_state.value.queue)
+                saveMonths(monthsOf(created))
+            }
+        }
+    }
+
+    private suspend fun restore() {
+        restoreLock.withLock {
+            if (restored) return
+            restored = true
+            val saved = copy.read()
+            _state.update { state ->
+                val unknown = saved.months.filterKeys { state.status(it) == null }
+                state.copy(
+                    months =
+                        state.months +
+                            unknown.mapValues { (_, month) ->
+                                MonthStatus.Loaded(month.savedAtMs, month.truncated, fromCopy = true)
+                            },
+                    events = state.events + unknown.mapValues { it.value.events },
+                    calendars = state.calendars ?: saved.directory?.calendars,
+                    ownAddresses = state.ownAddresses.ifEmpty { saved.directory?.ownAddresses.orEmpty() },
+                    queue = saved.queue + state.queue.filter { entry -> saved.queue.none { it.uid == entry.uid } },
+                )
+            }
+        }
+    }
+
+    private suspend fun readDirectory() {
+        val directory =
+            try {
+                SavedDirectory(backend.calendars(), backend.ownAddresses())
+            } catch (e: ApiError) {
+                return
+            }
+        val before = _state.value.calendars
+        _state.update { it.copy(calendars = directory.calendars, ownAddresses = directory.ownAddresses) }
+        copy.saveDirectory(directory)
+        // The months the server lists depend on which calendars are enabled.
+        val enabled = { calendars: List<CalendarResponse>? ->
+            calendars?.filter { it.isEnabled }?.map { it.id }?.toSet()
+        }
+        if (before != null && enabled(before) != enabled(directory.calendars)) {
+            read(_state.value.loadedMonths.toList(), force = true)
+        }
+    }
+
+    /**
+     * Reads [months] in one request. A month known before keeps showing what it had while it is read
+     * again, and keeps it when the read fails; a month never known shows as loading and then failed.
+     * Without [force], a month known, being read or failed by the time this runs is left out.
+     */
+    private suspend fun read(
+        months: List<YearMonth>,
+        force: Boolean,
+    ) {
+        val asked = mutableListOf<YearMonth>()
+        _state.update { state ->
+            asked.clear()
+            val statuses = state.months.toMutableMap()
+            for (month in months.distinct()) {
+                val status = statuses[month]
+                if (!force && status != null) continue
+                if (status == MonthStatus.Loading) continue
+                asked += month
+                statuses[month] = (status as? MonthStatus.Loaded)?.copy(refreshing = true) ?: MonthStatus.Loading
+            }
+            state.copy(months = statuses)
+        }
+        if (asked.isEmpty()) return
+        val answers =
+            try {
+                backend.months(asked, zone())
+            } catch (e: ApiError) {
+                _state.update { state ->
+                    state.copy(
+                        months =
+                            state.months +
+                                asked.associateWith { month ->
+                                    (state.status(month) as? MonthStatus.Loaded)?.copy(refreshing = false)
+                                        ?: MonthStatus.Failed(e.userMessage, e.statusCode)
+                                },
+                    )
+                }
+                return
+            }
+        val now = clockMs()
+        _state.update { state ->
+            state.copy(
+                months =
+                    state.months +
+                        answers.mapValues { (_, answer) ->
+                            MonthStatus.Loaded(now, answer.truncated, fromCopy = false)
+                        },
+                events = state.events + answers.mapValues { it.value.events },
+            )
+        }
+        for ((month, answer) in answers) copy.saveMonth(month, SavedMonth(answer.events, answer.truncated, now))
+    }
+
+    private suspend fun onLive(invalidations: List<LiveInvalidation>) {
+        var everything = false
+        val months = mutableSetOf<YearMonth>()
+        for (invalidation in invalidations) {
+            when (invalidation) {
+                is LiveInvalidation.CalendarObjectChanged ->
+                    when (
+                        val targets =
+                            CalendarLiveTargets.of(invalidation, monthsHolding(invalidation.objectId), zone())
+                    ) {
+                        CalendarLiveTargets.Everything -> everything = true
+                        is CalendarLiveTargets.Months -> months += targets.months
+                    }
+                is LiveInvalidation.CalendarsChanged,
+                is LiveInvalidation.CalendarServersChanged,
+                LiveInvalidation.CalendarLinksChanged,
+                -> readDirectory()
+                LiveInvalidation.Resync -> {
+                    catchUp()
+                    return
+                }
+                else -> Unit
+            }
+        }
+        val loaded = _state.value.loadedMonths
+        read((if (everything) loaded else months intersect loaded).toList(), force = true)
+    }
+
+    /**
+     * Back after a gap: what changed since, from the changes feed where the server has one, else every
+     * known month read again; months that failed are tried again and the queue is sent.
+     */
+    private suspend fun catchUp() {
+        readDirectory()
+        val changes =
+            try {
+                backend.changesSince(changesToken)
+            } catch (e: ApiError) {
+                null
+            }
+        if (changes != null) {
+            changesToken = changes.token
+            _state.update { state -> state.copy(events = merged(state, changes.changed, changes.removed)) }
+            saveMonths(_state.value.loadedMonths)
+        } else {
+            read(_state.value.loadedMonths.toList(), force = true)
+        }
+        read(
+            _state.value.months
+                .filterValues { it is MonthStatus.Failed }
+                .keys
+                .toList(),
+            force = true,
+        )
+        drain()
+    }
+
+    /** The known months' events with [changed] put in every known month they overlap and [removed] taken out. */
+    private fun merged(
+        state: CalendarState,
+        changed: List<EventInstanceOut>,
+        removed: Set<EventKey>,
+    ): Map<YearMonth, List<EventInstanceOut>> {
+        val gone = removed + changed.map { EventKey.of(it) }
+        return state.loadedMonths.associateWith { month ->
+            state.events[month].orEmpty().filterNot { EventKey.of(it) in gone } +
+                changed.filter { month in monthsOf(it) }
+        }
+    }
+
+    /** The months, in the phone's zone, an event's times overlap. */
+    private fun monthsOf(event: EventInstanceOut): Set<YearMonth> {
+        val start = MailFormat.parseInstant(event.dtstart) ?: return emptySet()
+        val end = MailFormat.parseInstant(event.dtend) ?: start
+        val first = YearMonth.from(start.atZone(zone()))
+        // An exclusive end at midnight belongs to the day before.
+        val last = YearMonth.from(maxOf(start, end.minusMillis(1)).atZone(zone()))
+        return generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= last }.toSet()
+    }
+
+    private fun monthsHolding(objectId: String?): Set<YearMonth> {
+        val id = objectId?.lowercase() ?: return emptySet()
+        return _state.value.events
+            .filterValues { events -> events.any { it.objectId.lowercase() == id } }
+            .keys
+    }
+
+    private suspend fun saveMonths(months: Set<YearMonth>) {
+        val state = _state.value
+        for (month in months) {
+            val status = state.status(month) as? MonthStatus.Loaded ?: continue
+            copy.saveMonth(month, SavedMonth(state.events[month].orEmpty(), status.truncated, status.savedAtMs))
+        }
+    }
+
+    private suspend fun updateQueue(change: (List<QueuedCreate>) -> List<QueuedCreate>) {
+        _state.update { it.copy(queue = change(it.queue)) }
+        copy.saveQueue(_state.value.queue)
+    }
+}

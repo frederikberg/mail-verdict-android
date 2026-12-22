@@ -1,0 +1,159 @@
+package com.frederikberg.mailverdict.kit.calendar
+
+import com.frederikberg.mailverdict.contract.CalendarResponse
+import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventOrganizerOut
+import com.frederikberg.mailverdict.contract.Partstat
+import com.frederikberg.mailverdict.kit.net.ApiError
+import java.time.YearMonth
+import java.time.ZoneId
+
+internal val BERLIN: ZoneId = ZoneId.of("Europe/Berlin")
+
+/** An event as the server lists it; times are ISO instants. */
+internal fun event(
+    id: String,
+    start: String,
+    end: String,
+    summary: String = id,
+    calendar: String = "cal-1",
+    recurrenceId: String? = null,
+    allDay: Boolean = false,
+    status: String = "confirmed",
+    partstat: Partstat? = null,
+    organizer: String? = null,
+    location: String? = null,
+    transparency: String = "opaque",
+    recurring: Boolean = recurrenceId != null,
+) = EventInstanceOut(
+    objectId = id,
+    recurrenceId = recurrenceId,
+    calendarId = calendar,
+    uid = "$id@example.com",
+    summary = summary,
+    dtstart = start,
+    dtend = end,
+    allDay = allDay,
+    location = location,
+    status = status,
+    sequence = 0,
+    organizer = organizer?.let { EventOrganizerOut(it, it.substringBefore('@').replaceFirstChar(Char::uppercase)) },
+    partstat = partstat,
+    isRecurring = recurring,
+    isException = false,
+    pending = false,
+    readOnly = false,
+    transparency = transparency,
+)
+
+internal fun calendar(
+    id: String,
+    visible: Boolean = true,
+    enabled: Boolean = true,
+    synced: Boolean = true,
+    color: String = "#3b82f6",
+) = CalendarResponse(
+    id = id,
+    davAccountId = "dav-1",
+    davAccountName = "Nextcloud",
+    displayName = id,
+    color = color,
+    isVisible = visible,
+    isEnabled = enabled,
+    readOnly = false,
+    intake = "none",
+    holdsEvents = true,
+    initialSyncDone = synced,
+    totalCount = 0,
+)
+
+internal fun createRequest(
+    summary: String,
+    start: String,
+    end: String,
+    uid: String? = null,
+) = EventCreateRequest(
+    calendarId = "cal-1",
+    summary = summary,
+    dtstart = start,
+    dtend = end,
+    uid = uid,
+    tz = "Europe/Berlin",
+)
+
+/** The server, as the store sees it: months answered from [events], every request remembered. */
+internal class FakeCalendarBackend : CalendarBackend {
+    val events = mutableMapOf<YearMonth, List<EventInstanceOut>>()
+    val truncated = mutableSetOf<YearMonth>()
+    var calendars = listOf(calendar("cal-1"))
+    var ownAddresses = setOf("alex@example.com")
+
+    /** Every months request, in order. */
+    val asked = mutableListOf<List<YearMonth>>()
+
+    /** Set: every read fails with it. */
+    var readFailure: ApiError? = null
+
+    /** Set: every create fails with it. */
+    var createFailure: ApiError? = null
+    val created = mutableListOf<EventCreateRequest>()
+    var changes: CalendarChanges? = null
+    val changesAsked = mutableListOf<String?>()
+
+    override suspend fun months(
+        months: List<YearMonth>,
+        zone: ZoneId,
+    ): Map<YearMonth, EventListResponse> {
+        asked += months
+        readFailure?.let { throw it }
+        return months.associateWith { EventListResponse(events[it].orEmpty(), it in truncated) }
+    }
+
+    override suspend fun calendars(): List<CalendarResponse> {
+        readFailure?.let { throw it }
+        return calendars
+    }
+
+    override suspend fun ownAddresses(): Set<String> {
+        readFailure?.let { throw it }
+        return ownAddresses
+    }
+
+    override suspend fun create(request: EventCreateRequest): EventInstanceOut {
+        created += request
+        createFailure?.let { throw it }
+        val entry = QueuedCreate(request, 0)
+        return entry.instance().copy(objectId = "srv-${request.uid}", pending = false)
+    }
+
+    override suspend fun changesSince(token: String?): CalendarChanges? {
+        changesAsked += token
+        return changes
+    }
+}
+
+/** A copy held in memory, so a second store can start from what the first one saved. */
+internal class MemoryCalendarCopy : CalendarCopy {
+    val months = mutableMapOf<YearMonth, SavedMonth>()
+    var directory: SavedDirectory? = null
+    var queue: List<QueuedCreate> = emptyList()
+
+    override suspend fun read() = SavedCalendar(months.toMap(), directory, queue)
+
+    override suspend fun saveMonth(
+        month: YearMonth,
+        saved: SavedMonth,
+    ) {
+        months[month] = saved
+    }
+
+    override suspend fun saveDirectory(directory: SavedDirectory) {
+        this.directory = directory
+    }
+
+    override suspend fun saveQueue(queue: List<QueuedCreate>) {
+        this.queue = queue
+    }
+}
