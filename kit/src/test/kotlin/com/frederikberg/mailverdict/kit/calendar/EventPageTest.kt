@@ -373,9 +373,10 @@ class EventPageTest {
         }
         assertEquals(listOf(EventPage.StatusLine.Kind.OnThisPhoneOnly), queued(null).statusLines.map { it.kind })
         assertNull(queued(null).statusLines.first().action)
-        val refused = queued("Work (shared) is read-only")
+        val refused = queued("This calendar is read-only")
         assertEquals(listOf(EventPage.StatusLine.Kind.CouldNotBeSaved), refused.statusLines.map { it.kind })
         assertEquals(EventPage.StatusAction.DiscardQueued("u1"), refused.statusLines.first().action)
+        assertEquals("Could not be saved: this calendar is read-only.", refused.statusLines.first().lead)
         assertNull(refused.answerBar)
     }
 
