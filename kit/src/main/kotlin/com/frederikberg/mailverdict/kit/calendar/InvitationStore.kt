@@ -164,6 +164,7 @@ class InvitationStore(
         val current = _model.value ?: return null
         val event = current.event ?: return null
         val identity = current.replyIdentity ?: return null
+        if (current.isReadOnly) return InvitationCard.READ_ONLY_NOTE
         if (!begin(busy)) return null
         _model.update { it?.copy(optimisticPartstat = reply.partstat) }
         val note = current.comment.trim()

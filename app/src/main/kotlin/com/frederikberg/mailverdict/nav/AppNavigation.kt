@@ -270,6 +270,10 @@ fun AppNavigation(
             accountDestinations(graph, connection, navController, onSignOut)
             ordersDestinations(graph, connection, navController)
             spamReviewDestinations(graph, connection, navController)
+            if (graph.calendarContactsSwitchOn) {
+                calendarDestinations(graph, connection, navController)
+                contactsDestinations(graph, connection, navController)
+            }
             setupDestinations(connection, navController)
             assistantDestinations(graph, connection, navController, openMessageById, openComposer)
             composable<Route.Search> { entry ->

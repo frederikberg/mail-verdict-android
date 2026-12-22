@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- The invitation card no longer offers Accept, Tentative and Decline for an event in a read-only calendar; it
+  says the calendar is read-only instead.
+
 ## [0.10.0] - 2026-12-15
 
 ### Added

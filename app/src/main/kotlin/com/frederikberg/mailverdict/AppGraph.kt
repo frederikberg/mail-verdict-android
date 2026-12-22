@@ -7,6 +7,7 @@ import com.frederikberg.mailverdict.kit.auth.InMemoryTokenStore
 import com.frederikberg.mailverdict.kit.auth.OidcTokens
 import com.frederikberg.mailverdict.kit.auth.SealedFileTokenStore
 import com.frederikberg.mailverdict.kit.cache.FileOfflineCache
+import com.frederikberg.mailverdict.kit.dav.CalendarContactsSwitch
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -87,6 +88,13 @@ class AppGraph private constructor(
     val deepLinks: DeepLinks,
     private val ownNotifier: PushNotifier,
 ) {
+    /**
+     * Whether the calendar and contacts destinations are mounted: the build's switch, or a fixture run, which
+     * only a debuggable build honours. Whether the areas are shown to a person also needs a calendar server
+     * ([CalendarContactsSwitch.shows]).
+     */
+    val calendarContactsSwitchOn: Boolean get() = CalendarContactsSwitch.ON || fixtureMode
+
     /** Withdraws the notifications of alerts the server says were read or dismissed elsewhere. */
     suspend fun readSync(notifier: PushNotifier) {
         val connection = (session.state.value as? SessionState.SignedIn)?.connection ?: return

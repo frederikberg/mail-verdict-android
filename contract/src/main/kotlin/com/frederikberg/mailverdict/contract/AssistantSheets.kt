@@ -4,8 +4,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /*
- * The read model behind a contact chip's sheet: the app has no contacts screen, so a chip naming a
- * contact opens a small read-only view of `GET /contacts/{id}`.
+ * The read model of one contact, as `GET /contacts/{id}` and the contact list answer it; the assistant's
+ * contact chip sheet reads the same shape.
  */
 
 @Serializable

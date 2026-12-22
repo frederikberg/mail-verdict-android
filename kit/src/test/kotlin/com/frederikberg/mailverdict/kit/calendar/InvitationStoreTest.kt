@@ -25,6 +25,7 @@ class InvitationStoreTest {
         val responses = mutableListOf<RespondRequest>()
         val imports = mutableListOf<ImportInvitationRequest>()
         var failInvitation = false
+        var calendarReadOnly = false
         var failRespond: Exception? = null
         var respondGate: CompletableDeferred<Unit>? = null
 
@@ -33,7 +34,8 @@ class InvitationStoreTest {
             return invitation
         }
 
-        override suspend fun calendars() = listOf(CalendarFixtures.calendar(CalendarFixtures.IDENTITY))
+        override suspend fun calendars() =
+            listOf(CalendarFixtures.calendar(CalendarFixtures.IDENTITY, readOnly = calendarReadOnly))
 
         override suspend fun identities() = listOf(CalendarFixtures.identity)
 
@@ -85,6 +87,19 @@ class InvitationStoreTest {
             assertEquals(Partstat.Declined, model.displayedPartstat)
             assertEquals("", model.comment)
             assertNull(model.busy)
+        }
+
+    @Test
+    fun anAnswerInAReadOnlyCalendarIsNotSentAndSaysWhy() =
+        runBlocking {
+            val backend = Backend().apply { calendarReadOnly = true }
+            val store = InvitationStore(CalendarFixtures.MESSAGE, backend)
+            store.load()
+
+            assertEquals(InvitationCard.READ_ONLY_NOTE, store.respond(Reply.Accepted))
+
+            assertEquals(emptyList<RespondRequest>(), backend.responses)
+            assertNull(store.model.value!!.busy)
         }
 
     @Test

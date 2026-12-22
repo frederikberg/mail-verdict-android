@@ -13,7 +13,6 @@ import com.frederikberg.mailverdict.contract.ChatList
 import com.frederikberg.mailverdict.contract.ChatSecret
 import com.frederikberg.mailverdict.contract.ChatSummary
 import com.frederikberg.mailverdict.contract.ChatUpdateRequest
-import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ItemAnswerRequest
 import com.frederikberg.mailverdict.contract.ItemDetails
 import com.frederikberg.mailverdict.contract.ItemUndoRequest
@@ -197,7 +196,3 @@ suspend fun ApiClient.updateAssistantNotes(
         method = "PUT",
         body = encode(AssistantNotesUpdate.serializer(), AssistantNotesUpdate(body, assistantBody)),
     )
-
-/** One contact, for the read-only sheet a contact chip opens. */
-suspend fun ApiClient.getContact(contactId: String): ContactResponse =
-    send(ContactResponse.serializer(), "/contacts/$contactId")

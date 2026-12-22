@@ -78,8 +78,49 @@ sealed interface LiveInvalidation {
         val change: String?,
     ) : LiveInvalidation
 
-    /** A calendar reply's outbox row, or `calendar.object`: only the invitation card and event detail refresh, never a mail toast or list. */
+    /** A calendar reply's outbox row: only the invitation card and event detail refresh, never a mail toast or list. */
     data object InvitationOrEventChanged : LiveInvalidation
+
+    /**
+     * `calendar.object`: one event row changed, whoever wrote it. [op] is `insert`, `update` or `delete`;
+     * [dtstart] and [dtend] are the event's ISO instants, which name the months to read again; both are null
+     * when the server could not say, and [isRecurring] true or null means every loaded month.
+     */
+    data class CalendarObjectChanged(
+        val objectId: String?,
+        val calendarId: String?,
+        val op: String?,
+        val dtstart: String?,
+        val dtend: String?,
+        val isRecurring: Boolean?,
+    ) : LiveInvalidation
+
+    /** `calendar.collection`: a calendar's server data or the person's own settings for it (colour, visibility, identity) changed. */
+    data class CalendarsChanged(
+        val davAccountId: String?,
+        val calendarId: String?,
+    ) : LiveInvalidation
+
+    /** `calendar.account`: a calendar server was added, changed or removed. */
+    data class CalendarServersChanged(
+        val davAccountId: String?,
+    ) : LiveInvalidation
+
+    /** `calendar.links_changed`: the identity-to-calendar mapping was replaced. */
+    data object CalendarLinksChanged : LiveInvalidation
+
+    /** `contact.object`: one contact changed, whoever wrote it; [op] is `insert`, `update` or `delete`. */
+    data class ContactChanged(
+        val contactId: String?,
+        val addressbookId: String?,
+        val op: String?,
+    ) : LiveInvalidation
+
+    /** `contact.collection`: an address book's data changed. */
+    data class AddressbooksChanged(
+        val davAccountId: String?,
+        val addressbookId: String?,
+    ) : LiveInvalidation
 
     /** One of the `assistant.*` events, whose payload is the changed thing whole: the assistant's stores decode [data] themselves. */
     data class Assistant(
@@ -153,18 +194,32 @@ sealed interface LiveInvalidation {
                 SseEventName.SettingsChanged -> SettingsChanged(body.string("category"))
                 SseEventName.IdentityChanged -> IdentitiesChanged(body.string("account_id"))
                 SseEventName.OrderUpdated -> OrderChanged(body.string("order_id"), body.string("change"))
-                SseEventName.CalendarObject -> InvitationOrEventChanged
+                SseEventName.CalendarObject ->
+                    CalendarObjectChanged(
+                        body.string("id"),
+                        body.string("calendar_id"),
+                        body.string("op"),
+                        body.string("dtstart"),
+                        body.string("dtend"),
+                        body.bool("is_recurring"),
+                    )
+                SseEventName.CalendarCollection ->
+                    CalendarsChanged(
+                        body.string("dav_account_id"),
+                        body.string("calendar_id"),
+                    )
+                SseEventName.CalendarAccount -> CalendarServersChanged(body.string("dav_account_id"))
+                SseEventName.CalendarLinksChanged -> CalendarLinksChanged
+                SseEventName.ContactObject ->
+                    ContactChanged(body.string("id"), body.string("addressbook_id"), body.string("op"))
+                SseEventName.ContactCollection ->
+                    AddressbooksChanged(body.string("dav_account_id"), body.string("addressbook_id"))
                 SseEventName.AssistantChat,
                 SseEventName.AssistantChatDeleted,
                 SseEventName.AssistantItem,
                 SseEventName.AssistantSecrets,
                 SseEventName.AssistantNotes,
                 -> Assistant(name, record.data)
-                SseEventName.CalendarAccount,
-                SseEventName.CalendarCollection,
-                SseEventName.CalendarLinksChanged,
-                SseEventName.ContactCollection,
-                SseEventName.ContactObject,
                 SseEventName.PipelineDocumentChanged,
                 SseEventName.PipelineNotify,
                 SseEventName.PipelineRunFinished,

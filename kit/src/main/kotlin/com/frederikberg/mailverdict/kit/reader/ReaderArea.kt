@@ -26,8 +26,15 @@ class ReaderArea(
             connection.liveEventHub.events.collect { batch ->
                 val calendarMoved =
                     batch.any {
-                        it.invalidation == LiveInvalidation.InvitationOrEventChanged ||
-                            it.invalidation == LiveInvalidation.Resync
+                        when (it.invalidation) {
+                            LiveInvalidation.InvitationOrEventChanged,
+                            is LiveInvalidation.CalendarObjectChanged,
+                            is LiveInvalidation.CalendarsChanged,
+                            LiveInvalidation.CalendarLinksChanged,
+                            LiveInvalidation.Resync,
+                            -> true
+                            else -> false
+                        }
                     }
                 if (calendarMoved) {
                     synchronized(

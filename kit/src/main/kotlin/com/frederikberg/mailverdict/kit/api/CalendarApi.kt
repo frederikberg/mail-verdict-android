@@ -1,12 +1,25 @@
 package com.frederikberg.mailverdict.kit.api
 
+import com.frederikberg.mailverdict.contract.CalendarCreateRequest
+import com.frederikberg.mailverdict.contract.CalendarLinksOut
+import com.frederikberg.mailverdict.contract.CalendarLinksUpdateRequest
 import com.frederikberg.mailverdict.contract.CalendarResponse
+import com.frederikberg.mailverdict.contract.CalendarUpdateRequest
+import com.frederikberg.mailverdict.contract.DavAccountCreateRequest
+import com.frederikberg.mailverdict.contract.DavAccountResponse
+import com.frederikberg.mailverdict.contract.DavAccountUpdateRequest
+import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
 import com.frederikberg.mailverdict.contract.InvitationResponse
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import kotlinx.serialization.builtins.ListSerializer
+import java.time.YearMonth
+import java.time.ZoneId
 
 /** The invitation a message carries; 404 when it carries none the server could read. */
 suspend fun ApiClient.getInvitation(messageId: String): InvitationResponse =
@@ -44,3 +57,117 @@ suspend fun ApiClient.respondToEvent(
         method = "POST",
         body = encode(RespondRequest.serializer(), request),
     )
+
+/**
+ * The events overlapping [month] in [zone], the device's own: the month is that zone's local month, not
+ * the UTC one, and an all-day event has no zone of its own. [calendarIds] narrows the answer to those
+ * calendars, hidden ones included; null is every enabled calendar. An event spanning a month edge comes
+ * back in both months.
+ */
+suspend fun ApiClient.listEvents(
+    month: YearMonth,
+    zone: ZoneId,
+    calendarIds: Collection<String>? = null,
+): EventListResponse =
+    send(
+        EventListResponse.serializer(),
+        "/calendar/events",
+        query = query("month" to month, "calendars" to calendarIds?.joinToString(","), "tz" to zone.id),
+    )
+
+/** Creates an event; a [EventCreateRequest.uid] already in the calendar answers that event instead. */
+suspend fun ApiClient.createEvent(request: EventCreateRequest): EventInstanceOut =
+    send(
+        EventInstanceOut.serializer(),
+        "/calendar/events",
+        method = "POST",
+        body = encode(EventCreateRequest.serializer(), request),
+    )
+
+suspend fun ApiClient.updateEvent(
+    objectId: String,
+    request: EventUpdateRequest,
+): EventInstanceOut =
+    send(
+        EventInstanceOut.serializer(),
+        "/calendar/events/$objectId",
+        method = "PATCH",
+        body = encode(EventUpdateRequest.serializer(), request),
+    )
+
+/** Deletes the event or series; with [request] one occurrence is cancelled instead. */
+suspend fun ApiClient.deleteEvent(
+    objectId: String,
+    request: EventDeleteRequest? = null,
+) = sendNoContent(
+    "/calendar/events/$objectId",
+    "DELETE",
+    body = request?.let { encode(EventDeleteRequest.serializer(), it) },
+)
+
+suspend fun ApiClient.createCalendar(request: CalendarCreateRequest): CalendarResponse =
+    send(
+        CalendarResponse.serializer(),
+        "/calendars",
+        method = "POST",
+        body = encode(CalendarCreateRequest.serializer(), request),
+    )
+
+suspend fun ApiClient.updateCalendar(
+    calendarId: String,
+    request: CalendarUpdateRequest,
+): CalendarResponse =
+    send(
+        CalendarResponse.serializer(),
+        "/calendars/$calendarId",
+        method = "PATCH",
+        body = encode(CalendarUpdateRequest.serializer(), request),
+    )
+
+/** Destroys the calendar and its events on the server; [eventCount] is the calendar's `total_count`, which the server checks. */
+suspend fun ApiClient.deleteCalendar(
+    calendarId: String,
+    eventCount: Int,
+) = sendNoContent("/calendars/$calendarId", "DELETE", query = query("confirm_event_count" to eventCount))
+
+suspend fun ApiClient.getCalendarLinks(): CalendarLinksOut = send(CalendarLinksOut.serializer(), "/calendar/links")
+
+suspend fun ApiClient.putCalendarLinks(request: CalendarLinksUpdateRequest): CalendarLinksOut =
+    send(
+        CalendarLinksOut.serializer(),
+        "/calendar/links",
+        method = "PUT",
+        body = encode(CalendarLinksUpdateRequest.serializer(), request),
+    )
+
+/** The person's calendar and contacts servers, each with its calendars and address books. */
+suspend fun ApiClient.listDavAccounts(): List<DavAccountResponse> =
+    send(ListSerializer(DavAccountResponse.serializer()), "/dav-accounts")
+
+suspend fun ApiClient.getDavAccount(davAccountId: String): DavAccountResponse =
+    send(DavAccountResponse.serializer(), "/dav-accounts/$davAccountId")
+
+suspend fun ApiClient.createDavAccount(request: DavAccountCreateRequest): DavAccountResponse =
+    send(
+        DavAccountResponse.serializer(),
+        "/dav-accounts",
+        method = "POST",
+        body = encode(DavAccountCreateRequest.serializer(), request),
+    )
+
+suspend fun ApiClient.updateDavAccount(
+    davAccountId: String,
+    request: DavAccountUpdateRequest,
+): DavAccountResponse =
+    send(
+        DavAccountResponse.serializer(),
+        "/dav-accounts/$davAccountId",
+        method = "PATCH",
+        body = encode(DavAccountUpdateRequest.serializer(), request),
+    )
+
+/** Removes the server's copy of the account; nothing on the calendar server itself is touched. */
+suspend fun ApiClient.deleteDavAccount(davAccountId: String) = sendNoContent("/dav-accounts/$davAccountId", "DELETE")
+
+/** Asks the server to sync now instead of at its next poll. */
+suspend fun ApiClient.syncDavAccount(davAccountId: String) = sendNoContent("/dav-accounts/$davAccountId/sync", "POST")

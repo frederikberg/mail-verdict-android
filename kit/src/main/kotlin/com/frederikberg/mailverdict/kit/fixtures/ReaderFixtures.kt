@@ -1,9 +1,9 @@
 package com.frederikberg.mailverdict.kit.fixtures
 
 /**
- * Canned calendar invitations for the reader. The two invitations sit in
- * the Receipts folder of the private account: one not in a calendar yet, one already added and
- * waiting for an answer.
+ * Canned calendar invitations for the reader; the calendars they are added to are [EventFixtures]'. The two
+ * invitations sit in the Receipts folder of the private account: one not in a calendar yet, one already
+ * added and waiting for an answer.
  */
 object ReaderFixtures {
     const val RECEIPTS = "00000000-0000-4000-8000-0000000001f6"
@@ -85,15 +85,6 @@ object ReaderFixtures {
          "own_reply":null,"source_message_id":"${id(2)}","read_only":false,"reminders":[],"transparency":"opaque"}
         """.trimIndent()
 
-    private val calendars =
-        """
-        [{"id":"$CALENDAR","dav_account_id":"00000000-0000-4000-8000-0000000007d1","dav_account_name":"Calendar",
-          "display_name":"Personal","color":"#22c55e","color_override":null,"is_visible":true,"is_enabled":true,
-          "read_only":false,"identity_id":"$IDENTITY","intake":"import","supported_components":["VEVENT"],
-          "holds_events":true,"sync_error":null,"initial_sync_done":true,"total_count":42,
-          "default_reminder_minutes":null,"reminders_enabled":null,"resolved_default_reminder_minutes":null}]
-        """.trimIndent()
-
     val routes: Map<String, String> =
         buildMap {
             put(
@@ -117,7 +108,6 @@ object ReaderFixtures {
                 "GET /api/calendar/invitations/${id(2)}",
                 invitation(imported, "imported", "Team offsite", CALENDAR, EVENT),
             )
-            put("GET /api/calendars", calendars)
             put("GET /api/calendar/events/$EVENT", event)
             put(
                 "POST /api/calendar/events/$EVENT/respond",
