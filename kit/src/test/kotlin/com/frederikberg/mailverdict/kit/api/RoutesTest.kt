@@ -360,9 +360,11 @@ class RoutesTest {
         call { api.syncDavAccount(id) }
         call { api.listContacts(id, "ada", "category:Family", 200, "c") }
         call { api.resolveContact("ada@example.com") }
+        call { api.contactChanges("t") }
+        call { api.recentContacts() }
         call {
             api.createContact(
-                ContactCreateRequest(id, "Ada Lovelace", listOf(ContactEmailIO("ada@example.com", "work"))),
+                ContactCreateRequest(id, emails = listOf(ContactEmailIO("ada@example.com", "work"))),
             )
         }
         call { api.updateContact(id, ContactUpdateRequest(notes = "", photoDataUrl = "")) }

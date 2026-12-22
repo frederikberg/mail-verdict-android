@@ -46,6 +46,19 @@ class AvatarPhotoLoaderTest {
     private fun <T> eventually(block: suspend CoroutineScope.() -> T): T =
         runBlocking { withTimeout(10_000) { block() } }
 
+    /** A cache by contact alone would keep drawing the old picture after the person changed it. */
+    @Test
+    fun aPhotoWhoseVersionChangedIsFetchedAgain() =
+        eventually {
+            val loader = loader()
+            loader.load(AvatarPhotoSource.Embedded("c1", "v1"))
+            loader.load(AvatarPhotoSource.Embedded("c1", "v1"))
+            assertEquals(1, fetches.get())
+
+            loader.load(AvatarPhotoSource.Embedded("c1", "v2"))
+            assertEquals(2, fetches.get())
+        }
+
     @Test
     fun manyRowsAskingForOneSourceFetchItOnceAndALaterRowGetsItAtOnce() =
         eventually {

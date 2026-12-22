@@ -1,5 +1,8 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import com.frederikberg.mailverdict.contract.ContactCreateRequest
+import com.frederikberg.mailverdict.contract.ContactNameIO
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -36,16 +40,23 @@ class ContactStoreTest {
             .toSet()
 
     @Test
-    fun aReadPagesThroughTheWholeBookAndTheNextLaunchOpensFromTheCopy() =
+    fun aReadPagesThroughTheWholeBookCountingAgainstItsTotalAndTheNextLaunchOpensFromTheCopy() =
         runBlocking {
             val book = people(450)
             val source = FakeBookSource(book)
             val copy = MemoryCopy()
             val first = store(source, copy)
+            val totals = mutableListOf<Int?>()
+            source.afterPage = {
+                totals +=
+                    first.state.value.reading
+                        ?.total
+            }
 
             first.refresh().join()
 
-            assertEquals(listOf(null, "200", "400"), source.cursorsAsked)
+            assertEquals(3, source.cursorsAsked.size)
+            assertEquals(listOf(null, 450, 450), totals)
             assertEquals(book.map { it.id }.toSet(), ids(first))
             assertEquals(1_000L, first.state.value.completeAtMs)
             assertEquals(450, copy.saved?.contacts?.size)
@@ -60,7 +71,7 @@ class ContactStoreTest {
         }
 
     @Test
-    fun anInterruptedReadGoesOnFromItsLastPageAndRemovesNothing() =
+    fun anInterruptedReadGoesOnFromItsLastPageKeepingItsTotalAndRemovesNothing() =
         runBlocking {
             val book = people(450)
             val copy = MemoryCopy()
@@ -71,38 +82,145 @@ class ContactStoreTest {
 
             assertTrue(first.state.value.unreachable)
             assertEquals(200, first.state.value.book.size)
-            assertEquals("200", copy.saved?.progress?.cursor)
+            assertEquals(cursorOf(book[199]), copy.saved?.progress?.cursor)
+            assertEquals(450, copy.saved?.progress?.total)
             assertNull(first.state.value.completeAtMs)
 
             val healed = FakeBookSource(book)
             val second = store(healed, copy)
+            val totals = mutableListOf<Int?>()
+            healed.afterPage = {
+                totals +=
+                    second.state.value.reading
+                        ?.total
+            }
             second.refresh().join()
 
-            assertEquals(listOf("200", "400"), healed.cursorsAsked)
+            assertEquals(listOf(cursorOf(book[199]), cursorOf(book[399])), healed.cursorsAsked)
+            assertEquals(listOf(450, 450), totals)
             assertEquals(book.map { it.id }.toSet(), ids(second))
-            assertTrue(healed.contactsAsked.isEmpty())
             assertNull(copy.saved?.progress)
         }
 
     @Test
-    fun aContactTheReadMissesIsRemovedOnlyOnceTheServerSaysItIsGone() =
+    fun aRefreshAfterACompleteReadAsksOnlyWhatChangedSinceItsToken() =
         runBlocking {
             val ada = contact("a", "Ada Lovelace", "ada@example.com")
             val ben = contact("b", "Ben Fischer", "ben@example.com")
+            val source = FakeBookSource(listOf(ada, ben))
+            source.lastMailed = listOf("b", "a")
+            val copy = MemoryCopy()
+            store(source, copy).refresh().join()
+            val token = copy.saved?.syncToken
+            assertNotNull(token)
+
             val clara = contact("c", "Clara Neumann", "clara@example.com")
-            val dmitri = contact("d", "Dmitri Volkov", "dmitri@example.org")
-            val copy = MemoryCopy(SavedContacts(listOf(ada, ben, clara, dmitri), completeAtMs = 1))
-            // Ben was deleted; Clara was skipped by the pages shifting under the read, but still exists.
-            val source = FakeBookSource(listOf(ada, dmitri))
-            source.single = { id -> if (id == clara.id) clara else null }
+            source.contacts = listOf(ada.copy(summary = "Ada King"), clara)
+            source.lastMailed = listOf("c")
+            source.cursorsAsked.clear()
+            // A later launch: the copy, then one question.
+            val later = store(source, copy)
+            later.refresh().join()
+
+            assertTrue(source.cursorsAsked.isEmpty())
+            assertEquals(listOf(token), source.tokensAsked.takeLast(1))
+            assertEquals(setOf("a", "c"), ids(later))
+            assertEquals(
+                "Ada King",
+                later.state.value.book
+                    .contact("a")
+                    ?.summary,
+            )
+            assertEquals(
+                listOf("c"),
+                later.state.value.recent
+                    .map { it.id },
+            )
+            assertEquals(
+                setOf("a", "c"),
+                copy.saved
+                    ?.contacts
+                    ?.map { it.id }
+                    ?.toSet(),
+            )
+            assertTrue(copy.saved?.syncToken != token)
+        }
+
+    @Test
+    fun aTokenTheServerNoLongerAcceptsReadsTheWholeBookAgain() =
+        runBlocking {
+            val ada = contact("a", "Ada Lovelace", "ada@example.com")
+            val ben = contact("b", "Ben Fischer", "ben@example.com")
+            val source = FakeBookSource(listOf(ada, ben))
+            val copy = MemoryCopy()
+            store(source, copy).refresh().join()
+
+            source.contacts = listOf(ada)
+            source.expired = true
+            source.cursorsAsked.clear()
+            val later = store(source, copy)
+            later.refresh().join()
+
+            assertEquals(listOf<String?>(null), source.cursorsAsked)
+            assertEquals(setOf("a"), ids(later))
+            assertEquals(
+                setOf("a"),
+                copy.saved
+                    ?.contacts
+                    ?.map { it.id }
+                    ?.toSet(),
+            )
+            assertFalse(later.state.value.unreachable)
+        }
+
+    @Test
+    fun aContactRenamedBehindTheReadIsKeptAndOneDeletedDuringItIsRemoved() =
+        runBlocking {
+            val book = people(450)
+            val copy = MemoryCopy(SavedContacts(book, completeAtMs = 1))
+            val source = FakeBookSource(book)
+            source.afterPage = { pages ->
+                if (pages == 1) {
+                    // Between the first and second page: the last contact is renamed to sort first, another is deleted.
+                    source.contacts =
+                        source.contacts
+                            .filterNot { it.id == book[300].id }
+                            .map { if (it.id == book[449].id) it.copy(summary = "Aaron First") else it }
+                }
+            }
             val store = store(source, copy)
 
             store.refresh().join()
 
-            assertEquals(setOf("a", "c", "d"), ids(store))
-            assertEquals(setOf("b", "c"), source.contactsAsked.toSet())
+            assertEquals(book.map { it.id }.toSet() - book[300].id, ids(store))
             assertEquals(
-                setOf("a", "c", "d"),
+                "Aaron First",
+                store.state.value.book
+                    .contact(book[449].id)
+                    ?.summary,
+            )
+            assertEquals(1, source.tokensAsked.size)
+        }
+
+    @Test
+    fun aSavedContactIsInTheBookAndTheCopyBeforeAnyLiveEvent() =
+        runBlocking {
+            val ada = contact("a", "Ada Lovelace", "ada@example.com")
+            val source = FakeBookSource(listOf(ada))
+            val copy = MemoryCopy()
+            val store = store(source, copy)
+            store.refresh().join()
+
+            store.update("a", ContactUpdateRequest(notes = "Met at the conference"))
+            store.delete("a")
+            val made =
+                store.create(
+                    ContactCreateRequest("book", name = ContactNameIO(given = "Ben", family = "Fischer")),
+                )
+
+            assertEquals(setOf(made.id), ids(store))
+            assertEquals(
+                setOf(made.id),
                 copy.saved
                     ?.contacts
                     ?.map { it.id }
@@ -130,7 +248,7 @@ class ContactStoreTest {
             withTimeout(5_000) { store.state.first { it.book.contact("b") == null } }
 
             assertEquals(listOf("Ada King"), copy.saved?.contacts?.map { it.summary })
-            assertEquals(listOf(null), source.cursorsAsked)
+            assertEquals(listOf<String?>(null), source.cursorsAsked)
         }
 
     @Test

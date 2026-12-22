@@ -12,11 +12,16 @@ import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 
-/** A read of the whole book that stopped before its end: where to go on from, and which contacts it had seen. */
+/**
+ * A read of the whole book that stopped before its end: where to go on from, which contacts it had seen,
+ * and what its first page said (the book's size and the token the read stands for).
+ */
 @Serializable
 data class ContactReadProgress(
     val cursor: String,
     val seen: List<String>,
+    val total: Int? = null,
+    val syncToken: String? = null,
 )
 
 /** The address book as the phone keeps it between launches. */
@@ -28,6 +33,10 @@ data class SavedContacts(
     /** When a read of the whole book last finished; null until one has. */
     val completeAtMs: Long? = null,
     val progress: ContactReadProgress? = null,
+    /** What the next refresh asks the server's changes since; null until a whole read has finished. */
+    val syncToken: String? = null,
+    /** The contacts last mailed with, most recent first. */
+    val recent: List<String> = emptyList(),
 )
 
 /** Where the address book is kept on the phone. */
