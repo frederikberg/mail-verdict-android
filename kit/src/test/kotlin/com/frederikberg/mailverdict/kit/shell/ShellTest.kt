@@ -1,0 +1,225 @@
+package com.frederikberg.mailverdict.kit.shell
+
+import com.frederikberg.mailverdict.kit.dav.CalendarContactsSwitch
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The same cases as the iPhone's shell model, so the two phones cannot drift; Android's own differences are named. */
+class ShellTest {
+    /** A shell with the switch as given and the calendar servers as last read (null: not read). */
+    private fun shell(
+        on: Boolean,
+        servers: Boolean?,
+        store: ShellMemoryStore = InMemoryShellMemoryStore(),
+    ): Shell =
+        Shell(store, switchOn = on).also { shell ->
+            servers?.let { shell.serversRead(it, RootArea.Mail) }
+        }
+
+    private val places = ShellPlace.entries
+
+    // The switch off: today's app
+
+    @Test
+    fun withTheSwitchOffNothingOfTheAreasShowsWhateverTheServersAre() {
+        for (servers in listOf(true, false, null)) {
+            val shell = shell(on = false, servers = servers)
+            val state = shell.state.value
+            assertFalse(state.offered)
+            assertFalse(state.reachable)
+            for (place in places) {
+                for (selecting in listOf(false, true)) {
+                    assertFalse("servers $servers $place", state.barShows(place, selecting))
+                }
+            }
+            assertFalse(state.showsSetupRow)
+            assertFalse(state.showsSettingsRow)
+            assertFalse(shell.takeAnnouncement(RootArea.Mail, ShellPlace.Root, selecting = false))
+            assertNull(shell.coldStartArea())
+        }
+    }
+
+    @Test
+    fun withTheSwitchOffEveryTapAndEveryTargetLeavesTheStackAsItIs() {
+        val shell = shell(on = false, servers = true)
+        for (target in RootArea.entries) {
+            for (current in RootArea.entries) {
+                assertNull("$target from $current", shell.land(target, current))
+                assertNull(shell.tap(target, current))
+            }
+        }
+        assertFalse(shell.serversRead(false, RootArea.Mail))
+        shell.entered(RootArea.Calendar)
+        assertNull(shell.coldStartArea())
+    }
+
+    @Test
+    fun theSwitchIsOffInThisBuildAndTheGateIsTheSwitchAlone() {
+        assertFalse(CalendarContactsSwitch.ON)
+        assertFalse(Shell(InMemoryShellMemoryStore()).offered)
+        assertFalse(CalendarContactsSwitch.areasAreOffered())
+        assertTrue(CalendarContactsSwitch.areasAreOffered(switchOn = true))
+    }
+
+    // When the bar shows
+
+    /**
+     * Android keeps the bar on a mail list and the Orders list ([ShellPlace.List]), where the iPhone shows it on
+     * the roots alone; everywhere else the rule is the iPhone's.
+     */
+    @Test
+    fun theBarShowsOnARootOrAListOnlyWithTheSwitchAServerAndNoSelection() {
+        for (on in listOf(false, true)) {
+            for (servers in listOf(true, false, null)) {
+                for (selecting in listOf(false, true)) {
+                    for (place in places) {
+                        val state = shell(on, servers).state.value
+                        val expected = on && servers == true && !selecting && place != ShellPlace.Pushed
+                        assertEquals(
+                            "on $on servers $servers selecting $selecting $place",
+                            expected,
+                            state.barShows(place, selecting),
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    // Areas
+
+    @Test
+    fun aTabOpensItsAreaAndTheAreaOnShowGoesBackToItsTop() {
+        val shell = shell(on = true, servers = true)
+        assertEquals(BarTap.Open(RootArea.Calendar), shell.tap(RootArea.Calendar, current = RootArea.Mail))
+        assertEquals(BarTap.BackToTop, shell.tap(RootArea.Calendar, current = RootArea.Calendar))
+        assertEquals(BarTap.Open(RootArea.Mail), shell.tap(RootArea.Mail, current = RootArea.Contacts))
+    }
+
+    @Test
+    fun aColdStartReopensTheAreaLeftAndATabDoesNothingWithoutTheAreas() {
+        val store = InMemoryShellMemoryStore()
+        val before = shell(on = true, servers = true, store = store)
+        before.entered(RootArea.Contacts)
+        val after = Shell(store, switchOn = true)
+        assertEquals("the area and the last known server came back", RootArea.Contacts, after.coldStartArea())
+        assertTrue(after.state.value.barShows(ShellPlace.Root, selecting = false))
+
+        after.entered(RootArea.Mail)
+        assertNull("Mail is where the app opens anyway", Shell(store, switchOn = true).coldStartArea())
+
+        val without = shell(on = true, servers = false)
+        assertNull(without.tap(RootArea.Calendar, RootArea.Mail))
+        without.entered(RootArea.Calendar)
+        assertNull(without.coldStartArea())
+    }
+
+    @Test
+    fun aTargetFromOutsideOpensInTheAreaItBelongsTo() {
+        val shell = shell(on = true, servers = true)
+        assertEquals(RootArea.Mail, shell.land(RootArea.Mail, current = RootArea.Contacts))
+        assertEquals(RootArea.Mail, shell.land(RootArea.Mail, current = RootArea.Calendar))
+        assertNull("already there: the path is taken as it is", shell.land(RootArea.Mail, current = RootArea.Mail))
+        assertEquals(RootArea.Calendar, shell.land(RootArea.Calendar, current = RootArea.Mail))
+        assertNull(shell(on = true, servers = false).land(RootArea.Mail, current = RootArea.Calendar))
+    }
+
+    @Test
+    fun theLastServerGoneMovesAPersonOutOfTheAreas() {
+        val inCalendar = shell(on = true, servers = true)
+        assertTrue(inCalendar.serversRead(false, RootArea.Calendar))
+        assertFalse(inCalendar.state.value.barShows(ShellPlace.Root, selecting = false))
+
+        val onMail = shell(on = true, servers = true)
+        onMail.entered(RootArea.Contacts)
+        assertFalse("already on Mail", onMail.serversRead(false, RootArea.Mail))
+        assertNull("a cold start opens on Mailboxes", onMail.coldStartArea())
+
+        val stays = shell(on = true, servers = true)
+        assertFalse(stays.serversRead(true, RootArea.Calendar))
+        assertTrue(stays.state.value.reachable)
+    }
+
+    @Test
+    fun signingOutForgetsTheServersAndOpensOnMailboxes() {
+        val store = InMemoryShellMemoryStore()
+        val shell = shell(on = true, servers = true, store = store)
+        shell.entered(RootArea.Calendar)
+        shell.dismissSetupRow()
+        shell.signedOut()
+        assertNull(shell.state.value.hasCalendarServer)
+        assertNull(shell.coldStartArea())
+        val next = Shell(store, switchOn = true)
+        assertNull(next.state.value.hasCalendarServer)
+        assertTrue("what this phone was told stays", next.state.value.memory.setupRowDismissed)
+    }
+
+    // Without a calendar server
+
+    @Test
+    fun theSetUpRowShowsOnlyKnownWithoutAServerAndGoesForGoodOnNotInterested() {
+        assertFalse("not before the servers are known", shell(on = true, servers = null).state.value.showsSetupRow)
+        assertFalse(shell(on = true, servers = true).state.value.showsSetupRow)
+        val store = InMemoryShellMemoryStore()
+        val shell = shell(on = true, servers = false, store = store)
+        assertTrue(shell.state.value.showsSetupRow)
+        shell.dismissSetupRow()
+        assertFalse(shell.state.value.showsSetupRow)
+        val relaunched = Shell(store, switchOn = true).state.value
+        assertFalse("put away on this phone for good", relaunched.showsSetupRow)
+        assertTrue("the page stays in Settings", relaunched.showsSettingsRow)
+        assertFalse(relaunched.settingsRowLeadsToServers)
+    }
+
+    @Test
+    fun settingsLeadsToTheServersOnceThereIsOne() {
+        assertTrue(shell(on = true, servers = true).state.value.settingsRowLeadsToServers)
+    }
+
+    @Test
+    fun theSetUpPageAlwaysHasSomethingToPress() {
+        assertEquals(AreasSetupOffer.Assistant, AreasSetupOffer.make(true, "https://mail.example.org"))
+        assertEquals(
+            AreasSetupOffer.Web("https://mail.example.org/"),
+            AreasSetupOffer.make(false, " https://mail.example.org/ "),
+        )
+        assertEquals(AreasSetupOffer.Unavailable, AreasSetupOffer.make(false, "javascript:alert(1)"))
+    }
+
+    // Announcement and slot
+
+    @Test
+    fun theBarIsAnnouncedOnceOnMailboxes() {
+        val store = InMemoryShellMemoryStore()
+        val shell = shell(on = true, servers = true, store = store)
+        assertFalse("not over the calendar", shell.takeAnnouncement(RootArea.Calendar, ShellPlace.Root, false))
+        assertFalse("not on a mail list", shell.takeAnnouncement(RootArea.Mail, ShellPlace.List, false))
+        assertFalse("not while selecting", shell.takeAnnouncement(RootArea.Mail, ShellPlace.Root, true))
+        assertTrue(shell.takeAnnouncement(RootArea.Mail, ShellPlace.Root, false))
+        assertFalse(shell.takeAnnouncement(RootArea.Mail, ShellPlace.Root, false))
+        assertFalse(Shell(store, switchOn = true).takeAnnouncement(RootArea.Mail, ShellPlace.Root, false))
+    }
+
+    @Test
+    fun theSlotShowsAToastAloneElseTheCapsuleAndTodaySideBySide() {
+        val toast = ShellSlot.layout(toastShowing = true, todayWanted = true)
+        assertFalse(toast.showsCapsule)
+        assertFalse(toast.showsToday)
+        val both = ShellSlot.layout(toastShowing = false, todayWanted = true)
+        assertTrue(both.showsCapsule && both.showsToday && both.capsuleBesideToday)
+        val alone = ShellSlot.layout(toastShowing = false, todayWanted = false)
+        assertTrue(alone.showsCapsule)
+        assertFalse("alone, the capsule is written out", alone.showsToday || alone.capsuleBesideToday)
+    }
+
+    @Test
+    fun theBadgeCountsWaitingInvitationsOnly() {
+        assertNull(ShellBadge.text(null))
+        assertNull(ShellBadge.text(0))
+        assertEquals("4", ShellBadge.text(4))
+        assertEquals("99+", ShellBadge.text(120))
+    }
+}

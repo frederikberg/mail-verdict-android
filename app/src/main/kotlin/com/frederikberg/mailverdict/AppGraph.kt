@@ -29,6 +29,7 @@ import com.frederikberg.mailverdict.kit.session.ConnectionStores
 import com.frederikberg.mailverdict.kit.session.InMemoryServerAddressStore
 import com.frederikberg.mailverdict.kit.session.SessionController
 import com.frederikberg.mailverdict.kit.session.SessionState
+import com.frederikberg.mailverdict.kit.shell.Shell
 import com.frederikberg.mailverdict.launch.DeepLinks
 import com.frederikberg.mailverdict.maillist.AndroidMailListPreferences
 import com.frederikberg.mailverdict.platform.AlwaysOnline
@@ -43,6 +44,7 @@ import com.frederikberg.mailverdict.push.PushNotifier
 import com.frederikberg.mailverdict.push.PushRecordPreferences
 import com.frederikberg.mailverdict.push.UnifiedPushLegacyCleanup
 import com.frederikberg.mailverdict.push.UnifiedPushPlatform
+import com.frederikberg.mailverdict.shell.AndroidShellMemoryStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -98,14 +100,14 @@ class AppGraph private constructor(
     /** A destination a notification tap asked for, until a screen has shown it. */
     val deepLinks: DeepLinks,
     private val ownNotifier: PushNotifier,
-) {
     /**
      * Whether the calendar and contacts destinations are mounted: the build's switch, or a fixture run, which
-     * only a debuggable build honours. Whether the areas are shown to a person also needs a calendar server
-     * ([CalendarContactsSwitch.shows]).
+     * only a debuggable build honours. Whether the areas are offered and shown is [shell]'s to say.
      */
-    val calendarContactsSwitchOn: Boolean get() = CalendarContactsSwitch.ON || fixtureMode
-
+    val calendarContactsSwitchOn: Boolean,
+    /** The bar between Mail, Calendar and Contacts: when it shows and where a tap lands. */
+    val shell: Shell,
+) {
     /** Withdraws the notifications of alerts the server says were read or dismissed elsewhere. */
     suspend fun readSync(notifier: PushNotifier) {
         val connection = (session.state.value as? SessionState.SignedIn)?.connection ?: return
@@ -159,9 +161,11 @@ class AppGraph private constructor(
 
         private val FIXTURE_TOKENS = OidcTokens(accessToken = "fixture", issuer = FIXTURE_SERVER, clientId = "fixture")
 
+        /** [calendarContactsSwitch] is the build's switch as this run sees it; a test sets it to draw the app either way. */
         fun create(
             context: Context,
             fixtureMode: Boolean,
+            calendarContactsSwitch: Boolean = CalendarContactsSwitch.ON || fixtureMode,
         ): AppGraph {
             val fixtureClock = if (fixtureMode) FixtureClock() else null
             val fixtures = fixtureClock?.let { FixtureInterceptor(Fixtures.routes(it)) }
@@ -208,8 +212,10 @@ class AppGraph private constructor(
             val composeRoot = File(context.filesDir, "compose")
             val contactsRoot = File(context.filesDir, "contacts")
             val calendarRoot = File(context.filesDir, "calendar")
+            val shell = Shell(AndroidShellMemoryStore(context, fixtureMode), calendarContactsSwitch)
             val connectionStores =
                 ConnectionStores(scope, session.state) {
+                    shell.signedOut()
                     if (!fixtureMode) {
                         FileOfflineCache(mailCacheRoot).clear()
                         actionsRoot.deleteRecursively()
@@ -243,6 +249,8 @@ class AppGraph private constructor(
                 wiring.native,
                 DeepLinks(),
                 PushNotifier(context.applicationContext),
+                calendarContactsSwitch,
+                shell,
             ).also { if (!fixtureMode) it.withdrawWhileSignedIn() }
         }
 

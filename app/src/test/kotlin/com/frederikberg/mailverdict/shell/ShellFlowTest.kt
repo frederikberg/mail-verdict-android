@@ -1,0 +1,353 @@
+package com.frederikberg.mailverdict.shell
+
+import android.content.Intent
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
+import androidx.test.core.app.ActivityScenario
+import androidx.test.core.app.ApplicationProvider
+import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.FixtureMode
+import com.frederikberg.mailverdict.MailVerdictApp
+import com.frederikberg.mailverdict.MainActivity
+import com.frederikberg.mailverdict.calendar.CalendarTags
+import com.frederikberg.mailverdict.compose.ComposeTags
+import com.frederikberg.mailverdict.contacts.ContactsLook
+import com.frederikberg.mailverdict.contacts.ContactsTags
+import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
+import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.kit.session.SessionState
+import com.frederikberg.mailverdict.kit.shell.RootArea
+import com.frederikberg.mailverdict.kit.shell.ShellPlace
+import com.frederikberg.mailverdict.launch.LaunchTarget
+import com.frederikberg.mailverdict.mailboxes.MailboxesTags
+import com.frederikberg.mailverdict.maillist.MailListTags
+import com.frederikberg.mailverdict.nav.AppNavigation
+import com.frederikberg.mailverdict.nav.AreasSetupDestination
+import com.frederikberg.mailverdict.nav.CalendarArea
+import com.frederikberg.mailverdict.nav.CalendarDestination
+import com.frederikberg.mailverdict.nav.CalendarServersDestination
+import com.frederikberg.mailverdict.nav.ContactsArea
+import com.frederikberg.mailverdict.nav.ContactsDestination
+import com.frederikberg.mailverdict.nav.MailArea
+import com.frederikberg.mailverdict.orders.OrdersTags
+import com.frederikberg.mailverdict.settings.SettingsTags
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/**
+ * The shell as it runs, on canned data: with the switch off the app is the mail app it always was, every mail
+ * screen without a bar and every way in landing where it did; with it on, a bar switches areas, each opening
+ * where it was left, a target from outside opens in Mail, and selecting takes the bar away.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+class ShellFlowTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val app get() = ApplicationProvider.getApplicationContext<MailVerdictApp>()
+    private lateinit var nav: NavHostController
+
+    private fun start(
+        switchOn: Boolean,
+        dark: Boolean = false,
+        large: Boolean = false,
+    ): AppGraph {
+        val graph = AppGraph.create(app, fixtureMode = true, calendarContactsSwitch = switchOn)
+        compose.waitUntil(10_000) { graph.session.state.value is SessionState.SignedIn }
+        val connection: Connection = (graph.session.state.value as SessionState.SignedIn).connection
+        compose.setContent {
+            nav = rememberNavController()
+            ContactsLook(dark = dark, large = large) { AppNavigation(graph, connection, "test", onSignOut = {}, nav) }
+        }
+        waitForText("Inboxes")
+        return graph
+    }
+
+    private fun waitForTag(tag: String) =
+        compose.waitUntil(30_000) { compose.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun waitForText(text: String) =
+        compose.waitUntil(30_000) { compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty() }
+
+    private fun barIsGone() =
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(ShellTags.BAR)).fetchSemanticsNodes().isEmpty() }
+
+    private fun picture(name: String) {
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/shell-$name.png")
+    }
+
+    private fun back() = compose.runOnUiThread { nav.popBackStack() }
+
+    private fun stack(): List<String> =
+        nav.currentBackStack.value.mapNotNull {
+            it.destination.route
+                ?.substringBefore('?')
+                ?.substringBefore('/')
+                ?.substringAfterLast('.')
+        }
+
+    private fun tab(area: RootArea) = compose.onNodeWithTag(ShellTags.tab(area)).performClick()
+
+    // The switch off
+
+    @Test
+    fun withTheSwitchOffNoDestinationOfTheAreasIsMountedAndNoMailScreenHasABar() {
+        val graph = start(switchOn = false)
+        assertFalse(graph.shell.offered)
+        compose.runOnUiThread {
+            for (absent in listOf(
+                nav.graph.findNode<MailArea>(),
+                nav.graph.findNode<CalendarArea>(),
+                nav.graph.findNode<ContactsArea>(),
+                nav.graph.findNode<CalendarDestination>(),
+                nav.graph.findNode<ContactsDestination>(),
+                nav.graph.findNode<AreasSetupDestination>(),
+                nav.graph.findNode<CalendarServersDestination>(),
+            )) {
+                assertNull(absent)
+            }
+        }
+        compose.onNodeWithTag(ShellTags.BAR).assertDoesNotExist()
+        compose.onNodeWithTag(ShellTags.COMPOSE).assertDoesNotExist()
+        compose.onNodeWithTag(MailboxesTags.entry(ShellTags.SETUP_ROW)).assertDoesNotExist()
+        assertEquals(listOf("Mailboxes"), stack())
+
+        compose.onNodeWithText("Archive").performClick()
+        waitForTag(MailListTags.LIST)
+        compose.onNodeWithTag(ShellTags.BAR).assertDoesNotExist()
+        back()
+        compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("orders"))
+        compose.onNodeWithTag(MailboxesTags.entry("orders")).performClick()
+        waitForTag(OrdersTags.CHIP_OPEN)
+        compose.onNodeWithTag(ShellTags.BAR).assertDoesNotExist()
+        back()
+        compose.onNodeWithTag(MailboxesTags.SETTINGS).performClick()
+        waitForTag(SettingsTags.SIGN_OUT)
+        compose.onNodeWithTag(SettingsTags.CALENDAR_CONTACTS).assertDoesNotExist()
+        assertEquals(listOf("Mailboxes", "Settings"), stack())
+    }
+
+    @Test
+    fun withTheSwitchOffEveryWayInLandsWhereItDid() {
+        val graph = start(switchOn = false)
+        graph.deepLinks.offer(LaunchTarget.NewMessage)
+        waitForTag(ComposeTags.SEND)
+        assertEquals(listOf("Mailboxes", "Compose"), stack())
+        back()
+        graph.deepLinks.offer(LaunchTarget.OpenTickets)
+        waitForTag(OrdersTags.CHIP_OPEN)
+        assertEquals(listOf("Mailboxes", "OrdersDestination"), stack())
+        graph.deepLinks.offer(LaunchTarget.NewAssistantChat)
+        compose.waitUntil(10_000) { stack().lastOrNull() == "Chat" }
+        assertEquals(listOf("Mailboxes", "Chats", "Chat"), stack())
+    }
+
+    // The switch on
+
+    @Test
+    fun aBarSwitchesAreasEachOpeningWhereItWasLeftAndBackFromAnAreaReturnsToMail() {
+        start(switchOn = true)
+        waitForTag(ShellTags.BAR)
+        compose.onNodeWithTag(ShellTags.COMPOSE).assertExists()
+
+        compose.onNodeWithText("Archive").performClick()
+        waitForText("Quarterly planning")
+        compose.onNodeWithTag(ShellTags.BAR).assertExists()
+        picture("s1-8")
+
+        compose.onNodeWithText("Ada Lovelace").performTouchInput { longClick() }
+        waitForTag(MailListTags.STOP_SELECTING)
+        barIsGone()
+        picture("s1-9")
+        compose.onNodeWithTag(MailListTags.STOP_SELECTING).performClick()
+        waitForTag(ShellTags.BAR)
+
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        waitForTag(ShellTags.BAR)
+        picture("s1-calendar")
+
+        tab(RootArea.Contacts)
+        waitForTag(ContactsTags.LIST)
+        picture("s1-contacts")
+
+        tab(RootArea.Mail)
+        waitForText("Quarterly planning")
+        assertEquals("the mail list came back as it was left", listOf("Mailboxes", "MailList"), stack().takeLast(2))
+
+        tab(RootArea.Mail)
+        waitForText("Inboxes")
+        assertEquals("the tab again goes back to the area's root", "Mailboxes", stack().last())
+
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        back()
+        waitForText("Inboxes")
+        assertEquals("Back from an area's root returns to Mail", "Mailboxes", stack().last())
+    }
+
+    /**
+     * The first time Mailboxes shows with the bar, a message says where Calendar and Contacts went. The clock is
+     * held, because a test clock running freely passes the message's whole showing in one wait.
+     */
+    @Test
+    fun theFirstTimeTheBarShowsMailboxesSaysWhereCalendarAndContactsAre() {
+        val graph = AppGraph.create(app, fixtureMode = true, calendarContactsSwitch = true)
+        compose.waitUntil(10_000) { graph.session.state.value is SessionState.SignedIn }
+        val connection = (graph.session.state.value as SessionState.SignedIn).connection
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            nav = rememberNavController()
+            ContactsLook { AppNavigation(graph, connection, "test", onSignOut = {}, nav) }
+        }
+        val announcement = "Calendar and Contacts are now at the bottom of this screen."
+        val deadline = System.currentTimeMillis() + 30_000
+        while (compose.onAllNodes(hasText(announcement)).fetchSemanticsNodes().isEmpty()) {
+            check(System.currentTimeMillis() < deadline) { "the announcement never showed" }
+            compose.mainClock.advanceTimeByFrame()
+            Thread.sleep(16)
+        }
+        // Past the message's fade-in, still well inside its showing.
+        repeat(9) {
+            compose.mainClock.advanceTimeByFrame()
+            check(compose.onAllNodes(hasText(announcement)).fetchSemanticsNodes().isNotEmpty()) {
+                "the announcement left after ${it + 1} frames"
+            }
+        }
+        picture("s1-2-announced")
+        assertFalse("once only", graph.shell.takeAnnouncement(RootArea.Mail, ShellPlace.Root, selecting = false))
+    }
+
+    @Test
+    fun ordersKeepsTheBarAndSelectingContactsTakesItAway() {
+        start(switchOn = true)
+        waitForTag(ShellTags.BAR)
+        compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("orders"))
+        compose.onNodeWithTag(MailboxesTags.entry("orders")).performClick()
+        waitForTag(OrdersTags.CHIP_OPEN)
+        compose.onNodeWithTag(ShellTags.BAR).assertExists()
+        picture("s1-orders")
+
+        tab(RootArea.Contacts)
+        waitForTag(ContactsTags.LIST)
+        compose.onNodeWithTag(ContactsTags.LIST).performScrollToKey(ContactFixtures.LENA)
+        compose.onNodeWithTag(ContactsTags.row(ContactFixtures.LENA)).performTouchInput { longClick() }
+        barIsGone()
+        picture("s1-contacts-select")
+    }
+
+    @Test
+    fun aTargetFromOutsideOpensInMailFromAnyArea() {
+        val graph = start(switchOn = true)
+        waitForTag(ShellTags.BAR)
+        tab(RootArea.Contacts)
+        waitForTag(ContactsTags.LIST)
+        graph.deepLinks.offer(LaunchTarget.NewMessage)
+        waitForTag(ComposeTags.SEND)
+        assertEquals(listOf("Mailboxes", "Compose"), stack().takeLast(2))
+        back()
+        waitForText("Inboxes")
+
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        graph.deepLinks.offer(LaunchTarget.OpenTickets)
+        waitForTag(OrdersTags.CHIP_OPEN)
+        assertEquals(listOf("Mailboxes", "OrdersDestination"), stack().takeLast(2))
+    }
+
+    @Test
+    fun theSettingsRowLeadsToTheCalendarServers() {
+        start(switchOn = true)
+        waitForTag(ShellTags.BAR)
+        compose.onNodeWithTag(MailboxesTags.SETTINGS).performClick()
+        waitForTag(SettingsTags.SIGN_OUT)
+        compose.onNodeWithTag(SettingsTags.CALENDAR_CONTACTS).performScrollTo().performClick()
+        waitForText("Studio Kaltwasser")
+        compose.onNodeWithTag(ShellTags.BAR).assertDoesNotExist()
+        picture("c8-4-app")
+    }
+
+    @Test
+    fun theRootsWithTheBarInDarkAndAtTheLargestText() {
+        start(switchOn = true, dark = true)
+        waitForTag(ShellTags.BAR)
+        picture("s1-2-dark")
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        picture("s1-calendar-dark")
+        tab(RootArea.Contacts)
+        waitForTag(ContactsTags.LIST)
+        picture("s1-contacts-dark")
+    }
+
+    @Test
+    fun theRootsWithTheBarAtTheLargestText() {
+        start(switchOn = true, large = true)
+        waitForTag(ShellTags.BAR)
+        picture("s1-2-large")
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        picture("s1-calendar-large")
+        tab(RootArea.Contacts)
+        waitForTag(ContactsTags.LIST)
+        picture("s1-contacts-large")
+    }
+}
+
+/** The activity recreated (a rotation; process death restores the same saved state) keeps the area on show. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h844dp-xxhdpi")
+class ShellRestoreTest {
+    @get:Rule
+    val compose = createEmptyComposeRule()
+
+    @Test
+    fun aRecreatedActivityShowsTheAreaItWasIn() {
+        val intent =
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(FixtureMode.EXTRA, true)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag(ShellTags.BAR)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag(ContactsTags.LIST)).fetchSemanticsNodes().isNotEmpty()
+            }
+            scenario.recreate()
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag(ContactsTags.LIST)).fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithTag(ShellTags.BAR).assertExists()
+            compose.onNodeWithTag(MailboxesTags.LIST).assertDoesNotExist()
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag(MailboxesTags.LIST)).fetchSemanticsNodes().isNotEmpty()
+            }
+        }
+    }
+}

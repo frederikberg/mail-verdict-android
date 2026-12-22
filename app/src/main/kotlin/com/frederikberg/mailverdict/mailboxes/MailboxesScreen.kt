@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -112,6 +113,9 @@ fun MailboxesScreen(
     onOpenAccounts: () -> Unit = {},
     entries: List<MailboxesEntry> = emptyList(),
     folderCommands: FolderCommands? = null,
+    listState: LazyListState = rememberLazyListState(),
+    floatingActionButton: @Composable () -> Unit = {},
+    snackbarHost: @Composable () -> Unit = {},
 ) {
     Scaffold(
         topBar = {
@@ -128,10 +132,11 @@ fun MailboxesScreen(
                 },
             )
         },
+        floatingActionButton = floatingActionButton,
+        snackbarHost = snackbarHost,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
-                val listState = rememberLazyListState()
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize().testTag(MailboxesTags.LIST),
@@ -320,6 +325,7 @@ private fun LazyListScope.entriesSection(entries: List<MailboxesEntry>) {
             trailing = null,
             badge = entry.badge,
             modifier = Modifier.testTag(MailboxesTags.entry(entry.id)).clickable(onClick = entry.onClick),
+            action = entry.action,
         )
     }
 }
@@ -413,6 +419,7 @@ private fun RowLine(
     badge: Int,
     modifier: Modifier = Modifier,
     total: Int? = null,
+    action: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -423,6 +430,7 @@ private fun RowLine(
         Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyLarge)
         trailing?.let { Text(it, style = MaterialTheme.typography.labelSmall) }
         Box(Modifier.weight(1f))
+        action?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }
         if (badge > 0) Chip("$badge", false)
         if (total != null) FolderTotal(total)
     }

@@ -10,12 +10,16 @@ object CalendarContactsSwitch {
     const val ON = false
 
     /**
-     * The areas show only when the switch is on, the server carries every route they read and write, and the
-     * person has a calendar server. Without a server the app stays as it is, plus a way to set one up.
+     * The one answer to "does this app offer the two areas": the bar to a person with a calendar server, the
+     * set-up row and page to a person without one. Today the build's switch alone decides; the server's own
+     * answer (`features` of `GET /api/me` naming `calendar_contacts`) joins here as a second condition, so
+     * every caller keeps asking this one function.
      */
-    fun shows(
-        switchOn: Boolean,
-        serverReady: Boolean,
+    fun areasAreOffered(switchOn: Boolean = ON): Boolean = switchOn
+
+    /** The areas show to a person they are [offered] to who has at least one calendar server. */
+    fun areasAreReachable(
+        offered: Boolean,
         hasCalendarServer: Boolean,
-    ): Boolean = switchOn && serverReady && hasCalendarServer
+    ): Boolean = offered && hasCalendarServer
 }

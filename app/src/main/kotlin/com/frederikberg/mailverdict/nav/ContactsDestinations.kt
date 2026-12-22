@@ -2,6 +2,8 @@ package com.frederikberg.mailverdict.nav
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -17,7 +19,10 @@ import com.frederikberg.mailverdict.kit.compose.MailtoLink
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
 /** The contacts list. */
@@ -62,13 +67,18 @@ data class ContactPickerDestination(
     val email: String,
 ) : Route
 
-/** The contacts screens. */
+/**
+ * The contacts screens. The list is the Contacts area's root: [onSelecting] hears when it selects several
+ * contacts, which takes the bar away, and the bar's tab pressed again scrolls it to its top.
+ */
 fun NavGraphBuilder.contactsDestinations(
     graph: AppGraph,
     connection: Connection,
     navController: NavHostController,
+    onSelecting: (entryId: String, selecting: Boolean) -> Unit = { _, _ -> },
 ) {
-    composable<ContactsDestination> {
+    composable<ContactsDestination> { entry ->
+        DisposableEffect(entry.id) { onDispose { onSelecting(entry.id, false) } }
         ContactsRoute(
             graph = graph,
             connection = connection,
@@ -76,6 +86,13 @@ fun NavGraphBuilder.contactsDestinations(
             onOpenAddress = { email, name -> navController.navigate(ContactDestination(email = email, name = name)) },
             onNew = { email, name -> navController.navigate(ContactEditorDestination(email = email, name = name)) },
             onMail = { recipients -> navController.navigate(mailTo(recipients)) },
+            onSelecting = { onSelecting(entry.id, it) },
+            backToTop =
+                remember(graph) {
+                    graph.shell.backToTop
+                        .filter { it == RootArea.Contacts }
+                        .map {}
+                },
         )
     }
     composable<ContactGroupDestination> { entry ->
