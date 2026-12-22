@@ -295,7 +295,7 @@ object CalendarDays {
         fun minutes(
             from: Instant,
             to: Instant,
-        ): Int = Math.ceilDiv(to.toEpochMilli() - from.toEpochMilli(), 60_000L).toInt()
+        ): Int = (-Math.floorDiv(from.toEpochMilli() - to.toEpochMilli(), 60_000L)).toInt()
         val timed = entries.filter { !it.segment.isAllDayRow }.map { it.occurrence }
         val nextStart = timed.map { it.start }.filter { it > now }.minOrNull()
         val marks = mutableMapOf<EventKey, TodayMarks.Mark>()
