@@ -5,7 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Find in Message, phone numbers handed to the dialer, and the per-message canvas. */
+/** Find in Message, phone numbers handed to the dialer, and the per-message scheme. */
 class ReaderToolsTest {
     @Test
     fun findMatchesEveryOccurrenceIgnoringCase() {
@@ -38,28 +38,46 @@ class ReaderToolsTest {
     }
 
     @Test
-    fun aCanvasChoiceIsKeptPerMessageAndSurvivesARestart() {
-        val saved = mutableListOf<Pair<String, Canvas>>()
+    fun aSchemeChoiceIsKeptPerMessageAndSurvivesARestart() {
+        val saved = mutableListOf<Pair<String, MailScheme>>()
         val storage =
-            object : CanvasChoiceStorage {
+            object : SchemeChoiceStorage {
                 override fun load() = saved.toList()
 
-                override fun save(choices: List<Pair<String, Canvas>>) {
+                override fun save(choices: List<Pair<String, MailScheme>>) {
                     saved.clear()
                     saved += choices
                 }
             }
-        val choices = CanvasChoices(storage)
-        choices.toggle("m1", showing = Canvas.Dark)
-        choices.toggle("m2", showing = Canvas.Light)
-        assertEquals(mapOf("m1" to Canvas.Light, "m2" to Canvas.Dark), CanvasChoices(storage).choices.value)
+        val choices = SchemeChoices(storage)
+        choices.toggle("m1", showing = MailScheme.Dark, themeScheme = MailScheme.Dark)
+        choices.toggle("m2", showing = MailScheme.Light, themeScheme = MailScheme.Light)
+        assertEquals(
+            mapOf("m1" to MailScheme.Light, "m2" to MailScheme.Dark),
+            SchemeChoices(storage).choices.value,
+        )
     }
 
     @Test
-    fun theOldestCanvasChoicesGoFirstPastTheCap() {
-        val choices = CanvasChoices(NoCanvasChoiceStorage)
-        repeat(2001) { choices.toggle("m$it", Canvas.Light) }
+    fun switchingAMessageBackMakesItFollowTheThemeAgain() {
+        val choices = SchemeChoices(NoSchemeChoiceStorage)
+        choices.toggle("m1", showing = MailScheme.Dark, themeScheme = MailScheme.Dark)
+        choices.toggle("m1", showing = MailScheme.Light, themeScheme = MailScheme.Dark)
+        assertTrue(choices.choices.value.isEmpty())
+    }
+
+    @Test
+    fun theOldestSchemeChoicesGoFirstPastTheCap() {
+        val choices = SchemeChoices(NoSchemeChoiceStorage)
+        repeat(2001) { choices.toggle("m$it", MailScheme.Light, themeScheme = MailScheme.Light) }
         assertFalse("m0" in choices.choices.value)
         assertTrue("m2000" in choices.choices.value)
+    }
+
+    @Test
+    fun onlyTheDarkThemeThatDarkensMailShowsMailDark() {
+        assertEquals(MailScheme.Dark, MailScheme.forTheme(darkTheme = true, darkensMail = true))
+        assertEquals(MailScheme.Light, MailScheme.forTheme(darkTheme = true, darkensMail = false))
+        assertEquals(MailScheme.Light, MailScheme.forTheme(darkTheme = false, darkensMail = true))
     }
 }

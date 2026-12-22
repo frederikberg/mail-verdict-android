@@ -1,15 +1,23 @@
 package com.frederikberg.mailverdict.kit.reader
 
+import com.frederikberg.mailverdict.contract.BodyAppearance
 import com.frederikberg.mailverdict.contract.MessageDetail
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.Instant
 
 /** What a message shows in place of a body. */
 sealed interface ReaderBody {
-    /** Server-sanitized HTML, drawn in a web view. */
+    /**
+     * Server-sanitized HTML, drawn in a web view. [appearance] is the form the server answered in: adaptive
+     * bodies draw light or dark, any other on white as written; null for a copy saved before the server
+     * said, which is the form as written too.
+     */
     data class Html(
         val html: String,
-    ) : ReaderBody
+        val appearance: BodyAppearance?,
+    ) : ReaderBody {
+        val isAdaptive: Boolean get() = appearance == BodyAppearance.Adaptive
+    }
 
     /** [body] is the bounded start of [raw], what is drawn until the person asks for the rest. */
     data class Text(
@@ -95,7 +103,7 @@ object ReaderMessages {
         val text = message.bodyText?.takeIf { it.isNotBlank() }
         val body =
             when {
-                html != null -> ReaderBody.Html(html)
+                html != null -> ReaderBody.Html(html, message.bodyAppearance)
                 text != null -> ReaderBody.Text(PlainText.prepare(text), text)
                 else -> ReaderBody.Empty
             }

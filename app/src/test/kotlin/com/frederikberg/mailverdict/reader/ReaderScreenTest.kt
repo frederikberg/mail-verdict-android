@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.frederikberg.mailverdict.actions.ActionTags
+import com.frederikberg.mailverdict.contract.BodyAppearance
 import com.frederikberg.mailverdict.kit.actions.ActionContext
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.UiAction
@@ -51,7 +52,7 @@ class ReaderScreenTest {
     private fun loaded(messageId: String): ReaderState {
         val client = OkHttpClient.Builder().addInterceptor(FixtureInterceptor(Fixtures.routes)).build()
         val api = ApiClient(RequestFactory("https://fixture.invalid", "Test phone") { AuthMode.None }, client)
-        val store = ReaderStore(messageId, emptySet(), ApiReaderBackend(api))
+        val store = ReaderStore(messageId, emptySet(), ApiReaderBackend(api, BodyAppearance.Plain))
         runBlocking { store.load() }
         return store.state.value
     }

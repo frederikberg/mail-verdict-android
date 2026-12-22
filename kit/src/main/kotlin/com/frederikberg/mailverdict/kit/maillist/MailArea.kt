@@ -13,10 +13,8 @@ import com.frederikberg.mailverdict.kit.avatars.AvatarDirectory
 import com.frederikberg.mailverdict.kit.cache.OfflineCache
 import com.frederikberg.mailverdict.kit.live.ConnectionState
 import com.frederikberg.mailverdict.kit.live.Reachability
-import com.frederikberg.mailverdict.kit.reader.ApiReaderBackend
 import com.frederikberg.mailverdict.kit.reader.MessagePlaceResolver
 import com.frederikberg.mailverdict.kit.reader.ReaderResources
-import com.frederikberg.mailverdict.kit.reader.ReaderStore
 import com.frederikberg.mailverdict.kit.reader.RecentViewRecord
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.CoroutineScope
@@ -27,9 +25,8 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
- * The stores of the mail list and the reader for one connection. A list is kept per scope, so the
- * reader and back find the rows, the window and the position where they were; the reader per opened
- * message, so a rotation does not read the conversation again.
+ * The stores of the mail list for one connection. A list is kept per scope, so the reader and back
+ * find the rows, the window and the position where they were.
  */
 class MailArea(
     private val connection: Connection,
@@ -42,7 +39,6 @@ class MailArea(
 ) {
     private val backend = ApiMailListBackend(connection.api)
     private val lists = HashMap<String, MailListStore>()
-    private val readers = HashMap<String, ReaderStore>()
 
     /** Every mail action of the connection, durable and delivered in order. Created with the connection so what the last run left unsent goes out without waiting for a screen. */
     val actions: ActionQueue =
@@ -107,15 +103,6 @@ class MailArea(
                     connection.liveEventHub.connectionState.map { state -> state == ConnectionState.Connected },
                 )
             }
-        }
-
-    @Synchronized
-    fun reader(
-        openedMessageId: String,
-        folderIds: Set<String>,
-    ): ReaderStore =
-        readers.getOrPut(openedMessageId) {
-            ReaderStore(openedMessageId, folderIds, ApiReaderBackend(connection.api), cache)
         }
 
     /** The folders [accountId] offers a move to. */

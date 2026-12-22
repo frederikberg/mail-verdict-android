@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.reader
 
+import com.frederikberg.mailverdict.contract.BodyAppearance
 import com.frederikberg.mailverdict.kit.calendar.ApiInvitationBackend
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.maillist.MailArea
@@ -10,13 +11,15 @@ import kotlinx.coroutines.launch
 /**
  * The reader's stores for one connection: one [ReaderStore] per message a page shows, wired to the
  * connection's action queue so marking read, archiving and moving go out, and the invitation cards,
- * which read again whenever the calendar side changes.
+ * which read again whenever the calendar side changes. Every body is asked for in [appearance], the form
+ * the device's web view can draw.
  */
 class ReaderArea(
     private val connection: Connection,
     private val mail: MailArea,
     private val scope: CoroutineScope,
-    val canvas: CanvasChoices,
+    val schemes: SchemeChoices,
+    val appearance: BodyAppearance,
 ) {
     private val stores = HashMap<String, ReaderStore>()
     private val invitations = ApiInvitationBackend(connection.api)
@@ -55,7 +58,7 @@ class ReaderArea(
             ReaderStore(
                 messageId,
                 folderIds,
-                ApiReaderBackend(connection.api),
+                ApiReaderBackend(connection.api, appearance),
                 mail.cache,
                 actions = mail.actions,
                 scope = scope,

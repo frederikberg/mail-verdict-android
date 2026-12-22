@@ -37,6 +37,24 @@ value class FolderKind(
     }
 }
 
+/**
+ * The form of a message's `body_html`: as written, or adaptive, where every colour the sender declared is
+ * paired with a dark counterpart and the page chooses between them with one CSS variable, `--mv-flow`.
+ */
+@Serializable
+@JvmInline
+value class BodyAppearance(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val Plain = BodyAppearance("plain")
+        val Adaptive = BodyAppearance("adaptive")
+        val known: Set<String> = setOf(Plain.raw, Adaptive.raw)
+    }
+}
+
 /** What `POST /messages/{id}/action` can do to one message. */
 @Serializable
 @JvmInline

@@ -193,6 +193,7 @@ class ContractTest {
             "OrderDocumentOut.source" to OrderDocumentSource.known,
             "OrderFileStatus.status" to OrderFileState.known,
             "AccessKeyResponse.access" to AccessMode.known,
+            "MessageDetail.body_appearance" to BodyAppearance.known,
         ) + AssistantContractModels.enums
 
     private val schemas: JsonObject =
@@ -281,6 +282,7 @@ class ContractTest {
                 "OrderDocumentSource",
                 "OrderFileState",
                 "AccessMode",
+                "BodyAppearance",
             ) + AssistantContractModels.enumClasses
         val unregistered = declared - models.keys - unchecked - enumClasses
         assertTrue("serializable types missing from ContractTest: $unregistered", unregistered.isEmpty())

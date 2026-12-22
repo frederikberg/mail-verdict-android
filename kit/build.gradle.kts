@@ -18,3 +18,11 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }
+
+// The server's adaptive fixture bodies, vendored with the contract snapshot, are what fixture mode's
+// Colours folder shows; packaging the one vendored copy keeps a second from drifting.
+tasks.named<ProcessResources>("processResources") {
+    from(rootProject.file("contract/src/test/resources/api-contract/appearance-fixtures.json")) {
+        into("fixtures")
+    }
+}
