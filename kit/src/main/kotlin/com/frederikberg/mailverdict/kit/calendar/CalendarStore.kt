@@ -23,6 +23,8 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 /** What the store knows of one month. A month it was never asked for has no status. */
 sealed interface MonthStatus {
@@ -32,13 +34,15 @@ sealed interface MonthStatus {
     /**
      * Known: read at [savedAtMs]. [fromCopy] while it is the phone's saved copy and has not been read
      * again since the store started; [refreshing] while a read of it is under way; [truncated] when the
-     * server ran out of time and events may be missing.
+     * server ran out of time and events may be missing; [refreshFailed] when the last read of it failed,
+     * so what shows is the copy of [savedAtMs].
      */
     data class Loaded(
         val savedAtMs: Long,
         val truncated: Boolean,
         val fromCopy: Boolean,
         val refreshing: Boolean = false,
+        val refreshFailed: Boolean = false,
     ) : MonthStatus
 
     /** Never known: the read failed. [status] is the HTTP status when the server answered. */
@@ -102,6 +106,10 @@ class CalendarStore(
     private var restored = false
     private val drainLock = Mutex()
     private var changesToken: String? = null
+
+    /** Numbers every read; per month, the number of the last read asked for it. Only that read's answer is applied. */
+    private val reads = AtomicLong()
+    private val lastRead = ConcurrentHashMap<YearMonth, Long>()
 
     /**
      * Shows the saved copy, then reads the calendars and the range around the selected day again, and
@@ -285,13 +293,16 @@ class CalendarStore(
 
     /**
      * Reads [months] in one request. A month known before keeps showing what it had while it is read
-     * again, and keeps it when the read fails; a month never known shows as loading and then failed.
-     * Without [force], a month known, being read or failed by the time this runs is left out.
+     * again, and keeps it when the read fails, marked as not refreshed; a month never known shows as
+     * loading and then failed. Without [force], a month known, being read or failed by the time this runs
+     * is left out. A month asked for again while this read is under way takes the later read's answer
+     * only, so an answer that left before a change never draws over the one that came after it.
      */
     private suspend fun read(
         months: List<YearMonth>,
         force: Boolean,
     ) {
+        val ticket = reads.incrementAndGet()
         val asked = mutableListOf<YearMonth>()
         _state.update { state ->
             asked.clear()
@@ -306,6 +317,8 @@ class CalendarStore(
             state.copy(months = statuses)
         }
         if (asked.isEmpty()) return
+        for (month in asked) lastRead[month] = ticket
+        val latest = { month: YearMonth -> lastRead[month] == ticket }
         val answers =
             try {
                 backend.months(asked, zone())
@@ -314,27 +327,38 @@ class CalendarStore(
                     state.copy(
                         months =
                             state.months +
-                                asked.associateWith { month ->
-                                    (state.status(month) as? MonthStatus.Loaded)?.copy(refreshing = false)
-                                        ?: MonthStatus.Failed(e.userMessage, e.statusCode)
+                                asked.filter(latest).associateWith { month ->
+                                    (state.status(month) as? MonthStatus.Loaded)?.copy(
+                                        refreshing = false,
+                                        refreshFailed = true,
+                                    ) ?: MonthStatus.Failed(failureText(e), e.statusCode)
                                 },
                     )
                 }
                 return
             }
         val now = clockMs()
+        val fresh = answers.filterKeys(latest)
         _state.update { state ->
             state.copy(
                 months =
                     state.months +
-                        answers.mapValues { (_, answer) ->
+                        fresh.mapValues { (_, answer) ->
                             MonthStatus.Loaded(now, answer.truncated, fromCopy = false)
                         },
-                events = state.events + answers.mapValues { it.value.events },
+                events = state.events + fresh.mapValues { it.value.events },
             )
         }
-        for ((month, answer) in answers) copy.saveMonth(month, SavedMonth(answer.events, answer.truncated, now))
+        for ((month, answer) in fresh) copy.saveMonth(month, SavedMonth(answer.events, answer.truncated, now))
     }
+
+    /** What a failed read says: the server's own words, or for a bare status line, that it could not answer. */
+    private fun failureText(error: ApiError): String =
+        if (error is ApiError.Http) {
+            "The server could not answer (${error.statusCode})."
+        } else {
+            error.userMessage
+        }
 
     private suspend fun onLive(invalidations: List<LiveInvalidation>) {
         var everything = false

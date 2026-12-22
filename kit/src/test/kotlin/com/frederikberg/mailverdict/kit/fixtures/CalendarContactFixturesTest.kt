@@ -46,14 +46,16 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import java.time.YearMonth
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 /** Fixture mode is what the screens of both areas are drawn and driven from: every call must be answered, in the shape the real client decodes. */
 class CalendarContactFixturesTest {
-    private val today = LocalDate.of(2026, 12, 21)
+    private val now = Instant.parse("2026-12-22T07:02:00Z")
+    private val today = LocalDate.of(2026, 12, 22)
     private val berlin = ZoneId.of("Europe/Berlin")
 
     private fun api(routes: Map<String, String>) =
@@ -67,12 +69,12 @@ class CalendarContactFixturesTest {
     fun everyCallOfBothAreasIsAnsweredInFixtureMode() =
         runBlocking {
             val api = api(Fixtures.routes)
-            val event = EventFixtures.LUNCH
+            val event = EventFixtures.DENTIST
             val contact = ContactFixtures.LENA
             val calendar = EventFixtures.PERSONAL
 
             val calendars = api.listCalendars()
-            assertTrue(calendars.any { it.readOnly } && calendars.any { !it.isVisible })
+            assertTrue(calendars.any { it.readOnly } && calendars.any { !it.isEnabled })
             api.createCalendar(CalendarCreateRequest(EventFixtures.SERVER, "Climbing"))
             api.updateCalendar(calendar, CalendarUpdateRequest(isVisible = false))
             api.deleteCalendar(calendar, 42)
@@ -87,7 +89,7 @@ class CalendarContactFixturesTest {
                 )
             }
             val servers = api.listDavAccounts()
-            assertEquals(listOf(EventFixtures.SERVER), servers.map { it.id })
+            assertEquals(listOf(EventFixtures.SERVER, EventFixtures.STUDIO_SERVER), servers.map { it.id })
             api.getDavAccount(EventFixtures.SERVER)
             api.createDavAccount(DavAccountCreateRequest("Nextcloud", "https://cloud.example.com", "alex", "x"))
             api.updateDavAccount(EventFixtures.SERVER, DavAccountUpdateRequest(isActive = true))
@@ -112,71 +114,78 @@ class CalendarContactFixturesTest {
             api.deleteContact(contact)
         }
 
-    /** The screens of the list and the detail page have every state to draw, on the days around the launch day. */
+    /** The screens of the list and the detail page have every state to draw, placed around the launch moment. */
     @Test
-    fun theMonthHoldsEveryKindOfEventOnDaysCountedFromToday() =
+    fun theMonthHoldsEveryKindOfEventPlacedAroundNow() =
         runBlocking {
             val events =
                 api(
-                    EventFixtures.routes(today, berlin) + ContactFixtures.routes(today),
+                    EventFixtures.routes(now, berlin) + ContactFixtures.routes(today),
                 ).listEvents(YearMonth.of(2026, 12), berlin).events
             val byId = events.groupBy { it.objectId }
 
-            val dentist = byId.getValue(EventFixtures.DENTIST).single()
-            assertEquals(
-                ZonedDateTime.of(2026, 12, 21, 15, 30, 0, 0, berlin).toInstant(),
-                java.time.OffsetDateTime
-                    .parse(dentist.dtstart)
-                    .toInstant(),
-            )
-            assertEquals("Europe/Berlin", dentist.tz)
+            fun start(id: String) = OffsetDateTime.parse(byId.getValue(id).first().dtstart).toInstant()
+
+            assertEquals(now.minusSeconds(32 * 60), start(EventFixtures.ONE_ON_ONE))
+            assertEquals(now.plusSeconds(58 * 60), start(EventFixtures.DENTIST))
+            assertEquals("Europe/Berlin", byId.getValue(EventFixtures.DENTIST).single().tz)
 
             val standups = byId.getValue(EventFixtures.STANDUP)
             assertTrue("a weekly series is expanded to its occurrences", standups.size >= 4)
             assertTrue(standups.all { it.isRecurring && it.recurrenceId != null })
             assertEquals(standups.size, standups.map { it.recurrenceId }.toSet().size)
 
-            val review = byId.getValue(EventFixtures.DESIGN_REVIEW).single()
-            assertEquals("needs-action", review.partstat?.raw)
-            assertEquals("cancelled", byId.getValue(EventFixtures.CANCELLED_WORKSHOP).single().status)
-            assertEquals("transparent", byId.getValue(EventFixtures.FOCUS).single().transparency)
-            assertTrue(
-                byId.getValue(EventFixtures.WINTER_BREAK).single().let {
-                    it.readOnly &&
-                        it.allDay &&
-                        it.tz == null
-                },
+            assertEquals(
+                "needs-action",
+                byId
+                    .getValue(EventFixtures.PLANNING)
+                    .single()
+                    .partstat
+                    ?.raw,
             )
-            assertTrue(byId.getValue(EventFixtures.UNSAVED).single().pending)
-            assertTrue(byId.getValue(EventFixtures.CLIMBING).single().syncError != null)
-            assertEquals("Europe/Lisbon", byId.getValue(EventFixtures.LISBON_CALL).single().tz)
+            assertEquals(
+                "declined",
+                byId
+                    .getValue(EventFixtures.SPRINT_REVIEW)
+                    .single()
+                    .partstat
+                    ?.raw,
+            )
+            byId.getValue(EventFixtures.WRAP_UP).single().let {
+                assertEquals("cancelled", it.status)
+                assertTrue(it.readOnly)
+                assertEquals("Europe/Lisbon", it.tz)
+            }
+            assertEquals("transparent", byId.getValue(EventFixtures.RENEW_PASSPORT).single().transparency)
+            assertTrue(byId.getValue(EventFixtures.PLUMBER).single().pending)
+            assertTrue(byId.getValue(EventFixtures.PARENTS_VISIT).single().syncError != null)
             val night = byId.getValue(EventFixtures.NIGHT_TRAIN).single()
             assertTrue("crosses midnight", night.dtstart.take(10) != night.dtend.take(10))
-            assertTrue(byId.getValue(EventFixtures.CONFERENCE).single().allDay)
+            byId.getValue(EventFixtures.CONFERENCE).single().let { assertTrue(it.allDay && it.tz == null) }
         }
 
-    /** Moving the launch day moves everything with it: the same screen on another day shows the same week. */
+    /** Moving the launch moment moves everything with it: the same screen on another day shows the same week. */
     @Test
     fun anotherLaunchDayMovesTheEventsWithIt() =
         runBlocking {
-            fun lunchDay(day: LocalDate) =
+            fun haircutDay(at: Instant) =
                 runBlocking {
-                    api(EventFixtures.routes(day, berlin))
-                        .listEvents(YearMonth.from(day), berlin)
+                    api(EventFixtures.routes(at, berlin))
+                        .listEvents(YearMonth.from(at.atZone(berlin)), berlin)
                         .events
-                        .first { it.objectId == EventFixtures.LUNCH }
+                        .first { it.objectId == EventFixtures.HAIRCUT }
                         .dtstart
                         .take(10)
                 }
 
-            assertEquals("2026-12-21", lunchDay(LocalDate.of(2026, 12, 21)))
-            assertEquals("2027-03-05", lunchDay(LocalDate.of(2027, 3, 5)))
+            assertEquals("2026-12-24", haircutDay(now))
+            assertEquals("2027-03-03", haircutDay(Instant.parse("2027-03-01T10:00:00Z")))
         }
 
     /** The List runs 24 months each way, so each of those months has an answer; the one after has none. */
     @Test
     fun everyMonthOfTheListsRangeIsAnswered() {
-        val routes = EventFixtures.routes(today, berlin)
+        val routes = EventFixtures.routes(now, berlin)
         for (offset in -24L..24L) {
             val month = YearMonth.from(today).plusMonths(offset)
             assertTrue("$month", "GET /api/calendar/events?month=$month" in routes)

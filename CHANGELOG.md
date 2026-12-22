@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   read, shows the people last mailed with, and contacts are added and edited with first and last name, labelled
   numbers and addresses in five fields, birthday, groups and photo, keeping a draft of what was typed; several
   contacts can be mailed, grouped or deleted at once.
+- Calendar List, not reachable yet outside a fixture run: it opens on the new day after a night left open, says
+  when a refresh failed and how old the copy is, writes day and month names in English whatever the phone's
+  language, and puts times above titles at the largest text sizes.
 
 ## [0.11.0] - 2026-12-22
 

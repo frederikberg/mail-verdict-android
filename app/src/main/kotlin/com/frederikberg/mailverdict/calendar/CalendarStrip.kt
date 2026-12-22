@@ -81,14 +81,20 @@ fun WeekStrip(days: StripDays) {
     }
 }
 
-/** The selected day's month, one page per month; a swipe moves a month and selects nothing. */
+/**
+ * The selected day's month, one page per month. A swipe the person makes to another month selects the
+ * same day there (the last day of a shorter month), so the month on screen is always the month named
+ * above it and the List goes with it.
+ */
 @Composable
 fun MonthStrip(days: StripDays) {
     val base = remember(days.today) { YearMonth.from(days.today) }
     val selectedMonth = YearMonth.from(days.selected)
     val pageOf = { month: YearMonth -> MONTH_PAGES / 2 + ChronoUnit.MONTHS.between(base, month).toInt() }
     val pager = rememberPagerState(initialPage = pageOf(selectedMonth)) { MONTH_PAGES }
-    FollowSelection(pager, pageOf(selectedMonth)) {}
+    FollowSelection(pager, pageOf(selectedMonth)) { page ->
+        days.onSelect(days.selected.plusMonths((page - pageOf(selectedMonth)).toLong()))
+    }
     Column(Modifier.fillMaxWidth().testTag(CalendarTags.MONTH_STRIP)) {
         WeekdayLetters(days.format)
         HorizontalPager(pager, Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->

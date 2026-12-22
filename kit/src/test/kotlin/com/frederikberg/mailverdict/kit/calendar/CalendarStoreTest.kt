@@ -3,13 +3,16 @@
 package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.EventAttendeeIn
+import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -21,6 +24,7 @@ import org.junit.Test
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.time.ZoneId
 
 class CalendarStoreTest {
     private val today = LocalDate.of(2026, 12, 21)
@@ -364,6 +368,89 @@ class CalendarStoreTest {
             assertEquals(far, store.state.value.window.center)
             store.select(far.plusDays(3))
             assertEquals(far, store.state.value.window.center)
+        }
+
+    @Test
+    fun aRefreshThatFailsKeepsTheCopyAndSaysItIsNotRefreshedUntilOneSucceeds() =
+        runTest {
+            backend.events[dec] =
+                listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dentist"))
+            val store = store()
+            store.open()
+            val savedAt = clock
+            clock += 600_000
+
+            backend.readFailure = ApiError.Http(502, "Bad Gateway")
+            store.refresh()
+            runCurrent()
+            val failed = store.state.value.status(dec) as MonthStatus.Loaded
+            assertTrue("marked as not refreshed: $failed", failed.refreshFailed)
+            assertEquals(savedAt, failed.savedAtMs)
+            assertEquals(listOf("2026-12-22 Dentist"), titles(store))
+
+            backend.readFailure = null
+            store.refresh()
+            runCurrent()
+            assertFalse((store.state.value.status(dec) as MonthStatus.Loaded).refreshFailed)
+        }
+
+    /** The server answers when the test opens the gate: an answer that left first may arrive last. */
+    private class GatedBackend(
+        val real: FakeCalendarBackend,
+    ) : CalendarBackend by real {
+        var hold = false
+        val gates = mutableListOf<CompletableDeferred<Unit>>()
+
+        override suspend fun months(
+            months: List<YearMonth>,
+            zone: ZoneId,
+        ): Map<YearMonth, EventListResponse> {
+            val answer = real.months(months, zone)
+            if (hold) CompletableDeferred<Unit>().also { gates += it }.await()
+            return answer
+        }
+    }
+
+    @Test
+    fun anEventDeletedElsewhereLeavesOnceEvenWhenAnOlderReadAnswersLast() =
+        runTest {
+            val gated = GatedBackend(backend)
+            backend.events[dec] =
+                listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dinner"))
+            val store =
+                CalendarStore(gated, copy, backgroundScope, { BERLIN }, { today }, { clock }).also {
+                    it.follow(live, reachability)
+                    runCurrent()
+                }
+            store.open()
+            val drawn = mutableListOf<Boolean>()
+            backgroundScope.launch { store.state.collect { drawn += "2026-12-22 Dinner" in titles(store) } }
+            runCurrent()
+
+            gated.hold = true
+            store.refresh()
+            runCurrent()
+            backend.events[dec] = emptyList()
+            change(
+                LiveInvalidation.CalendarObjectChanged(
+                    "e1",
+                    "cal-1",
+                    "delete",
+                    "2026-12-22T09:00:00Z",
+                    "2026-12-22T10:00:00Z",
+                    false,
+                ),
+            )
+            runCurrent()
+            assertEquals("reads under way", 2, gated.gates.size)
+            gated.gates[1].complete(Unit)
+            runCurrent()
+            gated.gates[0].complete(Unit)
+            runCurrent()
+
+            val changes = drawn.zipWithNext().count { (a, b) -> a != b }
+            assertEquals("the event drawn, state by state: $drawn", 1, changes)
+            assertFalse(drawn.last())
         }
 
     @Test

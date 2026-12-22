@@ -111,7 +111,7 @@ class CalendarScrollTest {
             MailVerdictTheme(dynamicColor = false) {
                 harness.scope = rememberCoroutineScope()
                 val screen = harness.screen!!
-                val metrics = rememberCalendarRowMetrics()
+                val metrics = rememberCalendarRowMetrics(rememberCalendarFormat(screen.zone, screen.today))
                 val density = LocalDensity.current
                 harness.heightPx = { with(density) { metrics.heightOf(it).roundToPx() } }
                 val listState =

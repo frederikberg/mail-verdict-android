@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
@@ -60,14 +62,11 @@ fun CalendarRoute(
     val state by store.state.collectAsState()
     val reachability by connection.reachability.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
-    // The now line and the pills move with the clock, once a minute.
-    val now by produceState(Instant.now()) {
-        while (true) {
-            delay(60_000 - System.currentTimeMillis() % 60_000)
-            value = Instant.now()
-        }
-    }
+    val now = rememberNow()
     val today = now.atZone(zone).toLocalDate()
+    // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
+    // while the phone was locked.
+    LaunchedEffect(today) { store.arrive() }
     val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today) }
     CalendarScreen(
         calendarScreenState(state, model, now, zone, today, reachability),
@@ -85,6 +84,25 @@ fun CalendarRoute(
     )
 }
 
+/**
+ * The current minute: it moves with the clock once a minute, and is read again whenever the screen
+ * comes back to the foreground, so a phone unlocked the next morning shows the next morning at once.
+ */
+@Composable
+fun rememberNow(clock: () -> Instant = Instant::now): Instant {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val now by produceState(clock(), lifecycle) {
+        launch {
+            lifecycle.currentStateFlow.collect { if (it.isAtLeast(Lifecycle.State.RESUMED)) value = clock() }
+        }
+        while (true) {
+            delay(60_000 - clock().toEpochMilli() % 60_000)
+            value = clock()
+        }
+    }
+    return now
+}
+
 /** The screen's state from the store's: the error page only when nothing at all is known. */
 fun calendarScreenState(
     state: CalendarState,
@@ -96,10 +114,12 @@ fun calendarScreenState(
 ): CalendarScreenState {
     val month = YearMonth.from(state.selectedDay)
     val failed = state.status(month) as? MonthStatus.Failed
+    val loaded = state.status(month) as? MonthStatus.Loaded
+    val online = reachability == Reachability.Online
     val error =
         when {
             state.loadedMonths.isNotEmpty() || failed == null -> null
-            failed.status == null || reachability != Reachability.Online -> CalendarError.Offline
+            failed.status == null || !online -> CalendarError.Offline
             else -> CalendarError.Server(failed.message)
         }
     return CalendarScreenState(
@@ -110,11 +130,9 @@ fun calendarScreenState(
         now = now,
         zone = zone,
         reachability = reachability,
-        savedAtMs =
-            (state.status(month) as? MonthStatus.Loaded)?.savedAtMs?.takeIf {
-                reachability !=
-                    Reachability.Online
-            },
+        savedAtMs = loaded?.savedAtMs?.takeIf { !online },
+        // Offline, the capsule already says the copy is what shows.
+        notRefreshedSince = loaded?.takeIf { online && it.refreshFailed }?.savedAtMs,
         error = error,
         viewport = state.viewport,
     )

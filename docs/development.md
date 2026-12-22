@@ -345,8 +345,12 @@ reads every known month), and a reconnect or resync reads every known month agai
 in a queue with a uid of their own, so a send repeated after a lost answer creates one event; one the server
 refuses stays with its reason. What the List guarantees while it scrolls is measured in `CalendarScrollTest`:
 every row lays out at the height it was given before layout, a range landing above the reader leaves the row
-they read where it was, and the selected day follows only the reader's own scrolling. A fixture run reaches the
-calendar from a Calendar row on Mailboxes.
+they read where it was, and the selected day follows only the reader's own scrolling. Row heights come from the
+text size: the time column is as wide as the widest time the phone writes, and where that would take too much of
+the width the times move onto a line above the title. Day and month names are English, the screen's language;
+the clock style and the first day of the week follow the phone's region. A fixture run reaches the calendar from a
+Calendar row on Mailboxes; its events (`EventFixtures`) tell the same story as the iPhone app's fixtures, placed
+around the moment of launch, so a screen id shows the same events on both phones.
 
 ## Fixture mode
 
