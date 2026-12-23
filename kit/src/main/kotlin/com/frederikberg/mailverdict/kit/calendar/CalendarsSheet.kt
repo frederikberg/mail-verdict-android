@@ -30,7 +30,7 @@ data class CalendarsSheet(
     val notShown: List<Row>,
     /** "2 calendars not shown in this list"; null when there are none. */
     val notShownLine: String?,
-    /** "3 to-do lists hold no events"; null when there are none. */
+    /** "1 task list is not shown here: it holds tasks, not events."; null when there are none. */
     val todoLine: String?,
 ) {
     data class Row(
@@ -54,7 +54,7 @@ data class CalendarsSheet(
     )
 
     companion object {
-        /** Under the calendars: what a tap on one does, and where. */
+        /** Above the calendars: what a tap on one does, and where. */
         const val VISIBILITY_LINE = "A tap shows or hides a calendar on every device and on the web."
 
         /** [newEventsGoTo]: the calendar a new event on this phone starts in ([CalendarState.newEventDefaults]). */
@@ -121,8 +121,8 @@ data class CalendarsSheet(
                 },
                 when (todos) {
                     0 -> null
-                    1 -> "1 to-do list holds no events"
-                    else -> "$todos to-do lists hold no events"
+                    1 -> "1 task list is not shown here: it holds tasks, not events."
+                    else -> "$todos task lists are not shown here: they hold tasks, not events."
                 },
             )
         }
@@ -187,11 +187,14 @@ data class CalendarPageModel(
                 "It comes back from “calendars not shown” at the end of that list."
         private val defaultMinutes = listOf(0, 5, 10, 15, 30, 60, 120, 1440)
 
-        /** [general]: the person's default reminder in minutes, null for none; [calendars] name where invitations land. */
+        /**
+         * [general]: the person's default reminder in minutes, null for none; [calendars] name where invitations land;
+         * [links] null while they could not be read, so nothing is said about where invitations land.
+         */
         fun of(
             calendar: CalendarResponse,
             address: String?,
-            links: List<CalendarLinkRowOut>,
+            links: List<CalendarLinkRowOut>?,
             general: Int?,
             calendars: List<CalendarResponse>,
         ): CalendarPageModel {
@@ -206,7 +209,8 @@ data class CalendarPageModel(
                             minutesText(calendar.defaultReminderMinutes!!),
                             "Overrides the general setting ($generalText) for this calendar",
                         )
-                    else -> Triple(DefaultReminder.General, general?.let(::minutesText) ?: "None", null)
+                    // Following the general setting reads as such, so the same value of its own reads apart.
+                    else -> Triple(DefaultReminder.General, "General ($generalText)", null)
                 }
             val options =
                 mutableListOf<Pair<DefaultReminder, String>>(
@@ -217,11 +221,11 @@ data class CalendarPageModel(
                 options += reminder to minutesText(reminder.minutes)
             }
             options += DefaultReminder.None to "None"
-            val receives = address?.let { links.any { it.receivesInvitationsCalendarId == calendar.id } }
+            val receives = address?.let { links?.any { it.receivesInvitationsCalendarId == calendar.id } }
             // The calendar the address's invitations land in, named, when it is not this one.
             val landsIn =
                 links
-                    .firstOrNull { calendar.id in it.calendarIds }
+                    ?.firstOrNull { calendar.id in it.calendarIds }
                     ?.receivesInvitationsCalendarId
                     ?.let { id -> calendars.firstOrNull { it.id == id }?.displayName }
             return CalendarPageModel(
@@ -245,9 +249,10 @@ data class CalendarPageModel(
                 invitationLines =
                     address
                         ?.let {
-                            listOf(
+                            listOfNotNull(
                                 "Replies go out from $it.",
                                 when {
+                                    links == null -> null
                                     receives == true -> "New invitations land in this calendar."
                                     landsIn != null -> "New invitations to $it land in $landsIn."
                                     else -> "New invitations land in another calendar."
@@ -265,6 +270,18 @@ data class CalendarPageModel(
                 minutes == 0 -> "At the start"
                 minutes % 1440 == 0 -> if (minutes == 1440) "1 day" else "${minutes / 1440} days"
                 else -> CalendarRelativeText.duration(minutes)
+            }
+
+        /** [calendar] as it reads once [value] is its default reminder: what the page shows while the change is sent. */
+        fun applied(
+            calendar: CalendarResponse,
+            value: DefaultReminder,
+        ): CalendarResponse =
+            when (value) {
+                DefaultReminder.General -> calendar.copy(defaultReminderMinutes = null, remindersEnabled = null)
+                DefaultReminder.None -> calendar.copy(remindersEnabled = false)
+                is DefaultReminder.Minutes ->
+                    calendar.copy(defaultReminderMinutes = value.minutes, remindersEnabled = null)
             }
 
         /** The change that sets the default reminder: the general setting clears both of the calendar's own values, None switches its default off. */
@@ -340,14 +357,19 @@ class CalendarManageStore(
     /** The circle: shown or hidden, on every device. */
     suspend fun toggleShown(id: String): String? {
         val current = calendar.state.value.calendar(id) ?: return null
-        return update(id, CalendarUpdateRequest(isVisible = !current.isVisible))
+        val shown = !current.isVisible
+        return update(id, CalendarUpdateRequest(isVisible = shown), { it.copy(isVisible = shown) }) {
+            "${it.displayName} is still ${if (shown) "hidden" else "shown"}."
+        }
     }
 
     /** "Show in Calendars": in the list, or taken out of it. */
     suspend fun setEnabled(
         id: String,
         enabled: Boolean,
-    ) = update(id, CalendarUpdateRequest(isEnabled = enabled))
+    ) = update(id, CalendarUpdateRequest(isEnabled = enabled), { it.copy(isEnabled = enabled) }) {
+        "${it.displayName} is still ${if (enabled) "out of" else "in"} the list."
+    }
 
     /** Renames the calendar on its server. An empty name, or the name it has, changes nothing. */
     suspend fun rename(
@@ -363,25 +385,42 @@ class CalendarManageStore(
         ) {
             return null
         }
-        return update(id, CalendarUpdateRequest(displayName = trimmed))
+        val request = CalendarUpdateRequest(displayName = trimmed)
+        return update(id, request, { it.copy(displayName = trimmed) }, "Not renamed.") {
+            "It is still called “${it.displayName}”."
+        }
     }
 
     /** One of the palette's colours over the server's own; null goes back to the server's. */
     suspend fun setColor(
         id: String,
         color: String?,
-    ) = update(id, CalendarUpdateRequest(colorOverride = CalendarUpdateRequest.color(color)))
+    ) = update(
+        id,
+        CalendarUpdateRequest(colorOverride = CalendarUpdateRequest.color(color)),
+        { it.copy(colorOverride = color) },
+    ) {
+        "${it.displayName} keeps its colour."
+    }
 
     suspend fun setDefaultReminder(
         id: String,
         value: CalendarPageModel.DefaultReminder,
-    ) = update(id, CalendarPageModel.request(value))
+    ) = update(id, CalendarPageModel.request(value), { CalendarPageModel.applied(it, value) }) {
+        "${it.displayName} keeps its default reminder."
+    }
 
     /** "Reminders from this calendar", for the person on every device. */
     suspend fun setNotifies(
         id: String,
         on: Boolean,
-    ) = update(id, CalendarUpdateRequest(notifyReminders = CalendarUpdateRequest.notify(on)))
+    ) = update(
+        id,
+        CalendarUpdateRequest(notifyReminders = CalendarUpdateRequest.notify(on)),
+        { it.copy(notifyReminders = on) },
+    ) {
+        "Reminders from ${it.displayName} stay ${if (on) "off" else "on"}."
+    }
 
     /** The servers a new calendar can be made on: those holding the person's writable calendars, by id with their names. */
     fun serversForNew(): List<Pair<String, String>> =
@@ -410,25 +449,30 @@ class CalendarManageStore(
             }
     }
 
+    /**
+     * One change: shown at once ([applied] to the calendar as it is), then sent; a refusal puts the calendar back as
+     * it was and answers why, with what stays ([stays], of the calendar as it was).
+     */
     private suspend fun update(
         id: String,
         request: CalendarUpdateRequest,
+        applied: (CalendarResponse) -> CalendarResponse,
+        refused: String = "Not changed.",
+        stays: (CalendarResponse) -> String,
     ): String? {
+        val before = calendar.state.value.calendar(id) ?: return null
         _saving.update { it + id }
+        calendar.takeCalendar(applied(before))
         return try {
             calendar.takeCalendar(backend.update(id, request))
             null
         } catch (e: ApiError) {
-            refusal(e)
+            calendar.takeCalendar(before)
+            "$refused ${InvitationsStore.reason(e)} ${stays(before)}"
         } finally {
             _saving.update { it - id }
         }
     }
 
-    private fun refusal(e: ApiError): String =
-        when {
-            e is ApiError.Transport -> "Not changed. The server cannot be reached."
-            e is ApiError.Http -> "Not changed. The server could not do it (${e.statusCode})."
-            else -> "Not changed. ${e.userMessage.trim().let { if (it.endsWith(".")) it else "$it." }}"
-        }
+    private fun refusal(e: ApiError): String = "Not made. ${InvitationsStore.reason(e)}"
 }

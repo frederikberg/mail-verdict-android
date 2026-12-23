@@ -10,7 +10,7 @@
     <string name="shell_setup_row">Calendar and contacts</string>
     <string name="shell_setup_row_action">Set up</string>
     <string name="shell_settings_row_setup">Connect a calendar and contacts server</string>
-    <string name="shell_settings_row_servers">Your calendar servers and how they are</string>
+    <string name="shell_settings_row_servers">Calendar settings: new events, notifications, calendars and servers</string>
 
     <string name="areas_setup_title">Calendar and contacts</string>
     <string name="areas_setup_text">MailVerdict shows the calendars and address books of your own server, for example Nextcloud. Connect it once; both then appear here, with their own tabs, and on the web.</string>

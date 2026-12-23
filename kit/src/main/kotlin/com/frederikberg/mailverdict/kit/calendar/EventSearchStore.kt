@@ -180,7 +180,7 @@ class EventSearchStore(
             if (mine != generation) return
             _state.update {
                 it.copy(
-                    hits = ordered(answer.hits),
+                    hits = ordered(answer.hits + birthdays(text)),
                     truncated = answer.truncated,
                     nextCursor = answer.nextCursor,
                     source = Source.Server,
@@ -198,11 +198,13 @@ class EventSearchStore(
                     e is ApiError.Transport ->
                         it.copy(
                             hits =
-                                EventSearchStore.search(
-                                    text,
-                                    calendarState.events.values.flatten(),
-                                    calendarState.calendars.orEmpty(),
-                                    now(),
+                                ordered(
+                                    EventSearchStore.search(
+                                        text,
+                                        calendarState.events.values.flatten(),
+                                        calendarState.calendars.orEmpty(),
+                                        now(),
+                                    ) + birthdays(text),
                                 ),
                             source =
                                 Source.Phone(newestSave(calendarState)),
@@ -221,6 +223,19 @@ class EventSearchStore(
                 }.copy(searchedQuery = text, searching = false)
             }
         }
+    }
+
+    /** The phone's own Birthdays matching [text]: no server holds them, so both searches add them. */
+    private fun birthdays(text: String): List<EventSearchHitOut> {
+        val state = calendar.state.value
+        val today = now().atZone(zone()).toLocalDate()
+        return BirthdayCalendar.searchHits(state.birthdays, text, today, state.showsBirthdays)
+    }
+
+    /** Forgets the last searches on this phone. */
+    fun clearRecent() {
+        recents.save(emptyList())
+        _state.update { it.copy(recent = emptyList()) }
     }
 
     /** When the newest of the months the phone holds was saved. */
@@ -262,8 +277,16 @@ class EventSearchStore(
         const val PAGE_SIZE = 30
         const val RECENT_COUNT = 5
 
-        /** Upcoming before past, each in the server's order (nearest first, then newest first). */
-        fun ordered(hits: List<EventSearchHitOut>) = hits.filter { it.upcoming } + hits.filterNot { it.upcoming }
+        /**
+         * Upcoming nearest first, then past in the server's order (newest first); one hit per event, so a list
+         * never holds two rows of one key. The server's upcoming hits are nearest first already; the sort places
+         * the phone's own Birthdays among them.
+         */
+        fun ordered(hits: List<EventSearchHitOut>): List<EventSearchHitOut> {
+            val one = hits.distinctBy { it.objectId.lowercase() }
+            return one.filter { it.upcoming }.sortedBy { MailFormat.parseInstant(it.dtstart) } +
+                one.filterNot { it.upcoming }
+        }
 
         /**
          * One hit per event holding [text] in an offered calendar: a series by its next occurrence not over, else its

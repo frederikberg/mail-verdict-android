@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
@@ -109,6 +110,7 @@ object CalendarTags {
     const val ERROR_RETRY = "calendar-error-retry"
     const val MORE = "calendar-more"
     const val REFRESH = "calendar-refresh"
+    const val SEARCH = "calendar-search"
     const val NOT_REFRESHED = "calendar-not-refreshed"
     const val RETRY_REFRESH = "calendar-retry-refresh"
     const val CREATE = "calendar-create"
@@ -323,8 +325,19 @@ fun CalendarScreen(
                         }
                     },
                     actions = {
+                        // Search where an Android person looks for it; a day opened from Week or Month has its way
+                        // back in the bar, and Search waits in the menu there.
+                        val searchInBar = drillFrom == null
+                        callbacks.menu.onSearch?.takeIf { searchInBar }?.let { search ->
+                            IconButton(onClick = search, modifier = Modifier.testTag(CalendarTags.SEARCH)) {
+                                Icon(
+                                    Icons.Default.Search,
+                                    contentDescription = stringResource(R.string.calendar_menu_search),
+                                )
+                            }
+                        }
                         views?.let { CalendarViewMenu(view, it.onChoose) }
-                        MoreMenu(callbacks.menu, callbacks.onRefresh)
+                        MoreMenu(callbacks.menu, !searchInBar, state.invitations, callbacks.onRefresh)
                     },
                 )
             }
@@ -489,6 +502,8 @@ private fun RevealRow(
 @Composable
 private fun MoreMenu(
     menu: CalendarMenuActions,
+    searchInMenu: Boolean,
+    invitations: Int?,
     onRefresh: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
@@ -497,10 +512,10 @@ private fun MoreMenu(
             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.calendar_more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            // In the design's order; an entry whose screen is not there is left out.
-            for ((label, icon, action) in menu.entries()) {
+            // By how often each is used; an entry whose screen is not there is left out.
+            for ((label, icon, action, count) in menu.entries(searchInMenu, invitations)) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(label)) },
+                    text = { Text(stringResource(label) + (count?.let { " · $it" } ?: "")) },
                     leadingIcon = { Icon(icon, contentDescription = null) },
                     onClick = {
                         open = false

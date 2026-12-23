@@ -420,10 +420,13 @@ List, the tab's badge and the list agree. "Not now" and its Undo go through `POS
 move the row at once; a read that left before a write is never applied over it; an answer given from a row uses the
 event page's own answering and takes the row away until the next read. Search (`EventSearchStore`) asks
 `GET /calendar/events/search` after a pause in the typing, drops answers for older text, and offline searches the months
-the phone holds, saying so; the sections count only a list holding every hit. Calendar settings write the new-event
-defaults one key at a time (`PUT /settings/calendar`) and hold this phone's notification switches; the calendars list and
-a calendar's page write one `PATCH /calendars/{id}` key each. Birthdays are drawn by the phone from the contacts it holds
-(`BirthdayCalendar`), shown or hidden on this phone, as are declined events (`phone.json` beside the calendar's copy).
+the phone holds, saying so; both add the phone's own Birthdays, which no server holds; the sections count only a list
+holding every hit. Calendar settings write the new-event defaults one key at a time (`PUT /settings/calendar`) and hold
+this phone's notification switches; where new events go is the one answer the quick sheet uses
+(`CalendarState.newEventDefaults`), and picking the calendar the setting names forgets the phone's own last pick. The
+calendars list and a calendar's page write one `PATCH /calendars/{id}` key each, shown at once and put back with a
+sentence when refused. Birthdays are drawn by the phone from the contacts it holds (`BirthdayCalendar`), shown or hidden
+on this phone, as are declined events (`phone.json` beside the calendar's copy).
 
 Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
 `EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in

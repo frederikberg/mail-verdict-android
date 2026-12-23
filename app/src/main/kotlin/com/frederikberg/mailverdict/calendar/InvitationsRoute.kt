@@ -88,6 +88,7 @@ fun InvitationsRoute(
             unsupported = state.unsupported,
             offline = state.isOffline,
             busy = state.working + listOfNotNull(answering?.item?.item),
+            pressed = answering?.let { it.item.item to it.reply.label },
             target = state.targetRow?.item,
             calendars = calendarState.calendars.orEmpty(),
         )
@@ -95,9 +96,7 @@ fun InvitationsRoute(
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.invitations_undo)
     // What a write did, said once by this screen: Undo while it can be taken back; a refusal stays until closed.
-    LaunchedEffect(state.message) {
-        val change = state.message ?: return@LaunchedEffect
-        store.took(change)
+    SayOnce(state.message, store::took) { change ->
         when {
             change.failed -> snackbar.showRefusal(change.text)
             change.undo != null -> {
@@ -118,7 +117,7 @@ fun InvitationsRoute(
                         store.launch { confirm(row.item) }
                     is InvitationRow.Button.OpenMail -> scope.launch { open(onOpenMessage, button.messageId, snackbar) }
                     InvitationRow.Button.NotNow -> store.launch { setAside(row.item) }
-                    InvitationRow.Button.BackToList -> store.launch { setAside(row.item, false) }
+                    InvitationRow.Button.BringBack -> store.launch { setAside(row.item, false) }
                     // Asked in the screen's own calendar picker first.
                     InvitationRow.Button.AddToCalendar -> Unit
                 }

@@ -353,6 +353,16 @@ class InvitationsStoreTest {
             )
         }
 
+    /** A row answered elsewhere before the list showed it is no target any more: a later opening does not jump to it. */
+    @Test
+    fun aTargetNoReadHoldsIsDropped() =
+        runBlocking {
+            val store = made(HeldInvitationsServer(mixed))
+            store.reveal(InvitationsStore.Target.Item("event:gone"))
+            store.load()
+            assertNull(store.state.value.target)
+        }
+
     /** The line and the badge follow the list after every read, also when another source moved the calendar's number. */
     @Test
     fun everyReadOfTheListTellsTheCalendarItsCount() =

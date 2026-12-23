@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.calendar
 
 import android.content.Intent
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -88,17 +89,44 @@ class CalendarListsFlowTest {
             waitForText("3 invitations wait for you")
         }
 
-    /** The menu holds Calendars, Invitations, Search and Calendar settings; each opens its screen and Back returns. */
+    /** "Not now" says what it did with Undo, the sentence stays until closed, and Undo brings the row back. */
     @Test
-    fun theMenuOpensEachScreenAndBackReturnsToTheList() =
+    fun notNowSaysWhatItDidAndItsUndoStaysUntilPressed() =
+        inCalendar {
+            waitFor(CalendarTags.INVITATIONS)
+            compose.onNodeWithTag(CalendarTags.INVITATIONS).performClick()
+            waitForText("Quarterly planning Q1")
+            val housewarming = "event:${EventFixtures.HOUSEWARMING}"
+            compose.onNodeWithTag(InvitationsTags.aside(housewarming)).performScrollTo().performClick()
+            waitForText("set aside ·")
+            // A moment later the sentence and its Undo are still there: nothing takes them down but the person.
+            compose.mainClock.advanceTimeBy(10_000)
+            compose.waitForIdle()
+            compose.onNode(hasText("set aside ·", substring = true)).assertIsDisplayed()
+            compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
+            waitFor(InvitationsTags.row(housewarming))
+        }
+
+    /**
+     * Search is the magnifier in the bar; the menu holds Calendars, Invitations with what waits there, and Calendar
+     * settings. Each opens its screen and Back returns.
+     */
+    @Test
+    fun theBarAndTheMenuOpenEachScreenAndBackReturnsToTheList() =
         inCalendar { scenario ->
+            compose.onNodeWithTag(CalendarTags.SEARCH).performClick()
+            waitFor(EventSearchTags.SCREEN)
+            back(scenario)
+            waitFor(CalendarTags.LIST)
+            waitForText("4 invitations wait for you")
             for ((label, screen) in listOf(
                 R.string.calendar_menu_calendars to CalendarsTags.SCREEN,
                 R.string.calendar_menu_invitations to InvitationsTags.SCREEN,
-                R.string.calendar_menu_search to EventSearchTags.SCREEN,
                 R.string.calendar_menu_settings to CalendarSettingsTags.SCREEN,
             )) {
                 compose.onNodeWithTag(CalendarTags.MORE).performClick()
+                compose.onAllNodes(hasTestTag(CalendarTags.menu(R.string.calendar_menu_search))).assertCountEquals(0)
+                compose.onNodeWithText("Invitations · 4").assertIsDisplayed()
                 compose.onNodeWithTag(CalendarTags.menu(label)).performClick()
                 waitFor(screen)
                 back(scenario)
@@ -110,8 +138,7 @@ class CalendarListsFlowTest {
     @Test
     fun aSearchHitOpensItsPageAndBackReturnsToTheResults() =
         inCalendar { scenario ->
-            compose.onNodeWithTag(CalendarTags.MORE).performClick()
-            compose.onNodeWithTag(CalendarTags.menu(R.string.calendar_menu_search)).performClick()
+            compose.onNodeWithTag(CalendarTags.SEARCH).performClick()
             waitFor(EventSearchTags.FIELD)
             compose.onNodeWithTag(EventSearchTags.FIELD).performTextInput("dentist")
             waitFor(EventSearchTags.row(EventFixtures.DENTIST))

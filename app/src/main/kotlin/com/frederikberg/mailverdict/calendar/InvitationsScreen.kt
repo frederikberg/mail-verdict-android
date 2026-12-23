@@ -34,13 +34,14 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
@@ -79,6 +80,7 @@ import com.frederikberg.mailverdict.kit.calendar.InvitationLine
 import com.frederikberg.mailverdict.kit.calendar.InvitationRow
 import com.frederikberg.mailverdict.kit.calendar.InvitationSections
 import com.frederikberg.mailverdict.kit.calendar.InvitationsList
+import kotlinx.coroutines.delay
 
 object InvitationsTags {
     const val SCREEN = "invitations-screen"
@@ -91,6 +93,8 @@ object InvitationsTags {
     const val EMPTY = "invitations-empty"
     const val SET_ASIDE_FOLD = "invitations-fold-set-aside"
     const val SPAM_FOLD = "invitations-fold-spam"
+    const val READING = "invitations-reading"
+    const val PREPARING = "invitations-preparing"
 
     fun row(key: String) = "invitations-row:$key"
 
@@ -116,6 +120,11 @@ data class InvitationsScreenState(
     val offline: Boolean = false,
     /** Rows with a write or an answer under way. */
     val busy: Set<String> = emptySet(),
+    /**
+     * The answer button pressed (row key and its words) while its event is read and its confirmation prepared: it
+     * shows progress, and no other row's answer can start meanwhile.
+     */
+    val pressed: Pair<String, String>? = null,
     /** The row the list was opened for, to bring into view once it is listed. */
     val target: String? = null,
     val calendars: List<CalendarResponse> = emptyList(),
@@ -161,7 +170,8 @@ fun InvitationsScreen(
 ) {
     var showsSetAside by rememberSaveable { mutableStateOf(false) }
     var showsSpam by rememberSaveable { mutableStateOf(false) }
-    var filing by remember { mutableStateOf<InvitationRow?>(null) }
+    // The row "Add to calendar…" asks about, by key, so the question outlives a rotation.
+    var filingKey by rememberSaveable { mutableStateOf<String?>(null) }
     val sections = state.sections
     Scaffold(
         modifier = Modifier.testTag(InvitationsTags.SCREEN),
@@ -179,7 +189,7 @@ fun InvitationsScreen(
         },
     ) { padding ->
         when (val phase = state.phase) {
-            InvitationsScreenState.Phase.Loading -> Box(Modifier.fillMaxSize().padding(padding))
+            InvitationsScreenState.Phase.Loading -> Reading(Modifier.padding(padding))
             is InvitationsScreenState.Phase.Unavailable ->
                 Unavailable(phase, callbacks.onRetry, Modifier.padding(padding))
             InvitationsScreenState.Phase.Shown -> {
@@ -231,9 +241,10 @@ fun InvitationsScreen(
                                     item,
                                     offline = state.offline,
                                     busy = item.row.key in state.busy,
+                                    pressed = state.pressed,
                                     onButton = { button ->
                                         if (button == InvitationRow.Button.AddToCalendar) {
-                                            filing = item.row
+                                            filingKey = item.row.key
                                         } else {
                                             callbacks.onButton(item.row, button)
                                         }
@@ -246,15 +257,15 @@ fun InvitationsScreen(
             }
         }
     }
-    filing?.let { row ->
+    filingKey?.let { key -> sections.all.firstOrNull { it.key == key } }?.let { row ->
         CalendarPickerDialog(
             title = stringResource(R.string.invitations_add_to_which),
             calendars = state.calendars.filter { !it.readOnly && it.isEnabled && it.holdsEvents },
             onPick = {
-                filing = null
+                filingKey = null
                 callbacks.onAddTo(row, it)
             },
-            onDismiss = { filing = null },
+            onDismiss = { filingKey = null },
         )
     }
 }
@@ -506,6 +517,7 @@ private fun InvitationCard(
     item: ListItem.Card,
     offline: Boolean,
     busy: Boolean,
+    pressed: Pair<String, String>?,
     onButton: (InvitationRow.Button) -> Unit,
     onOpen: () -> Unit,
 ) {
@@ -526,7 +538,13 @@ private fun InvitationCard(
         modifier = Modifier.fillMaxWidth().testTag(InvitationsTags.row(row.key)),
     ) {
         Column {
-            if (!item.first || item.underFold) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            // Between two cards of a group a light rule inset from the card's edges, as the cards' content is.
+            if (!item.first || item.underFold) {
+                HorizontalDivider(
+                    Modifier.padding(horizontal = 16.dp),
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                )
+            }
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 // The title's first line and Not now share a baseline, the dot sitting on it, however the title wraps.
                 Row {
@@ -596,7 +614,7 @@ private fun InvitationCard(
                     Text(it, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
                 }
                 Spacer(Modifier.size(6.dp))
-                CardButtons(row, offline, busy, colors, onButton)
+                CardButtons(row, offline, busy, pressed, colors, onButton)
             }
         }
     }
@@ -662,6 +680,7 @@ private fun CardButtons(
     row: InvitationRow,
     offline: Boolean,
     busy: Boolean,
+    pressed: Pair<String, String>?,
     colors: CalendarColors,
     onButton: (InvitationRow.Button) -> Unit,
 ) {
@@ -670,7 +689,19 @@ private fun CardButtons(
         val sideBySide = labels.isNotEmpty() && fitsSideBySide(labels, labels.size, maxWidth, BUTTON_CHROME, BUTTON_GAP)
         val content: @Composable (Modifier) -> Unit = { modifier ->
             row.buttons.forEachIndexed { index, button ->
-                CardButton(row.key, button, index == 0, offline, busy, colors, modifier) { onButton(button) }
+                // The pressed answer keeps its colour beside its progress; every other answer waits for it.
+                val working = pressed == (row.key to button.title)
+                val answering = pressed != null && button is InvitationRow.Button.Answer
+                CardButton(
+                    row.key,
+                    button,
+                    index == 0,
+                    offline,
+                    !working && (busy || answering),
+                    working,
+                    colors,
+                    modifier,
+                ) { onButton(button) }
             }
         }
         if (sideBySide) {
@@ -688,13 +719,25 @@ private fun CardButton(
     first: Boolean,
     offline: Boolean,
     busy: Boolean,
+    /** This button was pressed and its answer is being prepared. */
+    working: Boolean,
     colors: CalendarColors,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val enabled = !busy && !(offline && button.needsConnection)
     val tagged = modifier.testTag(InvitationsTags.button(key, button.title))
-    val label: @Composable () -> Unit = { Text(button.title, maxLines = 1, softWrap = false) }
+    val label: @Composable () -> Unit = {
+        if (working) {
+            CircularProgressIndicator(
+                Modifier.size(14.dp).testTag(InvitationsTags.PREPARING),
+                strokeWidth = 2.dp,
+                color = LocalContentColor.current,
+            )
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(button.title, maxLines = 1, softWrap = false)
+    }
     val padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
     when {
         button is InvitationRow.Button.Answer -> {
@@ -709,13 +752,24 @@ private fun CardButton(
             ) { label() }
         }
         first -> Button(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = tagged) { label() }
+        // A second choice is outlined: a grey fill reads as a button that does not act.
         else ->
-            FilledTonalButton(
-                onClick = onClick,
-                enabled = enabled,
-                contentPadding = padding,
-                modifier = tagged,
-            ) { label() }
+            OutlinedButton(onClick = onClick, enabled = enabled, contentPadding = padding, modifier = tagged) {
+                label()
+            }
+    }
+}
+
+/** The list's first read with nothing on the phone: a sign it is under way, once it takes longer than a glance. */
+@Composable
+private fun Reading(modifier: Modifier) {
+    var shows by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(READING_SIGN_DELAY_MS)
+        shows = true
+    }
+    Box(modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        if (shows) CircularProgressIndicator(Modifier.padding(top = 48.dp).testTag(InvitationsTags.READING))
     }
 }
 
@@ -797,3 +851,6 @@ fun CalendarPickerDialog(
 /** A button's room beside its words: its padding at both ends and its outline. */
 private val BUTTON_CHROME = 8.dp * 2 + 2.dp
 private val BUTTON_GAP = 8.dp
+
+/** A read answered sooner shows no sign at all, so a fast server does not flash one. */
+private const val READING_SIGN_DELAY_MS = 300L

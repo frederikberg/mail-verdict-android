@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.first
  */
 class InvitationAnswering(
     val item: InvitationItemOut,
+    /** The answer pressed on the row; the confirmation starts from it. */
+    val reply: Reply,
     val page: EventPageStore,
     val ownSide: EventOwnSideStore,
 ) {
@@ -18,7 +20,7 @@ class InvitationAnswering(
      * Reads the event and its calendar's address, then opens the reply confirmation (or answers at once when nobody
      * organizes the event). Returns why nothing could be answered, if so.
      */
-    suspend fun start(reply: Reply): String? {
+    suspend fun start(): String? {
         page.refresh()
         if (page.phase.first() == EventPageStore.Phase.Deleted) {
             return "“${EventPage.title(item.summary)}” is no longer in your calendars."
