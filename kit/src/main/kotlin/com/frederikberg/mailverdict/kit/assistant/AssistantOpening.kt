@@ -18,6 +18,7 @@ val ChatStarter.openingText: String?
                 ChatStarterIntent.Summarise -> "Summarise this mail."
                 ChatStarterIntent.DraftReply -> "Draft a reply to this mail."
                 ChatStarterIntent.AddToCalendar -> "Add this to my calendar."
+                ChatStarterIntent.AddToContacts -> "Add the sender to my contacts."
                 else -> null
             }
         }

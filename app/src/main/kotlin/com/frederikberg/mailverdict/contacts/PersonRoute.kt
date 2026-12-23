@@ -42,12 +42,16 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
-import com.frederikberg.mailverdict.contract.ContactUpdateRequest
+import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.api.getContact
 import com.frederikberg.mailverdict.kit.api.resolveContact
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
+import com.frederikberg.mailverdict.kit.contacts.ContactAddition
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.kit.contacts.ContactSelection
+import com.frederikberg.mailverdict.kit.contacts.PersonEventRow
+import com.frederikberg.mailverdict.kit.contacts.PersonEvents
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.kit.contacts.PersonMailLookup
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -57,6 +61,7 @@ import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * A person's page wired to the address book on the phone: a contact opens from the copy at once and
@@ -79,8 +84,15 @@ fun PersonRoute(
     onCopyToMyBook: (contactId: String) -> Unit,
     onCopyToAnotherBook: (contactId: String) -> Unit,
     onDeleted: () -> Unit,
-    /** A mail address "Add to a contact..." just added to this contact: the page says so, with Undo. */
-    added: String? = null,
+    /** What "Add to a contact..." just added to this contact: the page says so, with Undo. */
+    added: ContactAddition? = null,
+    /** One of the person's latest mails, in the reader paging through the search it was found under. */
+    onOpenMail: ((SearchResult, address: String) -> Unit)? = null,
+    /** The mail search from or to the person's address. */
+    onAllMail: ((address: String) -> Unit)? = null,
+    onOpenEvent: ((PersonEventRow) -> Unit)? = null,
+    /** False over the composer: a second message is not started from under the first. */
+    canMail: Boolean = true,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -141,7 +153,27 @@ fun PersonRoute(
             }
     }
 
+    // The next events with the person, only where events can be opened.
     val context = LocalContext.current
+    val clock24 =
+        android.text.format.DateFormat
+            .is24HourFormat(context)
+    val events by produceState<PersonEvents?>(null, addresses, onOpenEvent != null) {
+        if (onOpenEvent == null || addresses.isEmpty()) return@produceState
+        value =
+            try {
+                PersonEvents.load(
+                    connection.api,
+                    addresses,
+                    graph.calendarClock(),
+                    CalendarClock(ZoneId.systemDefault(), clock24),
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: ApiError) {
+                PersonEvents.Failed
+            }
+    }
     val resources = LocalResources.current
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -159,7 +191,7 @@ fun PersonRoute(
         addedSaid = true
         val answer =
             snackbar.showSnackbar(
-                addedText.format(added, ContactNames.shown(addedTo)),
+                addedText.format(added.value, ContactNames.shown(addedTo)),
                 undo,
                 duration = SnackbarDuration.Long,
             )
@@ -168,10 +200,7 @@ fun PersonRoute(
             val now =
                 store.state.value.book
                     .contact(addedTo.id) ?: return@LaunchedEffect
-            val at = now.emails.indexOfLast { it.email.equals(added, ignoreCase = true) }
-            if (at >= 0) {
-                store.update(now.id, ContactUpdateRequest(emails = now.emails.filterIndexed { i, _ -> i != at }))
-            }
+            added.undo(now)?.let { store.update(now.id, it) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
@@ -187,12 +216,20 @@ fun PersonRoute(
             person = person,
             deleted = deleted,
             mail = mail,
+            events = events,
             today = LocalDate.now(),
             snackbar = snackbar,
             callbacks =
                 PersonCallbacks(
                     onBack = onBack,
                     onMail = onMail,
+                    canMail = canMail,
+                    onOpenMail =
+                        onOpenMail?.let { open ->
+                            { message -> mail?.foundUnder?.get(message.id)?.let { open(message, it) } }
+                        },
+                    onAllMail = onAllMail?.let { all -> addresses.firstOrNull()?.let { first -> { all(first) } } },
+                    onOpenEvent = onOpenEvent,
                     onCall = { hand(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it, null))) },
                     onMessage = { hand(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", it, null))) },
                     onDirections = {

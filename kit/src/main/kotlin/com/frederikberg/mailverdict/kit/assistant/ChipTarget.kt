@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.assistant
 
 import com.frederikberg.mailverdict.contract.Chip
 import com.frederikberg.mailverdict.contract.ChipKind
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 
 /**
  * Where tapping a chip leads. A missing thing, a kind this app does not know and a kind with nothing to
@@ -45,6 +46,11 @@ sealed interface ChipTarget {
     /** A web address, shown before it is opened. */
     data class Link(
         val url: String,
+    ) : ChipTarget
+
+    /** A page of the calendar and contacts areas, where those are part of the app ([com.frederikberg.mailverdict.kit.contacts.Connections.page]). */
+    data class Page(
+        val page: ConnectionPage,
     ) : ChipTarget
 
     data object None : ChipTarget

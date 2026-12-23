@@ -265,8 +265,9 @@ class ContactEditorScreenTest {
         show(view(ContactForm(notes = "Met at the fair"), isNew = true))
         compose.onNodeWithTag(ContactEditorTags.NOTES).performScrollTo()
         compose
-            .onNodeWithText("A contact needs a name, a company or a mail address before it can be saved.")
-            .assertIsDisplayed()
+            .onNodeWithText(
+                "A contact needs a name, a company, a mail address or a phone number before it can be saved.",
+            ).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-save-off-scrolled.png")
     }
 
@@ -278,30 +279,31 @@ class ContactEditorScreenTest {
     }
 
     @Test
-    fun saveStaysOffWithItsReasonUntilTheContactHasANameACompanyOrAnAddress() {
-        val form =
-            show(
-                view(
-                    ContactForm(
-                        phones =
-                            listOf(
-                                com.frederikberg.mailverdict.kit.contacts
-                                    .LabelledValue("0171 555", "cell"),
-                            ),
-                    ),
-                    isNew = true,
-                ),
-            )
-
+    fun saveStaysOffWithItsReasonUntilTheFormHoldsSomethingAContactIsKnownBy() {
+        show(view(ContactForm(notes = "Met at the fair"), isNew = true))
         compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsNotEnabled()
-        // A number alone: the words say what to add, so the number has somewhere to go.
-        compose.onNodeWithText("Add a name to save this number.").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-save-off.png")
+    }
 
-        compose.onNodeWithTag(ContactEditorTags.GIVEN).performTextInput("Mira")
+    /** Someone who called from an unknown number is saved by the number alone. */
+    @Test
+    fun aNumberAloneCanBeSaved() {
+        show(
+            view(
+                ContactForm(
+                    phones =
+                        listOf(
+                            com.frederikberg.mailverdict.kit.contacts
+                                .LabelledValue("0171 555", "cell"),
+                        ),
+                ),
+                isNew = true,
+            ),
+        )
+        compose.onNodeWithTag(ContactEditorTags.SAVE_REASON).assertDoesNotExist()
         compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled().performClick()
-        assertEquals("Mira", form().given)
         assertEquals(listOf("save"), events)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-number-only.png")
     }
 
     @Test
@@ -317,5 +319,29 @@ class ContactEditorScreenTest {
         compose.onNodeWithTag(ContactEditorTags.CLOSE).performClick()
         compose.onNodeWithTag(ContactEditorTags.DISCARD).performClick()
         assertEquals(listOf("close"), events)
+    }
+
+    /**
+     * A label or group typed in place is part of the form from its first letter: closing asks before it is
+     * thrown away, and Save takes it without Done being pressed first.
+     */
+    @Test
+    fun aLabelOrGroupTypedInPlaceIsKeptWithoutDone() {
+        val form = show(view())
+        compose.onNodeWithTag(ContactEditorTags.label("phone", 0)).performClick()
+        compose.onNodeWithTag(ContactEditorTags.choice("custom")).performClick()
+        compose.onNodeWithTag(ContactEditorTags.label("phone", 0) + "-custom").performTextInput("Boat")
+        assertEquals("Boat", form().phones.first().type)
+
+        compose.onNodeWithTag(ContactEditorTags.NEW_GROUP).performScrollTo().performClick()
+        compose.onNodeWithTag(ContactEditorTags.NEW_GROUP_NAME).performTextInput("Sailing")
+        assertTrue("Sailing" in form().groups)
+        compose.onNodeWithTag(ContactEditorTags.group("Sailing")).assertDoesNotExist()
+
+        compose.onNodeWithTag(ContactEditorTags.CLOSE).performClick()
+        compose.onNodeWithText("Discard changes?").assertIsDisplayed()
+        compose.onNodeWithTag(ContactEditorTags.KEEP_EDITING).performClick()
+        compose.onNodeWithTag(ContactEditorTags.SAVE).performClick()
+        assertEquals(listOf("save"), events)
     }
 }

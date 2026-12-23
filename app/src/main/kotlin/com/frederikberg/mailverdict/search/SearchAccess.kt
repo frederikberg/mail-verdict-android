@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.search
 
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.kit.contacts.PersonMailLookup
 import com.frederikberg.mailverdict.kit.search.ApiSearchBackend
 import com.frederikberg.mailverdict.kit.search.SearchContext
 import com.frederikberg.mailverdict.kit.search.SearchStore
@@ -29,4 +30,28 @@ fun AppGraph.searchStore(
             persistence = preferences,
             initial = saved.copy(accountId = accountId, folderIds = folderId?.let { listOf(it) }),
         ).also { it.follow(connection.liveEventHub.events) }
+    }
+
+private data class AddressSearchKey(
+    val address: String,
+)
+
+/**
+ * The mail with one person: from or to [address], as text, run at once. Kept for the sign-in like every
+ * search, so the reader opened from it pages through the same rows; it never replaces the search the person
+ * last made themselves.
+ */
+fun AppGraph.addressSearchStore(
+    connection: Connection,
+    address: String,
+): SearchStore =
+    connectionStores.get(connection, AddressSearchKey(address.lowercase())) { scope ->
+        SearchStore(
+            backend = ApiSearchBackend(connection.api),
+            scope = scope,
+            initial = PersonMailLookup.search(address),
+        ).also {
+            it.follow(connection.liveEventHub.events)
+            it.runSearch()
+        }
     }

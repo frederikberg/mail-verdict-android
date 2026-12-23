@@ -10,7 +10,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.frederikberg.mailverdict.contacts.connections
 import com.frederikberg.mailverdict.kit.session.SessionState
+import com.frederikberg.mailverdict.launch.AreaShortcuts
 import com.frederikberg.mailverdict.launch.ExternalLaunch
 import com.frederikberg.mailverdict.nav.AppNavigation
 import com.frederikberg.mailverdict.signin.SignInRoute
@@ -27,6 +29,7 @@ class MainActivity : ComponentActivity() {
         graph = (application as MailVerdictApp).graphFor(FixtureMode.requested(intent))
         // A recreated activity (rotation, process death) gets its launch intent again; it was acted on once.
         if (savedInstanceState == null) graph.deepLinks.offer(ExternalLaunch.targetOf(intent))
+        AreaShortcuts.publish(this, graph.connections.areasOn)
         setContent {
             val theme by graph.preferences.theme.collectAsState()
             val sessionState by graph.session.state.collectAsState()

@@ -1,9 +1,15 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import com.frederikberg.mailverdict.contract.ContactEmailIO
+import com.frederikberg.mailverdict.contract.ContactPhoneIO
 import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.api.search
 import com.frederikberg.mailverdict.kit.net.ApiClient
+import com.frederikberg.mailverdict.kit.search.SearchContext
+import com.frederikberg.mailverdict.kit.search.SearchField
+import com.frederikberg.mailverdict.kit.search.SearchMode
 
 /**
  * What the four buttons of a person's page hand over to the phone's own apps. Each is every value the
@@ -74,6 +80,8 @@ object ContactLabels {
 data class PersonMail(
     val latest: List<SearchResult>,
     val total: Int?,
+    /** The address each of [latest] was found under, by message id: the search a row's reader pages through. */
+    val foundUnder: Map<String, String> = emptyMap(),
 )
 
 object PersonMailLookup {
@@ -90,19 +98,96 @@ object PersonMailLookup {
     ): PersonMail {
         val distinct = addresses.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
         if (distinct.isEmpty()) return PersonMail(emptyList(), 0)
-        val answers = distinct.map { api.search(it, fields = FIELDS, limit = PER_ADDRESS) }
-        val latest =
+        val answers =
+            distinct.map {
+                it to
+                    api.search(it, fields = FIELDS.map { field -> field.wire }, limit = PER_ADDRESS)
+            }
+        val found =
             answers
-                .flatMap { it.results }
-                .distinctBy { it.id }
+                .flatMap { (address, answer) ->
+                    answer.results.map { it to address }
+                }.distinctBy { it.first.id }
+        val latest =
+            found
+                .map { it.first }
                 .sortedByDescending { it.receivedAt.orEmpty() }
                 .distinctBy { it.threadId }
                 .take(SHOWN)
-        return PersonMail(latest, answers.singleOrNull()?.total)
+        val under = found.associate { (result, address) -> result.id to address }
+        return PersonMail(
+            latest,
+            answers.singleOrNull()?.second?.total,
+            latest.associate {
+                it.id to
+                    under.getValue(it.id)
+            },
+        )
     }
 
-    private val FIELDS = listOf("from", "to")
+    /** The mail search "All mail with ..." opens, and the one a row's reader pages through: from or to [address], as text. */
+    fun search(address: String) = SearchContext(mode = SearchMode.Text, query = address, fields = FIELDS)
+
+    private val FIELDS = listOf(SearchField.From, SearchField.To)
 
     /** Enough messages per address that three conversations remain after a long thread is folded into one. */
     private const val PER_ADDRESS = 20
+}
+
+/**
+ * What "Add to a contact..." adds to an existing contact: a mail address, or a phone number found in a mail.
+ * A value the contact already has (an address in any case, a number by its digits) writes nothing.
+ */
+sealed interface ContactAddition {
+    val value: String
+
+    /** The edit that adds [value] to [contact]; null when it is there already. */
+    fun request(contact: ContactResponse): ContactUpdateRequest?
+
+    /** The edit that takes the added [value] off [contact] again; null when it is no longer there. */
+    fun undo(contact: ContactResponse): ContactUpdateRequest?
+
+    data class Email(
+        override val value: String,
+    ) : ContactAddition {
+        private fun ContactEmailIO.isIt() = email.trim().equals(value.trim(), ignoreCase = true)
+
+        override fun request(contact: ContactResponse) =
+            if (contact.emails.any { it.isIt() }) {
+                null
+            } else {
+                ContactUpdateRequest(
+                    emails =
+                        contact.emails + ContactEmailIO(value.trim()),
+                )
+            }
+
+        override fun undo(contact: ContactResponse): ContactUpdateRequest? {
+            val at = contact.emails.indexOfLast { it.isIt() }
+            return if (at < 0) null else ContactUpdateRequest(emails = contact.emails.filterIndexed { i, _ -> i != at })
+        }
+    }
+
+    data class Phone(
+        override val value: String,
+    ) : ContactAddition {
+        private fun ContactPhoneIO.isIt() = digits(number) == digits(value)
+
+        override fun request(contact: ContactResponse) =
+            if (contact.phones.any { it.isIt() }) {
+                null
+            } else {
+                ContactUpdateRequest(
+                    phones =
+                        contact.phones + ContactPhoneIO(value.trim()),
+                )
+            }
+
+        override fun undo(contact: ContactResponse): ContactUpdateRequest? {
+            val at = contact.phones.indexOfLast { it.isIt() }
+            return if (at < 0) null else ContactUpdateRequest(phones = contact.phones.filterIndexed { i, _ -> i != at })
+        }
+
+        private fun digits(number: String) = number.filter { it.isDigit() }
+    }
 }

@@ -439,6 +439,18 @@ contact's draft is the whole form; an edit's holds the changed fields and a fing
 laid over the contact as it is now) under the address book's directory, and removes it once the server accepted
 the save or the person discarded it. `ContactSelection` carries the actions on several contacts and their words.
 
+People are reached from the mail screens through one rule, `Connections` (`kit/contacts`), which answers where a
+sender or recipient, a contact, an event or a calendar server leads, and answers nothing while the calendar and
+contacts destinations are not part of the navigation, so a mail screen then looks and acts as it did before:
+in the reader a tapped sender or recipient opens a menu (their page, a new message, copy the address, copy every
+recipient), a phone number in a message opens one too (call, message, add to a contact) and an invitation's event
+details open the event's page; in the composer a recipient's long-press menu shows their page; in an assistant
+chat an event, contact or calendar server chip opens its page. A person's page lists their next events
+(`PersonEvents`, `GET /calendar/events/search` with each of their addresses as `attendee`) and opens their latest
+mails in the reader, paging through the search from or to the address each was found under, the same search "All
+mail with ..." opens. The New contact launcher shortcut is published at runtime (`AreaShortcuts`) only while
+the contacts area is there.
+
 The work account's Projects folder holds one message per adaptive body the server exports in
 `docs/api-contract/appearance-fixtures.json`, vendored beside the contract snapshot and packaged into
 `:kit`; opening them in both themes is how the adaptive reader is checked on a real web view, which

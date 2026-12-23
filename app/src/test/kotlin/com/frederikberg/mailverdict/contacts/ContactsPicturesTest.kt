@@ -4,7 +4,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
 import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.contacts.ContactBook
@@ -81,6 +83,9 @@ class ContactsPicturesTest {
             onCopyToMyBook = {},
             onDelete = {},
             onAddToGroup = {},
+            onOpenMail = {},
+            onAllMail = {},
+            onOpenEvent = {},
         )
 
     @Composable
@@ -138,6 +143,7 @@ class ContactsPicturesTest {
         today = ContactsTestData.TODAY,
         snackbar = SnackbarHostState(),
         callbacks = personCallbacks,
+        events = if (withMail) ContactsTestData.lenaEvents else null,
     )
 
     private val lena = Person.Contact(ContactsTestData.lena, addressbook = ContactsTestData.books.first())
@@ -154,6 +160,22 @@ class ContactsPicturesTest {
 
     // At the largest text the photo's row is below the screen's end.
     @Test fun rowsLarge() = picture("contacts-rows-large", large = true) { Book(rows) }
+
+    /** The end of a person's page, their mail and events, as [name]. */
+    private fun personEnd(
+        name: String,
+        dark: Boolean = false,
+        large: Boolean = false,
+    ) {
+        compose.setContent { ContactsLook(dark, large, photos) { Page(lena, withMail = true) } }
+        compose.onNodeWithTag(PersonTags.event("e2")).performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
+    }
+
+    @Test fun personEndDark() = personEnd("connections-k2-2-dark", dark = true)
+
+    @Test fun personEndLarge() = personEnd("connections-k2-2-large", large = true)
 
     @Test fun personDark() = picture("contacts-k2-3-dark", dark = true) { Page(lena, withMail = true) }
 

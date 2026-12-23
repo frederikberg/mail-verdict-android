@@ -32,6 +32,8 @@ import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerStore
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.compose.RecipientSuggestions
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
+import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.fixtures.MailFixtures
@@ -83,7 +85,12 @@ class ComposeScreenTest {
     @After
     fun stop() = scope.cancel()
 
-    private fun open(kind: ComposeIntent.Kind): ComposerStore {
+    private val pages = mutableListOf<ConnectionPage>()
+
+    private fun open(
+        kind: ComposeIntent.Kind,
+        areasOn: Boolean = false,
+    ): ComposerStore {
         val store = ComposerStore(ComposeIntent(kind), ApiComposerBackend(api), scope, zone = ZoneOffset.UTC)
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -93,6 +100,8 @@ class ComposeScreenTest {
                     suggestions = RecipientSuggestions(ApiComposerBackend(api)::searchContacts, screenScope),
                     onAttach = {},
                     onClosed = { closings += it },
+                    connections = Connections(areasOn),
+                    onOpenPage = { pages += it },
                 )
             }
         }
@@ -276,6 +285,8 @@ class ComposeScreenTest {
         )) {
             compose.onNodeWithTag(tag).assertExists()
         }
+        // With the calendar and contacts areas off a recipient leads nowhere new.
+        compose.onNodeWithTag(ComposeTags.CHIP_SHOW_PERSON).assertDoesNotExist()
         compose.onNodeWithTag(ComposeTags.chipMove(RecipientField.Cc)).performClick()
 
         compose.waitUntil(10_000) {
@@ -286,6 +297,14 @@ class ComposeScreenTest {
                 .isNotEmpty()
         }
         compose.onNodeWithTag(chip).assertDoesNotExist()
+    }
+
+    @Test
+    fun withTheAreasOnARecipientsMenuShowsTheirPageFirst() {
+        open(ComposeIntent.Kind.Reply(MESSAGE), areasOn = true)
+        compose.onNodeWithTag(ComposeTags.chip(RecipientField.To, "ada@example.com")).performTouchInput { longClick() }
+        compose.onNodeWithTag(ComposeTags.CHIP_SHOW_PERSON).performClick()
+        assertEquals(listOf(ConnectionPage.Person(email = "ada@example.com")), pages)
     }
 
     @Test

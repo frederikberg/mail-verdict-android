@@ -24,6 +24,8 @@ import com.frederikberg.mailverdict.kit.compose.LeaveOutcome
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.compose.RecipientSuggestions
 import com.frederikberg.mailverdict.kit.compose.SubmitOutcome
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
+import com.frederikberg.mailverdict.kit.contacts.Connections
 import kotlinx.coroutines.launch
 
 /** How a composer ended: what to tell the person, and a send to hand to the undo capsule. */
@@ -42,6 +44,8 @@ fun ComposeStoreScreen(
     suggestions: RecipientSuggestions,
     onAttach: () -> Unit,
     onClosed: (ComposeClosing) -> Unit,
+    connections: Connections = Connections(areasOn = false),
+    onOpenPage: (ConnectionPage) -> Unit = {},
 ) {
     val state by store.state.collectAsState()
     val hits by suggestions.hits.collectAsState()
@@ -168,6 +172,8 @@ fun ComposeStoreScreen(
         },
         onClose = ::leave,
         onRetry = { scope.launch { store.load() } },
+        connections = connections,
+        onOpenPage = onOpenPage,
     )
 
     if (confirmingDiscard) {

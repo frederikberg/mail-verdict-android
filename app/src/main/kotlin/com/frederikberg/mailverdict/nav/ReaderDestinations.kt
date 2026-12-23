@@ -9,6 +9,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.contacts.connections
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.assistant.canChat
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
@@ -23,6 +24,7 @@ import com.frederikberg.mailverdict.maillist.mailArea
 import com.frederikberg.mailverdict.orders.orderDetailStore
 import com.frederikberg.mailverdict.reader.ReaderRoute
 import com.frederikberg.mailverdict.search.SearchPreferences
+import com.frederikberg.mailverdict.search.addressSearchStore
 import com.frederikberg.mailverdict.search.searchStore
 import com.frederikberg.mailverdict.spamreview.spamReviewStore
 
@@ -52,6 +54,9 @@ fun NavGraphBuilder.readerDestinations(
                 } else {
                     null
                 },
+            connections = graph.connections,
+            onOpenPage = navController::openPage,
+            onAddToAContact = { navController.navigate(ContactPickerDestination.of(it)) },
         )
     }
 }
@@ -88,6 +93,7 @@ private fun rememberReaderSource(
             val list = route.listScope()
             when {
                 list != null -> MailListSource(graph.mailArea(connection).list(list, route.listAroundId))
+                route.searchAddress != null -> SearchSource(graph.addressSearchStore(connection, route.searchAddress))
                 route.fromSearch ->
                     SearchSource(
                         graph.searchStore(

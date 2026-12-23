@@ -44,16 +44,17 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
-import com.frederikberg.mailverdict.contract.ContactEmailIO
 import com.frederikberg.mailverdict.contract.ContactResponse
-import com.frederikberg.mailverdict.contract.ContactUpdateRequest
+import com.frederikberg.mailverdict.kit.contacts.ContactAddition
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
 import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 object ContactPickerTags {
     const val SEARCH = "contact-picker-search"
@@ -62,16 +63,17 @@ object ContactPickerTags {
 }
 
 /**
- * "Add to a contact...": the contacts the person may change, searchable; a tap adds [email] to that
- * contact's mail addresses and opens its page. A refusal stays on the picker with the server's words.
+ * "Add to a contact...": the contacts the person may change, searchable; a tap adds the mail address or
+ * phone number of [addition] to that contact and opens its page. A refusal stays on the picker with the server's words.
  */
 @Composable
 fun ContactPickerRoute(
     graph: AppGraph,
     connection: Connection,
-    email: String,
+    addition: ContactAddition,
     onBack: () -> Unit,
-    onAdded: (ContactResponse) -> Unit,
+    /** The contact, and whether anything was written: a contact that had the value already is only opened. */
+    onAdded: (ContactResponse, Boolean) -> Unit,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -86,11 +88,13 @@ fun ContactPickerRoute(
             all.filterNot { it.readOnly }
         }
     CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
-        ContactPickerScreen(email, query, { query = it }, writable, snackbar, onBack) { contact ->
+        ContactPickerScreen(addition.value, query, { query = it }, writable, snackbar, onBack) { contact ->
             scope.launch {
                 try {
-                    val emails = contact.emails + ContactEmailIO(email)
-                    onAdded(store.update(contact.id, ContactUpdateRequest(emails = emails)))
+                    val request = addition.request(contact)
+                    val saved = request?.let { store.update(contact.id, it) }
+                    // The page opens from the main thread whichever thread the write came back on.
+                    withContext(Dispatchers.Main.immediate) { onAdded(saved ?: contact, saved != null) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiError) {

@@ -118,5 +118,6 @@ object Fixtures {
         zone: ZoneId,
         pageEvents: Boolean = false,
     ): Map<String, String> =
-        EventFixtures.routes(now, zone, pageEvents) + ContactFixtures.routes(now.atZone(zone).toLocalDate())
+        EventFixtures.routes(now, zone, pageEvents) + ContactFixtures.routes(now.atZone(zone).toLocalDate()) +
+            ContactFixtures.eventsWithLena(now, zone)
 }

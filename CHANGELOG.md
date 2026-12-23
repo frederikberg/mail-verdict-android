@@ -34,9 +34,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - The calendar reads its months as day ranges, keeps the server's reminder names and times, each calendar's
   reminder switch, an event's link and the mail it came from, and the invitations line shows the server's own
   count of what waits for the person (absent until the server has answered).
+- People one tap away from mail, not reachable yet outside a fixture run: a sender or recipient in a mail offers
+  their page, a new message and copying the address; a phone number in a mail can be called, messaged or added to
+  a contact; a recipient in the composer and a contact, event or calendar server in an assistant chat open their
+  pages; an invitation's event details open the event's page; the reader's menu asks the assistant to add the
+  sender to the contacts; a person's page lists their next events and opens their mail and all mail with them;
+  a launcher shortcut opens a new contact. A contact can be saved with only a phone number.
 
 ### Fixed
 
+- Contact form: a label or group name typed in place is part of the form as it is typed, so Save takes it and
+  closing asks before throwing it away; before, it was kept only once confirmed with the keyboard's Done.
 - A fixture run's calendar starts at 14:02 on the day the run starts and moves on from there, as the iPhone
   app's does, so its story (one event running, the next within the hour) is the same late in the evening; it
   had been placed around the real time, which listed the running event on two days near midnight.
