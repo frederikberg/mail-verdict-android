@@ -42,7 +42,7 @@ class CalendarRequestsTest {
             )
         assertEquals(
             """{"calendar_id":"c1","summary":"Dentist","dtstart":"2026-12-21T15:30:00",""" +
-                """"dtend":"2026-12-21T16:30:00","tz":"Europe/Berlin","all_day":false}""",
+                """"dtend":"2026-12-21T16:30:00","tz":"Europe/Berlin","all_day":false,"notify":false}""",
             body,
         )
     }

@@ -193,7 +193,27 @@ data class EventInstanceOut(
     val overlaps: List<EventOverlapOut>? = null,
     /** Who a write mailed and how, on the answer of a create, an edit or a revert; null on every read. */
     val mailed: EventMailOut? = null,
+    /**
+     * A change or a cancellation of this occurrence the organizer sent by mail, held for the person to
+     * confirm and not applied yet; null when nothing is held.
+     */
+    @SerialName("held_change") val heldChange: HeldChange? = null,
 )
+
+/** What an organizer's mail holds for an occurrence until the person confirms it. */
+@Serializable
+@JvmInline
+value class HeldChange(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val Change = HeldChange("change")
+        val Cancellation = HeldChange("cancellation")
+        val known: Set<String> = setOf(Change.raw, Cancellation.raw)
+    }
+}
 
 /** The addresses each kind of mail a write sent went to; empty lists when it mailed nobody. */
 @Serializable
@@ -382,13 +402,16 @@ data class EventCreateRequest(
     val url: String? = null,
     /** The mail the event is made from, shown on its page. */
     @SerialName("source_message_id") val sourceMessageId: String? = null,
+    /** False saves the event without mailing [attendees] an invitation. Sent always: the server's own default mails. */
+    @EncodeDefault val notify: Boolean = false,
 )
 
 /**
  * `PATCH /calendar/events/{object_id}`: a field left out stays as it is. [dtstart] and [dtend] are
- * instants against the zone the event already has; the server refuses `attendees` and `tz` here, so this
- * request has neither. An empty [rrule] removes the repeat rule, an empty [reminders] list removes every
- * reminder. [scope] [RecurrenceScope.This] needs [recurrenceId]; [recurrenceId] with any other scope is
+ * instants against the zone the event already has; the phone never sends `tz` here. An empty [rrule] removes
+ * the repeat rule, an empty [reminders] list removes every reminder. [attendees], on an event the person
+ * organizes, is the whole new guest list: the added are invited, the removed cancelled, the rest updated,
+ * each only with [notify]. [scope] [RecurrenceScope.This] needs [recurrenceId]; [recurrenceId] with any other scope is
  * refused.
  */
 @Serializable
@@ -410,6 +433,13 @@ data class EventUpdateRequest(
     val url: String? = null,
     /** False stores the change without mailing the guests; null is the server's default, which mails. */
     val notify: Boolean? = null,
+    val attendees: List<EventAttendeeIn>? = null,
+)
+
+/** The answer of `DELETE /calendar/events/{object_id}`: whom it mailed a cancellation to. */
+@Serializable
+data class EventDeleteResponse(
+    val mailed: EventMailOut,
 )
 
 /** The optional body of `DELETE /calendar/events/{object_id}`; none deletes the whole event or series. */
