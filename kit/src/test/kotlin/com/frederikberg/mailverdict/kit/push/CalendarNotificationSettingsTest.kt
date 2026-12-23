@@ -275,7 +275,7 @@ class CalendarPushRoutingTest {
     }
 
     @Test
-    fun anInvitationOpensItsEventWithItsAnswerOrWithoutACalendarItsMail() {
+    fun anInvitationOpensItsEventWithItsAnswerOrWithoutACalendarTheListOnItsRow() {
         val filed =
             mapOf(
                 "kind" to "invitation",
@@ -289,7 +289,7 @@ class CalendarPushRoutingTest {
             CalendarPushRouting.target(filed, berlin, answer = true),
         )
         assertEquals(
-            PushTarget.Message("m1"),
+            PushTarget.CalendarInvitations("m1"),
             CalendarPushRouting.target(
                 mapOf(
                     "kind" to "invitation",
@@ -299,6 +299,36 @@ class CalendarPushRoutingTest {
             ),
         )
     }
+
+    /** An invitation in no calendar opens the list on its row; on a phone that does not show the calendar, its mail. */
+    @Test
+    fun anInvitationInNoCalendarOpensTheListOrWithoutTheCalendarItsMail() =
+        runBlocking {
+            val target = PushTarget.CalendarInvitations("m1")
+            val resolver =
+                com.frederikberg.mailverdict.kit.reader.MessagePlaceResolver(
+                    {
+                        throw com.frederikberg.mailverdict.kit.net.ApiError
+                            .Http(404, "Not Found")
+                    },
+                    unifiedViews = { emptyList() },
+                    recent =
+                        com.frederikberg.mailverdict.kit.reader
+                            .InMemoryRecentViewRecord(),
+                )
+            val api =
+                com.frederikberg.mailverdict.kit.net.ApiClient(
+                    com.frederikberg.mailverdict.kit.net.RequestFactory("http://127.0.0.1:9", "Test phone") {
+                        com.frederikberg.mailverdict.kit.auth.AuthMode.None
+                    },
+                    okhttp3.OkHttpClient(),
+                )
+            assertEquals(
+                PushDestination.CalendarInvitations("m1"),
+                target.resolve(resolver, api, calendarShown = true),
+            )
+            assertEquals(PushDestination.Alerts, target.resolve(resolver, api, calendarShown = false))
+        }
 
     @Test
     fun theQueuesNoticeOpensTheCalendarOnTheWaitingEventsDay() {

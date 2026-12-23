@@ -283,7 +283,10 @@ fun AppNavigation(
                         is PushDestination.Chat ->
                             navController.navigate(AssistantRoutes.Chat(chatId = destination.chatId))
                         PushDestination.Alerts -> navController.navigate(Route.Alerts)
-                        is PushDestination.CalendarEvent, is PushDestination.CalendarDay ->
+                        is PushDestination.CalendarEvent,
+                        is PushDestination.CalendarDay,
+                        is PushDestination.CalendarInvitations,
+                        ->
                             navController.openFromNotification(graph, connection, destination)
                     }
                 is LaunchTarget.Mailto -> openComposer(ComposeIntent(ComposeIntent.Kind.Mailto(link.url)))
@@ -336,7 +339,7 @@ fun AppNavigation(
             stringResource(
                 if (leadsToServers) R.string.shell_settings_row_servers else R.string.shell_settings_row_setup,
             ) to {
-                navController.navigate(if (leadsToServers) CalendarServersDestination else AreasSetupDestination)
+                navController.navigate(if (leadsToServers) CalendarSettingsDestination else AreasSetupDestination)
             }
         } else {
             null
@@ -463,7 +466,7 @@ fun AppNavigation(
                 graph = graph,
                 onBack = { navController.popBackStack() },
                 onOpenCalendarNotifications =
-                    { navController.navigate(CalendarNotificationsDestination) }.takeIf { shellState.reachable },
+                    { navController.navigate(CalendarSettingsDestination) }.takeIf { shellState.reachable },
             )
         }
         composable<Route.MailList> { entry ->
@@ -502,7 +505,6 @@ fun AppNavigation(
                 navigation<MailArea>(startDestination = Route.Mailboxes) {
                     mailDestinations()
                     shellDestinations(graph, connection, navController)
-                    calendarNotificationDestinations(navController, graph)
                 }
                 navigation<CalendarArea>(startDestination = CalendarDestination()) {
                     calendarDestinations(graph, connection, navController)
@@ -583,7 +585,10 @@ private fun ShellFollowsServers(
     LaunchedEffect(state.hasCalendarServer) {
         val has = state.hasCalendarServer ?: return@LaunchedEffect
         if (graph.shell.serversRead(has, navController.currentArea())) navController.leaveAreas()
-        if (!has) navController.popBackStack<CalendarServersDestination>(inclusive = true)
+        if (!has) {
+            navController.popBackStack<CalendarServersDestination>(inclusive = true)
+            navController.popBackStack<CalendarSettingsDestination>(inclusive = true)
+        }
     }
 }
 

@@ -643,6 +643,12 @@ private fun DetailLine(
                         )
                     is EventDetail.Place -> Triple(Icons.Default.Place, detail.text, variant)
                     EventDetail.Free -> Triple(null, stringResource(R.string.calendar_free), variant)
+                    is EventDetail.Birthday ->
+                        Triple(
+                            ImageVector.vectorResource(R.drawable.ic_contact_birthday),
+                            detail.age ?: stringResource(R.string.calendar_birthday),
+                            variant,
+                        )
                     EventDetail.None -> Triple(null, "", variant)
                 }
         }

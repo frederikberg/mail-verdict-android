@@ -24,6 +24,9 @@ object CalendarColor {
             "#f43f5e",
         )
 
+    /** The twelve colours a person picks a calendar's colour from, the web's palette. */
+    val choices: List<String> get() = palette
+
     /** The value comes from a CalDAV server, so only a hex colour is ever used. */
     private val hex = Regex("^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 

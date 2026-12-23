@@ -331,6 +331,9 @@ class RoutesTest {
         }
         call { api.getInvitationCount() }
         call { api.searchEvents(listOf("ada@example.com", "ada@work.example"), ZoneId.of("Europe/Berlin"), 25) }
+        call { api.searchEvents("dentist", ZoneId.of("Europe/Berlin"), 30, "next") }
+        call { api.listInvitations() }
+        call { api.setInvitationsAside(listOf("event:$id"), true) }
         call {
             api.createEvent(
                 EventCreateRequest(id, "Dentist", "2026-12-21T15:30:00", "2026-12-21T16:30:00", tz = "Europe/Berlin"),

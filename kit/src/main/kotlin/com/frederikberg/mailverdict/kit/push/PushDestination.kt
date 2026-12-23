@@ -29,6 +29,11 @@ sealed interface PushDestination {
     data class CalendarDay(
         val day: LocalDate?,
     ) : PushDestination
+
+    /** The invitations list with the invitation that came in [messageId] in view. */
+    data class CalendarInvitations(
+        val messageId: String,
+    ) : PushDestination
 }
 
 /**
@@ -58,4 +63,10 @@ suspend fun PushTarget.resolve(
                 else -> PushDestination.Alerts
             }
         is PushTarget.CalendarDay -> if (calendarShown) PushDestination.CalendarDay(day) else PushDestination.Alerts
+        is PushTarget.CalendarInvitations ->
+            if (calendarShown) {
+                PushDestination.CalendarInvitations(messageId)
+            } else {
+                PushTarget.Message(messageId).resolve(resolver, api)
+            }
     }

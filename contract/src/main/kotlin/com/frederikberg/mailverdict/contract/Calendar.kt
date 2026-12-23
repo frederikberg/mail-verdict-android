@@ -236,6 +236,65 @@ data class InvitationCountResponse(
     val count: Int,
 )
 
+/**
+ * One thing that waits for the person, in `GET /calendar/invitations`: an event whose own answer is open
+ * (`needs_answer`, a series once, at its next occurrence that needs one), a change or cancellation the organizer
+ * mailed that is not applied yet (`pending_review`), or an invitation that reached no calendar (`unfiled`).
+ */
+@Serializable
+data class InvitationItemOut(
+    /** The key "Not now" is stored under: `event:<object id>` or `mail:<account id>:<message key>`. */
+    val item: String,
+    val kind: String,
+    /** `pending_review`, `unlinked` or `failed` on a mail item; null on an answer owed. */
+    val status: String? = null,
+    @SerialName("message_id") val messageId: String? = null,
+    /** `REQUEST` or `CANCEL` on a mail item. */
+    val method: String? = null,
+    val uid: String,
+    val summary: String,
+    /** An answer owed: the occurrence to answer. A change: the time the mail proposes. A cancellation: the time cancelled. */
+    val start: String,
+    val end: String,
+    @SerialName("all_day") val allDay: Boolean,
+    /** A change: the time the calendar holds now. */
+    @SerialName("old_start") val oldStart: String? = null,
+    @SerialName("old_end") val oldEnd: String? = null,
+    val organizer: EventOrganizerOut? = null,
+    /** The mail's sender, beside the organizer it names. */
+    @SerialName("from_addr") val fromAddr: String? = null,
+    @SerialName("object_id") val objectId: String? = null,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+    @SerialName("calendar_id") val calendarId: String? = null,
+    val rrule: String? = null,
+    /** The server's reason it could not file an invitation. */
+    val error: String? = null,
+    val overlaps: List<EventOverlapOut> = emptyList(),
+    @SerialName("set_aside") val setAside: Boolean,
+    @SerialName("from_spam") val fromSpam: Boolean,
+) {
+    companion object {
+        const val NEEDS_ANSWER = "needs_answer"
+        const val PENDING_REVIEW = "pending_review"
+        const val UNFILED = "unfiled"
+    }
+}
+
+/** `GET /calendar/invitations`: every item, those set aside and those from mail marked as spam included and flagged. */
+@Serializable
+data class InvitationListResponse(
+    val items: List<InvitationItemOut>,
+    /** The items that are neither set aside nor from mail marked as spam. */
+    val count: Int,
+)
+
+/** `POST /calendar/invitations/set-aside`: "Not now" for the items named, or its Undo; answered with the new count. */
+@Serializable
+data class InvitationSetAsideRequest(
+    val items: List<String>,
+    @SerialName("set_aside") val setAside: Boolean,
+)
+
 /** `GET /calendar/invitations/{message_id}`: the parsed invitation and what the intake did with it. */
 @Serializable
 data class InvitationResponse(

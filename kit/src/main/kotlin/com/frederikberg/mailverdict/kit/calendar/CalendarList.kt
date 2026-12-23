@@ -153,6 +153,11 @@ sealed interface EventDetail {
     /** Marked Free and nothing else to say. */
     data object Free : EventDetail
 
+    /** A birthday of the phone's own Birthdays calendar: "turns 34" where the year of birth is known. */
+    data class Birthday(
+        val age: String?,
+    ) : EventDetail
+
     data object None : EventDetail
 
     companion object {
@@ -215,14 +220,26 @@ data class CalendarListModel(
             val calendars = state.calendars.orEmpty().associateBy { it.id }
             val known = state.loadedMonths
             val queued = state.queue.associateBy { it.key }
+            // The phone's own Birthdays, on the days of known months only: an unknown month is never drawn as known.
+            val birthdays =
+                if (state.showsBirthdays) {
+                    state.birthdays.filter { java.time.YearMonth.from(it.day) in known }.associateBy { it.key }
+                } else {
+                    emptyMap()
+                }
             val drawn =
                 known.sorted().flatMap { state.events[it].orEmpty() }.filter {
                     EventDrawRules.drawn(it, calendars, state.ownAddresses, showDeclined, keepDeclined)
-                } + state.queue.map { it.instance() }
+                } + state.queue.map { it.instance() } + birthdays.values.map { it.event }
             val events = drawn.associateBy { EventKey.of(it) }
             val days = CalendarDays.bucket(drawn.mapNotNull { CalendarOccurrence.of(it) }, zone)
             val color = { event: EventInstanceOut ->
-                calendars[event.calendarId]?.let(CalendarColor::resolve) ?: CalendarColor.paletteColor(event.calendarId)
+                when {
+                    event.calendarId == BirthdayCalendar.ID -> BirthdayCalendar.COLOR
+                    else ->
+                        calendars[event.calendarId]?.let(CalendarColor::resolve)
+                            ?: CalendarColor.paletteColor(event.calendarId)
+                }
             }
             val firstSync =
                 state.calendars.orEmpty().any { it.isEnabled && it.holdsEvents && !it.initialSyncDone }
@@ -256,7 +273,11 @@ data class CalendarListModel(
                     event,
                     look,
                     color(event),
-                    EventDetail.of(event, look),
+                    birthdays[entry.occurrence.key]?.let {
+                        EventDetail.Birthday(
+                            it.age,
+                        )
+                    } ?: EventDetail.of(event, look),
                     pill,
                     mark == TodayMarks.Mark.Finished,
                     queue,

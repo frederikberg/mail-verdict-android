@@ -177,6 +177,11 @@ sealed interface PushTarget {
         val answer: Boolean? = null,
     ) : PushTarget
 
+    /** An invitation that reached no calendar: the invitations list on its row; on a phone without the calendar, its mail. */
+    data class CalendarInvitations(
+        val messageId: String,
+    ) : PushTarget
+
     /** The queue's notice: the calendar on the day of the event that waits. */
     data class CalendarDay(
         val day: LocalDate?,

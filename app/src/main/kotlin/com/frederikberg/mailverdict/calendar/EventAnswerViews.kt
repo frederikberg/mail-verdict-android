@@ -127,7 +127,7 @@ private val SEGMENT_CHROME = 18.dp + 8.dp + 12.dp * 2 + 2.dp
 
 /** Whether each of [labels] fits one of [count] places side by side in [width], [chrome] beside its words, at the text size in use. */
 @Composable
-private fun fitsSideBySide(
+internal fun fitsSideBySide(
     labels: List<String>,
     count: Int,
     width: Dp,
@@ -230,7 +230,7 @@ private fun SeriesSwitch(
     }
 }
 
-private fun Reply.color(colors: CalendarColors, error: Color): Color =
+internal fun Reply.color(colors: CalendarColors, error: Color): Color =
     when (this) {
         Reply.Accepted -> colors.accepted
         Reply.Tentative -> colors.waits

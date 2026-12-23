@@ -19,7 +19,9 @@ import com.frederikberg.mailverdict.contract.EventSearchResponse
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
 import com.frederikberg.mailverdict.contract.InvitationCountResponse
+import com.frederikberg.mailverdict.contract.InvitationListResponse
 import com.frederikberg.mailverdict.contract.InvitationResponse
+import com.frederikberg.mailverdict.contract.InvitationSetAsideRequest
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -115,6 +117,38 @@ suspend fun ApiClient.searchEvents(
         "/calendar/events/search",
         query = repeated("attendee", attendees) + query("tz" to zone.id, "limit" to limit),
     )
+
+/**
+ * Events whose title, place, notes, guests or organizer hold [text], in every calendar the event list covers
+ * (hidden ones included and marked), one hit per event; [cursor] is the last page's `next_cursor`.
+ */
+suspend fun ApiClient.searchEvents(
+    text: String,
+    zone: ZoneId,
+    limit: Int,
+    cursor: String? = null,
+): EventSearchResponse =
+    send(
+        EventSearchResponse.serializer(),
+        "/calendar/events/search",
+        query = query("q" to text, "tz" to zone.id, "limit" to limit, "cursor" to cursor),
+    )
+
+/** Everything that waits for the person, the items set aside and from mail marked as spam included and flagged. */
+suspend fun ApiClient.listInvitations(): InvitationListResponse =
+    send(InvitationListResponse.serializer(), "/calendar/invitations")
+
+/** "Not now" for [items] (at most 500), or with [setAside] false its Undo; answers the new count. */
+suspend fun ApiClient.setInvitationsAside(
+    items: List<String>,
+    setAside: Boolean,
+): Int =
+    send(
+        InvitationCountResponse.serializer(),
+        "/calendar/invitations/set-aside",
+        method = "POST",
+        body = encode(InvitationSetAsideRequest.serializer(), InvitationSetAsideRequest(items, setAside)),
+    ).count
 
 /** The longest span of days one event list may cover; the server refuses a longer one. */
 const val MAX_RANGE_DAYS = 100

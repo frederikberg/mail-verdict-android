@@ -688,6 +688,164 @@ object EventFixtures {
         return """{"events":[$events],"truncated":false}"""
     }
 
+    /** An answer owed that the person set aside, and one from mail marked as spam: listed, never counted. */
+    val VENDOR_DEMO = id('e', 0x31)
+    val ALL_HANDS = id('e', 0x32)
+    val WEBINAR = id('e', 0x33)
+
+    /** Another invitation of Mira's, a held change of Ada's, and the mails of the change and of an invitation in no calendar. */
+    val HOUSEWARMING = id('e', 0x34)
+    val OFFSITE_KICKOFF = id('e', 0x35)
+    val KICKOFF_MAIL = id('m', 0x31)
+    val BOOK_CLUB_MAIL = id('m', 0x32)
+
+    /**
+     * `GET /calendar/invitations` as the iPhone's fixture server answers it: two answers owed (today's planning,
+     * a series overlapping the Dentist, and a housewarming), a change by the organizer, an invitation forwarded
+     * into no calendar; two set aside and one from mail marked as spam, which are not counted, so the count is
+     * [OPEN_INVITATIONS], the line's.
+     */
+    private fun invitations(
+        now: Instant,
+        zone: ZoneId,
+        items: List<Item>,
+    ): String {
+        val today = now.truncatedTo(ChronoUnit.MINUTES).atZone(zone).toLocalDate()
+
+        fun at(
+            days: Long,
+            time: String,
+        ) = quoted(instantText.format(ZonedDateTime.of(today.plusDays(days), LocalTime.parse(time), zone)))
+        val planning = items.first { it.id == PLANNING }
+        val dentist = items.first { it.id == DENTIST }
+
+        fun item(
+            key: String,
+            kind: String,
+            summary: String,
+            start: String,
+            end: String,
+            vararg extra: Pair<String, String>,
+        ): String {
+            val values =
+                linkedMapOf(
+                    "item" to quoted(key),
+                    "kind" to quoted(kind),
+                    "status" to "null",
+                    "message_id" to "null",
+                    "method" to "null",
+                    "uid" to quoted("${key.substringAfterLast(':')}@example.com"),
+                    "summary" to quoted(summary),
+                    "start" to start,
+                    "end" to end,
+                    "all_day" to "false",
+                    "old_start" to "null",
+                    "old_end" to "null",
+                    "organizer" to mira,
+                    "from_addr" to "null",
+                    "object_id" to "null",
+                    "recurrence_id" to "null",
+                    "calendar_id" to "null",
+                    "rrule" to "null",
+                    "error" to "null",
+                    "overlaps" to "[]",
+                    "set_aside" to "false",
+                    "from_spam" to "false",
+                )
+            values.putAll(extra)
+            return fields(*values.toList().toTypedArray())
+        }
+
+        fun answer(
+            id: String,
+            summary: String,
+            start: String,
+            end: String,
+            calendar: String,
+            vararg extra: Pair<String, String>,
+        ) = item(
+            "event:$id",
+            "needs_answer",
+            summary,
+            start,
+            end,
+            "object_id" to quoted(id),
+            "calendar_id" to quoted(calendar),
+            *extra,
+        )
+        val mail = "mail:${Fixtures.PRIVATE_ACCOUNT}:INBOX"
+        val list =
+            listOf(
+                answer(
+                    PLANNING,
+                    "Quarterly planning Q1",
+                    quoted(instantText.format(planning.begin.atZone(zone))),
+                    quoted(instantText.format(planning.finish.atZone(zone))),
+                    WORK,
+                    "rrule" to quoted("FREQ=MONTHLY;INTERVAL=3"),
+                    "overlaps" to "[${dentist.overlapJson}]",
+                ),
+                answer(HOUSEWARMING, "Mira's housewarming", at(17, "19:00"), at(17, "23:00"), PERSONAL),
+                item(
+                    "$mail:4711",
+                    "pending_review",
+                    "Offsite kick-off",
+                    at(21, "10:00"),
+                    at(21, "12:00"),
+                    "status" to quoted("pending_review"),
+                    "message_id" to quoted(KICKOFF_MAIL),
+                    "method" to quoted("REQUEST"),
+                    "old_start" to at(20, "09:00"),
+                    "old_end" to at(20, "11:00"),
+                    "organizer" to ada,
+                    "from_addr" to quoted("ada@example.org"),
+                    "object_id" to quoted(OFFSITE_KICKOFF),
+                    "calendar_id" to quoted(WORK),
+                ),
+                item(
+                    "$mail:4712",
+                    "unfiled",
+                    "Book club: January",
+                    at(30, "19:30"),
+                    at(30, "21:00"),
+                    "status" to quoted("unlinked"),
+                    "message_id" to quoted(BOOK_CLUB_MAIL),
+                    "method" to quoted("REQUEST"),
+                    "organizer" to organizer("clara.neumann@example.com", "Clara Neumann"),
+                    "from_addr" to quoted("ben@example.com"),
+                ),
+                answer(
+                    VENDOR_DEMO,
+                    "Vendor demo",
+                    at(6, "11:00"),
+                    at(6, "12:00"),
+                    WORK,
+                    "organizer" to organizer("sales@vendor.example.net", "Vendor sales"),
+                    "set_aside" to "true",
+                ),
+                answer(
+                    ALL_HANDS,
+                    "All-hands",
+                    at(9, "16:00"),
+                    at(9, "17:00"),
+                    WORK,
+                    "organizer" to organizer("office@example.com", "Office"),
+                    "rrule" to quoted("FREQ=MONTHLY;BYDAY=1FR"),
+                    "set_aside" to "true",
+                ),
+                answer(
+                    WEBINAR,
+                    "Exclusive webinar: grow your reach",
+                    at(3, "18:00"),
+                    at(3, "19:00"),
+                    PERSONAL,
+                    "organizer" to """{"email":"promo@example.net","cn":null}""",
+                    "from_spam" to "true",
+                ),
+            )
+        return """{"items":[${list.joinToString(",")}],"count":$OPEN_INVITATIONS}"""
+    }
+
     /**
      * The routes with the story placed around [now], its days and times read in [zone]; [pageEvents] adds the event
      * page's own, [allDayStack] the three days full of all-day events in a week starting on that day.
@@ -713,6 +871,8 @@ object EventFixtures {
             }
             put("POST /api/calendar/events", items.first { it.id == DENTIST }.json)
             put("GET /api/calendar/invitations/count", """{"count":$OPEN_INVITATIONS}""")
+            put("GET /api/calendar/invitations", invitations(now, zone, items))
+            put("POST /api/calendar/invitations/set-aside", """{"count":${OPEN_INVITATIONS - 1}}""")
             // The person's new-event settings, as the iPhone's fixtures hold them.
             put(
                 "GET /api/settings/calendar",
