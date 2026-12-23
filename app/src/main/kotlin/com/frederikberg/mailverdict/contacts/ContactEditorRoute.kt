@@ -162,9 +162,21 @@ fun ContactEditorRoute(
                             when (val outcome = editor.save(current)) {
                                 is SaveOutcome.Saved -> onSaved(outcome.contact)
                                 SaveOutcome.Offline -> problem = offlineText
-                                is SaveOutcome.Refused ->
+                                is SaveOutcome.Refused -> {
+                                    // A refusal about "the address book" names it, also where the form showed no choice.
+                                    val book =
+                                        contact?.addressbookName
+                                            ?: state.book.addressbooks
+                                                .firstOrNull { it.id == current.addressbookId }
+                                                ?.displayName
+                                    val reason = outcome.reason.trim().removeSuffix(".")
                                     problem =
-                                        resources.getString(R.string.contact_form_refused, outcome.reason)
+                                        if (book != null) {
+                                            resources.getString(R.string.contact_form_refused_in, book, reason)
+                                        } else {
+                                            resources.getString(R.string.contact_form_refused, reason)
+                                        }
+                                }
                             }
                             saving = false
                         }

@@ -114,7 +114,6 @@ object PersonTags {
     const val ADD_TO_CONTACTS = "person-add-to-contacts"
     const val ADD_TO_A_CONTACT = "person-add-to-a-contact"
     const val COPY_TO_MY_BOOK = "person-copy-to-my-book"
-    const val ALL_MAIL = "person-all-mail"
     const val NEW_EVENT = "person-new-event"
     const val EVENTS_FAILED = "person-events-failed"
     const val BIRTHDAY = "person-birthday"
@@ -133,6 +132,8 @@ object PersonTags {
     fun group(name: String) = "person-group:$name"
 
     fun mail(id: String) = "person-mail:$id"
+
+    fun allMail(address: String) = "person-all-mail:$address"
 
     fun event(id: String) = "person-event:$id"
 
@@ -171,10 +172,11 @@ class PersonCallbacks(
     val onAddToAContact: (() -> Unit)? = null,
     val onCopyToMyBook: (() -> Unit)? = null,
     val onOpenMail: ((SearchResult) -> Unit)? = null,
-    val onAllMail: (() -> Unit)? = null,
+    /** The mail search for one of the person's addresses: "All mail with ...". */
+    val onAllMail: ((address: String) -> Unit)? = null,
     val onOpenEvent: ((PersonEventRow) -> Unit)? = null,
     val onNewEvent: (() -> Unit)? = null,
-    /** False where a new message would start under one being written: Mail is greyed, an address only copies. */
+    /** False where a new message would start under one being written: Mail is left out, an address only copies. */
     val canMail: Boolean = true,
     /** Deletes a contact, asking first; offered only for one the person may change. */
     val onDelete: (() -> Unit)? = null,
@@ -292,7 +294,15 @@ fun PersonScreen(
                                         )
                                     }
                                 }
-                                is Person.Address ->
+                                is Person.Address -> {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.person_share)) },
+                                        onClick = {
+                                            menu = false
+                                            callbacks.onShare(shareText)
+                                        },
+                                        modifier = Modifier.testTag(PersonTags.SHARE),
+                                    )
                                     DropdownMenuItem(
                                         text = { Text(stringResource(R.string.person_copy_address)) },
                                         onClick = {
@@ -301,6 +311,7 @@ fun PersonScreen(
                                         },
                                         modifier = Modifier.testTag(PersonTags.COPY_ADDRESS),
                                     )
+                                }
                             }
                         }
                         callbacks.onAddToGroup?.let { add ->
@@ -329,7 +340,7 @@ fun PersonScreen(
                 when (person) {
                     is Person.Contact -> PersonActions.of(person.contact)
                     is Person.Address -> PersonActions.ofAddress(person.email)
-                }.let { if (callbacks.canMail) it else it.copy(mail = emptyList()) }
+                }
             ActionButtons(actions, callbacks)
             when (person) {
                 is Person.Contact -> ContactLines(person, today, callbacks)
@@ -538,13 +549,10 @@ private fun ActionButtons(
             it,
         )
     }
-    // Four in a row; two rows of two at the largest text, so every word fits.
-    val rows =
-        if (largeText()) {
-            listOf(listOf(mail, call), listOf(message, directions))
-        } else {
-            listOf(listOf(mail, call, message, directions))
-        }
+    // Over the composer the message being written is the one to this person: Mail is left out rather than
+    // greyed, which would read as "no address". In a row; two to a row at the largest text, so every word fits.
+    val buttons = listOfNotNull(mail.takeIf { callbacks.canMail }, call, message, directions)
+    val rows = if (largeText()) buttons.chunked(2) else listOf(buttons)
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -925,79 +933,120 @@ private fun MailSection(
     mail: PersonMail,
     callbacks: PersonCallbacks,
 ) {
+    val large = largeText()
     SectionTitle(stringResource(R.string.person_mail_with, called))
     Card {
-        mail.latest.forEach { message ->
-            val open = callbacks.onOpenMail
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .then(if (open != null) Modifier.clickable { open(message) } else Modifier)
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-                    .testTag(PersonTags.mail(message.id)),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    // Regular weight: in the mail list bold means unread, which these rows do not say.
-                    Text(
-                        message.subject?.trim().orEmpty(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        SearchRowFormat.snippetRuns(message.snippet).joinToString("") { it.text },
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    MailFormat.listDate(message.receivedAt),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 12.dp),
-                )
-            }
-        }
-        val all = callbacks.onAllMail
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .then(if (all != null) Modifier.clickable(onClick = all) else Modifier)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .testTag(PersonTags.ALL_MAIL),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val color =
-                if (all !=
-                    null
-                ) {
-                    MaterialTheme.colorScheme.primary
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
-            Text(
-                stringResource(R.string.person_all_mail_with, called),
-                style = MaterialTheme.typography.bodyLarge,
-                color = color,
-                modifier = Modifier.weight(1f),
+        mail.latest.forEach { message -> MailRow(message, large, callbacks.onOpenMail) }
+        mail.allMail.forEach { line ->
+            AllMailRow(
+                if (mail.allMailNamesThePerson) called else line.address,
+                line.count,
+                large,
+                callbacks.onAllMail?.let { all -> { all(line.address) } },
+                Modifier.testTag(PersonTags.allMail(line.address)),
             )
-            mail.total?.let {
-                Text(
-                    pluralStringResource(R.plurals.person_messages, it, it),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        }
+    }
+}
+
+/**
+ * One of the latest mails: subject, a line of its text and the date beside them; at the largest text the date
+ * goes under them and each takes two lines, so the subject still says what the mail is about.
+ */
+@Composable
+private fun MailRow(
+    message: SearchResult,
+    large: Boolean,
+    open: ((SearchResult) -> Unit)?,
+) {
+    val lines = if (large) 2 else 1
+    val date: @Composable (Modifier) -> Unit = {
+        Text(
+            MailFormat.listDate(message.receivedAt),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = it,
+        )
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (open != null) Modifier.clickable { open(message) } else Modifier)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag(PersonTags.mail(message.id)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            // Regular weight: in the mail list bold means unread, which these rows do not say.
+            Text(
+                message.subject?.trim().orEmpty(),
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                SearchRowFormat.snippetRuns(message.snippet).joinToString("") { it.text },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = lines,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (large) date(Modifier)
+        }
+        if (!large) date(Modifier.padding(start = 12.dp))
+    }
+}
+
+/**
+ * "All mail with Lena  47 messages": the search for one address and its count beside it, or under it at the
+ * largest text, where the two side by side would squeeze the words into a column.
+ */
+@Composable
+private fun AllMailRow(
+    whom: String,
+    count: Int,
+    large: Boolean,
+    open: (() -> Unit)?,
+    modifier: Modifier,
+) {
+    val title: @Composable (Modifier) -> Unit = {
+        Text(
+            stringResource(R.string.person_all_mail_with, whom),
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (open != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = it,
+        )
+    }
+    val messages: @Composable () -> Unit = {
+        Text(
+            pluralStringResource(R.plurals.person_messages, count, count),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .then(modifier),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (large) {
+            Column(Modifier.weight(1f)) {
+                title(Modifier)
+                messages()
             }
-            if (all != null) {
-                Icon(
-                    Icons.Default.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        } else {
+            title(Modifier.weight(1f).padding(end = 12.dp))
+            messages()
+        }
+        if (open != null) {
+            Icon(
+                Icons.Default.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

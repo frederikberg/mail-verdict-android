@@ -152,6 +152,23 @@ class ContactEditorScreenTest {
         assertEquals("--03-03", form().birthday)
     }
 
+    /**
+     * "Year unknown" switched on and off again gives the stored year back, exactly as it was stored, so a look
+     * at the switch never writes a made-up year to every device.
+     */
+    @Test
+    fun yearUnknownOnAndOffAgainKeepsTheStoredYear() {
+        val form = show(view(form = ContactForm.of(lena).copy(birthday = "19920312")))
+
+        compose.onNodeWithTag(ContactEditorTags.BIRTHDAY).performScrollTo().performClick()
+        compose.onNodeWithTag(ContactEditorTags.YEAR_UNKNOWN).performScrollTo().performClick()
+        assertEquals("--03-12", form().birthday)
+        compose.onNodeWithTag(ContactEditorTags.YEAR_UNKNOWN).performClick()
+
+        assertEquals("19920312", form().birthday)
+        compose.onNodeWithTag(ContactEditorTags.BIRTHDAY).assertTextEquals("12 March 1992")
+    }
+
     @OptIn(ExperimentalRoborazziApi::class)
     @Test
     fun k3dot2ALabelIsPickedFromAShortMenuAndKeepsTheOthersEntries() {
@@ -225,7 +242,9 @@ class ContactEditorScreenTest {
 
     @Test
     fun aRefusedSaveKeepsTheFormAndSaysWhatBecameOfIt() {
-        show(view(problem = "Not saved: Address book is read-only. What you typed is kept.", dirty = true))
+        show(
+            view(problem = "Not saved in “Contacts”: Address book is read-only. What you typed is kept.", dirty = true),
+        )
 
         compose.onNodeWithTag(ContactEditorTags.PROBLEM).assertIsDisplayed()
         compose.onNodeWithText("Lena").assertIsDisplayed()

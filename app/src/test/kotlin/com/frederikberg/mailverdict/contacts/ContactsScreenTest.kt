@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.height
 import com.frederikberg.mailverdict.kit.contacts.ContactBook
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactReading
+import com.frederikberg.mailverdict.kit.contacts.ContactsOffline
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -211,7 +212,7 @@ class ContactsScreenTest {
     fun offlineTheSavedListShowsWithTheCapsule() {
         show(
             ContactsTestData.loaded.copy(unreachable = true),
-            offline = OfflineNotice.make(Reachability.Offline, savedAtMs = 0, nowMs = 3 * 3_600_000L),
+            offline = ContactsOffline.notice(Reachability.Offline, unreachable = true, listFrom = "11:02"),
         )
         compose.onNodeWithTag(ContactsTags.OFFLINE).assertIsDisplayed()
         compose.onNodeWithTag(ContactsTags.row("ada")).assertIsDisplayed()
@@ -246,6 +247,8 @@ class ContactsScreenTest {
         compose.onNodeWithTag(ContactsTags.SEARCH).assertDoesNotExist()
         compose.onNodeWithTag(ContactsTags.chip("Family")).assertDoesNotExist()
         compose.onNodeWithTag(ContactsTags.row("lena")).assertIsDisplayed()
+        // Ten people need no letter headings; the main list keeps them.
+        compose.onNodeWithTag(ContactsTags.header("L")).assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-group.png")
         compose.onNodeWithContentDescription("Back").performClick()
         assertEquals(listOf("back"), events)

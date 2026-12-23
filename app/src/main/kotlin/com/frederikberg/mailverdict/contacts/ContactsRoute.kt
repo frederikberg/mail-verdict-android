@@ -26,8 +26,8 @@ import com.frederikberg.mailverdict.kit.contacts.BulkOutcome
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactListItem
 import com.frederikberg.mailverdict.kit.contacts.ContactSelection
+import com.frederikberg.mailverdict.kit.contacts.ContactsOffline
 import com.frederikberg.mailverdict.kit.contacts.MailCorrespondents
-import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
@@ -135,7 +135,7 @@ fun ContactsRoute(
             results = ContactSearchResults(matches, fromMail, mailPending = mailAnswered != query),
             recent = state.recent,
             today = LocalDate.now(),
-            offline = OfflineNotice.make(reachability, state.completeAtMs.takeIf { state.unreachable }),
+            offline = ContactsOffline.notice(reachability, state.unreachable, state.completeAtMs?.let { savedAt(it) }),
             place = store.places[state.filter],
             callbacks =
                 ContactsCallbacks(

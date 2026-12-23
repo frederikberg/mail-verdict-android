@@ -72,6 +72,7 @@
     <string name="contact_form_save_reason">A contact needs a name, a company, a mail address or a phone number before it can be saved.</string>
     <string name="contact_form_offline">Not saved: the server cannot be reached. What you typed is kept on this phone; save again when you are online.</string>
     <string name="contact_form_refused">Not saved: %1$s. What you typed is kept.</string>
+    <string name="contact_form_refused_in">Not saved in “%1$s”: %2$s. What you typed is kept.</string>
     <string name="contact_form_restored_at">Restored what you had typed at %1$s.</string>
     <string name="contact_form_restored_on">Restored what you had typed on %1$s, %2$s.</string>
     <string name="contact_form_restored_changed">The contact changed since; your changes are laid over it.</string>
@@ -110,6 +111,7 @@
     <string name="contact_form_region_hint">State or province</string>
     <string name="contact_form_country">Country</string>
     <string name="contact_form_year_unknown">Year unknown</string>
+    <string name="contact_form_shown_as">Without a name, this contact is shown as %1$s.</string>
     <string name="contact_form_website">website</string>
     <string name="contact_form_new_group">New group</string>
     <string name="contact_form_group_name">Group name</string>
@@ -133,6 +135,8 @@
     <string name="person_delete">Delete contact</string>
     <string name="person_delete_failed">Not deleted: %1$s</string>
     <string name="person_added_address">Added %1$s to %2$s</string>
+    <string name="person_already_has_number">%1$s already has this number</string>
+    <string name="person_already_has_address">%1$s already has %2$s</string>
     <plurals name="person_messages">
         <item quantity="one">%1$d message</item>
         <item quantity="other">%1$d messages</item>

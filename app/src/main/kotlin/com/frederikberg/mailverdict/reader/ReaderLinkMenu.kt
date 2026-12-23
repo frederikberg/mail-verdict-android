@@ -40,6 +40,7 @@ object ReaderLinkMenuTags {
     const val CALL = "reader-link-call"
     const val MESSAGE = "reader-link-message"
     const val ADD_TO_A_CONTACT = "reader-link-add-to-a-contact"
+    const val OWNER = "reader-link-owner"
 }
 
 /** One line of the menu: its words, its icon, and what it does; [leads] marks the line that opens a page. */
@@ -52,8 +53,9 @@ class LinkMenuLine(
 )
 
 /**
- * What a tapped address or phone number in a message offers, under the address or number itself: the
- * person's page first, then what the address or number can do. Every line closes the menu.
+ * What a tapped address or phone number in a message offers, under the address or number itself and, for a
+ * contact's number, whose it is ([subtitle]): the person's page first, then what the address or number can do.
+ * Every line closes the menu.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -61,6 +63,7 @@ fun ReaderLinkMenu(
     title: String,
     lines: List<LinkMenuLine>,
     onDismiss: () -> Unit,
+    subtitle: String? = null,
 ) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -75,6 +78,19 @@ fun ReaderLinkMenu(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
             )
+            subtitle?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(start = 24.dp, end = 24.dp, bottom = 8.dp)
+                            .testTag(ReaderLinkMenuTags.OWNER),
+                )
+            }
             lines.forEach { line ->
                 val color = if (line.leads) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                 Row(

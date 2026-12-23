@@ -33,9 +33,14 @@ data class ComposeIntent(
             val messageId: String,
         ) : Kind
 
-        /** A `mailto:` link tapped in a message, kept as written so it survives as a navigation argument. */
+        /**
+         * A `mailto:` link tapped in a message, kept as written so it survives as a navigation argument.
+         * [accountId] is the account to send from where the app knows a better one than the default: a person's
+         * page names the account of the newest mail with them.
+         */
         data class Mailto(
             val url: String,
+            val accountId: String? = null,
         ) : Kind {
             val link: MailtoLink get() = MailtoLink.parse(url) ?: MailtoLink()
         }

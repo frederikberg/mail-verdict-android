@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A phone number in a mail added to a contact, in the running activity (a fixture run): the write goes out with
- * the number, and the contact's page says where it went, with Undo.
+ * the number as the mail wrote it, and the contact's page says where it went, with Undo.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,7 +74,8 @@ class AddNumberFlowTest {
             waitForTag(PersonTags.PAGE)
             waitFor("to Lena Hofmann")
             val patch = graph.fixtures!!.recorded.last { it.key == "PATCH /api/contacts/${ContactFixtures.LENA}" }
-            assertTrue(String(patch.body), String(patch.body).contains("+49241123456"))
+            // The number goes to the contact as the mail wrote it, not as the digits its link dials.
+            assertTrue(String(patch.body), String(patch.body).contains("\"+49 241 123456\""))
         }
     }
 

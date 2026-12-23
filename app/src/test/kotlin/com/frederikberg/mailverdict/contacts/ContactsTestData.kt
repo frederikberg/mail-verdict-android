@@ -18,6 +18,7 @@ import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoLoader
 import com.frederikberg.mailverdict.kit.contacts.ContactBook
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
+import com.frederikberg.mailverdict.kit.contacts.PersonAllMail
 import com.frederikberg.mailverdict.kit.contacts.PersonEventRow
 import com.frederikberg.mailverdict.kit.contacts.PersonEvents
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
@@ -293,7 +294,10 @@ internal object ContactsTestData {
                     "2026-12-02T19:12:00+00:00",
                 ),
             ),
-            total = 47,
+            listOf(
+                PersonAllMail("lena.hofmann@example.com", 30),
+                PersonAllMail("lena@studio-kaltwasser.example.org", 17),
+            ),
         )
 
     val tomMail =
@@ -312,7 +316,7 @@ internal object ContactsTestData {
                     "2026-10-14T21:00:00+00:00",
                 ),
             ),
-            total = 6,
+            listOf(PersonAllMail("tom.webster@example.co.uk", 6)),
         )
 }
 

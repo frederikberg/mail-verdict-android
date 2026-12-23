@@ -106,7 +106,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
 import java.time.MonthDay
-import java.time.Year
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as DateTextStyle
@@ -129,6 +128,7 @@ object ContactEditorTags {
     const val TITLE = "contact-form-title"
     const val BIRTHDAY = "contact-form-birthday"
     const val YEAR_UNKNOWN = "contact-form-year-unknown"
+    const val SHOWN_AS = "contact-form-shown-as"
     const val NOTES = "contact-form-notes"
     const val NEW_GROUP = "contact-form-new-group"
     const val NEW_GROUP_NAME = "contact-form-new-group-name"
@@ -449,16 +449,31 @@ private fun NoticeWithAction(
         contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         modifier = Modifier.fillMaxWidth().testTag(tag),
     ) {
-        Row(
-            Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
-            )
-            TextButton(onClick = onAction, modifier = Modifier.testTag(actionTag)) { Text(action) }
+        val button = @Composable {
+            TextButton(
+                onClick = onAction,
+                modifier = Modifier.testTag(actionTag),
+            ) { Text(action) }
+        }
+        // Side by side; at the largest text the button goes under the sentence, which beside it would wrap into a
+        // narrow column of a word or two a line.
+        if (largeText()) {
+            Column(Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp))
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { button() }
+            }
+        } else {
+            Row(
+                Modifier.padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+                )
+                button()
+            }
         }
     }
 }
@@ -723,6 +738,15 @@ private fun NameCard(
             stringResource(R.string.contact_form_title),
             ContactEditorTags.TITLE,
             capitalization = KeyboardCapitalization.Sentences,
+        )
+    }
+    // Without a name the contact is called by something else: said before Save, not found out after it.
+    form.borrowedName?.let {
+        Text(
+            stringResource(R.string.contact_form_shown_as, it),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp).testTag(ContactEditorTags.SHOWN_AS),
         )
     }
 }
@@ -1137,6 +1161,8 @@ private fun Birthday(
     val parsed = ContactBirthday.parse(raw)
     var open by rememberSaveable { mutableStateOf(false) }
     var removed by remember { mutableStateOf<String?>(null) }
+    // The birthday as it was when "Year unknown" went on, so switching it off gives that year back.
+    var beforeYearUnknown by rememberSaveable { mutableStateOf<String?>(null) }
     FormCard {
         if (raw.isEmpty()) {
             removed?.let { before ->
@@ -1152,7 +1178,7 @@ private fun Birthday(
             }
             AddRow(stringResource(R.string.contact_form_add_birthday), ContactEditorTags.BIRTHDAY) {
                 removed = null
-                onChange(BirthdayText.of(MonthDay.from(today), null))
+                onChange(ContactBirthday.text(MonthDay.from(today), null))
                 open = true
             }
             return@FormCard
@@ -1177,7 +1203,14 @@ private fun Birthday(
         }
         if (open && parsed != null) {
             CardDivider(start = 0)
-            BirthdayPickers(parsed, today, onChange)
+            BirthdayPickers(parsed, today, onChange) { unknown ->
+                if (unknown) {
+                    beforeYearUnknown = raw
+                    onChange(ContactBirthday.text(parsed.monthDay, null))
+                } else {
+                    onChange(ContactBirthday.withYearAgain(raw, beforeYearUnknown, today))
+                }
+            }
         }
     }
 }
@@ -1223,6 +1256,7 @@ private fun BirthdayPickers(
     birthday: ContactBirthday,
     today: LocalDate,
     onChange: (String) -> Unit,
+    onYearUnknown: (Boolean) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val year = birthday.year
@@ -1236,7 +1270,7 @@ private fun BirthdayPickers(
             "day",
             modifier,
         ) { picked ->
-            onChange(BirthdayText.of(MonthDay.of(month, picked.toInt()), year))
+            onChange(ContactBirthday.text(MonthDay.of(month, picked.toInt()), year))
         }
     }
     val monthChoice: @Composable (Modifier) -> Unit = { modifier ->
@@ -1248,7 +1282,9 @@ private fun BirthdayPickers(
             modifier,
         ) { picked ->
             val m = Month.entries.first { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) == picked }
-            onChange(BirthdayText.of(MonthDay.of(m, birthday.monthDay.dayOfMonth.coerceAtMost(m.maxLength())), year))
+            onChange(
+                ContactBirthday.text(MonthDay.of(m, birthday.monthDay.dayOfMonth.coerceAtMost(m.maxLength())), year),
+            )
         }
     }
     val yearChoice: @Composable (Modifier) -> Unit = { modifier ->
@@ -1260,7 +1296,7 @@ private fun BirthdayPickers(
                 "year",
                 modifier,
             ) { picked ->
-                onChange(BirthdayText.of(birthday.monthDay, picked.toInt()))
+                onChange(ContactBirthday.text(birthday.monthDay, picked.toInt()))
             }
         } else {
             Spacer(modifier)
@@ -1289,9 +1325,7 @@ private fun BirthdayPickers(
             )
             Switch(
                 checked = year == null,
-                onCheckedChange = { unknown ->
-                    onChange(BirthdayText.of(birthday.monthDay, if (unknown) null else today.year - DEFAULT_AGE))
-                },
+                onCheckedChange = onYearUnknown,
                 modifier = Modifier.testTag(ContactEditorTags.YEAR_UNKNOWN),
             )
         }
@@ -1299,27 +1333,9 @@ private fun BirthdayPickers(
 }
 
 private const val YEARS_BACK = 120
-private const val DEFAULT_AGE = 30
 private const val DAY_WEIGHT = 0.85f
 private const val MONTH_WEIGHT = 1.65f
 private const val YEAR_WEIGHT = 1.1f
-
-/** A birthday as the server stores it: `1992-03-12`, or `--03-12` without a year. */
-private object BirthdayText {
-    fun of(
-        day: MonthDay,
-        year: Int?,
-    ): String =
-        if (year == null) {
-            "--%02d-%02d".format(day.monthValue, day.dayOfMonth)
-        } else {
-            "%04d-%02d-%02d".format(
-                year,
-                day.monthValue,
-                day.dayOfMonth.coerceAtMost(day.month.length(Year.isLeap(year.toLong()))),
-            )
-        }
-}
 
 /**
  * One part of a date as an outlined field with its name, like every other field of the form rather than a

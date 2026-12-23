@@ -211,7 +211,7 @@ class ComposerStore(
                 val link = kind.link
                 update {
                     fromOptions = every
-                    selectedFromKey = IdentityRules.resolve(every, emptyList())?.key
+                    selectedFromKey = IdentityRules.resolve(every, listOfNotNull(kind.accountId))?.key
                     recipients[RecipientField.To] = link.to
                     recipients[RecipientField.Cc] = link.cc
                     recipients[RecipientField.Bcc] = link.bcc

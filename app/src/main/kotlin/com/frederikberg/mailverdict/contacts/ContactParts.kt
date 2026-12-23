@@ -36,13 +36,17 @@ import com.frederikberg.mailverdict.ui.Avatar
 /** A pill's tone: red for today, blue for soon, grey for plain information. */
 enum class PillTone { Today, Soon, Plain }
 
-/** A small rounded label with the birthday cake in front, as rows and the person's page mark a birthday. */
+/**
+ * A small rounded label with the birthday cake in front, as rows and the person's page mark a birthday. Without
+ * [withWord] the cake stands alone in its colour, the word said to TalkBack only.
+ */
 @Composable
 fun BirthdayPill(
     text: String,
     tone: PillTone,
     modifier: Modifier = Modifier,
     withIcon: Boolean = true,
+    withWord: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     // Red and blue as words on a pale wash of themselves, so today reads red in light and in dark alike.
@@ -58,10 +62,14 @@ fun BirthdayPill(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (withIcon) {
-                Icon(painterResource(R.drawable.ic_contact_birthday), contentDescription = null, Modifier.size(14.dp))
+            if (withIcon || !withWord) {
+                Icon(
+                    painterResource(R.drawable.ic_contact_birthday),
+                    contentDescription = if (withWord) null else text,
+                    Modifier.size(if (withWord) 14.dp else 20.dp),
+                )
             }
-            Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            if (withWord) Text(text, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }

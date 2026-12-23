@@ -76,7 +76,8 @@ fun PersonRoute(
     email: String?,
     name: String?,
     onBack: () -> Unit,
-    onMail: (String) -> Unit,
+    /** A new mail to an address, from the account of the newest mail with the person where there is one. */
+    onMail: (address: String, accountId: String?) -> Unit,
     onGroup: (ContactFilter) -> Unit,
     onEdit: (contactId: String) -> Unit,
     onAddToContacts: (email: String, name: String?) -> Unit,
@@ -86,6 +87,8 @@ fun PersonRoute(
     onDeleted: () -> Unit,
     /** What "Add to a contact..." just added to this contact: the page says so, with Undo. */
     added: ContactAddition? = null,
+    /** [added] was the contact's already, so nothing was written: the page says that instead. */
+    alreadyHad: Boolean = false,
     /** One of the person's latest mails, in the reader paging through the search it was found under. */
     onOpenMail: ((SearchResult, address: String) -> Unit)? = null,
     /** The mail search from or to the person's address. */
@@ -182,6 +185,8 @@ fun PersonRoute(
     var deleting by remember { mutableStateOf(false) }
     var addedSaid by rememberSaveable { mutableStateOf(false) }
     val addedText = stringResource(R.string.person_added_address)
+    val hadNumber = stringResource(R.string.person_already_has_number)
+    val hadAddress = stringResource(R.string.person_already_has_address)
     val undo = stringResource(R.string.contact_form_undo)
     val undoFailed = stringResource(R.string.person_undo_failed)
     // Said once, where the address went: a row tapped one too high gave it to the wrong person.
@@ -189,6 +194,13 @@ fun PersonRoute(
     LaunchedEffect(added, addedTo != null) {
         if (added == null || addedTo == null || addedSaid) return@LaunchedEffect
         addedSaid = true
+        if (alreadyHad) {
+            val name = ContactNames.shown(addedTo)
+            snackbar.showSnackbar(
+                if (added is ContactAddition.Phone) hadNumber.format(name) else hadAddress.format(name, added.value),
+            )
+            return@LaunchedEffect
+        }
         val answer =
             snackbar.showSnackbar(
                 addedText.format(added.value, ContactNames.shown(addedTo)),
@@ -222,13 +234,13 @@ fun PersonRoute(
             callbacks =
                 PersonCallbacks(
                     onBack = onBack,
-                    onMail = onMail,
+                    onMail = { onMail(it, mail?.lastAccountId) },
                     canMail = canMail,
                     onOpenMail =
                         onOpenMail?.let { open ->
                             { message -> mail?.foundUnder?.get(message.id)?.let { open(message, it) } }
                         },
-                    onAllMail = onAllMail?.let { all -> addresses.firstOrNull()?.let { first -> { all(first) } } },
+                    onAllMail = onAllMail,
                     onOpenEvent = onOpenEvent,
                     onCall = { hand(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it, null))) },
                     onMessage = { hand(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", it, null))) },

@@ -63,6 +63,39 @@ class ComposerStoreTest {
             assertEquals(3, state.fromOptions.size)
         }
 
+    /**
+     * Mail from a person's page goes out from the account of the newest mail with them, not from the first one;
+     * an account that is gone by then leaves the usual choice.
+     */
+    @Test
+    fun aMailtoNamingAnAccountSendsFromThatAccount() =
+        runTest {
+            val link = MailtoLink(to = listOf("lena@example.com")).toUrl()
+            val named = store(ComposeIntent.Kind.Mailto(link, accountId = "a2"))
+            named.load()
+            assertEquals(
+                "account-default:a2",
+                named.state.value.selectedFrom
+                    ?.key,
+            )
+            assertEquals(listOf("lena@example.com"), named.state.value.recipients(RecipientField.To))
+
+            val usual = store(ComposeIntent.Kind.Mailto(link))
+            usual.load()
+            val gone = store(ComposeIntent.Kind.Mailto(link, accountId = "gone"))
+            gone.load()
+            assertEquals(
+                usual.state.value.selectedFrom
+                    ?.key,
+                gone.state.value.selectedFrom
+                    ?.key,
+            )
+            assertTrue(
+                usual.state.value.selectedFrom
+                    ?.key != "account-default:a2",
+            )
+        }
+
     @Test
     fun sendNeedsAToRecipientAndRefusesTextThatIsNotAnAddress() =
         runTest {

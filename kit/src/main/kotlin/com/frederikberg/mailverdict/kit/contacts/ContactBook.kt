@@ -60,6 +60,15 @@ sealed interface ContactListItem {
     }
 }
 
+/** Whose a phone number found in a mail is: "Lena Hofmann · mobile". */
+data class PhoneOwner(
+    val contactId: String,
+    val name: String,
+    val label: String,
+) {
+    val line: String get() = "$name · $label"
+}
+
 /**
  * The address book as the phone holds it, in the list's order: by the shown name, first name first,
  * letter sections in alphabetical order and [ContactNames.OTHER_SECTION] last. Immutable; a change builds
@@ -93,6 +102,20 @@ class ContactBook private constructor(
 
     /** The first contact carrying [email], whatever its case. */
     fun byEmail(email: String): ContactResponse? = byEmail[email.trim().lowercase()]
+
+    /**
+     * Whose number [number] is, however it is written ("+49 (171) 555-0142" is "+491715550142"), and the label
+     * it has there: what a phone number in a mail names. Null for a number no contact has.
+     */
+    fun ownerOfPhone(number: String): PhoneOwner? {
+        val digits = number.filter { it.isDigit() }
+        if (digits.isEmpty()) return null
+        for (contact in contacts) {
+            val phone = contact.phones.firstOrNull { it.number.filter(Char::isDigit) == digits } ?: continue
+            return PhoneOwner(contact.id, ContactNames.shown(contact), ContactLabels.phone(phone.type))
+        }
+        return null
+    }
 
     /** The group cards [contact] is a member of. */
     fun groupCardsOf(contact: ContactResponse): List<ContactGroupCard> = cardsOf[contact.id].orEmpty()

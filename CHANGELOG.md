@@ -85,6 +85,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   "All mail with" counts messages in words; the person page has no events section until it can act, labels
   are all in lower case, and the name shows in the bar once scrolled away; a group's list mails everyone in
   it; a selection says how many of the selected the list does not show; chip counts are lighter than names.
+- People from mail, not reachable yet outside a fixture run: "All mail with" is a line per address the person's
+  mail came from, each with its own count, since the search takes one address; a number or address a contact
+  already had is said as such instead of "Added"; a phone number in a mail is shown and added as the mail writes
+  it, and a contact's number names them and opens their page; "Year unknown" switched off gives the stored year
+  back; the person's page over the composer leaves Mail out instead of greying it, and mail from a person's page
+  goes out from the account of the newest mail with them; the connections show only to a person with a calendar
+  server. At the largest text the page's mail keeps its subjects, the birthday pill shrinks to its cake, the faces
+  show first names whole and the offline capsule stays one line; a refused save names the address book, the form
+  says what a contact without a name will be called, and a group of fewer than twelve has no letter headings.
 
 ## [0.11.0] - 2026-12-22
 

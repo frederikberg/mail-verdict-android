@@ -4,6 +4,7 @@ import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.MonthDay
 import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 /**
  * A contact's birthday as the server stores it: `1992-03-12`, `19920312`, or without a year, `--03-12`
@@ -41,6 +42,37 @@ data class ContactBirthday(
 
         /** The year Apple's cards put in a birthday whose year is not known. */
         private const val APPLE_UNKNOWN_YEAR = 1604
+
+        /** How many years back a birthday that never had a year starts when "Year unknown" is switched off. */
+        private const val YEARS_BACK_WITHOUT_ONE = 30
+
+        /** A birthday as the form writes it: `1992-03-12`, or `--03-12` without a year; 29 February is the 28th in a year without one. */
+        fun text(
+            day: MonthDay,
+            year: Int?,
+        ): String =
+            if (year == null) {
+                "--%02d-%02d".format(Locale.ROOT, day.monthValue, day.dayOfMonth)
+            } else {
+                "%04d-%02d-%02d".format(Locale.ROOT, year, day.monthValue, day.atYear(year).dayOfMonth)
+            }
+
+        /**
+         * "Year unknown" switched off again on [raw], a birthday without its year: the year comes back from
+         * [before], the birthday as it was when the switch went on (kept while the form is open), written the
+         * way [before] wrote it when the day is still the same, so the stored text is unchanged. Only a birthday
+         * that had no year while the form was open gets one [YEARS_BACK_WITHOUT_ONE] years before [today].
+         */
+        fun withYearAgain(
+            raw: String,
+            before: String?,
+            today: LocalDate,
+        ): String {
+            val now = parse(raw) ?: return raw
+            val then = parse(before)
+            if (then?.year != null && then.monthDay == now.monthDay) return before.orEmpty()
+            return text(now.monthDay, then?.year ?: (today.year - YEARS_BACK_WITHOUT_ONE))
+        }
 
         fun parse(raw: String?): ContactBirthday? {
             val text = raw?.trim()?.substringBefore('T') ?: return null
