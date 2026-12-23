@@ -4,9 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frederikberg.mailverdict.AppGraph
@@ -22,6 +24,7 @@ import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -51,14 +54,18 @@ fun AppGraph.calendarStore(connection: Connection): CalendarStore =
         }
     }
 
-/** The calendar's List, wired to the store of the signed-in server; [day] opens it on that day. */
+/**
+ * The calendar's List, wired to the store of the signed-in server; [day] opens it on that day. [onBack] is
+ * null where the List is the area's root; each emission of [toToday] jumps to today.
+ */
 @Composable
 fun CalendarRoute(
     graph: AppGraph,
     connection: Connection,
     day: LocalDate?,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onOpenEvent: (CalendarRow.Event) -> Unit,
+    toToday: Flow<Unit>? = null,
 ) {
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
@@ -73,6 +80,8 @@ fun CalendarRoute(
     val now = rememberNow(graph.calendarClock)
     val today = now.atZone(zone).toLocalDate()
     val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today, state.showDeclined) }
+    var jumps by remember { mutableIntStateOf(0) }
+    LaunchedEffect(toToday) { toToday?.collect { jumps++ } }
     CalendarScreen(
         calendarScreenState(state, model, now, zone, today, reachability),
         CalendarCallbacks(
@@ -90,6 +99,7 @@ fun CalendarRoute(
             // while the phone was locked; the screen holds it back while the reader's finger moves the List.
             onNewDay = store::arrive,
         ),
+        toToday = jumps,
     )
 }
 

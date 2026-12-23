@@ -491,8 +491,20 @@ class CalendarStoreTest {
             store.open()
             assertEquals(4, store.state.value.invitations)
 
-            backend.invitations = 3
+            val asked = backend.invitationsAsked
             change(LiveInvalidation.CalendarInvitationsChanged(3))
+            runCurrent()
+            assertEquals(3, store.state.value.invitations)
+            assertEquals("a count the server sent is not read again", asked, backend.invitationsAsked)
+
+            backend.invitations = 5
+            change(LiveInvalidation.CalendarInvitationsChanged(null))
+            runCurrent()
+            assertEquals("a change without its count is read again", 5, store.state.value.invitations)
+
+            // The Calendar tab asks for the count without the calendar being opened.
+            backend.invitations = 3
+            store.refreshInvitations()
             runCurrent()
             assertEquals(3, store.state.value.invitations)
 

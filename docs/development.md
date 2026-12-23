@@ -341,9 +341,11 @@ build's switch, or a fixture run. With them off, `AppNavigation` builds the mail
 server for nothing new. With them on, the graph holds three nested graphs, one per area, and `kit/shell`'s `Shell`
 decides the rest: the bar shows on an area's root, a mail list and Orders, only for a person with a calendar
 server and never while several things are selected; a tab opens its area with the stack it was left with
-(`openArea`, the navigation's saved back stacks), the tab on show goes back to its root and then to its top; a
+(`openArea`, the navigation's saved back stacks), the tab on show goes back to its root and then to its top (in
+Calendar, to today); a
 notification, a shortcut or a link opens in Mail and there exactly as without the bar; Back from Calendar or
-Contacts returns to Mail. `CalendarServersStore` reads `GET /dav-accounts` for the bar and for the servers'
+Contacts returns to Mail. The Calendar tab's number is the calendar store's own invitation count, the one the
+List's line shows. `CalendarServersStore` reads `GET /dav-accounts` for the bar and for the servers'
 section (`shell/CalendarServersSection`), and the last server removed puts the person back on Mail. Without a
 server, Mailboxes has a "Calendar and contacts: Set up" row leading to `AreasSetupScreen`, which "Not interested"
 puts away on the phone; the page stays reachable from Settings. What the shell remembers (the area for a cold
@@ -369,7 +371,7 @@ month the server could not finish) are counted in lines at the row's own width. 
 where the reader is: the open month always has six week rows, and what belongs to one month is a row of the List
 under that month's name. Day and month names are English, the screen's language; the clock style, the first day
 of the week and the week numbers follow the phone's region (ISO where weeks start on Monday). A fixture run reaches the calendar from the
-bar or a Calendar row on Mailboxes; its events (`EventFixtures`) tell the same story as the iPhone app's fixtures, placed
+bar; its events (`EventFixtures`) tell the same story as the iPhone app's fixtures, placed
 around the moment of launch, so a screen id shows the same events on both phones.
 
 Months are asked for as spans of days (`start` to an exclusive `end`, at most 100 days, `CalendarRanges`) and the
@@ -413,7 +415,7 @@ its number. Their days are counted from the day the app starts and their times
 read in the phone's zone, so a screen shows the same week whenever it is looked at; a test passes its own
 day and zone to `Fixtures.calendarAndContactRoutes`. A write answers a canned result. The calendar and
 contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run; a
-fixture run reaches them from the bar (the fixture has two calendar servers) or from rows on Mailboxes.
+fixture run reaches them from the bar (the fixture has two calendar servers).
 
 ## Contacts
 

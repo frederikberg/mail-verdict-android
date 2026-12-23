@@ -5,6 +5,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertBell
@@ -116,6 +118,8 @@ fun MailboxesScreen(
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
+    /** Room at the list's end, so its last rows scroll clear of what floats over its bottom. */
+    bottomInset: Dp = 0.dp,
 ) {
     Scaffold(
         topBar = {
@@ -139,6 +143,7 @@ fun MailboxesScreen(
             PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
+                    contentPadding = PaddingValues(bottom = bottomInset),
                     modifier = Modifier.fillMaxSize().testTag(MailboxesTags.LIST),
                 ) {
                     banner(state, onRefresh)

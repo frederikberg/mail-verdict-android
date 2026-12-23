@@ -105,7 +105,11 @@ class MainActivityFlowTest {
     fun aSpamReviewRowOpensTheReaderPagingThroughTheQueue() {
         launchFixture().use {
             waitForText("Inboxes")
-            // A fixture run shows the bar under Mailboxes, which can cover the row until it is scrolled into view.
+            // A fixture run's first Mailboxes says once where Calendar and Contacts went, over the list's lowest
+            // rows; scrolled to once it is there, the row stands clear of it.
+            val shell = ApplicationProvider.getApplicationContext<MailVerdictApp>().currentGraph().shell
+            compose.waitUntil(10_000) { shell.state.value.memory.barAnnounced }
+            compose.waitForIdle()
             compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("spam-review"))
             compose.onNodeWithTag(MailboxesTags.entry("spam-review")).performClick()
             waitForTag(SpamReviewTags.row(fixtureMessage(3)))

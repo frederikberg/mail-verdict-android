@@ -1,8 +1,7 @@
 package com.frederikberg.mailverdict.nav
 
 import android.widget.Toast
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
@@ -21,8 +20,10 @@ import com.frederikberg.mailverdict.kit.compose.MailtoLink
 import com.frederikberg.mailverdict.kit.reader.PlaceResolution
 import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
-import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
+import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.maillist.mailArea
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -60,22 +61,7 @@ data object EventSearchDestination : Route
 @Serializable
 data object CalendarSettingsDestination : Route
 
-/**
- * The way into the calendar while the area has no place in the app's navigation: a row on Mailboxes, in
- * a fixture run only. Null otherwise, so a person using the app never meets it.
- */
-fun calendarMailboxesEntry(
-    graph: AppGraph,
-    label: String,
-    onOpen: () -> Unit,
-): MailboxesEntry? =
-    if (graph.fixtureMode && graph.calendarContactsSwitchOn) {
-        MailboxesEntry("calendar", label, Icons.Default.DateRange, onClick = onOpen)
-    } else {
-        null
-    }
-
-/** The calendar screens. */
+/** The calendar screens. The List is the Calendar area's root: no back arrow, and its tab pressed again jumps to today. */
 fun NavGraphBuilder.calendarDestinations(
     graph: AppGraph,
     connection: Connection,
@@ -87,10 +73,16 @@ fun NavGraphBuilder.calendarDestinations(
             graph = graph,
             connection = connection,
             day = route.day?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
-            onBack = { navController.popBackStack() },
+            onBack = null,
             onOpenEvent = { row ->
                 navController.navigate(EventDestination(row.event.objectId, row.event.recurrenceId))
             },
+            toToday =
+                remember(graph) {
+                    graph.shell.backToTop
+                        .filter { it == RootArea.Calendar }
+                        .map {}
+                },
         )
     }
     composable<EventDestination> { entry ->

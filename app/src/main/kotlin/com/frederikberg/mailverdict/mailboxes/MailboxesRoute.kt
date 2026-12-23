@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
@@ -44,6 +46,7 @@ fun MailboxesRoute(
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
+    bottomInset: Dp = 0.dp,
 ) {
     val store =
         remember(connection) {
@@ -103,6 +106,7 @@ fun MailboxesRoute(
         listState = listState,
         floatingActionButton = floatingActionButton,
         snackbarHost = snackbarHost,
+        bottomInset = bottomInset,
     )
     folders.Dialogs()
 }

@@ -418,6 +418,14 @@ class CalendarStore(
     }
 
     /**
+     * Reads the count of what waits for the person again, without opening the calendar: the Calendar tab's
+     * badge is this count, so the tab and the List's line never disagree.
+     */
+    fun refreshInvitations() {
+        scope.launch { readInvitations() }
+    }
+
+    /**
      * The server's count of what waits for the person. A read that fails keeps the last number: the count
      * is absent only until the server has answered once.
      */
@@ -442,6 +450,7 @@ class CalendarStore(
     private suspend fun onLive(invalidations: List<LiveInvalidation>) {
         var everything = false
         var invitations = false
+        var toldInvitations: Int? = null
         val months = mutableSetOf<YearMonth>()
         for (invalidation in invalidations) {
             when (invalidation) {
@@ -456,7 +465,10 @@ class CalendarStore(
                         is CalendarLiveTargets.Months -> months += targets.months
                     }
                 }
-                is LiveInvalidation.CalendarInvitationsChanged -> invitations = true
+                is LiveInvalidation.CalendarInvitationsChanged -> {
+                    invitations = true
+                    toldInvitations = invalidation.count ?: toldInvitations
+                }
                 is LiveInvalidation.CalendarsChanged,
                 is LiveInvalidation.CalendarServersChanged,
                 LiveInvalidation.CalendarLinksChanged,
@@ -468,7 +480,13 @@ class CalendarStore(
                 else -> Unit
             }
         }
-        if (invitations) readInvitations()
+        // A count the server sent is taken as it is; only a change without one is read again.
+        val told = toldInvitations
+        if (told != null) {
+            _state.update { it.copy(invitations = told) }
+        } else if (invitations) {
+            readInvitations()
+        }
         val loaded = _state.value.loadedMonths
         read((if (everything) loaded else months intersect loaded).toList(), force = true)
     }

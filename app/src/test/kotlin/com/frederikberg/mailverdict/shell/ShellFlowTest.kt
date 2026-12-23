@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import androidx.test.core.app.ActivityScenario
@@ -82,6 +83,12 @@ class ShellFlowTest {
             ContactsLook(dark = dark, large = large) { AppNavigation(graph, connection, "test", onSignOut = {}, nav) }
         }
         waitForText("Inboxes")
+        if (switchOn) {
+            // The first Mailboxes with the bar says where Calendar and Contacts went, over the list's lowest rows;
+            // a row is scrolled to once that message is there, so it stands clear of it.
+            compose.waitUntil(30_000) { graph.shell.state.value.memory.barAnnounced }
+            compose.waitForIdle()
+        }
         return graph
     }
 
@@ -207,6 +214,22 @@ class ShellFlowTest {
         back()
         waitForText("Inboxes")
         assertEquals("Back from an area's root returns to Mail", "Mailboxes", stack().last())
+    }
+
+    @Test
+    fun theCalendarTabPressedOnTheCalendarJumpsToToday() {
+        start(switchOn = true)
+        waitForTag(ShellTags.BAR)
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        compose.waitUntil(30_000) {
+            compose.onNodeWithTag(CalendarTags.LIST).performTouchInput { swipeUp() }
+            compose.onAllNodes(hasTestTag(CalendarTags.TODAY)).fetchSemanticsNodes().isNotEmpty()
+        }
+
+        tab(RootArea.Calendar)
+        compose.waitUntil(10_000) { compose.onAllNodes(hasTestTag(CalendarTags.TODAY)).fetchSemanticsNodes().isEmpty() }
+        assertEquals("the List stays the area's root", "CalendarDestination", stack().last())
     }
 
     /**

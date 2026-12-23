@@ -209,10 +209,18 @@ class ShellTest {
         assertFalse(toast.showsCapsule)
         assertFalse(toast.showsToday)
         val both = ShellSlot.layout(toastShowing = false, todayWanted = true)
-        assertTrue(both.showsCapsule && both.showsToday && both.capsuleBesideToday)
+        assertTrue(both.showsCapsule && both.showsToday && both.shortCapsule)
         val alone = ShellSlot.layout(toastShowing = false, todayWanted = false)
         assertTrue(alone.showsCapsule)
-        assertFalse("alone, the capsule is written out", alone.showsToday || alone.capsuleBesideToday)
+        assertFalse("alone, the capsule is written out", alone.showsToday || alone.shortCapsule)
+    }
+
+    @Test
+    fun atALargeTextSizeTheCapsuleIsShortAloneToo() {
+        assertFalse(ShellSlot.layout(toastShowing = false, todayWanted = false, fontScale = 1.3f).shortCapsule)
+        val large = ShellSlot.layout(toastShowing = false, todayWanted = false, fontScale = 1.5f)
+        assertTrue(large.showsCapsule && large.shortCapsule)
+        assertFalse(large.showsToday)
     }
 
     @Test

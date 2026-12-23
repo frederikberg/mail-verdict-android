@@ -77,7 +77,6 @@ class CalendarScreenTest {
             onRetry = { events += "retry" },
             onRefresh = { events += "refresh" },
             onViewport = {},
-            onBack = { events += "back" },
         )
 
     private fun show(
@@ -406,6 +405,8 @@ class CalendarScreenTest {
     fun offlineAtTheLargestText() {
         show(offlineWithAWaitingAndARefusedEvent(), fontScale = 2f)
         assertNoRowCutsItsWords()
+        // Short, so it covers less of the rows being read; the List's own text is what grows.
+        compose.onNodeWithText("13:47 · 1 waiting").assertIsDisplayed()
         capture("c9-3-large")
     }
 

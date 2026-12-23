@@ -7,11 +7,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.core.content.edit
 import com.frederikberg.mailverdict.AppGraph
-import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
+import com.frederikberg.mailverdict.calendar.calendarStore
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.ApiCalendarServersBackend
 import com.frederikberg.mailverdict.kit.shell.CalendarServersStore
-import com.frederikberg.mailverdict.kit.shell.InvitationBadge
 import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.kit.shell.ShellMemory
 import com.frederikberg.mailverdict.kit.shell.ShellMemoryStore
@@ -64,21 +63,18 @@ class AndroidShellMemoryStore(
     }
 }
 
-/** The waiting invitations of [connection]'s person, kept for the Calendar tab's badge. */
-fun AppGraph.invitationBadge(connection: Connection): InvitationBadge =
-    connectionStores.get(connection, InvitationBadge::class) { scope ->
-        InvitationBadge({ ApiCalendarBackend(connection.api).invitationCount() }, scope).also {
-            it.follow(connection.liveEventHub.events)
-        }
-    }
-
-/** The Calendar tab's number, read once the bar shows; null until the server has answered. */
+/**
+ * The Calendar tab's number: the calendar's own count of what waits, asked for once the bar shows, so the tab
+ * and the List's line are one reading. Null until the server has answered.
+ */
 @Composable
 fun rememberInvitationBadge(
     graph: AppGraph,
     connection: Connection,
 ): Int? {
-    val badge = remember(connection) { graph.invitationBadge(connection) }
-    LaunchedEffect(badge) { badge.start() }
-    return badge.count.collectAsState().value
+    val store = remember(connection) { graph.calendarStore(connection) }
+    LaunchedEffect(store) { store.refreshInvitations() }
+    return store.state
+        .collectAsState()
+        .value.invitations
 }
