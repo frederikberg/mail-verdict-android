@@ -296,9 +296,21 @@ data class EventPage(
         val text: String?,
         /** Amber when something is wrong, grey for a choice the person made. */
         val isWarning: Boolean,
-        /** Its Turn on opens the system's settings for the app. */
-        val opensSystemSettings: Boolean,
+        /** What its Turn on turns on; null where there is nothing the person can turn on (no push, late alarms). */
+        val turnOn: TurnOn?,
     )
+
+    /** What a reminder line's Turn on does. */
+    enum class TurnOn {
+        /** The system's notification settings for the app. */
+        SystemSettings,
+
+        /** This phone's Event reminders switch (asking for the system's permission where it was never asked). */
+        ThisPhone,
+
+        /** "Reminders from this calendar", on the server, for every device. */
+        Calendar,
+    }
 
     data class Person(
         val name: String,
@@ -989,28 +1001,28 @@ data class EventPage(
                         "This phone will not show $them:",
                         "notifications are off for MailVerdict in the phone's settings.",
                         isWarning = true,
-                        opensSystemSettings = true,
+                        turnOn = TurnOn.SystemSettings,
                     )
                 ReminderObstacle.OffOnThisPhone ->
                     ObstacleLine(
                         "Reminders are off on this phone.",
                         null,
                         isWarning = false,
-                        opensSystemSettings = false,
+                        turnOn = TurnOn.ThisPhone,
                     )
                 ReminderObstacle.NoPush ->
                     ObstacleLine(
                         "Only reminders this phone already knows will show;",
                         "changes made elsewhere may arrive late.",
                         isWarning = true,
-                        opensSystemSettings = false,
+                        turnOn = null,
                     )
                 ReminderObstacle.LateWithoutConnection ->
                     calendarOff(input) ?: ObstacleLine(
                         "Reminders may be some minutes late without a connection.",
                         null,
                         isWarning = false,
-                        opensSystemSettings = false,
+                        turnOn = null,
                     )
                 null -> calendarOff(input)
             }
@@ -1024,7 +1036,7 @@ data class EventPage(
                 "Reminders are off for the ${calendar.displayName} calendar.",
                 null,
                 isWarning = false,
-                opensSystemSettings = false,
+                turnOn = TurnOn.Calendar,
             )
         }
 

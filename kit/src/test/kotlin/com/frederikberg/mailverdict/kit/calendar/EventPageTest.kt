@@ -760,7 +760,14 @@ class EventPageTest {
         val denied =
             page(reminded, calendar = calendar(notifyReminders = false), obstacle = ReminderObstacle.NotificationsOff)
         assertEquals(true, denied.reminders?.obstacle?.isWarning)
-        assertEquals(true, denied.reminders?.obstacle?.opensSystemSettings)
+        assertEquals(EventPage.TurnOn.SystemSettings, denied.reminders?.obstacle?.turnOn)
+        // Each line's Turn on turns on what its sentence names; the calendar's own switch on the server.
+        assertEquals(EventPage.TurnOn.Calendar, calendarOff?.turnOn)
+        assertEquals(
+            EventPage.TurnOn.ThisPhone,
+            page(reminded, obstacle = ReminderObstacle.OffOnThisPhone).reminders?.obstacle?.turnOn,
+        )
+        assertNull(page(reminded, obstacle = ReminderObstacle.NoPush).reminders?.obstacle?.turnOn)
 
         // Late alarms on Android are a grey fact about timing, and the calendar's own switch outranks it.
         val late = page(reminded, obstacle = ReminderObstacle.LateWithoutConnection).reminders?.obstacle

@@ -3,7 +3,6 @@ package com.frederikberg.mailverdict.calendar
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
-import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
@@ -49,6 +48,7 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.mailArea
 import com.frederikberg.mailverdict.push.AnswerFromNotification
 import com.frederikberg.mailverdict.push.rememberReminderObstacle
+import com.frederikberg.mailverdict.push.rememberReminderTurnOn
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -74,7 +74,8 @@ class EventPageNavigation(
  * and what the person answers or changes there are the connection's ([CalendarEditing.page]), so a sheet the
  * person is working in, and an answer on its way, outlive a rotation. [reminderObstacle] is what the phone's
  * own reminder check answers ([rememberReminderObstacle]); Accept or Decline pressed on an invitation's
- * notification opens the page's reply confirmation for that answer ([AnswerFromNotification]).
+ * notification opens the page's reply confirmation for that answer ([AnswerFromNotification]); a reminder line's
+ * Turn on turns on what it names ([rememberReminderTurnOn]).
  */
 @Composable
 fun EventPageRoute(
@@ -169,6 +170,7 @@ fun EventPageRoute(
             scope.launch { pageSnackbar.showRefusal(it) }
         }
     }
+    val turnOn = rememberReminderTurnOn(graph, connection) { report(it) }
     AnswerFromNotification(
         graph,
         key,
@@ -260,16 +262,9 @@ fun EventPageRoute(
                     EventPage.MenuEntry.Kind.RemoveFromCalendar -> Unit
                 }
             },
-            onTurnOnNotifications = {
-                val settings =
-                    Intent(
-                        Settings.ACTION_APP_NOTIFICATION_SETTINGS,
-                    ).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                try {
-                    context.startActivity(settings)
-                } catch (e: ActivityNotFoundException) {
-                    report(noApp)
-                }
+            onTurnOnNotifications = { target ->
+                val shown = (phase as? EventPageStore.Phase.Shown)?.subject as? EventPageSubject.Event
+                turnOn(target, shown?.event?.calendarId)
             },
             onRetry = { scope.launch { store.refresh() } },
             onAnswer = { reply ->

@@ -98,7 +98,7 @@ class EventPageScreenTest {
             onOpenNotesLink = { events += "link:$it" },
             onStatusAction = { events += "status:$it" },
             onMenu = { events += "menu:$it" },
-            onTurnOnNotifications = { events += "turn-on" },
+            onTurnOnNotifications = { events += "turn-on:$it" },
             onRetry = { events += "retry" },
             onAnswer = { reply -> events += "answer:${reply.name}" },
             onSendAgain = { events += "send-again" },
@@ -517,8 +517,20 @@ class EventPageScreenTest {
         compose.onNodeWithTag(EventPageTags.OBSTACLE).performScrollTo()
         compose.onNodeWithText("Turn on", substring = true).clickOnText("Turn on")
         compose.waitForIdle()
-        assertEquals("turn-on", events.last())
+        assertEquals("turn-on:SystemSettings", events.last())
         capture("c6-6")
+    }
+
+    /** A choice made on this phone reads grey, and its Turn on is this phone's switch, not the system's settings. */
+    @Test
+    fun remindersOffOnThisPhoneSayItAndTurnOnIsThisPhonesSwitch() {
+        show(scene(EventFixtures.TRAIN, ReminderObstacle.OffOnThisPhone))
+        compose.onNodeWithTag(EventPageTags.OBSTACLE).performScrollTo()
+        compose.onNodeWithText("Reminders are off on this phone.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Turn on", substring = true).clickOnText("Turn on")
+        compose.waitForIdle()
+        assertEquals("turn-on:ThisPhone", events.last())
+        capture("c6-6-phone-off")
     }
 
     @Test

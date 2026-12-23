@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.push
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -61,14 +62,20 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.calendar.calendarStore
 import com.frederikberg.mailverdict.calendar.rememberCalendarColors
+import com.frederikberg.mailverdict.contract.CalendarUpdateRequest
+import com.frederikberg.mailverdict.kit.api.updateCalendar
 import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
+import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
 import com.frederikberg.mailverdict.kit.calendar.Reply
+import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.push.CalendarNotificationSection
 import com.frederikberg.mailverdict.kit.push.CalendarNotificationSettings
 import com.frederikberg.mailverdict.kit.push.NotificationPermission
+import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.RootArea
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -272,12 +279,14 @@ fun rememberCalendarNotifications(
 
 /** Asks for the system's notification permission once, where it was never asked here; after the answer the settings read it again. */
 @Composable
-private fun rememberPermissionAsk(settings: CalendarNotificationSettings): () -> Unit {
+private fun rememberPermissionAsk(settings: CalendarNotificationSettings?): () -> Unit {
     val launcher =
-        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { settings.permissionAnswered() }
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+            settings?.permissionAnswered()
+        }
     return {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            settings.state.value.permission == NotificationPermission.NotAsked
+            settings?.state?.value?.permission == NotificationPermission.NotAsked
         ) {
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -447,3 +456,55 @@ fun AnswerFromNotification(
 
 private const val ANSWER_WAIT_MS = 10_000L
 private const val ANSWER_POLL_MS = 50L
+
+/**
+ * A reminder line's Turn on, for what its sentence names: the system's notification settings for the app, this
+ * phone's Event reminders (with the system's permission asked for where it never was), or the reminders of the
+ * event's calendar ([calendarId]) on the server. What cannot be done is handed to [report].
+ */
+@Composable
+fun rememberReminderTurnOn(
+    graph: AppGraph,
+    connection: Connection,
+    report: (String?) -> Unit,
+): (EventPage.TurnOn, String?) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val settings =
+        graph.calendarNotifications
+            ?.settings
+            ?.collectAsState()
+            ?.value
+    val ask = rememberPermissionAsk(settings)
+    val noApp = stringResource(R.string.calendar_event_no_app)
+    return { target, calendarId ->
+        when (target) {
+            EventPage.TurnOn.SystemSettings ->
+                try {
+                    context.startActivity(
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                            .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName),
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    report(noApp)
+                }
+            EventPage.TurnOn.ThisPhone ->
+                settings?.let {
+                    scope.launch { it.setReminders(true) }
+                    ask()
+                }
+            EventPage.TurnOn.Calendar ->
+                calendarId?.let { id ->
+                    scope.launch {
+                        try {
+                            val request = CalendarUpdateRequest(notifyReminders = CalendarUpdateRequest.notify(true))
+                            connection.api.updateCalendar(id, request)
+                            graph.calendarStore(connection).refresh()
+                        } catch (e: ApiError) {
+                            report(e.userMessage)
+                        }
+                    }
+                }
+        }
+    }
+}
