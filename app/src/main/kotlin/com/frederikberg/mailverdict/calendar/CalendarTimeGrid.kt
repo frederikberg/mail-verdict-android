@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -354,7 +355,9 @@ private fun TimeGridPages(
             // two hours' height; the rows it does not show scroll inside it.
             val fitting =
                 kotlin.math.floor((maxHeight - headerHeight - MIN_HOURS) / metrics.allDayRow * 2f) / 2f
-            val areaRows = minOf(area.rows, maxOf(fitting, minOf(area.rows, 1.5f)))
+            // Cut short, it still ends on a half row, which says there is more to scroll to.
+            val capped = if (fitting < area.rows) kotlin.math.floor(fitting - 0.5f) + 0.5f else area.rows
+            val areaRows = minOf(area.rows, maxOf(capped, minOf(area.rows, 1.5f)))
             val areaHeight by animateDpAsState(metrics.allDayRow * areaRows, label = "all-day area")
 
             // One vertical offset, in px, for every page and the hour column, right in the first frame drawn: the hours'
@@ -964,8 +967,10 @@ private fun HoursPage(
     BoxWithConstraints(modifier.fillMaxSize().clipToBounds()) {
         val columnWidth = maxWidth.value / columns
         Box(
+            // The whole day, taller than the page it scrolls in: laid out at its own height, not cut to the page's.
             Modifier
                 .fillMaxWidth()
+                .wrapContentHeight(Alignment.Top, unbounded = true)
                 .height(CalendarGridGeometry.CONTENT_HEIGHT.dp)
                 .offset { IntOffset(0, -offset.roundToInt()) },
         ) {
