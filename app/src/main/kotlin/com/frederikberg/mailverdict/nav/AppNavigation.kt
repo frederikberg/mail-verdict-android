@@ -73,6 +73,7 @@ import com.frederikberg.mailverdict.mailboxes.MailboxesRoute
 import com.frederikberg.mailverdict.maillist.MailListRoute
 import com.frederikberg.mailverdict.maillist.mailArea
 import com.frederikberg.mailverdict.maillist.toListScope
+import com.frederikberg.mailverdict.push.CalendarReminderQuestionHost
 import com.frederikberg.mailverdict.push.PushSettingsRoute
 import com.frederikberg.mailverdict.search.SearchRoute
 import com.frederikberg.mailverdict.settings.SettingsScreen
@@ -270,11 +271,20 @@ fun AppNavigation(
             shell.land(link.area, navController.currentArea())?.let(navController::openArea)
             when (link) {
                 is LaunchTarget.Notification ->
-                    when (val destination = link.target.resolve(graph.mailArea(connection).resolver, connection.api)) {
+                    when (
+                        val destination =
+                            link.target.resolve(
+                                graph.mailArea(connection).resolver,
+                                connection.api,
+                                calendarShown = shell.state.value.reachable,
+                            )
+                    ) {
                         is PushDestination.Message -> openPlace(destination.place)
                         is PushDestination.Chat ->
                             navController.navigate(AssistantRoutes.Chat(chatId = destination.chatId))
                         PushDestination.Alerts -> navController.navigate(Route.Alerts)
+                        is PushDestination.CalendarEvent, is PushDestination.CalendarDay ->
+                            navController.openFromNotification(graph, connection, destination)
                     }
                 is LaunchTarget.Mailto -> openComposer(ComposeIntent(ComposeIntent.Kind.Mailto(link.url)))
                 LaunchTarget.NewMessage -> openComposer(ComposeIntent(ComposeIntent.Kind.New()))
@@ -449,7 +459,12 @@ fun AppNavigation(
             )
         }
         composable<Route.PushSettings> {
-            PushSettingsRoute(graph = graph, onBack = { navController.popBackStack() })
+            PushSettingsRoute(
+                graph = graph,
+                onBack = { navController.popBackStack() },
+                onOpenCalendarNotifications =
+                    { navController.navigate(CalendarNotificationsDestination) }.takeIf { shellState.reachable },
+            )
         }
         composable<Route.MailList> { entry ->
             val route = entry.toRoute<Route.MailList>()
@@ -487,6 +502,7 @@ fun AppNavigation(
                 navigation<MailArea>(startDestination = Route.Mailboxes) {
                     mailDestinations()
                     shellDestinations(graph, connection, navController)
+                    calendarNotificationDestinations(navController, graph)
                 }
                 navigation<CalendarArea>(startDestination = CalendarDestination()) {
                     calendarDestinations(graph, connection, navController)
@@ -501,6 +517,7 @@ fun AppNavigation(
             QuickEventSheetHost(graph, connection) { form, source ->
                 navController.navigate(EventEditorDestination.new(form, source, fromQuick = true))
             }
+            CalendarReminderQuestionHost(graph, currentArea)
         } else {
             NavHost(navController, startDestination = Route.Mailboxes) { mailDestinations() }
         }

@@ -33,6 +33,8 @@ private const val DISTRIBUTORS_URL = "https://unifiedpush.org/users/distributors
 fun PushSettingsRoute(
     graph: AppGraph,
     onBack: () -> Unit,
+    /** The calendar's two switches for this phone, while the calendar shows; null leaves the row out. */
+    onOpenCalendarNotifications: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -114,6 +116,7 @@ fun PushSettingsRoute(
                 onAllowSystem = ::requestSystemPermission,
                 onMuted = { channel, muted -> scope.launch { graph.push.setMuted(channel, muted) } },
                 onFolderScope = { folders -> scope.launch { graph.push.setFolderScope(folders) } },
+                onOpenCalendarNotifications = onOpenCalendarNotifications,
             ),
     )
 }

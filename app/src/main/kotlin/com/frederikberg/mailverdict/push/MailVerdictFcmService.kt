@@ -27,13 +27,17 @@ class MailVerdictFcmService : FirebaseMessagingService() {
         val native = graph.nativePush ?: return
         val type = message.data[DATA_TYPE]
         Timber.i("push received, type=%s", type)
-        val notifier = PushNotifier(this)
+        val notifier = PushNotifier(this) { graph.calendarNotifications }
         when (val receipt = native.receive(type, message.data[DATA_BLOB])) {
             is PushReceipt.Show -> {
                 notifier.show(receipt.payload)
                 receipt.resolved.forEach(notifier::cancel)
             }
-            PushReceipt.ReadSync -> runBlocking { withTimeoutOrNull(READ_SYNC_TIMEOUT_MS) { graph.readSync(notifier) } }
+            PushReceipt.ReadSync -> {
+                runBlocking { withTimeoutOrNull(READ_SYNC_TIMEOUT_MS) { graph.readSync(notifier) } }
+                // The same silent push tells the calendar's reminders that something changed on the server.
+                graph.calendarNotifications?.wake()
+            }
             PushReceipt.Ignore -> Unit
         }
     }
