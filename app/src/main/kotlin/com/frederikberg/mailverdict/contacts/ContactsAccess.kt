@@ -59,8 +59,9 @@ private class ContactEditorScope(
 )
 
 /**
- * Where a person or an event named on a mail screen, in the composer or in an assistant chat leads: only
- * where the contacts and calendar destinations are part of the navigation, so a line never points at a page
- * the app does not have.
+ * Where a person or an event named on a mail screen, in the composer or in an assistant chat leads: only where
+ * the areas are reachable (offered, and the person has a calendar server), as on the iPhone. A person without a
+ * calendar server keeps the mail screens as they were; a reachable area's destinations are always mounted, so a
+ * line never points at a page the app does not have.
  */
-val AppGraph.connections: Connections get() = Connections(areasOn = shell.offered)
+val AppGraph.connections: Connections get() = Connections(areasOn = shell.state.value.reachable)

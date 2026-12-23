@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.shell
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contacts.largeText
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.CalendarServerRow
 import com.frederikberg.mailverdict.kit.shell.CalendarServersState
@@ -146,6 +148,23 @@ private fun ServerRow(
 ) {
     // The form stays open with what was typed through a refusal, a rotation and the process ending.
     var changing by rememberSaveable(row.id) { mutableStateOf(false) }
+    val remedy: @Composable () -> Unit = {
+        when {
+            working -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            row.action == CalendarServerRow.Action.SyncNow ->
+                TextButton(
+                    onClick = { callbacks.onSyncNow(row.id) },
+                    modifier = Modifier.testTag(CalendarServersTags.action(row.id)),
+                ) { Text(stringResource(R.string.calendar_servers_sync_now)) }
+            row.action == CalendarServerRow.Action.ChangePassword && !changing ->
+                TextButton(
+                    onClick = { changing = true },
+                    modifier = Modifier.testTag(CalendarServersTags.action(row.id)),
+                ) { Text(stringResource(R.string.calendar_servers_change_password)) }
+        }
+    }
+    // The remedy beside the state; at the largest text under it, where two columns would break every word.
+    val stacked = largeText()
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(CalendarServersTags.row(row.id))) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatusIcon(row.status)
@@ -157,20 +176,9 @@ private fun ServerRow(
                     color = detailColor(row.status),
                 )
             }
-            when {
-                working -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                row.action == CalendarServerRow.Action.SyncNow ->
-                    TextButton(
-                        onClick = { callbacks.onSyncNow(row.id) },
-                        modifier = Modifier.testTag(CalendarServersTags.action(row.id)),
-                    ) { Text(stringResource(R.string.calendar_servers_sync_now)) }
-                row.action == CalendarServerRow.Action.ChangePassword && !changing ->
-                    TextButton(
-                        onClick = { changing = true },
-                        modifier = Modifier.testTag(CalendarServersTags.action(row.id)),
-                    ) { Text(stringResource(R.string.calendar_servers_change_password)) }
-            }
+            if (!stacked) remedy()
         }
+        if (stacked) Box(Modifier.padding(start = 24.dp)) { remedy() }
         failure?.let {
             Text(
                 it,

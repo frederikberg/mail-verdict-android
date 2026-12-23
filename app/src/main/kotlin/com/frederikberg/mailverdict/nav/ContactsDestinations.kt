@@ -36,7 +36,8 @@ data object ContactsDestination : Route
 /**
  * A person: a contact by [contactId], or any mail address ([email]) that is not one, with the [name] the mail
  * gave it. [added] / [addedPhone] is an address or number just added to the contact from "Add to a
- * contact...", which the page names with Undo. [overComposer]: opened from a recipient in the composer.
+ * contact...", which the page names with Undo, or which the contact [alreadyHad], which the page says instead.
+ * [overComposer]: opened from a recipient in the composer.
  */
 @Serializable
 data class ContactDestination(
@@ -45,6 +46,7 @@ data class ContactDestination(
     val name: String? = null,
     val added: String? = null,
     val addedPhone: String? = null,
+    val alreadyHad: Boolean = false,
     val overComposer: Boolean = false,
 ) : Route {
     val addition: ContactAddition?
@@ -146,7 +148,7 @@ fun NavGraphBuilder.contactsDestinations(
             email = route.email,
             name = route.name,
             onBack = { navController.popBackStack() },
-            onMail = { navController.navigate(mailTo(listOf(it))) },
+            onMail = { address, accountId -> navController.navigate(mailTo(listOf(address), accountId)) },
             onGroup = { filter ->
                 navController.navigate(
                     ContactGroupDestination(
@@ -167,6 +169,7 @@ fun NavGraphBuilder.contactsDestinations(
             onCopyToAnotherBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onDeleted = { navController.backToList() },
             added = route.addition,
+            alreadyHad = route.alreadyHad,
             onOpenMail = { message, address ->
                 navController.navigate(
                     Route.Reader(message.id, listOf(message.folderId), fromSearch = true, searchAddress = address),
@@ -234,11 +237,12 @@ fun NavGraphBuilder.contactsDestinations(
             onBack = { navController.popBackStack() },
             onAdded = { contact, written ->
                 navController.navigate(
-                    if (written) {
-                        ContactDestination(contactId = contact.id, added = route.email, addedPhone = route.phone)
-                    } else {
-                        ContactDestination(contactId = contact.id)
-                    },
+                    ContactDestination(
+                        contactId = contact.id,
+                        added = route.email,
+                        addedPhone = route.phone,
+                        alreadyHad = !written,
+                    ),
                 ) {
                     popUpTo<ContactPickerDestination> { inclusive = true }
                 }
@@ -282,9 +286,11 @@ suspend fun NavHostController.openNewContact(shell: Shell) {
 
 private const val SERVERS_WAIT_MS = 5_000L
 
-/** A new mail to [recipients] in the composer. */
-private fun mailTo(recipients: List<String>) =
-    ComposeIntent(ComposeIntent.Kind.Mailto(MailtoLink(to = recipients).toUrl())).toRoute()
+/** A new mail to [recipients] in the composer, sent from [accountId] where one is named. */
+private fun mailTo(
+    recipients: List<String>,
+    accountId: String? = null,
+) = ComposeIntent(ComposeIntent.Kind.Mailto(MailtoLink(to = recipients).toUrl(), accountId)).toRoute()
 
 /** Back to the contacts list, wherever the stack came from. */
 private fun NavHostController.backToList() {

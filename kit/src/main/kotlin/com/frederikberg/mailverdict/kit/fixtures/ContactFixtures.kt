@@ -258,12 +258,95 @@ object ContactFixtures {
             }
             put("GET /api/contacts/resolve?email=$STRANGER", "null")
             everyone.filter { it.photo }.forEach { put("GET /api/contacts/${it.id}/photo", photo) }
+            putAll(mailWithLena(today))
         }
+
+    /**
+     * A person's mail as the server's search answers it, one address at a time: Lena's private address finds
+     * three conversations, her work address two, each with the server's own count for that address, and each
+     * opens in the reader. Any other address searched from or to finds nothing (the search a person's page and
+     * "All mail with" make), while a search typed into the search screen still answers with the inbox.
+     */
+    private fun mailWithLena(today: LocalDate): Map<String, String> {
+        val private = "lena@example.com"
+        val work = "lena.hofmann@work.example"
+        val mails =
+            listOf(
+                LenaMail(
+                    1,
+                    private,
+                    "Climbing on Saturday?",
+                    "Hi Alex, the hall is open from 10 on Saturday. Call me on +49 171 555 0101 if you are late.",
+                    0,
+                ),
+                LenaMail(2, private, "Re: Book club: next date", "Thursday works for me, I can bring the cake.", 4),
+                LenaMail(3, private, "Photos from the hike", "Here are mine, the one at the dam is my favourite.", 20),
+                LenaMail(4, work, "Moodboard for the shop", "The second direction is in the folder now.", 2),
+                LenaMail(5, work, "Re: Logo sketches", "Round two attached, the green one is my pick.", 9),
+            )
+
+        fun answer(
+            address: String,
+            total: Int,
+        ): String {
+            val found = mails.filter { it.from == address }
+            return """{"query":"$address","results":[${found.joinToString(",") { it.summary(today) }}],""" +
+                """"total":$total,"has_more":${total > found.size}}"""
+        }
+        return buildMap {
+            put("GET /api/search?q=$private", answer(private, 30))
+            put("GET /api/search?q=$work", answer(work, 17))
+            put("GET /api/search?fields=from", """{"query":"","results":[],"total":0,"has_more":false}""")
+            for (mail in mails) {
+                put("GET /api/messages/${mail.id}/thread", """{"messages":[${mail.detail(today)}]}""")
+                put("GET /api/messages/${mail.id}", mail.detail(today))
+                put(
+                    "POST /api/messages/${mail.id}/action",
+                    """{"message_id":"${mail.id}","action":"mark_read","success":true,"applied":true}""",
+                )
+            }
+        }
+    }
+
+    private class LenaMail(
+        n: Int,
+        val from: String,
+        val subject: String,
+        val text: String,
+        val daysAgo: Long,
+    ) {
+        val id = EventFixtures.id('l', n)
+        private val thread = EventFixtures.id('l', n + 50)
+        private val account = if (from.endsWith("work.example")) Fixtures.WORK_ACCOUNT else Fixtures.PRIVATE_ACCOUNT
+        private val folder = if (account == Fixtures.WORK_ACCOUNT) WORK_INBOX else MailFixtures.INBOX
+
+        private fun at(today: LocalDate) = today.minusDays(daysAgo).atTime(8, 7).toString() + ":00+00:00"
+
+        private val snippet get() = text.substringBefore(". ") + "."
+
+        fun summary(today: LocalDate) =
+            """{"id":"$id","account_id":"$account","folder_id":"$folder","thread_id":"$thread",""" +
+                """"subject":"$subject","from_addr":"Lena Hofmann <$from>","to_addrs":["alex@example.com"],""" +
+                """"received_at":"${at(
+                    today,
+                )}","is_seen":true,"is_flagged":false,"is_answered":false,"is_draft":false,""" +
+                """"snippet":"$snippet","mirrored_at":"${at(today)}","has_attachments":false,"verdict_is_spam":null}"""
+
+        fun detail(today: LocalDate) =
+            """{"id":"$id","account_id":"$account","folder_id":"$folder","thread_id":"$thread",""" +
+                """"message_id":"<lena-$id@example.com>","is_draft":false,"subject":"$subject",""" +
+                """"from_addr":"Lena Hofmann <$from>","to_addrs":["Alex Example <alex@example.com>"],""" +
+                """"received_at":"${at(today)}","created_at":"${at(today)}","is_seen":true,"is_flagged":false,""" +
+                """"snippet":"$snippet","body_text":"$text","body_html":null,"has_blocked_images":false,"attachments":[]}"""
+    }
+
+    /** The work account's inbox, where Lena's mail from work arrives. */
+    private const val WORK_INBOX = "00000000-0000-4000-8000-0000000002f1"
 
     /**
      * The person page's events as the server's search finds them, placed around [now] in [zone]: a lunch with
      * Lena tomorrow, the climbing hall on the coming Saturday, and an evening twelve days ago the page leaves
-     * out. The search ignores which addresses it is asked for, as the mail search does; each event also opens.
+     * out, each of which also opens. Only Lena's address finds them; anyone else has no events with Alex.
      */
     fun eventsWithLena(
         now: Instant,
@@ -314,7 +397,12 @@ object ContactFixtures {
                         """"upcoming":${it.start.toInstant() > now},"calendar_hidden":false,""" +
                         """"match":{"field":"guest","text":"Lena Hofmann <lena@example.com>"}}"""
                 }
-            put("GET /api/calendar/events/search", """{"hits":[$hits],"next_cursor":null,"truncated":false}""")
+            // Lena's events for her first address (the search names it first); anyone else has none with Alex.
+            put(
+                "GET /api/calendar/events/search?attendee=lena@example.com",
+                """{"hits":[$hits],"next_cursor":null,"truncated":false}""",
+            )
+            put("GET /api/calendar/events/search", """{"hits":[],"next_cursor":null,"truncated":false}""")
             for (event in events) {
                 put(
                     "GET /api/calendar/events/${event.id}",

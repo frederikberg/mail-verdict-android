@@ -7,8 +7,8 @@
     <string name="connection_copied">Copied</string>
     <string name="connection_call">Call</string>
     <string name="connection_message">Send a message</string>
+    <string name="connection_show">Show %1$s</string>
     <string name="connection_add_to_a_contact">Add to a contact…</string>
-    <string name="compose_show_contact">Show contact</string>
     <string name="person_events_failed">Events with %1$s could not be loaded.</string>
     <string name="launch_new_contact">New contact</string>
 </resources>

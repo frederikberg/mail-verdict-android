@@ -125,6 +125,34 @@ class ContactBookTest {
         assertEquals(422, ContactBirthday.parse("1605-03-12")?.turns(today))
     }
 
+    /**
+     * "Year unknown" switched on and off again gives back the stored year, written as it was stored, so a look at
+     * the switch never writes a made-up year to every device; only a birthday that never had one gets one.
+     */
+    @Test
+    fun yearUnknownOnAndOffAgainKeepsTheStoredYear() {
+        val today = LocalDate.of(2026, 12, 22)
+        val stored = "19920312"
+        val off = ContactBirthday.text(ContactBirthday.parse(stored)!!.monthDay, null)
+        assertEquals("--03-12", off)
+        assertEquals(stored, ContactBirthday.withYearAgain(off, stored, today))
+        // The day changed while the year was out: the year comes back with the new day.
+        assertEquals("1992-03-14", ContactBirthday.withYearAgain("--03-14", stored, today))
+        // Never had a year in this form: thirty years back, for the pickers to start from.
+        assertEquals("1996-03-12", ContactBirthday.withYearAgain("--03-12", "--03-12", today))
+        assertEquals("1996-03-12", ContactBirthday.withYearAgain("--03-12", null, today))
+        assertEquals("1993-02-28", ContactBirthday.text(MonthDay.of(2, 29), 1993))
+    }
+
+    /** A number in a mail names the contact who has it, however either writes it; a number nobody has names no one. */
+    @Test
+    fun aNumberInAMailIsKnownAsItsContacts() {
+        assertEquals("Lena Hofmann · mobile", book.ownerOfPhone("+491715550142")?.line)
+        assertEquals("lena", book.ownerOfPhone("+49 (171) 555-0142")?.contactId)
+        assertNull(book.ownerOfPhone("+49 171 555 0143"))
+        assertNull(book.ownerOfPhone("call me"))
+    }
+
     @Test
     fun aPersonIsCalledByTheirFirstNameAndAnythingElseByItsWholeName() {
         assertEquals("Petra", ContactNames.called(contact("p", "Dr. Petra Weber", "praxis@weber.example.com")))

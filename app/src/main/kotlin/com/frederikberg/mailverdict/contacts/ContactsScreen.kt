@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.calendar.CappedFontScale
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.kit.contacts.BirthdayMark
@@ -429,7 +430,12 @@ fun ContactsScreen(
             ShellSlot(
                 toastShowing = snackbar?.currentSnackbarData != null,
                 todayWanted = false,
-                capsule = offline?.let { { _ -> OfflineCapsule(it, Modifier.testTag(ContactsTags.OFFLINE)) } },
+                // The slot sits over the list's lowest rows and stops growing at a large text size, as the
+                // calendar's does, so the capsule stays one line over the rows rather than three.
+                capsule =
+                    offline?.let {
+                        { _ -> CappedFontScale { OfflineCapsule(it, Modifier.testTag(ContactsTags.OFFLINE)) } }
+                    },
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 16.dp),
             )
         }
@@ -533,7 +539,7 @@ private fun count(n: Int): String = NumberFormat.getIntegerInstance().format(n)
 
 /** When the shown copy was saved: its time today, its day and time before. */
 @Composable
-private fun savedAt(ms: Long): String {
+internal fun savedAt(ms: Long): String {
     val locale = LocalConfiguration.current.locales[0]
     val at = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
     val clock = clockPattern()
@@ -691,7 +697,16 @@ private fun BookList(
     scrollToTop: Int,
 ) {
     val metrics = rememberContactRowMetrics()
-    val rows = remember(state.book, state.filter) { state.book.rows(state.filter) }
+    val rows =
+        remember(state.book, state.filter, chips) {
+            val all = state.book.rows(state.filter)
+            // A group's own list of a handful of people would be mostly letter headings: those come with a longer one.
+            if (!chips && all.count { it is ContactListItem.Row } < GROUP_LETTERS_FROM) {
+                all.filterIsInstance<ContactListItem.Row>()
+            } else {
+                all
+            }
+        }
     val chipList = remember(state.book) { state.book.chips() }
     val showRecent = recent.isNotEmpty() && state.filter == ContactFilter.All
     val keys = remember(rows, showRecent) { listOfNotNull(if (showRecent) RECENT_KEY else null) + rows.map { it.key } }
@@ -765,6 +780,9 @@ private fun BookList(
 }
 
 private const val RECENT_KEY = "recent"
+
+/** From this many contacts a group's own list is cut by letter headings, as the iPhone's is. */
+private const val GROUP_LETTERS_FROM = 12
 
 /**
  * The row's second line: the company, else the first mail address, else the first number; never the one a
@@ -1043,12 +1061,15 @@ private fun ContactRow(
                 )
             }
         }
+        // At the largest text the cake alone, in its colour: the word beside it would cut the name the row is for.
+        val word = !largeText()
         when (birthday) {
             BirthdayMark.Today ->
                 BirthdayPill(
                     stringResource(R.string.contacts_birthday_today),
                     PillTone.Today,
                     Modifier.padding(start = 8.dp),
+                    withWord = word,
                 )
             is BirthdayMark.Soon -> {
                 val locale = LocalConfiguration.current.locales[0]
@@ -1059,7 +1080,7 @@ private fun ContactRow(
                     } else {
                         birthday.day.dayOfWeek.getDisplayName(DateTextStyle.SHORT, locale)
                     }
-                BirthdayPill(text, PillTone.Soon, Modifier.padding(start = 8.dp))
+                BirthdayPill(text, PillTone.Soon, Modifier.padding(start = 8.dp), withWord = word)
             }
             null -> Unit
         }
@@ -1269,16 +1290,26 @@ private fun lastMailText(iso: String): String? {
     )
 }
 
-/** Up to twelve faces of the people last mailed with, above the list. */
+/**
+ * Up to twelve faces of the people last mailed with, above the list. At the largest text each first name gets
+ * a wider column and two lines, so "Clara" is read whole rather than "Cl…"; the row's height follows its text.
+ */
 @Composable
 private fun RecentRow(
     recent: List<ContactResponse>,
     onOpen: (ContactResponse) -> Unit,
 ) {
-    Column(Modifier.fillMaxWidth().height(RECENT_HEIGHT)) {
+    val large = largeText()
+    val typography = MaterialTheme.typography
+    val nameLines = if (large) 2 else 1
+    val height =
+        with(LocalDensity.current) {
+            typography.titleSmall.lineHeight.toDp() + typography.labelMedium.lineHeight.toDp() * nameLines
+        } + RECENT_CHROME
+    Column(Modifier.fillMaxWidth().height(height)) {
         Text(
             stringResource(R.string.contacts_recent),
-            style = MaterialTheme.typography.titleSmall,
+            style = typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = 24.dp, top = 8.dp, bottom = 8.dp),
         )
@@ -1289,15 +1320,16 @@ private fun RecentRow(
             items(recent.take(RECENT_MAX), key = { it.id }) { contact ->
                 val name = ContactNames.shown(contact)
                 Column(
-                    Modifier.width(56.dp).clickable { onOpen(contact) },
+                    Modifier.width(if (large) 96.dp else 56.dp).clickable { onOpen(contact) },
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    ContactAvatar(contact, 52.dp)
+                    ContactAvatar(contact, FACE)
                     Text(
                         name.substringBefore(' '),
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
+                        style = typography.labelMedium,
+                        maxLines = nameLines,
                         overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
@@ -1306,5 +1338,8 @@ private fun RecentRow(
     }
 }
 
-private val RECENT_HEIGHT = 116.dp
+private val FACE = 52.dp
+
+/** The faces row beside its two lines of text: the heading's padding, a face, the gap under it and the end. */
+private val RECENT_CHROME = 16.dp + FACE + 4.dp + 8.dp
 private const val RECENT_MAX = 12

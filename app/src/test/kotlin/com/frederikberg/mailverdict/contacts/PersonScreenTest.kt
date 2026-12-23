@@ -21,6 +21,7 @@ import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -60,7 +61,7 @@ class PersonScreenTest {
             onAddToGroup = { events += "add-to-group:$it" },
             groups = listOf("Book club", "Climbing", "Family", "Work"),
             onOpenMail = { events += "open-mail:${it.id}" },
-            onAllMail = { events += "all-mail" },
+            onAllMail = { events += "all-mail:$it" },
             onOpenEvent = { events += "event:${it.objectId}" },
         )
 
@@ -109,7 +110,7 @@ class PersonScreenTest {
         show(lena, ContactsTestData.lenaMail, personEvents = ContactsTestData.lenaEvents)
 
         compose.onNodeWithTag(PersonTags.event("e2")).performScrollTo()
-        compose.onNodeWithText("47 messages").assertIsDisplayed()
+        compose.onNodeWithText("17 messages").assertIsDisplayed()
         // Scrolled past the header, the bar says whose page this is.
         compose.onNodeWithTag(PersonTags.BAR_NAME).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3-scrolled.png")
@@ -120,13 +121,60 @@ class PersonScreenTest {
         compose.onNodeWithText("Tomorrow, 12:30 · Pizzeria Roma").assertIsDisplayed()
         compose.onNodeWithText("In address book “Contacts” on Nextcloud").assertExists()
         compose.onNodeWithTag(PersonTags.mail("m2")).performClick()
-        compose.onNodeWithTag(PersonTags.ALL_MAIL).performClick()
+        compose.onNodeWithTag(PersonTags.allMail("lena@studio-kaltwasser.example.org")).performClick()
         compose.onNodeWithTag(PersonTags.event("e1")).performClick()
         compose.onNodeWithTag(PersonTags.group("Climbing")).performScrollTo().performClick()
         assertEquals(
-            listOf("open-mail:m2", "all-mail", "event:e1", "group:${ContactFilter.Category("Climbing")}"),
+            listOf(
+                "open-mail:m2",
+                "all-mail:lena@studio-kaltwasser.example.org",
+                "event:e1",
+                "group:${ContactFilter.Category("Climbing")}",
+            ),
             events,
         )
+    }
+
+    /**
+     * The search takes one address, so "All mail" is a line per address the mail was found under, each naming
+     * it and opening it: one line called "all" would open one address's mail alone. A single line names the person.
+     */
+    @Test
+    fun eachAddressWithMailHasItsOwnAllMailLine() {
+        show(lena, ContactsTestData.lenaMail)
+        compose.onNodeWithText("All mail with lena.hofmann@example.com").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("All mail with lena@studio-kaltwasser.example.org").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("All mail with Lena").assertDoesNotExist()
+        compose.onNodeWithTag(PersonTags.allMail("lena.hofmann@example.com")).performClick()
+        assertEquals(listOf("all-mail:lena.hofmann@example.com"), events)
+    }
+
+    @Test
+    fun aSingleAllMailLineNamesThePerson() {
+        show(Person.Address("tom.webster@example.co.uk", "Tom Webster"), ContactsTestData.tomMail)
+        compose.onNodeWithText("All mail with Tom").performScrollTo().assertIsDisplayed()
+    }
+
+    /** At the largest text a line's count goes under its words, which beside it would squeeze into a column. */
+    @Test
+    fun atTheLargestTextTheCountOfAnAllMailLineIsUnderItsWords() {
+        compose.setContent {
+            ContactsLook(large = true) {
+                PersonScreen(
+                    Person.Address("tom.webster@example.co.uk", "Tom Webster"),
+                    false,
+                    ContactsTestData.tomMail,
+                    ContactsTestData.TODAY,
+                    SnackbarHostState(),
+                    callbacks,
+                )
+            }
+        }
+        compose.onNodeWithText("All mail with Tom").performScrollTo()
+        // The row merges its words for TalkBack; each line is measured on its own.
+        val words = compose.onNodeWithText("All mail with Tom", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val count = compose.onNodeWithText("6 messages", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$words / $count", count.top >= words.bottom)
     }
 
     /** Without events the section is left out, never "None". */
@@ -143,9 +191,9 @@ class PersonScreenTest {
         compose.onNodeWithText("Events with Lena could not be loaded.").assertIsDisplayed()
     }
 
-    /** Over the composer the page shows and hands off, but starts no second message. */
+    /** Over the composer the page shows and hands off, but starts no second message: Mail is left out, not greyed. */
     @Test
-    fun overTheComposerMailIsGreyedAndAnAddressOnlyCopies() {
+    fun overTheComposerMailIsLeftOutAndAnAddressOnlyCopies() {
         show(
             lena,
             actions =
@@ -162,7 +210,8 @@ class PersonScreenTest {
                     canMail = false,
                 ),
         )
-        compose.onNodeWithTag(PersonTags.action("mail")).assertIsNotEnabled()
+        compose.onNodeWithTag(PersonTags.action("mail")).assertDoesNotExist()
+        compose.onNodeWithTag(PersonTags.action("call")).assertIsEnabled()
         compose.onNodeWithTag(PersonTags.line("lena.hofmann@example.com")).performClick()
         compose.onNodeWithTag(PersonTags.line("lena.hofmann@example.com")).performTouchInput { longClick() }
         assertEquals(listOf("copy:lena.hofmann@example.com"), events)
@@ -256,7 +305,7 @@ class PersonScreenTest {
     fun whatIsNotBuiltYetIsLeftOutRatherThanDead() {
         show(lena, ContactsTestData.lenaMail, actions = bare)
         compose.onNodeWithTag(PersonTags.EDIT).assertDoesNotExist()
-        compose.onNodeWithTag(PersonTags.ALL_MAIL).performScrollTo().assertHasNoClickAction()
+        compose.onNodeWithTag(PersonTags.allMail("lena.hofmann@example.com")).performScrollTo().assertHasNoClickAction()
         compose.onNodeWithTag(PersonTags.mail("m1")).assertHasNoClickAction()
         compose.onNodeWithTag(PersonTags.line("+49 171 555 0142")).assertHasClickAction()
     }

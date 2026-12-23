@@ -37,6 +37,7 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
+import com.frederikberg.mailverdict.contacts.contactStore
 import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
@@ -51,11 +52,13 @@ import com.frederikberg.mailverdict.kit.compose.MailtoLink
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.contacts.ContactAddition
+import com.frederikberg.mailverdict.kit.contacts.ContactStore
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.reader.MailScheme
 import com.frederikberg.mailverdict.kit.reader.PageDirection
+import com.frederikberg.mailverdict.kit.reader.PhoneNumbers
 import com.frederikberg.mailverdict.kit.reader.ReaderAttachment
 import com.frederikberg.mailverdict.kit.reader.ReaderBody
 import com.frederikberg.mailverdict.kit.reader.ReaderListSource
@@ -212,7 +215,7 @@ fun ReaderRoute(
                         it is ReaderNavigation.Phone &&
                             connections.areasOn &&
                             it.url.startsWith("tel:", ignoreCase = true) ->
-                            linkMenu = LinkMenu.Phone(it.url.substringAfter(':'))
+                            linkMenu = LinkMenu.Phone(it.url)
                         else -> open(context, it)
                     }
                 },
@@ -375,7 +378,7 @@ fun ReaderRoute(
                 object : UriHandler {
                     override fun openUri(uri: String) {
                         if (uri.startsWith("tel:", ignoreCase = true)) {
-                            linkMenu = LinkMenu.Phone(uri.substringAfter(':'))
+                            linkMenu = LinkMenu.Phone(uri)
                         } else {
                             systemUris.openUri(uri)
                         }
@@ -505,7 +508,16 @@ fun ReaderRoute(
         )
     }
     linkMenu?.let { menu ->
-        LinkMenuSheet(menu, connections, onOpenPage, onAddToAContact, onCompose, onDismiss = { linkMenu = null })
+        LinkMenuSheet(
+            menu,
+            state.messages,
+            remember(connection) { graph.contactStore(connection) },
+            connections,
+            onOpenPage,
+            onAddToAContact,
+            onCompose,
+            onDismiss = { linkMenu = null },
+        )
     }
     InvitationDialogs(
         dialog = invitationDialog,
@@ -523,14 +535,17 @@ private sealed interface LinkMenu {
         val written: String,
     ) : LinkMenu
 
+    /** A number's `tel:` link as tapped: the plain text's, or the one the page's link carries. */
     class Phone(
-        val number: String,
+        val url: String,
     ) : LinkMenu
 }
 
 @Composable
 private fun LinkMenuSheet(
     menu: LinkMenu,
+    messages: List<ReaderMessage>,
+    contacts: ContactStore,
     connections: Connections,
     onOpenPage: (ConnectionPage) -> Unit,
     onAddToAContact: (ContactAddition) -> Unit,
@@ -596,33 +611,57 @@ private fun LinkMenuSheet(
                 }
             ReaderLinkMenu(email, lines, onDismiss)
         }
-        is LinkMenu.Phone ->
+        is LinkMenu.Phone -> {
+            // The number as the mail writes it ("+49 241 123456"), which the menu shows and a contact keeps; the
+            // link itself carries only its digits.
+            val written =
+                remember(menu.url, messages) {
+                    messages.firstNotNullOfOrNull { PhoneNumbers.writtenIn(it.body, menu.url) }
+                        ?: PhoneNumbers.number(menu.url)
+                }
+            LaunchedEffect(contacts) { contacts.start() }
+            val book by contacts.state.collectAsState()
+            // A contact's number names them and leads to their page; any other can be added to someone.
+            val owner = remember(book.book, written) { book.book.ownerOfPhone(written) }
+            val number = menu.url.substringAfter(':')
             ReaderLinkMenu(
-                menu.number,
-                listOf(
+                written,
+                listOfNotNull(
                     LinkMenuLine(
                         stringResource(R.string.connection_call),
                         ReaderLinkMenuTags.CALL,
                         LinkMenuIcons.call,
                     ) {
-                        open(context, ReaderNavigation.Phone("tel:${menu.number}"))
+                        open(context, ReaderNavigation.Phone("tel:$number"))
                     },
                     LinkMenuLine(
                         stringResource(R.string.connection_message),
                         ReaderLinkMenuTags.MESSAGE,
                         LinkMenuIcons.message,
                     ) {
-                        open(context, ReaderNavigation.Phone("sms:${menu.number}"))
+                        open(context, ReaderNavigation.Phone("sms:$number"))
                     },
-                    LinkMenuLine(
-                        stringResource(R.string.connection_add_to_a_contact),
-                        ReaderLinkMenuTags.ADD_TO_A_CONTACT,
-                        LinkMenuIcons.add,
-                        leads = true,
-                    ) { onAddToAContact(ContactAddition.Phone(menu.number)) },
+                    owner
+                        ?.let { connections.contact(it.contactId) }
+                        ?.let { page ->
+                            LinkMenuLine(
+                                stringResource(R.string.connection_show, owner.name),
+                                ReaderLinkMenuTags.SHOW_PERSON,
+                                LinkMenuIcons.person,
+                                leads = true,
+                            ) { onOpenPage(page) }
+                        }
+                        ?: LinkMenuLine(
+                            stringResource(R.string.connection_add_to_a_contact),
+                            ReaderLinkMenuTags.ADD_TO_A_CONTACT,
+                            LinkMenuIcons.add,
+                            leads = true,
+                        ) { onAddToAContact(ContactAddition.Phone(written)) },
                 ),
                 onDismiss,
+                subtitle = owner?.line,
             )
+        }
     }
 }
 

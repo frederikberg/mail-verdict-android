@@ -218,8 +218,8 @@ fun ComposeScreen(
     connections: Connections = Connections(areasOn = false),
     onOpenPage: (ConnectionPage) -> Unit = {},
 ) {
-    val personOf: (String) -> (() -> Unit)? = { address ->
-        connections.person(address)?.let { link -> { onOpenPage(link.page) } }
+    val personOf: (String) -> ShowPerson? = { address ->
+        connections.person(address)?.let { link -> ShowPerson(link.title) { onOpenPage(link.page) } }
     }
     Scaffold(
         topBar = {
@@ -333,7 +333,7 @@ private fun Form(
     suggestions: List<ContactSearchHitOut>,
     focusRecipients: Boolean,
     onFocusRecipientField: (RecipientField?) -> Unit,
-    personOf: (String) -> (() -> Unit)?,
+    personOf: (String) -> ShowPerson?,
 ) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf<RecipientField?>(null) }
@@ -529,7 +529,7 @@ private fun RecipientRow(
     requestFocus: Boolean,
     onFocus: (Boolean) -> Unit,
     trailing: @Composable () -> Unit,
-    personOf: (String) -> (() -> Unit)?,
+    personOf: (String) -> ShowPerson?,
 ) {
     var value by remember(field) { mutableStateOf(TextFieldValue(editing.recipientText(field))) }
     LaunchedEffect(field, state.recipientRevision) {
@@ -579,14 +579,20 @@ private fun RecipientRow(
     }
 }
 
+/** A chip's line to the person's page, named as the reader names it: "Show Lena Hofmann". */
+private class ShowPerson(
+    val title: String,
+    val open: () -> Unit,
+)
+
 /** A recipient: a long press opens Copy, Cut, Edit, Move to the other fields and Remove, as the web's right-click menu does. */
 @Composable
 private fun RecipientChip(
     field: RecipientField,
     address: String,
     editing: ComposeEditing,
-    /** Opens the person's page; null where it leads nowhere. */
-    showPerson: (() -> Unit)?,
+    /** The menu line to the person's page; null where it leads nowhere. */
+    showPerson: ShowPerson?,
 ) {
     var open by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
@@ -618,7 +624,7 @@ private fun RecipientChip(
                 },
                 modifier = Modifier.testTag(tag),
             )
-            showPerson?.let { item(ComposeTags.CHIP_SHOW_PERSON, stringResource(R.string.compose_show_contact), it) }
+            showPerson?.let { item(ComposeTags.CHIP_SHOW_PERSON, it.title, it.open) }
             item(ComposeTags.CHIP_COPY, stringResource(R.string.compose_chip_copy)) {
                 clipboard.setText(AnnotatedString(address))
             }

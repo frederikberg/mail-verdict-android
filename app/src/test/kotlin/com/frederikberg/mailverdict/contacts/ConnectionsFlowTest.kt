@@ -1,7 +1,7 @@
 package com.frederikberg.mailverdict.contacts
 
 import android.content.Intent
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -34,6 +34,7 @@ import com.frederikberg.mailverdict.launch.ExternalLaunch
 import com.frederikberg.mailverdict.launch.LaunchTarget
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
 import com.frederikberg.mailverdict.nav.AppNavigation
+import com.frederikberg.mailverdict.nav.ContactPickerDestination
 import com.frederikberg.mailverdict.reader.AddressRole
 import com.frederikberg.mailverdict.reader.InvitationTags
 import com.frederikberg.mailverdict.reader.ReaderLinkMenuTags
@@ -150,8 +151,64 @@ class ConnectionsFlowTest {
         waitForTag(ReaderLinkMenuTags.ADD_TO_A_CONTACT)
         compose.onNodeWithTag(ReaderLinkMenuTags.CALL).assertExists()
         compose.onNodeWithTag(ReaderLinkMenuTags.MESSAGE).assertExists()
+        // The menu names the number as the mail writes it, not as the digits its link dials.
+        compose.onNode(hasText("+49 241 123456") and hasAnyAncestor(hasTestTag(ReaderLinkMenuTags.MENU))).assertExists()
+        compose.onNodeWithTag(ReaderLinkMenuTags.OWNER).assertDoesNotExist()
+        compose.waitForIdle()
+        captureScreenRoboImage("build/outputs/roborazzi/connections-x1-call-add.png")
+    }
+
+    /**
+     * A contact's number in a mail says whose it is and leads to their page instead of adding it to someone; the
+     * mail is one of Lena's own, opened from her page, which lists her mail and nobody else's.
+     */
+    @Test
+    fun aContactsNumberInAMailNamesThemAndLeadsToTheirPage() {
+        start(switchOn = true)
+        openLena()
+        waitFor("Climbing on Saturday?")
+        compose.onNodeWithText("You won a prize!!!").assertDoesNotExist()
+        compose.onNodeWithTag(PersonTags.allMail("lena.hofmann@work.example")).assertExists()
+        compose.onNodeWithText("Climbing on Saturday?").performScrollTo().performClick()
+        waitFor("+49 171 555 0101", substring = true)
+        compose.onNodeWithTag(ReaderTags.body(LENAS_MAIL)).clickOnText("+49 171 555 0101")
+        waitForTag(ReaderLinkMenuTags.OWNER)
+        compose.onNodeWithText("Lena Hofmann · mobile").assertExists()
+        compose.onNodeWithTag(ReaderLinkMenuTags.ADD_TO_A_CONTACT).assertDoesNotExist()
         compose.waitForIdle()
         captureScreenRoboImage("build/outputs/roborazzi/connections-x1-call.png")
+
+        compose.onNodeWithText("Show Lena Hofmann").performClick()
+        waitForTag(PersonTags.PAGE)
+        waitFor("Product designer", substring = true)
+    }
+
+    /** Picking a contact who has the number already writes nothing and says so, rather than "Added". */
+    @Test
+    fun addingANumberTheContactAlreadyHasWritesNothingAndSaysSo() {
+        val graph = start(switchOn = true)
+        compose.runOnUiThread { nav.navigate(ContactPickerDestination(phone = "+49 171 555 0101")) }
+        waitForTag(ContactPickerTags.row(ContactFixtures.LENA))
+        compose.onNodeWithTag(ContactPickerTags.row(ContactFixtures.LENA)).performClick()
+        waitForTag(PersonTags.PAGE)
+        waitFor("Lena Hofmann already has this number")
+        compose.onNodeWithText("Added", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Undo").assertDoesNotExist()
+        assertTrue(graph.fixtures!!.recorded.none { it.key == "PATCH /api/contacts/${ContactFixtures.LENA}" })
+    }
+
+    /** Someone else's page lists none of Lena's mail or events: the fixture answers for the address asked. */
+    @Test
+    fun anotherPersonsPageShowsNoneOfLenasMail() {
+        val graph = start(switchOn = true)
+        openContact(ContactFixtures.BEN)
+        waitFor("ben@example.com")
+        // Asked and answered: the page's search for Ben's address went out before anything is looked for.
+        compose.waitUntil(30_000) { graph.fixtures!!.recorded.any { it.key == "GET /api/search" } }
+        compose.waitForIdle()
+        compose.onNodeWithText("Mail with Ben").assertDoesNotExist()
+        compose.onNodeWithText("Climbing on Saturday?").assertDoesNotExist()
+        compose.onNodeWithText("Lunch with Lena").assertDoesNotExist()
     }
 
     @Test
@@ -176,22 +233,28 @@ class ConnectionsFlowTest {
         compose.onNodeWithTag(ComposeTags.CHIP_SHOW_PERSON).performClick()
         waitForTag(PersonTags.PAGE)
         // Over the composer the page shows and hands off; it starts no second message.
-        compose.onNodeWithTag(PersonTags.action("mail")).assertIsNotEnabled()
+        compose.onNodeWithTag(PersonTags.action("mail")).assertDoesNotExist()
 
         back()
         waitForTag(chip)
         waitFor("Re: Quarterly planning")
     }
 
-    @Test
-    fun aPersonsPageListsTheirEventsAndMailAndEachOpens() {
-        start(switchOn = true)
+    private fun openContact(id: String) {
         waitForTag(ShellTags.tab(RootArea.Contacts))
         compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
         waitForTag(ContactsTags.LIST)
-        compose.onNodeWithTag(ContactsTags.LIST).performScrollToKey(ContactFixtures.LENA)
-        compose.onNodeWithTag(ContactsTags.row(ContactFixtures.LENA)).performClick()
+        compose.onNodeWithTag(ContactsTags.LIST).performScrollToKey(id)
+        compose.onNodeWithTag(ContactsTags.row(id)).performClick()
         waitForTag(PersonTags.PAGE)
+    }
+
+    private fun openLena() = openContact(ContactFixtures.LENA)
+
+    @Test
+    fun aPersonsPageListsTheirEventsAndMailAndEachOpens() {
+        start(switchOn = true)
+        openLena()
         waitFor("Lunch with Lena")
         compose.onNodeWithText("Book club").assertDoesNotExist()
         compose.onNodeWithText("Lunch with Lena").performScrollTo()
@@ -203,8 +266,8 @@ class ConnectionsFlowTest {
         waitFor("Pizzeria Roma", substring = true)
         back()
 
-        waitForTag(PersonTags.ALL_MAIL)
-        compose.onNodeWithTag(PersonTags.ALL_MAIL).performScrollTo().performClick()
+        waitForTag(PersonTags.allMail("lena@example.com"))
+        compose.onNodeWithTag(PersonTags.allMail("lena@example.com")).performScrollTo().performClick()
         waitForTag(SearchTags.FIELD)
         waitFor("lena@example.com")
     }
@@ -245,6 +308,25 @@ class ConnectionsFlowTest {
         compose.onNodeWithTag(ComposeTags.CHIP_SHOW_PERSON).assertDoesNotExist()
     }
 
+    /** A person without a calendar server keeps the mail screens as they were, the areas offered or not. */
+    @Test
+    fun withoutACalendarServerTheMailScreensLeadNowhereNew() {
+        val graph = start(switchOn = true)
+        compose.runOnUiThread { graph.shell.serversRead(hasCalendarServer = false, current = RootArea.Mail) }
+        compose.waitForIdle()
+        assertFalse(graph.connections.areasOn)
+
+        openAdasMail()
+        compose.onNodeWithTag(ReaderTags.address(AddressRole.From, OPENED)).assertDoesNotExist()
+        compose.onNodeWithTag(ReaderTags.recipients(OPENED)).assertDoesNotExist()
+        compose.onNodeWithTag(ReaderTags.answer(UiAction.Reply, OPENED)).performScrollTo().performClick()
+        val chip = ComposeTags.chip(RecipientField.To, "ada@example.com")
+        waitForTag(chip)
+        compose.onNodeWithTag(chip).performTouchInput { longClick() }
+        waitForTag(ComposeTags.CHIP_COPY)
+        compose.onNodeWithTag(ComposeTags.CHIP_SHOW_PERSON).assertDoesNotExist()
+    }
+
     @Test
     fun withTheSwitchOffANumberOpensNoMenuAndAnInvitationKeepsItsSheet() {
         start(switchOn = false)
@@ -270,5 +352,8 @@ class ConnectionsFlowTest {
 
         /** The invitation to the team offsite, a plain-text mail with a phone number. */
         const val INVITE = "00000000-0000-4000-8000-000000007002"
+
+        /** Lena's "Climbing on Saturday?", whose text holds her mobile number. */
+        const val LENAS_MAIL = "00000000-0000-4000-8000-000000008l01"
     }
 }

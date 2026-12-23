@@ -72,17 +72,29 @@ object ContactLabels {
     val addressChoices = listOf("home" to "home", "work" to "work", "other" to "other")
 }
 
+/** One "All mail with" line: the mail search for one of the person's addresses, and how many messages the server counts for it. */
+data class PersonAllMail(
+    val address: String,
+    val count: Int,
+)
+
 /**
- * The latest conversations with a person and how many messages there are with them in all. [total] is
- * null when it cannot be said truthfully: the server counts one address at a time, and a message to two
- * of the person's addresses would count twice.
+ * The latest conversations with a person, across all of their addresses, and an "All mail with" line for
+ * each address the server found mail for. The search takes one address at a time, so each line opens and
+ * counts one address; the counts are never added up, since a message to two of the addresses is in both.
  */
 data class PersonMail(
     val latest: List<SearchResult>,
-    val total: Int?,
+    val allMail: List<PersonAllMail>,
     /** The address each of [latest] was found under, by message id: the search a row's reader pages through. */
     val foundUnder: Map<String, String> = emptyMap(),
-)
+) {
+    /** One line alone is called by the person's name ("All mail with Lena"); several each name their address. */
+    val allMailNamesThePerson: Boolean get() = allMail.size == 1
+
+    /** The account of the newest mail with the person: the one a new mail to them goes out from. */
+    val lastAccountId: String? get() = latest.firstOrNull()?.accountId
+}
 
 object PersonMailLookup {
     /** How many conversations the page lists. */
@@ -97,7 +109,7 @@ object PersonMailLookup {
         addresses: List<String>,
     ): PersonMail {
         val distinct = addresses.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct()
-        if (distinct.isEmpty()) return PersonMail(emptyList(), 0)
+        if (distinct.isEmpty()) return PersonMail(emptyList(), emptyList())
         val answers =
             distinct.map {
                 it to
@@ -117,11 +129,10 @@ object PersonMailLookup {
         val under = found.associate { (result, address) -> result.id to address }
         return PersonMail(
             latest,
-            answers.singleOrNull()?.second?.total,
-            latest.associate {
-                it.id to
-                    under.getValue(it.id)
-            },
+            answers
+                .filter { (_, answer) -> answer.results.isNotEmpty() }
+                .map { (address, answer) -> PersonAllMail(address, maxOf(answer.total, answer.results.size)) },
+            latest.associate { it.id to under.getValue(it.id) },
         )
     }
 

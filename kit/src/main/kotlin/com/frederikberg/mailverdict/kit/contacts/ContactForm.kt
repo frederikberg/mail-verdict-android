@@ -91,6 +91,19 @@ data class ContactForm(
                 emails.any { it.value.isNotBlank() } ||
                 phones.any { it.value.isNotBlank() }
 
+    /**
+     * What the list and the page will call the contact while no name is typed: its company, else its first mail
+     * address, else its first number, the order the server names such a card by. Null while a name is typed, or
+     * while nothing could name it (Save then says why it is off).
+     */
+    val borrowedName: String?
+        get() {
+            if (given.isNotBlank() || family.isNotBlank()) return null
+            return (listOf(company) + emails.map { it.value } + phones.map { it.value })
+                .map { it.trim() }
+                .firstOrNull { it.isNotEmpty() }
+        }
+
     /** The fields in which this form differs from [base]. */
     fun changedFrom(
         base: ContactForm,

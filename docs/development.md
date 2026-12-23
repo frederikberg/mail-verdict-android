@@ -420,7 +420,9 @@ event, an event in another time zone, a read-only calendar's day) and an address
 birthdays, a read-only shared book, a contact with a photo, one with a very long name and one known only by
 its number. Their days are counted from the day the app starts and their times
 read in the phone's zone, so a screen shows the same week whenever it is looked at; a test passes its own
-day and zone to `Fixtures.calendarAndContactRoutes`. A write answers a canned result. The calendar and
+day and zone to `Fixtures.calendarAndContactRoutes`. A person's mail and events are answered for the address asked
+(Lena Hofmann's two addresses have theirs, anyone else none), while a search typed into the search screen still
+answers with the inbox. A write answers a canned result. The calendar and
 contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run; a
 fixture run reaches them from the bar (the fixture has two calendar servers).
 
@@ -448,15 +450,16 @@ the save or the person discarded it. `ContactSelection` carries the actions on s
 
 People are reached from the mail screens through one rule, `Connections` (`kit/contacts`), which answers where a
 sender or recipient, a contact, an event or a calendar server leads, and answers nothing while the calendar and
-contacts destinations are not part of the navigation, so a mail screen then looks and acts as it did before:
-in the reader a tapped sender or recipient opens a menu (their page, a new message, copy the address, copy every
-recipient), a phone number in a message opens one too (call, message, add to a contact) and an invitation's event
-details open the event's page; in the composer a recipient's long-press menu shows their page; in an assistant
-chat an event, contact or calendar server chip opens its page. A person's page lists their next events
-(`PersonEvents`, `GET /calendar/events/search` with each of their addresses as `attendee`) and opens their latest
-mails in the reader, paging through the search from or to the address each was found under, the same search "All
-mail with ..." opens. The New contact launcher shortcut is published at runtime (`AreaShortcuts`) only while
-the contacts area is there.
+contacts areas are not reachable (offered, and the person has a calendar server), so a mail screen then looks and
+acts as it did before: in the reader a tapped sender or recipient opens a menu (their page, a new message, copy the
+address, copy every recipient), a phone number in a message opens one too (call, message, and their page for a
+contact's number or add to a contact for any other, the number shown and added as the mail writes it) and an
+invitation's event details open the event's page; in the composer a recipient's long-press menu shows their page;
+in an assistant chat an event, contact or calendar server chip opens its page. A person's page lists their next
+events (`PersonEvents`, `GET /calendar/events/search` with each of their addresses as `attendee`) and opens their
+latest mails in the reader, paging through the search from or to the address each was found under; the search
+takes one address, so "All mail with ..." is a line per address with mail, each with that address's count. The New
+contact launcher shortcut is published at runtime (`AreaShortcuts`) only while the contacts area is there.
 
 The work account's Projects folder holds one message per adaptive body the server exports in
 `docs/api-contract/appearance-fixtures.json`, vendored beside the contract snapshot and packaged into

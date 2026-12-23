@@ -8,10 +8,14 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import com.frederikberg.mailverdict.contract.ContactNameIO
+import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.contacts.ContactBook
 import com.frederikberg.mailverdict.kit.contacts.ContactForm
+import com.frederikberg.mailverdict.kit.contacts.ContactsOffline
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
+import com.frederikberg.mailverdict.kit.live.OfflineNotice
+import com.frederikberg.mailverdict.kit.live.Reachability
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -89,17 +93,35 @@ class ContactsPicturesTest {
         )
 
     @Composable
-    private fun Book(state: ContactsState = ContactsTestData.loaded) =
-        ContactsScreen(
-            state,
-            "",
-            ContactSearchResults(),
-            recent = emptyList(),
-            today = ContactsTestData.TODAY,
-            offline = null,
-            place = null,
-            callbacks = listCallbacks,
-        )
+    private fun Book(
+        state: ContactsState = ContactsTestData.loaded,
+        recent: List<ContactResponse> = emptyList(),
+        offline: OfflineNotice? = null,
+    ) = ContactsScreen(
+        state,
+        "",
+        ContactSearchResults(),
+        recent = recent,
+        today = ContactsTestData.TODAY,
+        offline = offline,
+        place = null,
+        callbacks = listCallbacks,
+    )
+
+    private val recent =
+        with(ContactsTestData) { listOf(lena, sofia, everyone.first { it.id == "clara" }, maximiliane) }
+
+    /** The faces at the largest text: first names whole, on two lines where they need them. */
+    @Test fun recentLarge() = picture("contacts-k1-1-recent-large", large = true) { Book(recent = recent) }
+
+    /** The capsule over the list stays one line at the largest text and says how old the list is. */
+    @Test fun offlineLarge() =
+        picture("contacts-offline-large", large = true) {
+            Book(
+                ContactsTestData.loaded.copy(unreachable = true),
+                offline = ContactsOffline.notice(Reachability.Offline, unreachable = true, listFrom = "11:02"),
+            )
+        }
 
     @Composable
     private fun Search() =
@@ -250,6 +272,37 @@ class ContactsPicturesTest {
             ZoneOffset.UTC,
             ContactEditorCallbacks({}, {}, {}, {}, {}, onDelete = {}),
         )
+
+    /** A restored draft at the largest text: the sentence across the card, Discard under it. */
+    @Test fun formRestoredLarge() =
+        picture("contacts-k3-restored-large", large = true) {
+            ContactEditorScreen(
+                form().copy(
+                    restored =
+                        RestoredNotice(
+                            ContactsTestData.TODAY
+                                .atTime(9, 41)
+                                .toInstant(ZoneOffset.UTC)
+                                .toEpochMilli(),
+                            true,
+                        ),
+                ),
+                ContactsTestData.TODAY,
+                ZoneOffset.UTC,
+                ContactEditorCallbacks({}, {}, {}, {}, {}, onDelete = {}),
+            )
+        }
+
+    /** A contact whose names were cleared says, before Save, what it will be called. */
+    @Test fun formWithoutAName() =
+        picture("contacts-k3-shown-as") {
+            ContactEditorScreen(
+                form().let { it.copy(form = it.form.copy(given = "", family = ""), dirty = true) },
+                ContactsTestData.TODAY,
+                ZoneOffset.UTC,
+                ContactEditorCallbacks({}, {}, {}, {}, {}, onDelete = {}),
+            )
+        }
 
     @Test fun formDark() = picture("contacts-k3-1-dark", dark = true) { Form() }
 

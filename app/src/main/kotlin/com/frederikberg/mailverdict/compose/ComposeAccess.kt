@@ -28,7 +28,7 @@ fun ComposeIntent.toRoute(): Route.Compose =
         is ComposeIntent.Kind.Forward -> Route.Compose(id, KIND_FORWARD, messageId = kind.messageId)
         is ComposeIntent.Kind.Draft -> Route.Compose(id, KIND_DRAFT, messageId = kind.messageId)
         is ComposeIntent.Kind.UndoRestore -> Route.Compose(id, KIND_UNDO, pendingSendId = kind.pendingSendId)
-        is ComposeIntent.Kind.Mailto -> Route.Compose(id, KIND_MAILTO, mailto = kind.url)
+        is ComposeIntent.Kind.Mailto -> Route.Compose(id, KIND_MAILTO, mailto = kind.url, accountId = kind.accountId)
     }
 
 fun Route.Compose.toIntent(): ComposeIntent =
@@ -39,7 +39,7 @@ fun Route.Compose.toIntent(): ComposeIntent =
             KIND_FORWARD -> ComposeIntent.Kind.Forward(messageId!!)
             KIND_DRAFT -> ComposeIntent.Kind.Draft(messageId!!)
             KIND_UNDO -> ComposeIntent.Kind.UndoRestore(pendingSendId!!)
-            KIND_MAILTO -> ComposeIntent.Kind.Mailto(mailto.orEmpty())
+            KIND_MAILTO -> ComposeIntent.Kind.Mailto(mailto.orEmpty(), accountId)
             else -> ComposeIntent.Kind.New(accountId)
         },
         id,

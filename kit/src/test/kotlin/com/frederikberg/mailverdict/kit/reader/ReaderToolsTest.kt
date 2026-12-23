@@ -22,6 +22,22 @@ class ReaderToolsTest {
         assertEquals("+49 241 123456", text.substring(links[0].start, links[0].end))
     }
 
+    /**
+     * A tapped number is shown and kept as the mail writes it, found by the digits its link dials, in a text
+     * body and in what an HTML body shows; a link the text does not hold keeps its own number, escapes read.
+     */
+    @Test
+    fun aTappedNumberIsNamedAsTheMailWritesIt() {
+        val text = "Questions? Call +49 241 123456 or (0241) 98 76 54."
+        assertEquals("+49 241 123456", PhoneNumbers.writtenIn(text, "tel:+49241123456"))
+        assertEquals("(0241) 98 76 54", PhoneNumbers.writtenIn(text, "tel:0241987654"))
+        assertEquals(null, PhoneNumbers.writtenIn(text, "tel:+4930123456"))
+        val html = ReaderBody.Html("<p>Hotline: <b>0800 123 4567</b></p>", null)
+        assertEquals("0800 123 4567", PhoneNumbers.writtenIn(html, "tel:08001234567"))
+        assertEquals("+49 30 1234567", PhoneNumbers.number("tel:+49%2030%201234567"))
+        assertEquals("+4930-1234567", PhoneNumbers.number("tel:+4930-1234567;ext=2"))
+    }
+
     @Test
     fun aNumberInsideAWebLinkStaysPartOfTheLink() {
         val links = PlainText.links("See https://example.com/track/0241123456789 now")
