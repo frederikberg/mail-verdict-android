@@ -427,6 +427,19 @@ cannot reach the server is queued; one with guests is kept as a draft. The sheet
 screen (`QuickEventSheetHost`), the form a destination (`EventEditorDestination`). A fixture run keeps its calendar
 writes and answers in memory over the canned answers (`FixtureCalendarWrites`), so the screen after a write shows it.
 
+Day, 3 Days, Week and the month view are drawn from `CalendarGridInput` (the store's months by the List's draw rules, with
+the queue and the moves under way) by `CalendarGridBuilder` and `CalendarMonthBuilder` in `kit/calendar`, with the
+iPhone kit's cases in `CalendarGridTest`. The view chosen is kept on the phone (`CalendarViewChoice`); the selected day is
+the store's whatever the view, and a day opened from Week, 3 Days or Month keeps the chosen view and has one way back. A
+grid is a pager over a fixed day index with one vertical offset for every page; its all-day area shows up to three lanes
+and a half and scrolls the rest, its height changing only when a page is turned. Moving an event by dragging it is
+`CalendarDrag` (quarter-hour steps under the finger), `CalendarLift` (what lifts, and why not) and `CalendarMoveStore`
+(the drop, the one question, Undo by the server's revert or by the previous times); a move mails nobody unless the
+question showed the mail switch and it was on. The month view is a list of equal-height week rows over two hundred
+years, so nothing is inserted above the reader. These views read the months they show wherever they lie
+(`CalendarStore.show`); the List keeps its 24-month edge. `EventFixtures.routes(..., allDayStack = <first day of the
+week>)` adds the iPhone's three days full of all-day events for the grids' pictures.
+
 ## Fixture mode
 
 A debug build started with the launch flag serves canned data from `:kit`'s `Fixtures` instead of

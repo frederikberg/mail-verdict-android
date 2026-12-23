@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.calendar
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.contacts.showRefusal
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
 import com.frederikberg.mailverdict.kit.calendar.EventDraftStorage
@@ -48,10 +49,14 @@ class CalendarEditing(
 
     val clock: () -> CalendarClock = { CalendarClock(ZoneId.systemDefault(), clock24) }
 
-    /** What a closed sheet or form leaves to say, with Undo while it can still be taken back. */
+    /**
+     * What a closed sheet or form leaves to say, with Undo while it can still be taken back; a [refusal] the person
+     * must read stays until they close it.
+     */
     data class Message(
         val text: String,
         val undo: (suspend () -> Unit)? = null,
+        val refusal: Boolean = false,
     )
 
     private val _quick = MutableStateFlow<QuickEventStore?>(null)
@@ -101,7 +106,7 @@ class CalendarEditing(
         scope.launch {
             store.flushDraft()
             val added = store.state.value.added
-            if (added != null && added.canUndo) _message.value = Message(added.message) { store.undo() }
+            if (added != null && added.canUndo) _message.value = Message(added.message, undo = { store.undo() })
         }
     }
 
@@ -177,6 +182,10 @@ fun CalendarMessages(
         if (!enabled) return@LaunchedEffect
         val shown = message ?: return@LaunchedEffect
         editing.took(shown)
+        if (shown.refusal) {
+            host.showRefusal(shown.text)
+            return@LaunchedEffect
+        }
         val undo = shown.undo
         val result =
             host.showSnackbar(

@@ -117,6 +117,10 @@ fun NavGraphBuilder.calendarDestinations(
                 navController.navigate(EventDestination(row.event.objectId, row.event.recurrenceId))
             },
             onCreate = { day -> graph.calendarEditing(connection).openQuick(QuickEventStore.Context(day = day)) },
+            onOpenEventKey = { key -> navController.navigate(EventDestination(key.objectId, key.recurrenceId)) },
+            onCreateAt = { day, minute ->
+                graph.calendarEditing(connection).openQuick(QuickEventStore.Context(day = day, minute = minute))
+            },
             toToday =
                 remember(graph) {
                     graph.shell.backToTop

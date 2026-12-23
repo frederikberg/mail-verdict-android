@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -55,6 +56,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -81,6 +83,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
 import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarState
+import com.frederikberg.mailverdict.kit.calendar.CalendarView
 import com.frederikberg.mailverdict.kit.calendar.CalendarViewport
 import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
 import com.frederikberg.mailverdict.kit.calendar.EventKey
@@ -187,7 +190,11 @@ fun CalendarScreen(
     /** A change jumps to today: the Calendar tab pressed while the List shows. */
     toToday: Int = 0,
     snackbar: SnackbarHostState = remember { SnackbarHostState() },
+    /** The other views and the view menu; without it the screen is the List alone. */
+    views: CalendarViewsUi? = null,
 ) {
+    val view = views?.state?.current ?: CalendarView.List
+    val drillFrom = views?.state?.drillFrom
     val format = rememberCalendarFormat(state.zone, state.today)
     val colors = rememberCalendarColors()
     val metrics = rememberCalendarRowMetrics(format)
@@ -208,7 +215,22 @@ fun CalendarScreen(
         jumpTo = day
         callbacks.onSelectDay(day)
     }
-    LaunchedEffect(toToday) { if (toToday > 0) jump(state.today) }
+    // The grids and the month view come back to now on Today, also when the day shown is today already.
+    var nowJumps by remember { mutableIntStateOf(0) }
+    val toTodayEverywhere: () -> Unit = {
+        jump(state.today)
+        nowJumps++
+    }
+    LaunchedEffect(toToday) { if (toToday > 0) toTodayEverywhere() }
+    // Coming back to the List from another view, it opens on the day that view showed.
+    var listShown by remember { mutableStateOf(view == CalendarView.List) }
+    LaunchedEffect(view) {
+        if (view == CalendarView.List && !listShown) jumpTo = state.selectedDay
+        listShown = view == CalendarView.List
+    }
+    BackHandler(enabled = drillFrom != null) { views?.onBack?.invoke() }
+    var monthViewTitle by remember { mutableStateOf<YearMonth?>(null) }
+    var otherTodayShown by remember { mutableStateOf(true) }
     val rows = state.model.rows
     val shownRows by rememberUpdatedState(rows)
     // The title names the month of the rows being read, except while the selected day's month is not known
@@ -223,7 +245,12 @@ fun CalendarScreen(
         }
     }
     val month =
-        monthInView?.takeIf { state.model.isKnown(state.selectedDay) } ?: YearMonth.from(state.selectedDay)
+        when (view) {
+            CalendarView.List ->
+                monthInView?.takeIf { state.model.isKnown(state.selectedDay) } ?: YearMonth.from(state.selectedDay)
+            CalendarView.Month -> monthViewTitle ?: YearMonth.from(state.selectedDay)
+            else -> YearMonth.from(state.selectedDay)
+        }
     // A day turning while the reader's finger moves the List leaves them where they are; the next opening
     // starts on the new day.
     LaunchedEffect(state.today) { if (!listState.isScrollInProgress) callbacks.onNewDay() }
@@ -252,17 +279,25 @@ fun CalendarScreen(
             CappedFontScale {
                 TopAppBar(
                     navigationIcon = {
-                        callbacks.onBack?.let {
-                            IconButton(
-                                onClick = it,
-                            ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+                        if (drillFrom != null && views != null) {
+                            CalendarViewBack(drillFrom, views.onBack)
+                        } else {
+                            callbacks.onBack?.let {
+                                IconButton(
+                                    onClick = it,
+                                ) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+                            }
                         }
                     },
                     title = {
+                        // In the month view the name only names the month: there is no strip to open.
+                        val opensStrip = view != CalendarView.Month
+                        val toggle =
+                            if (opensStrip) Modifier.clickable { monthStripOpen = !monthStripOpen } else Modifier
                         Row(
                             Modifier
                                 .minimumInteractiveComponentSize()
-                                .clickable { monthStripOpen = !monthStripOpen }
+                                .then(toggle)
                                 .testTag(CalendarTags.TITLE),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -275,20 +310,31 @@ fun CalendarScreen(
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Icon(
-                                if (monthStripOpen) Icons.Default.KeyboardArrowUp else Icons.Default.ArrowDropDown,
-                                contentDescription = stripToggle,
-                            )
+                            if (opensStrip) {
+                                Icon(
+                                    if (monthStripOpen) Icons.Default.KeyboardArrowUp else Icons.Default.ArrowDropDown,
+                                    contentDescription = stripToggle,
+                                )
+                            }
                         }
                     },
-                    actions = { MoreMenu(callbacks.onRefresh) },
+                    actions = {
+                        views?.let { CalendarViewMenu(view, it.onChoose) }
+                        MoreMenu(callbacks.onRefresh)
+                    },
                 )
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             val days = StripDays(state.today, state.selectedDay, state.model, format, colors, jump)
-            CappedFontScale { Strips(days, monthStripOpen) { monthStripOpen = it } }
+            // The List and Day carry the week strip; 3 Days and Week page their own day headers, and show the month
+            // strip only when it is opened from the title; the month view is a month itself.
+            val strips =
+                view == CalendarView.List ||
+                    view == CalendarView.Day ||
+                    (monthStripOpen && view != CalendarView.Month)
+            if (strips) CappedFontScale { Strips(days, monthStripOpen) { monthStripOpen = it } }
             Banners(shownLines, format, colors, callbacks)
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             // Under the app's bar the system navigation bar is the bar's, and the List's end leaves room for
@@ -296,8 +342,55 @@ fun CalendarScreen(
             var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
             Box(Modifier.weight(1f).onConsumedWindowInsetsChanged { consumed = it }) {
                 val error = state.error
+                val navigationBar =
+                    WindowInsets.navigationBars
+                        .exclude(consumed)
+                        .asPaddingValues()
+                        .calculateBottomPadding()
+                val input = views?.input
+                var todayShown = true
                 if (error != null) {
                     ErrorPage(error, callbacks.onRetry)
+                } else if (view == CalendarView.Month && input != null && views != null) {
+                    CalendarMonthView(
+                        input,
+                        format,
+                        colors,
+                        toToday = nowJumps,
+                        bottomInset = 88.dp + navigationBar,
+                        callbacks =
+                            CalendarMonthCallbacks(
+                                onOpenDay = views.month.onOpenDay,
+                                onCreateDay = views.month.onCreateDay,
+                                onNeedMonths = views.month.onNeedMonths,
+                                onMonthInView = { monthViewTitle = it },
+                                onTodayShown = { otherTodayShown = it },
+                            ),
+                    )
+                    todayShown = otherTodayShown
+                } else if (view.gridColumns != null && input != null && views != null) {
+                    CalendarTimeGrid(
+                        view,
+                        input,
+                        format,
+                        colors,
+                        views.newEventMinutes,
+                        toNow = nowJumps,
+                        bottomInset = 88.dp + navigationBar,
+                        callbacks =
+                            CalendarGridCallbacks(
+                                onOpenEvent = views.grid.onOpenEvent,
+                                onOpenDay = views.grid.onOpenDay,
+                                onTurnPage = views.grid.onTurnPage,
+                                onNeedMonths = views.grid.onNeedMonths,
+                                onLift = views.grid.onLift,
+                                onDrop = views.grid.onDrop,
+                                onCreateAt = views.grid.onCreateAt,
+                                onRefused = views.grid.onRefused,
+                                onTodayShown = { otherTodayShown = it },
+                            ),
+                    )
+                    todayShown = otherTodayShown
                 } else {
                     val heightPx = { row: CalendarRow -> with(density) { metrics.heightOf(row).roundToPx() } }
                     HoldPlace(listState, rows, heightPx, jumpTo) { jumpTo = null }
@@ -317,11 +410,6 @@ fun CalendarScreen(
                             callbacks.onRetryMonth,
                             callbacks.onReloadMonth,
                         )
-                    val navigationBar =
-                        WindowInsets.navigationBars
-                            .exclude(consumed)
-                            .asPaddingValues()
-                            .calculateBottomPadding()
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(bottom = 88.dp + navigationBar),
@@ -332,7 +420,7 @@ fun CalendarScreen(
                         }
                     }
                     // Today is in view when a row of its own is, or the row standing for its month while it loads.
-                    val todayShown by remember(listState, state.today) {
+                    val listTodayShown by remember(listState, state.today) {
                         derivedStateOf {
                             listState.layoutInfo.visibleItemsInfo.any { info ->
                                 when (val row = shownRows.getOrNull(info.index)) {
@@ -342,6 +430,9 @@ fun CalendarScreen(
                             }
                         }
                     }
+                    todayShown = listTodayShown
+                }
+                if (error == null) {
                     // The slot is as high as the List's bottom inset holds, whatever the text size; at a large one
                     // the capsule is short, so it covers less of the rows under it.
                     CappedFontScale {
@@ -351,7 +442,7 @@ fun CalendarScreen(
                             state = state,
                             format = format,
                             rowsFontScale = density.fontScale,
-                            onToday = { jump(state.today) },
+                            onToday = toTodayEverywhere,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
                     }

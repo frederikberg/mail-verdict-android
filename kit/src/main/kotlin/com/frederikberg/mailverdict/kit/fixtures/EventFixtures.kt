@@ -103,6 +103,16 @@ object EventFixtures {
     val PLANNING_MAIL = id('m', 3)
     val OFFSITE_MAIL = id('m', 4)
 
+    /** The three days full of all-day events ([allDayStackDay]). */
+    val VACATION = id('e', 24)
+    val NO_MEETINGS = id('e', 25)
+    val STAND_IN = id('e', 26)
+    val RECYCLING = id('e', 27)
+    val FAREWELL = id('e', 28)
+    val PAYDAY = id('e', 29)
+    val PUBLIC_HOLIDAY = id('e', 30)
+    val PICK_UP_BIKE = id('e', 31)
+
     /** What `GET /calendar/invitations/count` answers, as the iPhone's fixture server does. */
     const val OPEN_INVITATIONS = 4
 
@@ -311,10 +321,52 @@ object EventFixtures {
             }
     }
 
+    /**
+     * How many days after [today] the first of the three days full of all-day events is: the third day of the week
+     * after next in a week starting on [weekStart], so the three share one week, as on the iPhone. The days hold 2, 4
+     * and 6 all-day events there: a vacation over all three, a stand-in over the last two, an invitation not
+     * answered, a monthly payday, a holiday of a read-only calendar, a to-do, and the iPhone's birthday, which this
+     * phone has no calendar for yet.
+     */
+    fun allDayStackDay(
+        today: LocalDate,
+        weekStart: DayOfWeek,
+    ): Long {
+        val toNextWeek = (weekStart.value - today.dayOfWeek.value + 7) % 7
+        return (if (toNextWeek == 0) 7L else toNextWeek.toLong()) + 7 + 2
+    }
+
+    private fun allDayStack(
+        today: LocalDate,
+        weekStart: DayOfWeek,
+    ): List<Item> {
+        val first = today.plusDays(allDayStackDay(today, weekStart))
+        val payday = first.plusDays(2)
+        return listOf(
+            Item(VACATION, PERSONAL, "Vacation", day = first, days = 3),
+            Item(NO_MEETINGS, WORK, "No meetings", day = first),
+            Item(STAND_IN, WORK, "Stand-in for Mira", day = first.plusDays(1), days = 2),
+            Item(RECYCLING, PERSONAL, "Recycling pickup", day = first.plusDays(1)),
+            Item(
+                FAREWELL,
+                WORK,
+                "Ada's farewell",
+                day = first.plusDays(1),
+                organizer = ada,
+                attendees = listOf(guest("alex@example.com", "Alex Example", "needs-action")),
+                partstat = "needs-action",
+            ),
+            Item(PAYDAY, PERSONAL, "Payday", day = payday, rrule = "FREQ=MONTHLY"),
+            Item(PUBLIC_HOLIDAY, SHARED, "Public holiday", day = first.plusDays(2), readOnly = true),
+            Item(PICK_UP_BIKE, TODOS, "✓ Pick up the bike", day = first.plusDays(2), transparency = "transparent"),
+        )
+    }
+
     private fun items(
         now: Instant,
         zone: ZoneId,
         pageEvents: Boolean,
+        allDayStack: DayOfWeek? = null,
     ): List<Item> {
         val minute = now.truncatedTo(ChronoUnit.MINUTES).atZone(zone)
         val today = minute.toLocalDate()
@@ -519,7 +571,8 @@ object EventFixtures {
                     rrule = "FREQ=WEEKLY",
                 )
             } +
-            if (pageEvents) pageEvents(today, ::at) else emptyList()
+            (if (pageEvents) pageEvents(today, ::at) else emptyList()) +
+            (allDayStack?.let { allDayStack(today, it) } ?: emptyList())
     }
 
     /**
@@ -635,14 +688,18 @@ object EventFixtures {
         return """{"events":[$events],"truncated":false}"""
     }
 
-    /** The routes with the story placed around [now], its days and times read in [zone]; [pageEvents] adds the event page's own. */
+    /**
+     * The routes with the story placed around [now], its days and times read in [zone]; [pageEvents] adds the event
+     * page's own, [allDayStack] the three days full of all-day events in a week starting on that day.
+     */
     fun routes(
         now: Instant,
         zone: ZoneId,
         pageEvents: Boolean = false,
+        allDayStack: DayOfWeek? = null,
     ): Map<String, String> =
         buildMap {
-            val items = items(now, zone, pageEvents)
+            val items = items(now, zone, pageEvents, allDayStack)
             put("GET /api/calendars", "[${calendars.joinToString(",") { it.json }}]")
             put("POST /api/calendars", calendars.first().json)
             for (calendar in calendars) {

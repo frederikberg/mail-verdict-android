@@ -205,6 +205,15 @@ class CalendarStore(
         scope.launch { read(range.filter { _state.value.status(it) == null }, force = false) }
     }
 
+    /**
+     * The views without an edge (the time grids, the month view) show [months]: each that is not known, being read
+     * or failed is read, wherever it lies, inside the List's window or not.
+     */
+    fun show(months: Collection<YearMonth>) {
+        val wanted = months.filter { _state.value.status(it) == null }
+        if (wanted.isNotEmpty()) scope.launch { read(wanted, force = false) }
+    }
+
     /** Reads [month]'s range again, failed months included: Try again. */
     fun retry(month: YearMonth) {
         scope.launch { read(_state.value.window.rangeOf(month), force = true) }

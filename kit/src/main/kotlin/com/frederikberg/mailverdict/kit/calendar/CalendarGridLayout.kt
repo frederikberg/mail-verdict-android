@@ -90,6 +90,11 @@ object CalendarGridLayout {
         val allDay: Boolean,
         /** Minutes from the first day's midnight; orders timed events of one day. */
         val startMinute: Int,
+        /**
+         * Orders items that start on the same day with the same length, lower first: the caller's own order (the
+         * grids' all-day area: by calendar and title). Equal by default.
+         */
+        val rank: Int = 0,
     )
 
     data class Lanes(
@@ -104,8 +109,8 @@ object CalendarGridLayout {
     /**
      * Rows for events over the days [from] to [through] (a week of the month view, the all-day row
      * above a grid). Each event takes the lowest row free on every visible day it covers, placed by its
-     * visible part; earlier starts first, then longer spans, all-day before timed, then start time and
-     * key.
+     * visible part; earlier starts first, then longer spans, all-day before timed, then rank, start time
+     * and key.
      */
     fun lanes(
         items: List<SpanItem>,
@@ -132,6 +137,7 @@ object CalendarGridLayout {
                         { it.startColumn },
                         { -(it.endColumn - it.startColumn) },
                         { if (it.item.allDay) 0 else 1 },
+                        { it.item.rank },
                         { it.item.startMinute },
                         { it.item.key },
                     ),
