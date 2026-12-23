@@ -147,7 +147,8 @@ class EventPageCallbacks(
     val onOpenNotesLink: (String) -> Unit,
     val onStatusAction: (EventPage.StatusAction) -> Unit,
     val onMenu: (EventPage.MenuEntry.Kind) -> Unit,
-    val onTurnOnNotifications: () -> Unit,
+    /** A reminder line's Turn on, for what it names. */
+    val onTurnOnNotifications: (EventPage.TurnOn) -> Unit,
     val onRetry: () -> Unit,
     /** Accept, Tentative or Decline on the bar: the reply confirmation, which asks which events it is for. */
     val onAnswer: (Reply) -> Unit = {},
@@ -729,10 +730,9 @@ private fun DetailsCard(
                 text = obstacle.text,
                 actions =
                     listOfNotNull(
-                        if (obstacle.opensSystemSettings) {
-                            stringResource(R.string.calendar_event_turn_on) to callbacks.onTurnOnNotifications
-                        } else {
-                            null
+                        obstacle.turnOn?.let { target ->
+                            val turnOn = { callbacks.onTurnOnNotifications(target) }
+                            stringResource(R.string.calendar_event_turn_on) to turnOn
                         },
                     ),
                 tag = EventPageTags.OBSTACLE,
