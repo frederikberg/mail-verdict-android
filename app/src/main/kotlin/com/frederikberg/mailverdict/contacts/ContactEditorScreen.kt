@@ -338,10 +338,13 @@ private class NewLineFocus {
     fun added(at: Int) {
         index = at
     }
-
-    /** The focus target of the line at [at], when it is the one just added. */
-    fun at(at: Int): Modifier = if (index == at) Modifier.focusRequester(requester) else Modifier
 }
+
+/** The focus target of the line at [at], when it is the one just added. */
+private fun Modifier.takesCursorIf(
+    focus: NewLineFocus,
+    at: Int,
+): Modifier = if (focus.index == at) focusRequester(focus.requester) else this
 
 @Composable
 private fun rememberNewLineFocus(): NewLineFocus {
@@ -1108,7 +1111,7 @@ private fun LabelledList(
                                         )
                                     },
                                     ContactEditorTags.value(kind, index),
-                                    modifier.then(newLine.at(index)),
+                                    modifier.takesCursorIf(newLine, index),
                                     placeholder = addText.substringAfter(' '),
                                     keyboard = keyboard,
                                     maxLines = VALUE_LINES,
@@ -1183,7 +1186,7 @@ private fun Addresses(
                                     address,
                                     index,
                                     modifier,
-                                    newLine.at(index),
+                                    Modifier.takesCursorIf(newLine, index),
                                 ) { edit -> update(index, edit) }
                             },
                         )
@@ -1575,7 +1578,7 @@ private fun Websites(
                                     slot.value,
                                     { text -> onChange(urls.mapIndexed { i, u -> if (i == index) text else u }) },
                                     ContactEditorTags.value("website", index),
-                                    modifier.then(newLine.at(index)),
+                                    modifier.takesCursorIf(newLine, index),
                                     keyboard = KeyboardType.Uri,
                                     maxLines = VALUE_LINES,
                                 )
