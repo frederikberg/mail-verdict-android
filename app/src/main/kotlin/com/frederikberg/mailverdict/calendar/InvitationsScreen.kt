@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -498,6 +500,7 @@ private fun Fold(
  * title alone; under it, across the card's whole width, when, how soon, how it repeats, where and from whom, the
  * overlap in amber, and the buttons that decide it. Every line wraps instead of being cut.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun InvitationCard(
     item: ListItem.Card,
@@ -525,26 +528,38 @@ private fun InvitationCard(
         Column {
             if (!item.first || item.underFold) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
+                // The title's first line and Not now share a baseline, the dot sitting on it, however the title wraps.
+                Row {
                     Row(
                         Modifier
                             .weight(1f)
+                            .alignByBaseline()
                             .then(if (opens) Modifier.clickable(onClick = onOpen) else Modifier)
                             .testTag(InvitationsTags.title(row.key)),
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         row.color?.let { color ->
-                            Box(Modifier.size(10.dp).background(Color(CalendarColor.argb(color)), CircleShape))
+                            Box(
+                                Modifier
+                                    .alignBy { it.measuredHeight }
+                                    .padding(bottom = 3.dp)
+                                    .size(10.dp)
+                                    .background(Color(CalendarColor.argb(color)), CircleShape),
+                            )
                             Spacer(Modifier.width(10.dp))
                         }
-                        Text(row.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            row.title,
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.alignByBaseline(),
+                        )
                     }
                     row.aside?.let { aside ->
                         TextButton(
                             onClick = { onButton(aside) },
                             enabled = !offline && !busy,
                             contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.heightIn(min = 32.dp).testTag(InvitationsTags.aside(row.key)),
+                            modifier = Modifier.alignByBaseline().testTag(InvitationsTags.aside(row.key)),
                         ) { Text(aside.title) }
                     }
                 }
@@ -553,8 +568,16 @@ private fun InvitationCard(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     row.lines.forEachIndexed { index, line ->
-                        LineText(line, MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (index == 0) row.pill?.let { RowPill(it, colors) }
+                        val pill = row.pill
+                        if (index == 0 && pill != null) {
+                            // Today's pill beside the time where it fits, under it where it does not.
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                LineText(line, MaterialTheme.colorScheme.onSurfaceVariant)
+                                Box(Modifier.align(Alignment.CenterVertically)) { RowPill(pill, colors) }
+                            }
+                        } else {
+                            LineText(line, MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
                 row.overlap?.let { overlap ->

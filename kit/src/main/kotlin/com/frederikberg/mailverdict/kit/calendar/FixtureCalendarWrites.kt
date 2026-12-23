@@ -22,9 +22,13 @@ import java.time.ZoneId
  */
 class FixtureCalendarWrites(
     private val fixtures: CalendarBackend,
+    /** The fixture run's invitations list, whose count the line shows, as the server's count route equals its list's. */
+    private val invitations: InvitationsBackend? = null,
 ) : CalendarBackend by fixtures,
     CalendarWriteBackend,
     CalendarMoveBackend {
+    override suspend fun invitationCount(): Int = invitations?.invitations()?.count ?: fixtures.invitationCount()
+
     private val written = LinkedHashMap<EventKey, EventInstanceOut>()
     private val removed = mutableSetOf<EventKey>()
     private val removedObjects = mutableSetOf<String>()

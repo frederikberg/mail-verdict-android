@@ -435,7 +435,7 @@ class CalendarListsScreensTest {
     fun aCalendarsPageReadsApartItsTwoReminderRowsAndGivesTheServersColourBack() {
         val work =
             calendars.single { it.id == EventFixtures.WORK }.copy(
-                colorOverride = "#16a34a",
+                colorOverride = "#22c55e",
                 notifyReminders = true,
             )
         val page = CalendarPageModel.of(work, "alex@example.com", links, 15, calendars)

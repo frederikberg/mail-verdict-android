@@ -123,6 +123,10 @@ data class CalendarState(
 
     val newEventDefaults: NewEventDefaults get() = NewEventDefaults(writableCalendars, lastCalendar, settings)
 
+    /** The Birthdays drawn: none while the calendar is hidden, and only on the days of known months. */
+    val drawnBirthdays: List<BirthdayEntry>
+        get() = if (showsBirthdays) birthdays.filter { YearMonth.from(it.day) in loadedMonths } else emptyList()
+
     /** A queued event by its uid. */
     fun queued(uid: String): QueuedCreate? = queue.firstOrNull { it.uid.equals(uid, ignoreCase = true) }
 }

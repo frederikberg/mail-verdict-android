@@ -152,7 +152,14 @@ fun NavGraphBuilder.calendarDestinations(
                 }
             },
             onCreate = { day -> graph.calendarEditing(connection).openQuick(QuickEventStore.Context(day = day)) },
-            onOpenEventKey = { key -> navController.navigate(EventDestination(key.objectId, key.recurrenceId)) },
+            onOpenEventKey = { key ->
+                val contact = BirthdayCalendar.contactId(key)
+                if (contact != null) {
+                    navController.openPage(ConnectionPage.Person(contactId = contact))
+                } else {
+                    navController.navigate(EventDestination(key.objectId, key.recurrenceId))
+                }
+            },
             onCreateAt = { day, minute ->
                 graph.calendarEditing(connection).openQuick(QuickEventStore.Context(day = day, minute = minute))
             },

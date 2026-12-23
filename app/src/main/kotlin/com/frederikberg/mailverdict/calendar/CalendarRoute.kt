@@ -60,6 +60,7 @@ fun AppGraph.calendarBackend(connection: Connection): CalendarBackend =
         if (fixtureMode) {
             FixtureCalendarWrites(
                 ApiCalendarBackend(connection.api),
+                invitationsBackend(connection),
             )
         } else {
             ApiCalendarBackend(connection.api)

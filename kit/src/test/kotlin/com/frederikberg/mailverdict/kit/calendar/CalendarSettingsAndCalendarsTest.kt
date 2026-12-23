@@ -38,7 +38,10 @@ class CalendarSettingsAndCalendarsTest {
         scope.cancel()
     }
 
-    private class SettingsServer : CalendarSettingsBackend {
+    /** One server behind both doors: what a settings write keeps is what the calendar directory reads back. */
+    private class SettingsServer(
+        private val directory: FakeCalendarBackend? = null,
+    ) : CalendarSettingsBackend {
         var settings =
             JsonObject(
                 mapOf(
@@ -56,12 +59,12 @@ class CalendarSettingsAndCalendarsTest {
             writes += values
             refusal?.let { throw it }
             settings = JsonObject(settings + values)
+            directory?.settings = NewEventSettings.of(settings)
             return settings
         }
     }
 
-    private fun calendarStore(): CalendarStore {
-        val backend = FakeCalendarBackend()
+    private fun calendarStore(backend: FakeCalendarBackend = FakeCalendarBackend()): CalendarStore {
         backend.calendars = listOf(calendar("personal"), calendar("work"), calendar("hidden", visible = false))
         backend.settings = NewEventSettings(60, "personal")
         return CalendarStore(backend, MemoryCalendarCopy(), scope)
@@ -71,8 +74,9 @@ class CalendarSettingsAndCalendarsTest {
     @Test
     fun eachDefaultIsWrittenAloneAndReachesNewEvents() =
         runBlocking {
-            val server = SettingsServer()
-            val calendar = calendarStore().also { it.open() }
+            val directory = FakeCalendarBackend()
+            val server = SettingsServer(directory)
+            val calendar = calendarStore(directory).also { it.open() }
             val store = CalendarSettingsStore(calendar, server)
             store.load()
             store.setLength(30)
