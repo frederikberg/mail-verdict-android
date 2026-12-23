@@ -70,9 +70,9 @@ data class PhoneOwner(
 }
 
 /**
- * The address book as the phone holds it, in the list's order: by the shown name, first name first,
- * letter sections in alphabetical order and [ContactNames.OTHER_SECTION] last. Immutable; a change builds
- * a new one.
+ * The address book as the phone holds it, in the list's order: by the shown name, first name first, a prefix
+ * stored apart left out ([ContactNames.filedAs]), letter sections in alphabetical order and
+ * [ContactNames.OTHER_SECTION] last. Immutable; a change builds a new one.
  */
 class ContactBook private constructor(
     /** Every contact, in list order. */
@@ -228,7 +228,7 @@ class ContactBook private constructor(
                             contact,
                             section == ContactNames.OTHER_SECTION,
                             collator.getCollationKey(section),
-                            collator.getCollationKey(ContactNames.shown(contact)),
+                            collator.getCollationKey(ContactNames.filedAs(contact)),
                         )
                     }.sortedWith(
                         compareBy<Sortable> { it.other }

@@ -188,15 +188,22 @@ fun ContactsRoute(
                                     finish(outcome)
                                     // Thirty put in the wrong group would be thirty forms to open: Undo takes
                                     // the group off exactly those the action put in it.
+                                    val said = ContactSelection.groupOutcome(group, outcome)
+                                    val action = undo.takeIf { outcome.changed.isNotEmpty() }
                                     val answer =
-                                        snackbar.showSnackbar(
-                                            ContactSelection.groupOutcome(group, outcome),
-                                            undo.takeIf { outcome.changed.isNotEmpty() },
-                                            duration = SnackbarDuration.Long,
-                                        )
+                                        if (outcome.failed.isEmpty()) {
+                                            snackbar.showSnackbar(said, action, duration = SnackbarDuration.Long)
+                                        } else {
+                                            snackbar.showRefusal(said, action)
+                                        }
                                     if (answer == SnackbarResult.ActionPerformed) {
                                         val back = ContactSelection.removeFromGroup(store, outcome.changed, group)
-                                        snackbar.showSnackbar(ContactSelection.ungroupOutcome(group, back))
+                                        val ungrouped = ContactSelection.ungroupOutcome(group, back)
+                                        if (back.failed.isEmpty()) {
+                                            snackbar.showSnackbar(ungrouped)
+                                        } else {
+                                            snackbar.showRefusal(ungrouped)
+                                        }
                                     }
                                 }
                             },
@@ -205,7 +212,14 @@ fun ContactsRoute(
                                 scope.launch {
                                     val outcome = ContactSelection.delete(store, contacts)
                                     finish(outcome)
-                                    snackbar.showSnackbar(ContactSelection.deleteOutcome(outcome))
+                                    val said = ContactSelection.deleteOutcome(outcome)
+                                    if (outcome.failed.isEmpty()) {
+                                        snackbar.showSnackbar(
+                                            said,
+                                        )
+                                    } else {
+                                        snackbar.showRefusal(said)
+                                    }
                                 }
                             },
                         ),

@@ -1,9 +1,12 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import kotlinx.serialization.Serializable
+
 /**
  * A line the person removed from one of the form's lists, drawn where it was until the form closes, so Undo
  * puts it back in its place with what it held. [at] is its place among every line drawn, removed or not.
  */
+@Serializable
 data class RemovedLine<T>(
     val id: Long,
     val at: Int,
@@ -25,7 +28,9 @@ sealed interface LineSlot<out T> {
 /**
  * A list of the form and the lines removed from it, drawn together. A removed line keeps its place among
  * all the lines drawn, so removing another line or putting one back moves nothing else on the screen.
+ * Serializable, so the form keeps its removed lines through a rotation and the end of the process.
  */
+@Serializable
 data class RemovedLines<T>(
     val lines: List<RemovedLine<T>> = emptyList(),
 ) {

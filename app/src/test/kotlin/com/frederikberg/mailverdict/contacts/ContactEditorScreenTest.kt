@@ -3,14 +3,17 @@ package com.frederikberg.mailverdict.contacts
 import android.content.Context
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -103,10 +106,12 @@ class ContactEditorScreenTest {
     private fun show(
         start: ContactEditorView,
         dark: Boolean = false,
+        restoration: StateRestorationTester? = null,
     ): () -> ContactForm {
         var form by mutableStateOf(start.form)
-        compose.setContent {
-            MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
+        val setContent: (@Composable () -> Unit) -> Unit = restoration?.let { it::setContent } ?: compose::setContent
+        setContent {
+            MailVerdictTheme(darkTheme = dark) {
                 ContactEditorScreen(
                     view = start.copy(form = form, dirty = start.dirty || form != start.form),
                     today = ContactsTestData.TODAY,
@@ -266,6 +271,29 @@ class ContactEditorScreenTest {
         assertEquals(listOf("+49 171 555 0142", "+49 241 555 0100"), form().phones.map { it.value })
         assertEquals(listOf("cell", "work"), form().phones.map { it.type })
         compose.onNodeWithTag(ContactEditorTags.removed("phone")).assertDoesNotExist()
+    }
+
+    /** The struck-through line and its Undo outlast a rotation, as the form's text does. */
+    @Test
+    fun aRemovedLineKeepsItsUndoThroughARotation() {
+        val restoration = StateRestorationTester(compose)
+        val form = show(view(), restoration = restoration)
+
+        compose.onNodeWithTag(ContactEditorTags.remove("phone", 0)).performClick()
+        restoration.emulateSavedInstanceStateRestore()
+
+        compose.onNodeWithContentDescription("Removed mobile +49 171 555 0142").assertExists()
+        compose.onNodeWithTag(ContactEditorTags.removed("phone") + "-undo").performClick()
+        assertEquals(listOf("+49 171 555 0142", "+49 241 555 0100"), form().phones.map { it.value })
+    }
+
+    /** "Add phone" puts the cursor in the new line, so the number is typed at once. */
+    @Test
+    fun anAddedLineTakesTheCursor() {
+        show(view())
+
+        compose.onNodeWithTag(ContactEditorTags.add("phone")).performScrollTo().performClick()
+        compose.onNodeWithTag(ContactEditorTags.value("phone", 2)).assertIsFocused()
     }
 
     @Test

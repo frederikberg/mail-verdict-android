@@ -7,6 +7,9 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -73,7 +76,7 @@ class PersonScreenTest {
         personEvents: PersonEvents? = null,
     ) {
         compose.setContent {
-            MailVerdictTheme(dynamicColor = false) {
+            MailVerdictTheme {
                 PersonScreen(person, deleted, mail, ContactsTestData.TODAY, SnackbarHostState(), actions, personEvents)
             }
         }
@@ -110,7 +113,7 @@ class PersonScreenTest {
         show(lena, ContactsTestData.lenaMail, personEvents = ContactsTestData.lenaEvents)
 
         compose.onNodeWithTag(PersonTags.event("e2")).performScrollTo()
-        compose.onNodeWithText("17 messages").assertIsDisplayed()
+        compose.onNodeWithText("17 mails").assertIsDisplayed()
         // Scrolled past the header, the bar says whose page this is.
         compose.onNodeWithTag(PersonTags.BAR_NAME).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3-scrolled.png")
@@ -137,14 +140,27 @@ class PersonScreenTest {
 
     /**
      * The search takes one address, so "All mail" is a line per address the mail was found under, each naming
-     * it and opening it: one line called "all" would open one address's mail alone. A single line names the person.
+     * it and opening it: one line called "all" would open one address's mail alone. Under "Mail with Lena" each
+     * line is its address alone, with its count under it, so an address is never squeezed beside a count.
      */
     @Test
     fun eachAddressWithMailHasItsOwnAllMailLine() {
         show(lena, ContactsTestData.lenaMail)
-        compose.onNodeWithText("All mail with lena.hofmann@example.com").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("All mail with lena@studio-kaltwasser.example.org").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("All mail with Lena").assertDoesNotExist()
+        compose.onNodeWithTag(PersonTags.allMail("lena.hofmann@example.com")).performScrollTo().assertIsDisplayed()
+        compose
+            .onNodeWithTag(PersonTags.allMail("lena@studio-kaltwasser.example.org"))
+            .performScrollTo()
+            .assertIsDisplayed()
+        compose.onNodeWithText("All mail with", substring = true).assertDoesNotExist()
+        val line = hasAnyAncestor(hasTestTag(PersonTags.allMail("lena.hofmann@example.com")))
+        val address =
+            compose
+                .onNode(hasText("lena.hofmann@example.com") and line, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .boundsInRoot
+        val count =
+            compose.onNode(hasText("30 mails") and line, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("$address / $count", count.top >= address.bottom)
         compose.onNodeWithTag(PersonTags.allMail("lena.hofmann@example.com")).performClick()
         assertEquals(listOf("all-mail:lena.hofmann@example.com"), events)
     }
@@ -179,7 +195,7 @@ class PersonScreenTest {
                     useUnmergedTree = true,
                 ).fetchSemanticsNode()
                 .boundsInRoot
-        val count = compose.onNodeWithText("6 messages", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val count = compose.onNodeWithText("6 mails", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("$words / $count", count.top >= words.bottom)
     }
 

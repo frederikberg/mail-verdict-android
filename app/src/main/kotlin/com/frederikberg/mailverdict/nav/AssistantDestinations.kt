@@ -20,7 +20,7 @@ import com.frederikberg.mailverdict.assistant.AssistantChatsRoute
 import com.frederikberg.mailverdict.assistant.AssistantSettingsRoute
 import com.frederikberg.mailverdict.assistant.AssistantSetupRoute
 import com.frederikberg.mailverdict.assistant.assistantChatsStore
-import com.frederikberg.mailverdict.contacts.connections
+import com.frederikberg.mailverdict.contacts.rememberConnections
 import com.frederikberg.mailverdict.contract.AssistantState
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterIntent
@@ -177,7 +177,7 @@ fun NavGraphBuilder.assistantDestinations(
                     onOpenAccount = { navController.navigate(Route.Account(it)) },
                     onOpenRules = { navController.navigate(Route.Rules) },
                     onOpenOrder = { navController.navigate(OrderDestination(it)) },
-                    connections = graph.connections,
+                    connections = graph.rememberConnections(),
                     onOpenPage = navController::openPage,
                     onCompose = onCompose,
                     onCreated = { chatId ->

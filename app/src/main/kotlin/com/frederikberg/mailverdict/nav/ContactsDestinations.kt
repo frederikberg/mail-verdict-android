@@ -13,8 +13,8 @@ import com.frederikberg.mailverdict.contacts.ContactEditorRoute
 import com.frederikberg.mailverdict.contacts.ContactPickerRoute
 import com.frederikberg.mailverdict.contacts.ContactsRoute
 import com.frederikberg.mailverdict.contacts.PersonRoute
-import com.frederikberg.mailverdict.contacts.connections
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
+import com.frederikberg.mailverdict.contacts.rememberConnections
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.MailtoLink
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
@@ -152,14 +152,21 @@ fun NavGraphBuilder.contactsDestinations(
             name = route.name,
             onBack = { navController.popBackStack() },
             onMail = { address, accountId -> navController.navigate(mailTo(listOf(address), accountId)) },
-            onGroup = { filter ->
-                navController.navigate(
-                    ContactGroupDestination(
-                        category = (filter as? ContactFilter.Category)?.name,
-                        groupCard = (filter as? ContactFilter.GroupCard)?.id,
-                    ),
-                )
-            },
+            // Over the composer a group's list would offer "Mail all" and its people Mail: a second message started
+            // from under the first. The groups are named there, not opened.
+            onGroup =
+                if (route.overComposer) {
+                    null
+                } else {
+                    { filter ->
+                        navController.navigate(
+                            ContactGroupDestination(
+                                category = (filter as? ContactFilter.Category)?.name,
+                                groupCard = (filter as? ContactFilter.GroupCard)?.id,
+                            ),
+                        )
+                    }
+                },
             onEdit = { navController.navigate(ContactEditorDestination(contactId = it)) },
             onAddToContacts = {
                 email,
@@ -180,12 +187,12 @@ fun NavGraphBuilder.contactsDestinations(
             },
             onAllMail = { navController.navigate(PersonMailDestination(it)) },
             onOpenEvent =
-                navController.takeIf { graph.connections.areasOn }?.let { nav ->
+                navController.takeIf { graph.rememberConnections().areasOn }?.let { nav ->
                     { row -> nav.navigate(EventDestination(row.objectId, row.recurrenceId)) }
                 },
             canMail = !route.overComposer,
             onNewEvent =
-                graph.takeIf { it.connections.areasOn }?.let {
+                graph.takeIf { it.rememberConnections().areasOn }?.let {
                     { name, email ->
                         graph
                             .calendarEditing(connection)

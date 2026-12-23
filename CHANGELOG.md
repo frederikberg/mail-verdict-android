@@ -104,6 +104,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   server. At the largest text the page's mail keeps its subjects, the birthday pill shrinks to its cake, the faces
   show first names whole and the offline capsule stays one line; a refused save names the address book, the form
   says what a contact without a name will be called, and a group of fewer than twelve has no letter headings.
+- Contacts and people from mail, not reachable yet outside a fixture run: a line removed from the form keeps its
+  Undo through a rotation or the app being ended, and a save under way when the phone turns is waited for rather
+  than offered again; the chosen group chip is scrolled into view and the title counts what the list shows ("10
+  of 318"); a group on a person's page opened over the composer is named, not opened; the person's buttons, Add
+  buttons, the form's labels, the birthday's fields and the postal code beside the city go one under the other
+  exactly when their words would not fit, at any width and text size; under "Mail with Lena" each address is its
+  own line over its count, broken only after its "@" or before a dot; Add phone (mail, address, website) puts the
+  cursor in the new line and the search key puts the keyboard away; a refusal stays until it is closed; "Add to a
+  contact…" writes once however often it is tapped; links, addresses and numbers in notes are tappable; a person
+  the server could not be asked about says so with Try again, and so does mail that could not be read; Mail tapped
+  before the person's mail was read waits a moment for the account to send from; the reader's links and the New
+  contact shortcut appear as soon as a calendar server is known; a mail is a "mail" (New mail to …, 30 mails) and
+  "message" a text message; only Show is in the accent colour; a copied address is confirmed by the system from
+  Android 13; a title stored apart from the name ("Dr.") is no longer where the list files it; a hand-off no app
+  takes says so; an offline list says how old it is once, in the capsule; the form's minus and plus are both
+  filled.
 
 ## [0.11.0] - 2026-12-22
 

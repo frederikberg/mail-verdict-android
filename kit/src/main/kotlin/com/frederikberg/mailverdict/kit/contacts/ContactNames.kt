@@ -56,8 +56,24 @@ object ContactNames {
      */
     fun section(contact: ContactResponse): String {
         if (!hasName(contact)) return OTHER_SECTION
-        val first = fold(shown(contact)).firstOrNull() ?: return OTHER_SECTION
+        val first = fold(filedAs(contact)).firstOrNull() ?: return OTHER_SECTION
         return if (Character.isLetter(first)) first.uppercaseChar().toString() else OTHER_SECTION
+    }
+
+    /**
+     * The name the list files the contact by: the shown name, without a prefix the card stores apart ("Dr." of
+     * "Dr. Petra Weber" filed under P, beside the initials PW). A title typed as part of one name string stays,
+     * since nothing says it is one.
+     */
+    fun filedAs(contact: ContactResponse): String {
+        val shown = shown(contact)
+        val prefix =
+            contact.name
+                ?.prefix
+                ?.trim()
+                .orEmpty()
+        if (prefix.isEmpty() || !shown.startsWith(prefix)) return shown
+        return shown.removePrefix(prefix).trim().ifEmpty { shown }
     }
 
     /** "Product designer · Studio Kaltwasser": the job title and the company, whichever exist. */

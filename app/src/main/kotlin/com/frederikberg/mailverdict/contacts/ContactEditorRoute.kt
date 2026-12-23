@@ -41,6 +41,7 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
 import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -80,9 +81,11 @@ fun ContactEditorRoute(
     var restoredShown by rememberSaveable { mutableStateOf(true) }
     // The restored draft was discarded and can still be brought back, until the person types again.
     var discarded by rememberSaveable { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
+    val saves = remember(connection) { graph.contactSaves(connection) }
+    // Saved, so a form brought back while its save is under way waits for that save's answer.
+    var saving by rememberSaveable { mutableStateOf(false) }
     var problem by rememberSaveable { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -144,6 +147,44 @@ fun ContactEditorRoute(
             problem = problem,
             lockedGroups = contact?.let { c -> state.book.groupCardsOf(c).map { it.name } }.orEmpty(),
         )
+
+    fun take(outcome: SaveOutcome) {
+        when (outcome) {
+            is SaveOutcome.Saved -> onSaved(outcome.contact)
+            SaveOutcome.Offline -> problem = offlineText
+            is SaveOutcome.Refused -> {
+                // A refusal about "the address book" names it, also where the form showed no choice.
+                val book =
+                    contact?.addressbookName
+                        ?: state.book.addressbooks
+                            .firstOrNull { it.id == current.addressbookId }
+                            ?.displayName
+                val reason = outcome.reason.trim().removeSuffix(".")
+                problem =
+                    if (book != null) {
+                        resources.getString(R.string.contact_form_refused_in, book, reason)
+                    } else {
+                        resources.getString(R.string.contact_form_refused, reason)
+                    }
+            }
+        }
+    }
+
+    suspend fun await(save: Deferred<SaveOutcome>) {
+        try {
+            val outcome = save.await()
+            saves.taken(target, save)
+            take(outcome)
+        } finally {
+            saving = false
+        }
+    }
+    // A form that comes back while saving (a rotation, a theme switch) takes the answer of the save it started.
+    LaunchedEffect(editor) {
+        if (!saving) return@LaunchedEffect
+        val running = saves.of(target)
+        if (running == null) saving = false else await(running)
+    }
     CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
         ContactEditorScreen(
             view = view,
@@ -158,28 +199,8 @@ fun ContactEditorRoute(
                     onSave = {
                         saving = true
                         problem = null
-                        scope.launch {
-                            when (val outcome = editor.save(current)) {
-                                is SaveOutcome.Saved -> onSaved(outcome.contact)
-                                SaveOutcome.Offline -> problem = offlineText
-                                is SaveOutcome.Refused -> {
-                                    // A refusal about "the address book" names it, also where the form showed no choice.
-                                    val book =
-                                        contact?.addressbookName
-                                            ?: state.book.addressbooks
-                                                .firstOrNull { it.id == current.addressbookId }
-                                                ?.displayName
-                                    val reason = outcome.reason.trim().removeSuffix(".")
-                                    problem =
-                                        if (book != null) {
-                                            resources.getString(R.string.contact_form_refused_in, book, reason)
-                                        } else {
-                                            resources.getString(R.string.contact_form_refused, reason)
-                                        }
-                                }
-                            }
-                            saving = false
-                        }
+                        val save = saves.start(target) { editor.save(current) }
+                        scope.launch { await(save) }
                     },
                     onClose = {
                         scope.launch {

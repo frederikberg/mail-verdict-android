@@ -48,7 +48,7 @@ class ContactsPicturesTest {
         photo: AvatarPhotoSource? = null,
         content: @Composable () -> Unit,
     ) {
-        compose.setContent { ContactsLook(dark, large, photos, content) }
+        compose.setContent { ContactsLook(dark, large, photos, content = content) }
         if (photo != null) compose.waitUntil(5_000) { photos.cached(photo) != null }
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")

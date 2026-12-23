@@ -153,6 +153,23 @@ class ContactBookTest {
         assertNull(book.ownerOfPhone("call me"))
     }
 
+    /** A title the card keeps apart is no part of where the name is filed; one typed into the name is. */
+    @Test
+    fun aPrefixStoredApartIsLeftOutOfTheNamesSection() {
+        val stored =
+            contact("p", "Dr. Petra Weber", "praxis@weber.example.com")
+                .copy(name = ContactNameIO(given = "Petra", family = "Weber", prefix = "Dr."))
+        val typed = contact("d", "Dr. Dora Klein", "dora@example.com")
+        val rows =
+            ContactBook
+                .of(
+                    listOf(stored, typed, ben),
+                    locale = Locale.GERMANY,
+                ).rows(ContactFilter.All)
+                .map { it.key }
+        assertEquals(listOf("section:B", "ben", "section:D", "d", "section:P", "p"), rows)
+    }
+
     @Test
     fun aPersonIsCalledByTheirFirstNameAndAnythingElseByItsWholeName() {
         assertEquals("Petra", ContactNames.called(contact("p", "Dr. Petra Weber", "praxis@weber.example.com")))

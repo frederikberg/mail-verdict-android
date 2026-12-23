@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="contacts_title">Contacts</string>
+    <!-- The title's count while a group chip filters the list: "10 of 318". -->
+    <string name="contacts_count_of">%1$s of %2$s</string>
     <string name="contacts_search">Name, mail, phone, notes</string>
     <string name="contacts_search_clear">Clear search</string>
     <string name="contacts_more">More</string>
@@ -63,6 +65,9 @@
     <string name="person_read_only">From the address book %1$s, which is read-only. You can use this contact, not change it.</string>
     <string name="person_copy_to_my_book">Copy to my address book</string>
     <string name="person_deleted">This contact was deleted.</string>
+    <string name="person_load_failed">Could not load this person.</string>
+    <string name="person_load_retry">Try again</string>
+    <string name="person_no_app">No app on this phone can do this.</string>
     <string name="person_message_number">Message %1$s</string>
     <string name="contact_form_new">New contact</string>
     <string name="contact_form_edit">Edit contact</string>
@@ -137,9 +142,10 @@
     <string name="person_added_address">Added %1$s to %2$s</string>
     <string name="person_already_has_number">%1$s already has this number</string>
     <string name="person_already_has_address">%1$s already has %2$s</string>
-    <plurals name="person_messages">
-        <item quantity="one">%1$d message</item>
-        <item quantity="other">%1$d messages</item>
+    <!-- Mails, as everywhere a mail is meant: "message" on this page is a text message. -->
+    <plurals name="person_mails">
+        <item quantity="one">%1$d mail</item>
+        <item quantity="other">%1$d mails</item>
     </plurals>
     <string name="person_undo_failed">Not undone: %1$s</string>
     <string name="person_add_address_failed">Not added: %1$s</string>

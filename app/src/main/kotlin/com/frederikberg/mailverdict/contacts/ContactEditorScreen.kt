@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -59,16 +60,22 @@ import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
@@ -93,6 +100,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
+import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.contacts.AddressFields
 import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
@@ -102,6 +110,8 @@ import com.frederikberg.mailverdict.kit.contacts.LabelledValue
 import com.frederikberg.mailverdict.kit.contacts.LineSlot
 import com.frederikberg.mailverdict.kit.contacts.RemovedLines
 import com.frederikberg.mailverdict.ui.Avatar
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.serializer
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Month
@@ -233,61 +243,64 @@ fun ContactEditorScreen(
     BackHandler(enabled = view.dirty) { asking = true }
     val form = view.form
     val change = callbacks.onChange
-    val ids = remember { LineIds() }
-    Scaffold(
-        topBar = {
-            Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-                TopBar(view, close, callbacks.onSave)
-                PinnedNotes(view)
-            }
-        },
-    ) { padding ->
-        // A form replaced as a whole (a draft discarded or brought back) starts without removed lines.
-        key(view.restored != null, view.discarded) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-                    .imePadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp, bottom = 32.dp)
-                    .testTag(ContactEditorTags.FORM),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                view.restored?.let { Restored(it, today, zone, callbacks.onDiscardRestored) }
-                if (view.discarded) Discarded(callbacks.onUndoDiscard)
-                PhotoHeader(view, callbacks.onPhoto) { change(form.copy(photo = it)) }
-                NameCard(form, change)
-                LabelledList(
-                    kind = "phone",
-                    values = form.phones,
-                    choices = ContactLabels.phoneChoices,
-                    shown = ContactLabels::phone,
-                    addText = stringResource(R.string.contact_form_add_phone),
-                    keyboard = KeyboardType.Phone,
-                    ids = ids,
-                    onChange = { change(form.copy(phones = it)) },
-                )
-                LabelledList(
-                    kind = "email",
-                    values = form.emails,
-                    choices = ContactLabels.emailChoices,
-                    shown = ContactLabels::email,
-                    addText = stringResource(R.string.contact_form_add_email),
-                    keyboard = KeyboardType.Email,
-                    ids = ids,
-                    onChange = { change(form.copy(emails = it)) },
-                )
-                Addresses(form.addresses, ids) { change(form.copy(addresses = it)) }
-                Birthday(form.birthday, today) { change(form.copy(birthday = it)) }
-                Websites(form.urls, ids) { change(form.copy(urls = it)) }
-                Groups(form.groups, view.knownGroups, view.lockedGroups) { change(form.copy(groups = it)) }
-                Notes(form.notes) { change(form.copy(notes = it)) }
-                if (view.isNew && view.addressbooks.size > 1) {
-                    AddressbookRow(form.addressbookId, view.addressbooks) { change(form.copy(addressbookId = it)) }
+    val ids = rememberSaveable(saver = LineIds.Saver) { LineIds() }
+    val labelsAbove = labelsAbove()
+    CompositionLocalProvider(LocalLabelsAbove provides labelsAbove) {
+        Scaffold(
+            topBar = {
+                Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+                    TopBar(view, close, callbacks.onSave)
+                    PinnedNotes(view)
                 }
-                callbacks.onDelete?.let { DeleteRow(it) }
+            },
+        ) { padding ->
+            // A form replaced as a whole (a draft discarded or brought back) starts without removed lines.
+            key(view.restored != null, view.discarded) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                        .imePadding()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(top = 8.dp, bottom = 32.dp)
+                        .testTag(ContactEditorTags.FORM),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    view.restored?.let { Restored(it, today, zone, callbacks.onDiscardRestored) }
+                    if (view.discarded) Discarded(callbacks.onUndoDiscard)
+                    PhotoHeader(view, callbacks.onPhoto) { change(form.copy(photo = it)) }
+                    NameCard(form, change)
+                    LabelledList(
+                        kind = "phone",
+                        values = form.phones,
+                        choices = ContactLabels.phoneChoices,
+                        shown = ContactLabels::phone,
+                        addText = stringResource(R.string.contact_form_add_phone),
+                        keyboard = KeyboardType.Phone,
+                        ids = ids,
+                        onChange = { change(form.copy(phones = it)) },
+                    )
+                    LabelledList(
+                        kind = "email",
+                        values = form.emails,
+                        choices = ContactLabels.emailChoices,
+                        shown = ContactLabels::email,
+                        addText = stringResource(R.string.contact_form_add_email),
+                        keyboard = KeyboardType.Email,
+                        ids = ids,
+                        onChange = { change(form.copy(emails = it)) },
+                    )
+                    Addresses(form.addresses, ids) { change(form.copy(addresses = it)) }
+                    Birthday(form.birthday, today) { change(form.copy(birthday = it)) }
+                    Websites(form.urls, ids) { change(form.copy(urls = it)) }
+                    Groups(form.groups, view.knownGroups, view.lockedGroups) { change(form.copy(groups = it)) }
+                    Notes(form.notes) { change(form.copy(notes = it)) }
+                    if (view.isNew && view.addressbooks.size > 1) {
+                        AddressbookRow(form.addressbookId, view.addressbooks) { change(form.copy(addressbookId = it)) }
+                    }
+                    callbacks.onDelete?.let { DeleteRow(it) }
+                }
             }
         }
     }
@@ -314,11 +327,55 @@ fun ContactEditorScreen(
     }
 }
 
-/** Ids for removed lines, unique within one form. */
-private class LineIds {
-    private var next = 0L
+/**
+ * The cursor in the line just added, so "Add phone" is followed by typing at once, with the keyboard the line
+ * asks for (the phone pad for a number). [added] names the new line's place in its list.
+ */
+private class NewLineFocus {
+    var index by mutableStateOf<Int?>(null)
+    val requester = FocusRequester()
 
+    fun added(at: Int) {
+        index = at
+    }
+
+    /** The focus target of the line at [at], when it is the one just added. */
+    fun at(at: Int): Modifier = if (index == at) Modifier.focusRequester(requester) else Modifier
+}
+
+@Composable
+private fun rememberNewLineFocus(): NewLineFocus {
+    val focus = remember { NewLineFocus() }
+    LaunchedEffect(focus.index) {
+        if (focus.index == null) return@LaunchedEffect
+        // The line is drawn by now: its field takes the cursor once, then the next added line will.
+        focus.requester.requestFocus()
+        focus.index = null
+    }
+    return focus
+}
+
+/** Ids for removed lines, unique within one form; kept with the removed lines, so an id is never given twice. */
+private class LineIds(
+    private var next: Long = 0L,
+) {
     fun next(): Long = next++
+
+    companion object {
+        val Saver = Saver<LineIds, Long>(save = { it.next }, restore = { LineIds(it) })
+    }
+}
+
+/**
+ * The lines removed from one list as saved instance state: a rotation, a theme switch or the system ending the
+ * app keeps each struck-through line with its Undo, as the form keeps what was typed.
+ */
+private fun <T> removedLinesSaver(value: KSerializer<T>): Saver<RemovedLines<T>, String> {
+    val serializer = RemovedLines.serializer(value)
+    return Saver(
+        save = { ContractJson.encodeToString(serializer, it) },
+        restore = { ContractJson.decodeFromString(serializer, it) },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -501,7 +558,7 @@ private fun PhotoHeader(
 ) {
     var menu by remember { mutableStateOf(false) }
     // What the form's photo was before Remove photo, while Undo can still put it back.
-    var beforeRemoval by remember { mutableStateOf<Removal?>(null) }
+    var beforeRemoval by rememberSaveable(stateSaver = Removal.Saver) { mutableStateOf<Removal?>(null) }
     val removed = view.form.photo == "" || (beforeRemoval != null && view.newPhoto == null)
     val hasPhoto = view.newPhoto != null || (!removed && view.photo != null)
     val name =
@@ -597,7 +654,16 @@ private fun PhotoHeader(
 /** The form's photo before it was removed: null for the contact's own, or a picture picked in the form. */
 private class Removal(
     val photo: String?,
-)
+) {
+    companion object {
+        /** Saved as a list holding the photo, or empty when nothing was removed. */
+        val Saver =
+            Saver<Removal?, ArrayList<String?>>(
+                save = { removal -> removal?.let { arrayListOf(it.photo) } ?: arrayListOf() },
+                restore = { saved -> if (saved.isEmpty()) null else Removal(saved[0]) },
+            )
+    }
+}
 
 @Composable
 private fun FormCard(content: @Composable () -> Unit) {
@@ -687,6 +753,9 @@ private fun ValueField(
         )
     }
 }
+
+/** The postal code's share of its line beside the city. */
+private const val POSTAL_SHARE = 0.4f
 
 /** How far a value sits from the edge of its column: the same for every value of the form, so they line up. */
 private val VALUE_INSET = 8.dp
@@ -875,16 +944,37 @@ private fun LabelPicker(
 
 private val LABEL_WIDTH = 76.dp
 
+/** What a label picker takes beside its word in the column: its padding and the least its arrow needs. */
+private val LABEL_PICKER_CHROME = 20.dp
+
+/** Whether every label of the form goes above its value: decided once for the whole form, so the lines line up. */
+private val LocalLabelsAbove = staticCompositionLocalOf { false }
+
 /**
- * A label and its value: the label in a column of its own beside the value, or above it at the largest text
- * sizes, where that column could not hold its words.
+ * Labels go above their values when one of the words the label column can hold (the menus' words, "birthday",
+ * "website") would not fit it on one line at this text size; a word of the person's own is cut instead.
+ */
+@Composable
+private fun labelsAbove(): Boolean {
+    val menuWords =
+        (ContactLabels.phoneChoices + ContactLabels.emailChoices + ContactLabels.addressChoices).map { it.first }
+    val plainWords = listOf(stringResource(R.string.person_birthday), stringResource(R.string.person_website))
+    return !fitsOnOneLine(
+        MaterialTheme.typography.bodyLarge,
+        menuWords.map { it to LABEL_WIDTH - LABEL_PICKER_CHROME } + plainWords.map { it to LABEL_WIDTH - 4.dp },
+    )
+}
+
+/**
+ * A label and its value: the label in a column of its own beside the value, or above it where that column could
+ * not hold the labels' words ([labelsAbove]).
  */
 @Composable
 private fun RowScope.LabelAndValue(
     label: @Composable (Modifier) -> Unit,
     value: @Composable (Modifier) -> Unit,
 ) {
-    if (largeText()) {
+    if (LocalLabelsAbove.current) {
         Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
             label(Modifier)
             value(Modifier)
@@ -975,7 +1065,10 @@ private fun LabelledList(
     onChange: (List<LabelledValue>) -> Unit,
 ) {
     val remove = stringResource(R.string.contact_form_remove)
-    var removed by remember { mutableStateOf(RemovedLines<LabelledValue>()) }
+    var removed by rememberSaveable(stateSaver = removedLinesSaver(LabelledValue.serializer())) {
+        mutableStateOf(RemovedLines<LabelledValue>())
+    }
+    val newLine = rememberNewLineFocus()
     FormCard {
         removed.slots(values).forEach { slot ->
             when (slot) {
@@ -1015,7 +1108,7 @@ private fun LabelledList(
                                         )
                                     },
                                     ContactEditorTags.value(kind, index),
-                                    modifier,
+                                    modifier.then(newLine.at(index)),
                                     placeholder = addText.substringAfter(' '),
                                     keyboard = keyboard,
                                     maxLines = VALUE_LINES,
@@ -1027,7 +1120,10 @@ private fun LabelledList(
             }
             CardDivider(start = 56)
         }
-        AddRow(addText, ContactEditorTags.add(kind)) { onChange(values + LabelledValue(type = choices.first().second)) }
+        AddRow(addText, ContactEditorTags.add(kind)) {
+            newLine.added(values.size)
+            onChange(values + LabelledValue(type = choices.first().second))
+        }
     }
 }
 
@@ -1038,7 +1134,10 @@ private fun Addresses(
     onChange: (List<AddressFields>) -> Unit,
 ) {
     val remove = stringResource(R.string.contact_form_remove)
-    var removed by remember { mutableStateOf(RemovedLines<AddressFields>()) }
+    var removed by rememberSaveable(stateSaver = removedLinesSaver(AddressFields.serializer())) {
+        mutableStateOf(RemovedLines<AddressFields>())
+    }
+    val newLine = rememberNewLineFocus()
 
     fun update(
         index: Int,
@@ -1080,7 +1179,12 @@ private fun Addresses(
                                 ) { raw -> update(index) { it.copy(label = raw) } }
                             },
                             value = { modifier ->
-                                AddressParts(address, index, modifier) { edit -> update(index, edit) }
+                                AddressParts(
+                                    address,
+                                    index,
+                                    modifier,
+                                    newLine.at(index),
+                                ) { edit -> update(index, edit) }
                             },
                         )
                     }
@@ -1089,6 +1193,7 @@ private fun Addresses(
             CardDivider(start = 56)
         }
         AddRow(stringResource(R.string.contact_form_add_address), ContactEditorTags.add("address")) {
+            newLine.added(addresses.size)
             onChange(addresses + AddressFields(label = ContactLabels.addressChoices.first().second))
         }
     }
@@ -1100,6 +1205,7 @@ private fun AddressParts(
     address: AddressFields,
     index: Int,
     modifier: Modifier,
+    streetModifier: Modifier,
     update: ((AddressFields) -> AddressFields) -> Unit,
 ) {
     Column(modifier) {
@@ -1107,26 +1213,46 @@ private fun AddressParts(
             address.street,
             { v -> update { it.copy(street = v) } },
             ContactEditorTags.value("street", index),
+            streetModifier,
             label = stringResource(R.string.contact_form_street),
             capitalization = KeyboardCapitalization.Words,
         )
         CardDivider(start = 0)
-        Row {
+        val postalLabel = stringResource(R.string.contact_form_postal_code)
+        val postal: @Composable (Modifier) -> Unit = {
             ValueField(
                 address.postalCode,
                 { v -> update { it.copy(postalCode = v) } },
                 ContactEditorTags.value("postal-code", index),
-                Modifier.weight(0.4f),
-                label = stringResource(R.string.contact_form_postal_code),
+                it,
+                label = postalLabel,
             )
+        }
+        val city: @Composable (Modifier) -> Unit = {
             ValueField(
                 address.city,
                 { v -> update { it.copy(city = v) } },
                 ContactEditorTags.value("city", index),
-                Modifier.weight(0.6f),
+                it,
                 label = stringResource(R.string.contact_form_city),
                 capitalization = KeyboardCapitalization.Words,
             )
+        }
+        // Side by side where "Postal code" fits its share of the line; one under the other where it would wrap.
+        BoxWithConstraints {
+            val postalShare = maxWidth * POSTAL_SHARE - VALUE_INSET - VALUE_END
+            if (fitsOnOneLine(MaterialTheme.typography.bodyLarge, listOf(postalLabel to postalShare))) {
+                Row {
+                    postal(Modifier.weight(POSTAL_SHARE))
+                    city(Modifier.weight(1f - POSTAL_SHARE))
+                }
+            } else {
+                Column {
+                    postal(Modifier)
+                    CardDivider(start = 0)
+                    city(Modifier)
+                }
+            }
         }
         CardDivider(start = 0)
         ValueField(
@@ -1160,7 +1286,7 @@ private fun Birthday(
 ) {
     val parsed = ContactBirthday.parse(raw)
     var open by rememberSaveable { mutableStateOf(false) }
-    var removed by remember { mutableStateOf<String?>(null) }
+    var removed by rememberSaveable { mutableStateOf<String?>(null) }
     // The birthday as it was when "Year unknown" went on, so switching it off gives that year back.
     var beforeYearUnknown by rememberSaveable { mutableStateOf<String?>(null) }
     FormCard {
@@ -1302,37 +1428,61 @@ private fun BirthdayPickers(
             Spacer(modifier)
         }
     }
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        // Side by side, each wide enough for its longest value; one under the other at the largest text.
-        if (largeText()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                day(Modifier.fillMaxWidth())
-                monthChoice(Modifier.fillMaxWidth())
-                if (year != null) yearChoice(Modifier.fillMaxWidth())
+    val longestMonth =
+        Month.entries.map { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) }.maxBy { it.length }
+    BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        val width = maxWidth
+        Column {
+            // Side by side, each as wide as its share; one under the other where a share could not hold its longest
+            // value ("30", the longest month, "1992") beside the arrow, measured at this width and text size.
+            val room = width - PICKER_GAP * 2
+            val share = room / (DAY_WEIGHT + MONTH_WEIGHT + YEAR_WEIGHT)
+            val sideBySide =
+                fitsOnOneLine(
+                    MaterialTheme.typography.bodyLarge,
+                    listOf(
+                        "30" to share * DAY_WEIGHT - CHOICE_CHROME,
+                        longestMonth to share * MONTH_WEIGHT - CHOICE_CHROME,
+                        "1992" to share * YEAR_WEIGHT - CHOICE_CHROME,
+                    ),
+                )
+            if (sideBySide) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(PICKER_GAP),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    day(Modifier.weight(DAY_WEIGHT))
+                    monthChoice(Modifier.weight(MONTH_WEIGHT))
+                    yearChoice(Modifier.weight(YEAR_WEIGHT))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(PICKER_GAP)) {
+                    day(Modifier.fillMaxWidth())
+                    monthChoice(Modifier.fillMaxWidth())
+                    if (year != null) yearChoice(Modifier.fillMaxWidth())
+                }
             }
-        } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                day(Modifier.weight(DAY_WEIGHT))
-                monthChoice(Modifier.weight(MONTH_WEIGHT))
-                yearChoice(Modifier.weight(YEAR_WEIGHT))
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.contact_form_year_unknown),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(
+                    checked = year == null,
+                    onCheckedChange = onYearUnknown,
+                    modifier = Modifier.testTag(ContactEditorTags.YEAR_UNKNOWN),
+                )
             }
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.contact_form_year_unknown),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Switch(
-                checked = year == null,
-                onCheckedChange = onYearUnknown,
-                modifier = Modifier.testTag(ContactEditorTags.YEAR_UNKNOWN),
-            )
         }
     }
 }
 
 private const val YEARS_BACK = 120
+private val PICKER_GAP = 8.dp
+
+/** An outlined field's insets on both sides and the arrow beside its value. */
+private val CHOICE_CHROME = 16.dp * 2 + 20.dp
 private const val DAY_WEIGHT = 0.85f
 private const val MONTH_WEIGHT = 1.65f
 private const val YEAR_WEIGHT = 1.1f
@@ -1390,7 +1540,10 @@ private fun Websites(
 ) {
     val remove = stringResource(R.string.contact_form_remove)
     val label = stringResource(R.string.contact_form_website)
-    var removed by remember { mutableStateOf(RemovedLines<String>()) }
+    var removed by rememberSaveable(stateSaver = removedLinesSaver(String.serializer())) {
+        mutableStateOf(RemovedLines<String>())
+    }
+    val newLine = rememberNewLineFocus()
     FormCard {
         removed.slots(urls).forEach { slot ->
             when (slot) {
@@ -1422,7 +1575,7 @@ private fun Websites(
                                     slot.value,
                                     { text -> onChange(urls.mapIndexed { i, u -> if (i == index) text else u }) },
                                     ContactEditorTags.value("website", index),
-                                    modifier,
+                                    modifier.then(newLine.at(index)),
                                     keyboard = KeyboardType.Uri,
                                     maxLines = VALUE_LINES,
                                 )
@@ -1436,7 +1589,10 @@ private fun Websites(
         AddRow(
             stringResource(R.string.contact_form_add_website),
             ContactEditorTags.add("website"),
-        ) { onChange(urls + "") }
+        ) {
+            newLine.added(urls.size)
+            onChange(urls + "")
+        }
     }
 }
 

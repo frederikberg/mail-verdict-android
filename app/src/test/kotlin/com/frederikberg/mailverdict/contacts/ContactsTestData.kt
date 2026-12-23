@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.Density
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactAddressIO
 import com.frederikberg.mailverdict.contract.ContactEmailIO
+import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.contract.ContactPhoneIO
 import com.frederikberg.mailverdict.contract.ContactPhotoKind
 import com.frederikberg.mailverdict.contract.ContactPhotoOut
@@ -159,7 +160,7 @@ internal object ContactsTestData {
                 "Dr. Petra Weber",
                 listOf("praxis@weber.example.com" to "work"),
                 organization = "Zahnarztpraxis Dr. Weber",
-            ),
+            ).copy(name = ContactNameIO(given = "Petra", family = "Weber", prefix = "Dr.")),
             contact("felix", "Felix Brandt", listOf("felix@example.net" to "home"), birthday = "--12-26"),
             contact(
                 "jonas",
@@ -324,20 +325,25 @@ internal object ContactsTestData {
 internal fun contactPhotos(): AvatarPhotoLoader<ImageBitmap> =
     AvatarPhotoLoader(CoroutineScope(Dispatchers.Default), { ContactsTestData.photoBytes }, ::decodeAvatar, { 1 })
 
-/** A screen as a picture shows it: the app's theme in light or dark, at the largest text the phone offers or at the normal size. */
+/**
+ * A screen as a picture shows it: the app's theme as a phone draws it (the system's palette, light or dark), at the
+ * largest text the phone offers, at another text size ([scale]) or at the normal one.
+ */
 @Composable
 internal fun ContactsLook(
     dark: Boolean = false,
     large: Boolean = false,
     photos: AvatarPhotoLoader<ImageBitmap>? = null,
+    scale: Float? = null,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val fontScale = scale ?: if (large) LARGEST_FONT_SCALE else null
     CompositionLocalProvider(
         LocalAvatarPhotos provides photos,
-        LocalDensity provides if (large) Density(density.density, fontScale = LARGEST_FONT_SCALE) else density,
+        LocalDensity provides if (fontScale != null) Density(density.density, fontScale = fontScale) else density,
     ) {
-        MailVerdictTheme(darkTheme = dark, dynamicColor = false, content = content)
+        MailVerdictTheme(darkTheme = dark, content = content)
     }
 }
 

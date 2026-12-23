@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -565,7 +566,12 @@ private fun LinkMenuSheet(
 
     fun copy(text: String) {
         clipboard.setText(AnnotatedString(text))
-        Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+        // From Android 13 the system confirms a copy itself; a second line would say it twice.
+        if (Build.VERSION.SDK_INT <
+            Build.VERSION_CODES.TIRAMISU
+        ) {
+            Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+        }
     }
     when (menu) {
         is LinkMenu.Address -> {
@@ -631,6 +637,8 @@ private fun LinkMenuSheet(
             // A contact's number names them and leads to their page; any other can be added to someone.
             val owner = remember(book.book, written) { book.book.ownerOfPhone(written) }
             val number = menu.url.substringAfter(':')
+            // Call first and the person last, where the address menu puts the person first: a number is mostly
+            // tapped to call it, an address to see who it is. Both orders are meant.
             ReaderLinkMenu(
                 written,
                 listOfNotNull(
@@ -662,7 +670,6 @@ private fun LinkMenuSheet(
                             stringResource(R.string.connection_add_to_a_contact),
                             ReaderLinkMenuTags.ADD_TO_A_CONTACT,
                             LinkMenuIcons.add,
-                            leads = true,
                         ) { onAddToAContact(ContactAddition.Phone(written)) },
                 ),
                 onDismiss,
