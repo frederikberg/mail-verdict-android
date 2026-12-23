@@ -4,9 +4,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -213,7 +215,37 @@ class InvitationsScreenTest {
         }
         compose.waitForIdle()
         picture("-empty")
-        compose.onNodeWithText("2 are set aside, at the end of this list.").assertIsDisplayed()
+        compose.onNodeWithText("2 are set aside, below.").assertIsDisplayed()
+    }
+
+    /** The first read with nothing on the phone shows a sign that it is under way, never a blank page. */
+    @Test
+    fun theFirstReadShowsThatItIsUnderWay() {
+        show { InvitationsScreen(InvitationsScreenState(InvitationsScreenState.Phase.Loading), callbacks) }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(InvitationsTags.READING).assertCountEquals(0)
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        compose.onNodeWithTag(InvitationsTags.READING).assertIsDisplayed()
+        picture("-reading")
+    }
+
+    /** An answer pressed shows that it is being prepared, and no other row's answer starts meanwhile. */
+    @Test
+    fun anAnswerBeingPreparedShowsItAndHoldsTheOtherRowsAnswers() {
+        val planning = "event:${EventFixtures.PLANNING}"
+        show {
+            InvitationsScreen(
+                shown().copy(busy = setOf(planning), pressed = planning to Reply.Accepted.label),
+                callbacks,
+            )
+        }
+        compose.waitForIdle()
+        picture("-preparing")
+        compose.onNodeWithTag(InvitationsTags.PREPARING).assertIsDisplayed()
+        compose
+            .onNodeWithTag(InvitationsTags.button("event:${EventFixtures.HOUSEWARMING}", Reply.Accepted.label))
+            .assertIsNotEnabled()
     }
 
     @Test

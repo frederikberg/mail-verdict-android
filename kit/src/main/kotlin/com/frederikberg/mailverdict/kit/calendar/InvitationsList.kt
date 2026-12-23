@@ -29,7 +29,7 @@ data class InvitationRow(
     /** "in 1 h 28 min", "Now · 28 min left": an event today, as the event's page and search say it. */
     val pill: EventPage.Pill?,
     val buttons: List<Button>,
-    /** "Not now" or "Back to the list", beside the title. */
+    /** "Not now" or "Bring back", beside the title. */
     val aside: Button?,
     val opens: Opens,
 ) {
@@ -70,9 +70,9 @@ data class InvitationRow(
             override val title = "Not now"
         }
 
-        /** A row set aside, back among the counted ones. */
-        data object BackToList : Button {
-            override val title = "Back to the list"
+        /** A row set aside, back among the counted ones: the menu's "Bring all back" for one row. */
+        data object BringBack : Button {
+            override val title = "Bring back"
         }
     }
 
@@ -158,8 +158,8 @@ object InvitationsList {
         "No open invitations" to
             when (setAside) {
                 0 -> "Invitations to answer show up here."
-                1 -> "1 is set aside, at the end of this list."
-                else -> "$setAside are set aside, at the end of this list."
+                1 -> "1 is set aside, below."
+                else -> "$setAside are set aside, below."
             }
 
     fun row(
@@ -231,7 +231,7 @@ object InvitationsList {
         val aside =
             when {
                 item.fromSpam -> null
-                item.setAside -> InvitationRow.Button.BackToList
+                item.setAside -> InvitationRow.Button.BringBack
                 else -> InvitationRow.Button.NotNow
             }
         // Only what decides the order of work: running now, or later today.

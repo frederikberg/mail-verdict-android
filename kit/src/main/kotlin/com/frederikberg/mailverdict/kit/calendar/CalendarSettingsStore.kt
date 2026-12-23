@@ -117,13 +117,21 @@ class CalendarSettingsStore(
     /** The calendars a new event can go to. */
     val choices get() = calendar.state.value.writableCalendars
 
-    /** The calendar new events go to: the chosen one, else the first writable, the way a new event picks it without a pick. */
+    /** The calendar the setting names: the chosen one, else the first writable, the way a new event picks it without a pick. */
     fun chosenCalendar(defaults: CalendarDefaults? = _state.value.defaults) =
         choices.firstOrNull { it.id == defaults?.calendarId } ?: choices.firstOrNull()
 
+    /**
+     * Where new events go is now [id]: the setting is written when it names another calendar, and the calendar
+     * picked last on this phone stops outranking it either way, so picking the value the setting already holds
+     * is how the person goes back to it.
+     */
     suspend fun setCalendar(id: String) {
-        if (id == _state.value.defaults?.calendarId) return
-        write(Field.Calendar, CalendarDefaults.CALENDAR, JsonPrimitive(id)) { it.copy(calendarId = id) }
+        if (id != _state.value.defaults?.calendarId) {
+            write(Field.Calendar, CalendarDefaults.CALENDAR, JsonPrimitive(id)) { it.copy(calendarId = id) }
+            if (_state.value.defaults?.calendarId != id) return
+        }
+        calendar.forgetCalendarPick()
     }
 
     suspend fun setLength(minutes: Int) {
@@ -195,13 +203,8 @@ class CalendarSettingsStore(
         /** The reminders offered, in minutes before the start; null is none. */
         val reminders: List<Int?> = listOf(null) + listOf(0, 5, 10, 15, 30, 60, 120, 1440, 2880, 10080)
 
-        /** "30 minutes", "1 hour", "1 h 30 min". */
-        fun lengthText(minutes: Int): String =
-            when {
-                minutes % 60 == 0 -> if (minutes == 60) "1 hour" else "${minutes / 60} hours"
-                minutes < 60 -> "$minutes minutes"
-                else -> CalendarRelativeText.duration(minutes)
-            }
+        /** "30 min", "1 h", "1 h 30 min": the reminder's and the calendars' way of writing minutes. */
+        fun lengthText(minutes: Int): String = CalendarRelativeText.duration(minutes)
 
         /** "15 min before", "None". */
         fun reminderText(minutes: Int?): String = minutes?.let { EventPage.offsetText(-it) } ?: "None"

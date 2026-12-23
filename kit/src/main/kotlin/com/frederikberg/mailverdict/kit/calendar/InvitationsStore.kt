@@ -290,6 +290,10 @@ class InvitationsStore(
                 serverItems = answer.items
                 _state.update { it.copy(savedAtMs = now, failure = null, unsupported = false, hasList = true) }
                 applyItems()
+                // A row answered or gone elsewhere before the list showed it: a later opening must not jump to it.
+                if (_state.value.target != null && _state.value.targetRow == null) {
+                    _state.update { it.copy(target = null) }
+                }
             }
             copy.save(SavedInvitations(answer.items, now))
         } catch (e: ApiError) {
@@ -363,7 +367,7 @@ class InvitationsStore(
 
     // Not now
 
-    /** "Not now" on one item, or "Back to the list" with [setAside] false. The row moves at once. */
+    /** "Not now" on one item, or "Bring back" with [setAside] false. The row moves at once. */
     suspend fun setAside(
         item: InvitationItemOut,
         setAside: Boolean = true,

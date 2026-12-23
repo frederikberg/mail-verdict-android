@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -29,6 +30,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -75,7 +78,10 @@ object CalendarSettingsTags {
 /** What the calendar's settings show at one moment; a part left null is not there and its section is left out. */
 data class CalendarSettingsScreenState(
     val defaults: CalendarSettingsStore.State = CalendarSettingsStore.State(),
+    /** Where a new event goes: what the quick sheet, the form and the calendars list say too. */
     val calendar: CalendarResponse? = null,
+    /** The calendar the setting names, when this phone's last pick outranks it; null when they are one. */
+    val settingCalendar: CalendarResponse? = null,
     val calendars: List<CalendarResponse> = emptyList(),
     val notifications: CalendarNotificationSettings.State? = null,
     val showsDeclined: Boolean = false,
@@ -106,9 +112,11 @@ class CalendarSettingsCallbacks(
 fun CalendarSettingsScreen(
     state: CalendarSettingsScreenState,
     callbacks: CalendarSettingsCallbacks,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     Scaffold(
         modifier = Modifier.testTag(CalendarSettingsTags.SCREEN),
+        snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.calendar_settings_title)) },
@@ -138,14 +146,15 @@ fun CalendarSettingsScreen(
                 )
             }
             NewEvents(state, callbacks)
-            SectionHeader(stringResource(R.string.calendar_settings_this_phone))
             if (notifications != null && notificationCallbacks != null) {
+                SectionHeader(stringResource(R.string.calendar_settings_notifications))
                 CalendarNotificationsSection(
                     notifications,
                     notificationCallbacks,
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
+            SectionHeader(stringResource(R.string.calendar_settings_display))
             SwitchRow(
                 stringResource(R.string.calendar_settings_declined),
                 stringResource(R.string.calendar_settings_declined_line),
@@ -154,7 +163,7 @@ fun CalendarSettingsScreen(
                 callbacks.onShowDeclined,
             )
             Footer(stringResource(R.string.calendar_settings_region))
-            SectionHeader(stringResource(R.string.calendar_settings_calendars))
+            SectionHeader(stringResource(R.string.calendar_settings_calendars_and_servers))
             callbacks.onOpenCalendars?.let {
                 LinkRow(
                     stringResource(R.string.calendar_menu_calendars),
@@ -195,8 +204,13 @@ private fun NewEvents(
     val saving = state.defaults.saving
     ChoiceRow(
         title = stringResource(R.string.calendar_settings_calendar),
+        line =
+            state.settingCalendar?.let {
+                stringResource(R.string.calendar_settings_calendar_last_used, it.displayName)
+            },
         tag = CalendarSettingsTags.CALENDAR,
         enabled = CalendarSettingsStore.Field.Calendar !in saving,
+        current = state.calendar?.id,
         value = {
             state.calendar?.let { calendar ->
                 Dot(CalendarColor.resolve(calendar))
@@ -212,6 +226,7 @@ private fun NewEvents(
         title = stringResource(R.string.calendar_settings_length),
         tag = CalendarSettingsTags.LENGTH,
         enabled = CalendarSettingsStore.Field.Length !in saving,
+        current = "${defaults.lengthMinutes}",
         value = {
             Text(CalendarSettingsStore.lengthText(defaults.lengthMinutes), color = MaterialTheme.colorScheme.primary)
         },
@@ -222,6 +237,7 @@ private fun NewEvents(
         title = stringResource(R.string.calendar_settings_reminder),
         tag = CalendarSettingsTags.REMINDER,
         enabled = CalendarSettingsStore.Field.Reminder !in saving,
+        current = "${defaults.reminderMinutes ?: NONE}",
         value = {
             Text(
                 CalendarSettingsStore.reminderText(defaults.reminderMinutes),
@@ -231,17 +247,16 @@ private fun NewEvents(
         choices = CalendarSettingsStore.reminders.map { "${it ?: NONE}" to CalendarSettingsStore.reminderText(it) },
         onPick = { callbacks.onReminder(it.toIntOrNull()) },
     )
-    val failure = state.defaults.failure
-    if (failure != null) {
+    // A refusal says what stays, above the section's explanation, which stays too.
+    state.defaults.failure?.let { failure ->
         Text(
             failure,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag(CalendarSettingsTags.FAILURE),
         )
-    } else {
-        Footer(stringResource(R.string.calendar_settings_new_events_line))
     }
+    Footer(stringResource(R.string.calendar_settings_new_events_line))
 }
 
 @Composable
@@ -269,7 +284,10 @@ private fun Dot(color: String) {
     Box(Modifier.size(10.dp).background(Color(CalendarColor.argb(color)), CircleShape))
 }
 
-/** A setting with its value; a tap opens the values to pick from, the current one first in its place. */
+/**
+ * A setting with its value; a tap opens the values to pick from beside the value, the one in use ticked. Picking the
+ * one in use is a pick too: the calendar row's way back to its setting.
+ */
 @Composable
 private fun ChoiceRow(
     title: String,
@@ -278,7 +296,9 @@ private fun ChoiceRow(
     value: @Composable () -> Unit,
     choices: List<Pair<String, String>>,
     onPick: (String) -> Unit,
+    current: String?,
     dots: Map<String, String> = emptyMap(),
+    line: String? = null,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -287,25 +307,44 @@ private fun ChoiceRow(
                 .fillMaxWidth()
                 .heightIn(min = 56.dp)
                 .clickable(enabled = enabled) { open = true }
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag(tag),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                line?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) { value() }
             Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            for ((key, label) in choices) {
-                DropdownMenuItem(
-                    text = { Text(label) },
-                    leadingIcon = dots[key]?.let { color -> @Composable { Dot(color) } },
-                    onClick = {
-                        open = false
-                        onPick(key)
-                    },
-                    modifier = Modifier.testTag(CalendarSettingsTags.choice(tag, key)),
-                )
+        // Anchored at the row's end, where the value it changes is.
+        Box(Modifier.align(Alignment.BottomEnd).padding(end = 16.dp)) {
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for ((key, label) in choices) {
+                    DropdownMenuItem(
+                        text = { Text(label) },
+                        leadingIcon = dots[key]?.let { color -> @Composable { Dot(color) } },
+                        trailingIcon =
+                            if (key == current) {
+                                { Icon(Icons.Default.Check, contentDescription = null) }
+                            } else {
+                                null
+                            },
+                        onClick = {
+                            open = false
+                            onPick(key)
+                        },
+                        modifier = Modifier.testTag(CalendarSettingsTags.choice(tag, key)),
+                    )
+                }
             }
         }
     }

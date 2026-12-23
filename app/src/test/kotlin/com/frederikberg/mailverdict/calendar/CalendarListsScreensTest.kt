@@ -6,12 +6,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.frederikberg.mailverdict.contacts.ContactsLook
 import com.frederikberg.mailverdict.contract.CalendarLinkRowOut
 import com.frederikberg.mailverdict.contract.CalendarResponse
@@ -118,6 +123,7 @@ class CalendarListsScreensTest {
                 failure = failure,
             ),
         calendar = writable.first { it.id == EventFixtures.PERSONAL },
+        settingCalendar = null,
         calendars = writable,
         notifications = notifications,
         showsDeclined = false,
@@ -192,13 +198,36 @@ class CalendarListsScreensTest {
     fun aRefusedSettingSaysWhichValueStays() {
         show {
             CalendarSettingsScreen(
-                settingsState(failure = "Not saved. Settings are read-only. The length stays 30 minutes."),
+                settingsState(failure = "Not saved. Settings are read-only. The length stays 30 min."),
                 settingsCallbacks,
             )
         }
         compose.waitForIdle()
         picture("c8-4-refused")
         compose.onNodeWithTag(CalendarSettingsTags.FAILURE).assertIsDisplayed()
+        // The section's own explanation stays beside the refusal.
+        compose.onNodeWithText("What a new event starts with", substring = true).assertIsDisplayed()
+    }
+
+    /**
+     * The phone's last pick outranks the setting: the row names where new events go, says the setting under it, and
+     * the setting's calendar picked again is the way back.
+     */
+    @Test
+    fun theCalendarRowNamesWhereNewEventsGoAndTheWayBackToTheSetting() {
+        val work = writable.first { it.id == EventFixtures.WORK }
+        val personal = writable.first { it.id == EventFixtures.PERSONAL }
+        show {
+            CalendarSettingsScreen(settingsState().copy(calendar = work, settingCalendar = personal), settingsCallbacks)
+        }
+        compose.waitForIdle()
+        picture("c8-4-last-pick")
+        compose.onNodeWithText("Your default is ${personal.displayName}", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag(CalendarSettingsTags.CALENDAR).performClick()
+        compose
+            .onNodeWithTag(CalendarSettingsTags.choice(CalendarSettingsTags.CALENDAR, EventFixtures.PERSONAL))
+            .performClick()
+        assertEquals(listOf("calendar:${EventFixtures.PERSONAL}"), done)
     }
 
     @Test
@@ -298,6 +327,7 @@ class CalendarListsScreensTest {
             onOpen = { done += "open:${it.key.objectId}" },
             onNoticeAction = { done += "again" },
             onLoadMore = { done += "more" },
+            onClearRecent = { done += "clear recent" },
         )
 
     @Test
@@ -307,6 +337,83 @@ class CalendarListsScreensTest {
         compose.onNodeWithText("Upcoming · 2").assertIsDisplayed()
         compose.onNodeWithTag(EventSearchTags.row(EventFixtures.DENTIST)).performClick()
         assertEquals(listOf("open:${EventFixtures.DENTIST}"), done)
+    }
+
+    /** New words searched over the last hits: those fade under a bar over the list's top, and nothing moves. */
+    @Test
+    fun theLastHitsFadeUnderASignWhileTheNewWordsAreSearched() {
+        show {
+            EventSearchScreen(
+                searchState().copy(searching = true),
+                searchCallbacks,
+                initialQuery = "dentis",
+                focusOnOpen = false,
+            )
+        }
+        compose.waitForIdle()
+        picture("c9-6-searching")
+        compose.onNodeWithTag(EventSearchTags.SEARCHING).assertIsDisplayed()
+        compose.onNodeWithText("Upcoming · 2").assertIsDisplayed()
+    }
+
+    /** The phone's own Birthdays are found too, in their colour, opening the person; a hidden calendar is named. */
+    @Test
+    fun aBirthdayIsAHitAndAHiddenCalendarIsNamed() {
+        val clara =
+            com.frederikberg.mailverdict.kit.calendar.BirthdayCalendar.searchHits(
+                com.frederikberg.mailverdict.kit.calendar.BirthdayCalendar.entries(
+                    listOf(
+                        ContractJson.decodeFromString(
+                            com.frederikberg.mailverdict.contract.ContactResponse
+                                .serializer(),
+                            """{"id":"c1","addressbook_id":"ab","addressbook_name":"Personal","read_only":false,""" +
+                                """"summary":"Clara Dentist","birthday":"1992-12-28"}""",
+                        ),
+                    ),
+                    2026..2027,
+                ),
+                "dentist",
+                CalendarTestData.today,
+                shown = true,
+            )
+        val state =
+            searchState().copy(
+                sections =
+                    EventSearchList.sections(
+                        com.frederikberg.mailverdict.kit.calendar.EventSearchStore
+                            .ordered(hits + clara),
+                        "dentist",
+                        calendars,
+                        now,
+                        clock,
+                    ),
+            )
+        show { EventSearchScreen(state, searchCallbacks, initialQuery = "dentist", focusOnOpen = false) }
+        compose.waitForIdle()
+        picture("c9-6-birthday")
+        compose.onNodeWithText("Clara Dentist’s birthday").assertIsDisplayed()
+        compose.onNodeWithText("In Work, a hidden calendar", substring = true).performScrollTo().assertIsDisplayed()
+    }
+
+    /** Brought back after the process was gone, the field's words are searched again, not left over the last searches. */
+    @Test
+    fun theFieldsWordsAreSearchedAgainWhenTheScreenIsBroughtBack() {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            ContactsLook(dark = false, scale = null) {
+                EventSearchScreen(
+                    searchState().copy(showsRecent = true, recent = listOf("Lena")),
+                    searchCallbacks,
+                    initialQuery = "",
+                    focusOnOpen = false,
+                )
+            }
+        }
+        compose.onNodeWithTag(EventSearchTags.FIELD).performTextInput("dentist")
+        done.clear()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(listOf("query:dentist"), done)
     }
 
     @Test
@@ -346,7 +453,8 @@ class CalendarListsScreensTest {
         compose.waitForIdle()
         picture("c9-6-recent")
         compose.onNodeWithTag(EventSearchTags.recent("Lena")).performClick()
-        assertEquals(listOf("submit:Lena"), done)
+        compose.onNodeWithTag(EventSearchTags.CLEAR_RECENT).performClick()
+        assertEquals(listOf("submit:Lena", "clear recent"), done)
     }
 
     @Test
@@ -410,6 +518,26 @@ class CalendarListsScreensTest {
         assertEquals(listOf("toggle:${EventFixtures.WORK}", "page:${EventFixtures.WORK}"), done)
     }
 
+    /** A hidden calendar is a ring and says so; the list ends with how events are drawn. */
+    @Test
+    fun aHiddenCalendarIsARingAndTheListEndsWithHowEventsAreDrawn() {
+        val hidden =
+            CalendarsSheet.of(
+                calendars.map { if (it.id == EventFixtures.CLIMBING) it.copy(isVisible = false) else it },
+                mapOf(EventFixtures.PERSONAL to "alex@example.com", EventFixtures.WORK to "alex@example.com"),
+                EventFixtures.PERSONAL,
+                emptyList(),
+                birthdaysShown = false,
+            )
+        show { CalendarsScreen(hidden, emptySet(), calendarsCallbacks) }
+        compose.waitForIdle()
+        picture("c8-1-hidden")
+        compose.onNodeWithText("Hidden").assertIsDisplayed()
+        compose.onNodeWithTag(CalendarsTags.LEGEND).performScrollTo()
+        picture("c8-1-legend")
+        compose.onNodeWithText("You answered Tentative").assertIsDisplayed()
+    }
+
     @Test
     @Config(qualifiers = "w360dp-h640dp-xxhdpi")
     fun theCalendarsOnANarrowPhone() {
@@ -444,6 +572,59 @@ class CalendarListsScreensTest {
         compose.onNodeWithTag(CalendarsTags.SERVER_COLOR).performClick()
         compose.onNodeWithTag(CalendarsTags.NOTIFIES).performScrollTo().performClick()
         assertEquals(listOf("color:null", "notifies:false"), done)
+    }
+
+    /** The page's end: Show in Calendars, which takes a calendar out of the list on every device. */
+    @Test
+    fun aCalendarsPageEndsWithShowInCalendars() {
+        val work = calendars.single { it.id == EventFixtures.WORK }
+        val page = CalendarPageModel.of(work, "alex@example.com", links, 15, calendars)
+        show { CalendarPageScreen(page, false, pageCallbacks) }
+        compose.onNodeWithTag(CalendarsTags.ENABLED).performScrollTo()
+        compose.waitForIdle()
+        picture("c8-2-bottom")
+    }
+
+    /**
+     * A name typed is saved when the page is left, by its arrow as by Back; a rename arriving from another device
+     * reaches the field only while nothing is typed in it.
+     */
+    @Test
+    fun aTypedNameIsSavedOnLeavingAndARenameFromElsewhereNeverOverwritesIt() {
+        val work = calendars.single { it.id == EventFixtures.WORK }
+        var page by mutableStateOf(CalendarPageModel.of(work, "alex@example.com", links, 15, calendars))
+        show { CalendarPageScreen(page, false, pageCallbacks) }
+        page = page.copy(name = "Work (renamed on the web)")
+        compose.waitForIdle()
+        compose.onNodeWithTag(CalendarsTags.NAME).assertTextEquals("Work (renamed on the web)")
+        compose.onNodeWithTag(CalendarsTags.NAME).performTextReplacement("Work (Kaltwasser)")
+        page = page.copy(name = "Work (again on the web)")
+        compose.waitForIdle()
+        compose.onNodeWithTag(CalendarsTags.NAME).assertTextEquals("Work (Kaltwasser)")
+        done.clear()
+        compose.onNodeWithContentDescription("Back").performClick()
+        // The field losing focus may save first as well; either way the name is saved before the page goes.
+        assertEquals("back", done.last())
+        assertEquals("rename:Work (Kaltwasser)", done.first())
+    }
+
+    /** Closing New calendar with a name typed asks first; Discard closes it. */
+    @Test
+    fun closingANewCalendarWithANameAsksFirst() {
+        show {
+            NewCalendarScreen(
+                servers = listOf("d1" to "Nextcloud"),
+                saving = false,
+                failure = null,
+                onAdd = { name, server, _ -> done += "add:$name:$server" },
+                onClose = { done += "close" },
+            )
+        }
+        compose.onNodeWithTag(CalendarsTags.NEW_NAME).performTextInput("Climbing trips")
+        compose.onNodeWithTag(CalendarsTags.NEW_CLOSE).performClick()
+        assertEquals(emptyList<String>(), done)
+        compose.onNodeWithTag(CalendarsTags.NEW_DISCARD).performClick()
+        assertEquals(listOf("close"), done)
     }
 
     @Test

@@ -20,9 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -30,11 +32,13 @@ import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -54,6 +58,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -73,6 +78,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.calendar.EventSearchRow
@@ -89,6 +95,8 @@ object EventSearchTags {
     const val NONE = "event-search-none"
     const val MORE_FAILED = "event-search-more-failed"
     const val MORE_RETRY = "event-search-more-retry"
+    const val SEARCHING = "event-search-searching"
+    const val CLEAR_RECENT = "event-search-clear-recent"
 
     fun row(key: String) = "event-search-row:$key"
 
@@ -127,6 +135,8 @@ class EventSearchCallbacks(
     val onOpen: (EventSearchRow) -> Unit,
     val onNoticeAction: () -> Unit,
     val onLoadMore: () -> Unit,
+    /** Forgets the last searches; null leaves the control out. */
+    val onClearRecent: (() -> Unit)? = null,
 )
 
 /**
@@ -155,6 +165,8 @@ fun EventSearchScreen(
             focus.requestFocus()
             focused = true
         }
+        // Brought back after the process was gone: the field kept its words, the search they ran did not.
+        if (field.text != initialQuery) callbacks.onQuery(field.text)
     }
     // Scrolling the hits puts the keyboard away.
     LaunchedEffect(listState) {
@@ -175,6 +187,8 @@ fun EventSearchScreen(
                     }
                 },
                 title = {
+                    // A search field as Android draws one: a rounded tonal bar with the magnifier, so it reads as a
+                    // place to type even while it holds words.
                     TextField(
                         value = field,
                         onValueChange = {
@@ -182,7 +196,9 @@ fun EventSearchScreen(
                             callbacks.onQuery(it.text)
                         },
                         placeholder = { Text(stringResource(R.string.event_search_placeholder), maxLines = 1) },
+                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                         singleLine = true,
+                        shape = RoundedCornerShape(28.dp),
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { callbacks.onSubmit(field.text) }),
                         trailingIcon = {
@@ -197,25 +213,41 @@ fun EventSearchScreen(
                         },
                         colors =
                             TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
+                                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                                 focusedIndicatorColor = Color.Transparent,
                                 unfocusedIndicatorColor = Color.Transparent,
                             ),
-                        modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag(EventSearchTags.FIELD),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(end = 12.dp)
+                                .focusRequester(focus)
+                                .testTag(EventSearchTags.FIELD),
                     )
                 },
             )
         },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding).imePadding()) {
+            val hits = state.sections.upcoming.isNotEmpty() || state.sections.past.isNotEmpty()
             if (state.showsRecent) {
-                Recent(state.recent, ::set)
+                Recent(state.recent, ::set, callbacks.onClearRecent)
             } else {
-                Results(state, callbacks, listState)
+                // Hits of the words before stay readable but faded while the new words are searched.
+                Results(state, callbacks, listState, Modifier.alpha(if (state.searching && hits) 0.45f else 1f))
             }
-            if (state.searching && state.sections.upcoming.isEmpty() && state.sections.past.isEmpty()) {
-                CircularProgressIndicator(Modifier.align(Alignment.TopCenter).padding(32.dp))
+            if (state.searching && !state.showsRecent) {
+                if (hits) {
+                    // Over the list's top edge, so nothing under it moves.
+                    LinearProgressIndicator(
+                        Modifier.fillMaxWidth().align(Alignment.TopCenter).testTag(EventSearchTags.SEARCHING),
+                    )
+                } else {
+                    CircularProgressIndicator(
+                        Modifier.align(Alignment.TopCenter).padding(32.dp).testTag(EventSearchTags.SEARCHING),
+                    )
+                }
             }
         }
     }
@@ -225,8 +257,10 @@ fun EventSearchScreen(
 private fun Recent(
     recent: List<String>,
     onPick: (String) -> Unit,
+    onClear: (() -> Unit)?,
 ) {
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+    // Scrolls: five rows above a keyboard at a large text do not fit a short phone.
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         if (recent.isEmpty()) {
             Text(
                 stringResource(R.string.event_search_hint),
@@ -236,12 +270,22 @@ private fun Recent(
             )
             return
         }
-        Text(
-            stringResource(R.string.event_search_recent),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        )
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.event_search_recent),
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f).padding(vertical = 8.dp),
+            )
+            onClear?.let {
+                TextButton(onClick = it, modifier = Modifier.testTag(EventSearchTags.CLEAR_RECENT)) {
+                    Text(stringResource(R.string.event_search_clear_recent))
+                }
+            }
+        }
         for (query in recent) {
             Row(
                 Modifier
@@ -270,6 +314,7 @@ private fun Results(
     state: EventSearchScreenState,
     callbacks: EventSearchCallbacks,
     listState: LazyListState,
+    modifier: Modifier,
 ) {
     val sections = state.sections
     val colors = rememberCalendarColors()
@@ -290,7 +335,7 @@ private fun Results(
     LazyColumn(
         state = listState,
         contentPadding = PaddingValues(bottom = 24.dp),
-        modifier = Modifier.fillMaxSize().navigationBarsPadding().testTag(EventSearchTags.LIST),
+        modifier = modifier.fillMaxSize().navigationBarsPadding().testTag(EventSearchTags.LIST),
     ) {
         state.notice?.let { notice ->
             item(key = "notice") { Notice(notice, callbacks.onNoticeAction) }
@@ -360,18 +405,28 @@ private fun Results(
     }
 }
 
-/** One width for the date column of every row, from the widest text it shows at the text size in use: the bars line up. */
+/**
+ * One width for the date column of every row, from the widest text it shows at the text size in use, each line
+ * measured in the weight it is drawn in (the day semi-bold): the bars line up and no day breaks.
+ */
 @Composable
 private fun rememberDateColumnWidth(sections: EventSearchSections): androidx.compose.ui.unit.Dp {
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.bodyMedium
     val density = LocalDensity.current
     return remember(sections, style, density) {
+        val rows = sections.upcoming + sections.past
+
+        fun width(
+            text: String,
+            weight: FontWeight?,
+        ) = measurer
+            .measure(text, style.copy(fontWeight = weight ?: style.fontWeight), maxLines = 1, softWrap = false)
+            .size.width
         val widest =
-            sections.columnTexts.maxOfOrNull {
-                measurer.measure(it, style, maxLines = 1, softWrap = false).size.width
-            } ?: 0
-        with(density) { widest.toDp() }
+            rows.maxOfOrNull { maxOf(width(it.dayText, FontWeight.SemiBold), width(it.secondText, null)) } ?: 0
+        // A pixel more than the text needs: a width rounded down would break the line it was measured for.
+        with(density) { (widest + 1).toDp() }
     }
 }
 
@@ -424,8 +479,9 @@ private fun SearchRow(
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = onSurface,
+                softWrap = false,
             )
-            Text(row.secondText, style = MaterialTheme.typography.bodyMedium, color = variant)
+            Text(row.secondText, style = MaterialTheme.typography.bodyMedium, color = variant, softWrap = false)
         }
         Spacer(Modifier.width(12.dp))
         Box(
@@ -444,13 +500,15 @@ private fun SearchRow(
                 textDecoration = if (row.isStruck) TextDecoration.LineThrough else null,
             )
             row.pill?.let { RowPill(it, colors) }
+            // The symbols grow with the words beside them.
+            val symbol = with(LocalDensity.current) { 16.sp.toDp() }
             for (detail in row.details) {
                 Row(verticalAlignment = Alignment.Top) {
                     Icon(
                         detail.symbol.icon(),
                         contentDescription = null,
                         tint = variant,
-                        modifier = Modifier.padding(top = 2.dp).size(16.dp),
+                        modifier = Modifier.padding(top = 2.dp).size(symbol),
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
@@ -461,11 +519,21 @@ private fun SearchRow(
                 }
             }
             if (row.inHiddenCalendar) {
-                Text(
-                    stringResource(R.string.event_search_hidden_calendar),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = variant,
-                )
+                Row(verticalAlignment = Alignment.Top) {
+                    Icon(
+                        ImageVector.vectorResource(R.drawable.ic_calendar_hidden),
+                        contentDescription = null,
+                        tint = variant,
+                        modifier = Modifier.padding(top = 2.dp).size(symbol),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        row.calendarName?.let { stringResource(R.string.event_search_hidden_calendar_named, it) }
+                            ?: stringResource(R.string.event_search_hidden_calendar),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = variant,
+                    )
+                }
             }
         }
     }

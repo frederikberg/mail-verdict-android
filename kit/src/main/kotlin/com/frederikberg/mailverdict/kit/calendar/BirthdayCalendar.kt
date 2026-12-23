@@ -2,6 +2,8 @@ package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.contract.EventSearchHitOut
+import com.frederikberg.mailverdict.contract.EventSearchMatchOut
 import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import java.time.LocalDate
@@ -80,6 +82,44 @@ object BirthdayCalendar {
                 BirthdayEntry(contact.id, birthday.monthDay.atYear(year), title, age)
             }
         }
+
+    /**
+     * The search hits among [entries] for [text]: one per person whose birthday's title holds it, their next birthday
+     * from [today] on, as an upcoming hit of this calendar; [shown] false marks it as in a hidden calendar.
+     */
+    fun searchHits(
+        entries: List<BirthdayEntry>,
+        text: String,
+        today: LocalDate,
+        shown: Boolean,
+    ): List<EventSearchHitOut> {
+        val needle = EventSearchStore.fold(text.trim())
+        if (needle.isEmpty()) return emptyList()
+        return entries
+            .filter { !it.day.isBefore(today) && EventSearchStore.fold(it.title).contains(needle) }
+            .groupBy { it.contactId }
+            .values
+            .map { mine -> mine.minBy { it.day } }
+            .sortedBy { it.day }
+            .map { entry ->
+                val event = entry.event
+                EventSearchHitOut(
+                    objectId = event.objectId,
+                    recurrenceId = event.recurrenceId,
+                    calendarId = ID,
+                    uid = event.uid,
+                    summary = entry.title,
+                    dtstart = event.dtstart,
+                    dtend = event.dtend,
+                    allDay = true,
+                    status = event.status,
+                    isRecurring = false,
+                    upcoming = true,
+                    calendarHidden = !shown,
+                    match = EventSearchMatchOut("title", entry.title),
+                )
+            }
+    }
 
     /** The contact a birthday's key names; null for any other event's key. */
     fun contactId(key: EventKey): String? = key.objectId.takeIf { it.startsWith(KEY_PREFIX) }?.removePrefix(KEY_PREFIX)

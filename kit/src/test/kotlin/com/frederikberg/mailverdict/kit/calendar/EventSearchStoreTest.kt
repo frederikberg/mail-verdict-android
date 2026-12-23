@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.EventSearchHitOut
 import com.frederikberg.mailverdict.contract.EventSearchMatchOut
 import com.frederikberg.mailverdict.contract.EventSearchResponse
@@ -265,6 +267,53 @@ class EventSearchStoreTest {
             for (query in listOf("one", "two", "three", "Two", "four", "five", "six")) store.submit(query)
             assertEquals(listOf("six", "five", "four", "Two", "three"), store.state.value.recent)
             assertEquals(store.state.value.recent, recents.load())
+        }
+
+    /**
+     * The phone's own Birthdays are found as the calendar draws them, from the server's search and offline alike:
+     * once per person, their next birthday, among the upcoming hits by its day.
+     */
+    @Test
+    fun aPersonsNextBirthdayIsFoundAmongTheUpcomingHits() =
+        runBlocking {
+            val calendar = calendarStore()
+            calendar.open()
+            calendar.setBirthdays(
+                listOf(
+                    ContractJson.decodeFromString(
+                        ContactResponse.serializer(),
+                        """{"id":"c1","addressbook_id":"ab","addressbook_name":"Personal","read_only":false,""" +
+                            """"summary":"Clara Neumann","birthday":"1992-12-21"}""",
+                    ),
+                ),
+            )
+            val server = ScriptedSearchServer()
+            server.answers["clara"] =
+                EventSearchResponse(
+                    listOf(
+                        hit(1, "Lunch with Clara", upcoming = true),
+                        hit(400, "Clara's farewell", upcoming = true),
+                        hit(3, "Clara visits", upcoming = false),
+                    ),
+                )
+            val store = made(server, calendar)
+            store.submit("clara")
+            val hits = store.state.value.hits
+            assertEquals(
+                listOf("Lunch with Clara", "Clara Neumann’s birthday", "Clara's farewell", "Clara visits"),
+                hits.map { it.summary },
+            )
+            val birthday = hits[1]
+            assertEquals("the next one, past this year's", "2027-12-21", birthday.dtstart.take(10))
+            assertEquals("c1", BirthdayCalendar.contactId(EventKey(birthday.objectId, birthday.recurrenceId)))
+            server.failure = ApiError.Transport("offline")
+            store.submit("clara")
+            assertTrue(store.state.value.source is EventSearchStore.Source.Phone)
+            assertEquals(
+                listOf("Clara Neumann’s birthday"),
+                store.state.value.hits
+                    .map { it.summary },
+            )
         }
 
     /** A hit in another year carries its year in the date column and its time at the end of the place line. */

@@ -46,7 +46,7 @@ data class MarkedText(
 /** One hit as the result list draws it: the date column, the calendar's bar, the marked title, and the lines under it. */
 data class EventSearchRow(
     val key: EventKey,
-    /** "Today", "Tomorrow", "16 Jun". */
+    /** "Today", "Tomorrow", "Thu 17 Jun": the weekday is half of "when was it". */
     val dayText: String,
     /** The time, "all-day", or the year when it is not this one. */
     val secondText: String,
@@ -61,6 +61,8 @@ data class EventSearchRow(
     val isStruck: Boolean,
     /** In a calendar hidden from the List: the row says so. */
     val inHiddenCalendar: Boolean,
+    /** The calendar's name, which the row names when it is hidden. */
+    val calendarName: String? = null,
 ) {
     enum class Symbol { Repeat, Notes, Person, Place, Calendar }
 
@@ -73,14 +75,12 @@ data class EventSearchRow(
 data class EventSearchSections(
     val upcoming: List<EventSearchRow> = emptyList(),
     val past: List<EventSearchRow> = emptyList(),
-) {
-    /** Every text the date column shows, day line and second line: the column is as wide as the widest, so the bars line up. */
-    val columnTexts: List<String> get() = (upcoming + past).flatMap { listOf(it.dayText, it.secondText) }.distinct()
-}
+)
 
 /** The search results' rows and words: the iPhone kit's `MVEventSearchList`. */
 object EventSearchList {
     private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+    private val weekdays = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 
     fun sections(
         hits: List<EventSearchHitOut>,
@@ -89,8 +89,13 @@ object EventSearchList {
         now: Instant,
         clock: CalendarClock,
     ): EventSearchSections {
-        val colors = calendars.associate { it.id to CalendarColor.resolve(it) }
-        val rows = hits.map { it to row(it, query, colors[it.calendarId], now, clock) }
+        val colors =
+            calendars.associate { it.id to CalendarColor.resolve(it) } + (BirthdayCalendar.ID to BirthdayCalendar.COLOR)
+        val names = calendars.associate { it.id to it.displayName } + (BirthdayCalendar.ID to BirthdayCalendar.NAME)
+        val rows =
+            hits.map { hit ->
+                hit to row(hit, query, colors[hit.calendarId], now, clock).copy(calendarName = names[hit.calendarId])
+            }
         return EventSearchSections(
             rows
                 .filter {
@@ -124,7 +129,7 @@ object EventSearchList {
                 today -> "Today"
                 today.plusDays(1) -> "Tomorrow"
                 today.minusDays(1) -> "Yesterday"
-                else -> "${day.dayOfMonth} ${months[day.monthValue - 1]}"
+                else -> "${weekdays[day.dayOfWeek.value - 1]} ${day.dayOfMonth} ${months[day.monthValue - 1]}"
             }
         val time = if (hit.allDay) "all-day" else clock.time(start)
         val details = mutableListOf<EventSearchRow.Detail>()

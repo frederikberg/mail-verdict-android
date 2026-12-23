@@ -8,12 +8,19 @@ import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.DavAccountResponse
 import com.frederikberg.mailverdict.contract.DavAccountState
+import com.frederikberg.mailverdict.kit.contacts.ContactStore
+import com.frederikberg.mailverdict.kit.contacts.FakeBookSource
+import com.frederikberg.mailverdict.kit.contacts.MemoryCopy
 import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -24,6 +31,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import com.frederikberg.mailverdict.kit.contacts.contact as bookContact
 
 /**
  * The calendar's settings, the calendars list and a calendar's page, and the phone's Birthdays: what each write
@@ -99,13 +107,6 @@ class CalendarSettingsAndCalendarsTest {
                 server.writes[2][CalendarDefaults.REMINDER],
             )
             assertEquals(
-                "30 minutes",
-                CalendarSettingsStore.lengthText(
-                    store.state.value.defaults!!
-                        .lengthMinutes,
-                ),
-            )
-            assertEquals(
                 "None",
                 CalendarSettingsStore.reminderText(
                     store.state.value.defaults!!
@@ -118,6 +119,32 @@ class CalendarSettingsAndCalendarsTest {
                     ?.defaultCalendarId,
             )
             assertEquals(30, calendar.state.value.newEventDefaults.lengthMinutes)
+        }
+
+    /**
+     * Settings, the calendars list and the quick sheet read one answer to where new events go; picking the calendar
+     * the setting already names takes this phone back to it from its own last pick, and writes nothing.
+     */
+    @Test
+    fun pickingTheDefaultAlreadySetTakesThePhoneBackToIt() =
+        runBlocking {
+            val server = SettingsServer()
+            val calendar = calendarStore().also { it.open() }
+            val store = CalendarSettingsStore(calendar, server)
+            store.load()
+            calendar.calendarPicked("work")
+            assertEquals(
+                "work",
+                calendar.state.value.newEventDefaults.calendar
+                    ?.id,
+            )
+            store.setCalendar("personal")
+            assertEquals(
+                "personal",
+                calendar.state.value.newEventDefaults.calendar
+                    ?.id,
+            )
+            assertTrue("the setting held it already", server.writes.isEmpty())
         }
 
     /** The default calendar the person sets is where the next new event on this phone goes, also after another was used here. */
@@ -168,7 +195,7 @@ class CalendarSettingsAndCalendarsTest {
                 store.state.value.failure
                     .orEmpty()
             assertTrue(failure, failure.contains("Settings are read-only"))
-            assertTrue(failure, failure.contains("The length stays 1 hour."))
+            assertTrue(failure, failure.contains("The length stays 1 h."))
             assertEquals(
                 60,
                 calendar.state.value.settings
@@ -229,7 +256,7 @@ class CalendarSettingsAndCalendarsTest {
         assertEquals("Hidden", group.rows.single { it.id == "hidden" }.detail)
         assertEquals("1 calendar not shown in this list", sheet.notShownLine)
         assertEquals(listOf("Old project"), sheet.notShown.map { it.name })
-        assertEquals("1 to-do list holds no events", sheet.todoLine)
+        assertEquals("1 task list is not shown here: it holds tasks, not events.", sheet.todoLine)
         assertEquals(listOf("Nextcloud: Password rejected"), sheet.serverErrors)
     }
 
@@ -240,7 +267,8 @@ class CalendarSettingsAndCalendarsTest {
         val page = CalendarPageModel.of(work, "sam@example.com", links, general = 15, calendars = calendars())
         assertEquals(CalendarPageModel.DefaultReminder.General, page.defaultReminder)
         assertNull(page.defaultReminderLine)
-        assertEquals("15 min", page.defaultReminderValue)
+        // Following the general setting reads apart from a value of the calendar's own.
+        assertEquals("General (15 min)", page.defaultReminderValue)
         assertEquals(
             listOf("Replies go out from sam@example.com.", "New invitations to sam@example.com land in Personal."),
             page.invitationLines,
@@ -250,17 +278,26 @@ class CalendarSettingsAndCalendarsTest {
         val unlinked = CalendarPageModel.of(calendars()[2], null, links, 15, calendars())
         assertTrue(unlinked.invitationLines.isEmpty())
         assertTrue(unlinked.answersLine.startsWith("No address is linked"))
+        // Links that could not be read say nothing about where invitations land, rather than something untrue.
+        val unread = CalendarPageModel.of(calendars().first(), "sam@example.com", null, 15, calendars())
+        assertEquals(listOf("Replies go out from sam@example.com."), unread.invitationLines)
     }
 
     private class ManageServer : CalendarManageBackend {
         val updates = mutableListOf<Pair<String, CalendarUpdateRequest>>()
         val answer: CalendarResponse = calendar("work")
 
+        /** Holds each answer until completed: what the screen shows while a change is on its way. */
+        var gate: CompletableDeferred<Unit>? = null
+        var refusal: ApiError? = null
+
         override suspend fun update(
             id: String,
             request: CalendarUpdateRequest,
         ): CalendarResponse {
             updates += id to request
+            gate?.await()
+            refusal?.let { throw it }
             return answer
         }
 
@@ -287,6 +324,34 @@ class CalendarSettingsAndCalendarsTest {
                 body(server.updates[2].second),
             )
             assertEquals(mapOf("is_visible" to JsonPrimitive(false)), body(server.updates[3].second))
+        }
+
+    /** A tap on a circle shows at once; refused, the circle goes back and the sentence says what stays and why. */
+    @Test
+    fun aCircleFlipsAtOnceAndGoesBackWithASentenceWhenRefused() =
+        runBlocking {
+            val server = ManageServer()
+            val calendar = calendarStore().also { it.open() }
+            val store = CalendarManageStore(calendar, server)
+            val gate = CompletableDeferred<Unit>()
+            server.gate = gate
+            server.refusal = ApiError.Transport("no route to host")
+            val answer = async { store.toggleShown("work") }
+            withTimeout(5_000) { while (server.updates.isEmpty()) delay(5) }
+            assertEquals(
+                false,
+                calendar.state.value
+                    .calendar("work")
+                    ?.isVisible,
+            )
+            gate.complete(Unit)
+            assertEquals("Not changed. The server cannot be reached. work is still shown.", answer.await())
+            assertEquals(
+                true,
+                calendar.state.value
+                    .calendar("work")
+                    ?.isVisible,
+            )
         }
 
     // Birthdays
@@ -341,6 +406,33 @@ class CalendarSettingsAndCalendarsTest {
         assertNull(entry(entries, 1, 2026)!!.age)
         assertEquals("turns 1", entry(entries, 1, 2027)?.age)
     }
+
+    /**
+     * An address book larger than one page: the contacts on the phone are the whole book once its read has gone
+     * through every page, and the Birthdays drawn from them hold every person's birthday in the loaded years.
+     */
+    @Test
+    fun aBookOfSeveralPagesGivesEveryBirthday() =
+        runBlocking {
+            val book =
+                (1..7).map { n ->
+                    bookContact("p$n", "Person $n", birthday = "1990-0$n-1$n")
+                }
+            val source = FakeBookSource(book, pageSize = 3)
+            val contacts = ContactStore(source, MemoryCopy(), scope)
+            contacts.start()
+            withTimeout(5_000) { while (contacts.state.value.completeAtMs == null) delay(5) }
+            assertTrue("the read went page by page", source.cursorsAsked.size >= 3)
+            val calendar = calendarStore().also { it.open() }
+            calendar.setBirthdays(contacts.state.value.book.contacts)
+            assertEquals(
+                (1..7).map { "p$it" }.toSet(),
+                calendar.state.value.birthdays
+                    .filter { it.day.year == 2027 }
+                    .map { it.contactId }
+                    .toSet(),
+            )
+        }
 
     /** A birthday is a Free all-day row in its own colour that names the age, opens its person, and hides with its circle. */
     @Test

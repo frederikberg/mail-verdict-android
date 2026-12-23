@@ -28,20 +28,41 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.io.File
 import java.time.ZoneId
 
-/** The screens the calendar's "..." menu opens beside Refresh; one left null is not built, and its entry is left out. */
+/**
+ * The screens the calendar's root opens beside Refresh: Search as the magnifier in the bar (in the "..." menu where
+ * the bar has no room for it), the rest in the "..." menu. One left null is not built, and its entry is left out.
+ */
 class CalendarMenuActions(
     val onCalendars: (() -> Unit)? = null,
     val onInvitations: (() -> Unit)? = null,
     val onSearch: (() -> Unit)? = null,
     val onSettings: (() -> Unit)? = null,
 ) {
-    /** In the design's order: Calendars, Invitations, Search, Calendar settings. */
-    fun entries(): List<Triple<Int, ImageVector, () -> Unit>> =
+    /** One entry of the "..." menu; [count] what waits there, said beside its words. */
+    data class Entry(
+        val label: Int,
+        val icon: ImageVector,
+        val action: () -> Unit,
+        val count: Int? = null,
+    )
+
+    /**
+     * The "..." menu by how often each is used: Search (only when [searchInMenu]), Calendars, Invitations with
+     * [invitations] waiting, Calendar settings. Invitations stays with nothing waiting: it is the way to what is set
+     * aside.
+     */
+    fun entries(
+        searchInMenu: Boolean,
+        invitations: Int?,
+    ): List<Entry> =
         listOfNotNull(
-            onCalendars?.let { Triple(R.string.calendar_menu_calendars, Icons.Default.DateRange, it) },
-            onInvitations?.let { Triple(R.string.calendar_menu_invitations, Icons.Default.MailOutline, it) },
-            onSearch?.let { Triple(R.string.calendar_menu_search, Icons.Default.Search, it) },
-            onSettings?.let { Triple(R.string.calendar_menu_settings, Icons.Default.Settings, it) },
+            onSearch?.takeIf { searchInMenu }?.let { Entry(R.string.calendar_menu_search, Icons.Default.Search, it) },
+            onCalendars?.let { Entry(R.string.calendar_menu_calendars, Icons.Default.DateRange, it) },
+            onInvitations?.let {
+                val waiting = invitations?.takeIf { n -> n > 0 }
+                Entry(R.string.calendar_menu_invitations, Icons.Default.MailOutline, it, waiting)
+            },
+            onSettings?.let { Entry(R.string.calendar_menu_settings, Icons.Default.Settings, it) },
         )
 }
 
@@ -120,11 +141,11 @@ class InvitationAnswers(
                     ),
                 )
             }
-        val answering = InvitationAnswering(item, session.page, session.ownSide)
+        val answering = InvitationAnswering(item, reply, session.page, session.ownSide)
         _answering.value = answering
         editing.launchWrite {
             if (calendar.state.value.calendars == null) calendar.open()
-            val reason = answering.start(reply)
+            val reason = answering.start()
             if (reason != null) {
                 finish(answering)
                 invitations.launch { InvitationsStore.Change(reason, failed = true) }

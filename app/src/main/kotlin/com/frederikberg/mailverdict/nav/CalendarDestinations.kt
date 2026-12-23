@@ -183,7 +183,15 @@ fun NavGraphBuilder.calendarDestinations(
             graph = graph,
             connection = connection,
             onBack = { navController.popBackStack() },
-            onOpenEvent = { key -> navController.navigate(EventDestination(key.objectId, key.recurrenceId)) },
+            onOpenEvent = { key ->
+                // A birthday hit opens the person whose birthday it is, as the calendar's own row does.
+                val contact = BirthdayCalendar.contactId(key)
+                if (contact != null) {
+                    navController.openPage(ConnectionPage.Person(contactId = contact))
+                } else {
+                    navController.navigate(EventDestination(key.objectId, key.recurrenceId))
+                }
+            },
         )
     }
     composable<CalendarSettingsDestination> {
@@ -193,7 +201,12 @@ fun NavGraphBuilder.calendarDestinations(
             onBack = { navController.popBackStack() },
             onOpenCalendars = { navController.navigate(CalendarsDestination) },
             onConnectServer = { navController.navigate(AreasSetupDestination) },
-            onOpenPushSettings = { navController.navigate(Route.PushSettings) },
+            // Notifications settings opened this screen: going there again goes back, so Back always leads out.
+            onOpenPushSettings = {
+                if (!navController.popBackStack<Route.PushSettings>(inclusive = false)) {
+                    navController.navigate(Route.PushSettings)
+                }
+            },
         )
     }
     composable<CalendarsDestination> {

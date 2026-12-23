@@ -357,6 +357,13 @@ class CalendarStore(
         saveDirectory()
     }
 
+    /** The default calendar setting was picked again: new events go there, whatever was picked for one before. */
+    suspend fun forgetCalendarPick() {
+        if (_state.value.lastCalendar == null) return
+        _state.update { it.copy(lastCalendar = null) }
+        saveDirectory()
+    }
+
     /** Brings the event under [key], starting on [day], into view in the List; the selected day stays. */
     fun reveal(
         key: EventKey,

@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The calendar's lists and settings after their first review, not reachable yet outside a fixture run: Search is a
+  magnifier in the calendar's bar and a rounded search field, with a sign while new words are searched over the last
+  hits, the weekday in every date, the phone's Birthdays among the hits and the words searched again after the app
+  was closed by the system; the last searches can be cleared. The "..." menu says how many invitations wait. The
+  invitations list says what "Not now" did with Undo until closed, shows a sign while it is first read and while an
+  answer is prepared, "Open mail" is outlined, a row set aside has "Bring back". Calendar settings, the calendars list,
+  the quick sheet and the form give one answer to where new events go, and picking the setting's calendar again goes
+  back to it; the notification switches have their own header; a refusal keeps the section's explanation. A tap on a
+  calendar's circle shows at once and goes back with a sentence when the server refuses; a refusal on these pages is
+  said by the next calendar screen; a name typed on a calendar's page is saved on leaving it; the calendars sit on a
+  card per server with how events are drawn at the end. Calendar settings and Notifications settings, each opened from
+  the other, go back to it instead of opening it again.
 - The calendar's lists and settings, not reachable yet outside a fixture run: one list of everything that waits for an
   answer (invitations to answer in place through the reply confirmation, changes and cancellations the organizer
   mailed, invitations that reached no calendar), opened from the line above the calendar, its menu, an event's page

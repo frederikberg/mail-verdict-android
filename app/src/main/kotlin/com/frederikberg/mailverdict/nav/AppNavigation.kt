@@ -465,8 +465,13 @@ fun AppNavigation(
             PushSettingsRoute(
                 graph = graph,
                 onBack = { navController.popBackStack() },
+                // Calendar settings opened this screen: going there again goes back, so Back always leads out.
                 onOpenCalendarNotifications =
-                    { navController.navigate(CalendarSettingsDestination) }.takeIf { shellState.reachable },
+                    {
+                        if (!navController.popBackStack<CalendarSettingsDestination>(inclusive = false)) {
+                            navController.navigate(CalendarSettingsDestination)
+                        }
+                    }.takeIf { shellState.reachable },
             )
         }
         composable<Route.MailList> { entry ->
