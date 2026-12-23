@@ -61,14 +61,19 @@ fun EventPageRoute(
     val calendar = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
-    val store = remember(key) { EventPageStore(key, calendar, ApiCalendarBackend(connection.api), scope, { zone }) }
+    val store =
+        remember(key) {
+            EventPageStore(key, calendar, ApiCalendarBackend(connection.api), scope, { zone }) {
+                graph.calendarClock().toEpochMilli()
+            }
+        }
     LaunchedEffect(store) {
         // Opened without the List before it (the back stack restored after the process ended): the copy first.
         if (calendar.state.value.calendars == null) calendar.open()
         store.follow()
     }
     val phase by store.phase.collectAsState(EventPageStore.Phase.Loading)
-    val now = rememberNow()
+    val now = rememberNow(graph.calendarClock)
     val context = LocalContext.current
     val clock24 =
         android.text.format.DateFormat

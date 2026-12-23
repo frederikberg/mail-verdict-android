@@ -28,6 +28,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
+import java.time.Duration
+import java.time.LocalTime
+import java.time.ZoneOffset
+import java.util.TimeZone
 
 /**
  * Who can reach the calendar and an event's page: nobody using the released app, where their destinations
@@ -68,8 +72,22 @@ class CalendarReachTest {
         )
     }
 
+    /**
+     * Run at ten to midnight wherever the test runs: an event running then reaches into tomorrow and is listed
+     * on both days, unless the fixture run keeps its own clock, as it must for its story to hold at any hour.
+     */
     @Test
     fun aFixtureRunOpensTheCalendarFromMailboxesAndBackReturns() {
+        val zone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereItIs(LocalTime.of(23, 50))))
+        try {
+            opensTheCalendarFromMailboxesAndBackReturns()
+        } finally {
+            TimeZone.setDefault(zone)
+        }
+    }
+
+    private fun opensTheCalendarFromMailboxesAndBackReturns() {
         assertNotNull(calendarMailboxesEntry(app.graphFor(fixtureMode = true), "Calendar") {})
         val intent =
             Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
@@ -101,6 +119,13 @@ class CalendarReachTest {
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitFor(MailboxesTags.LIST)
         }
+    }
+
+    /** The fixed offset at which the wall clock reads [time] now, to the minute. */
+    private fun zoneWhereItIs(time: LocalTime): ZoneOffset {
+        val ahead = Duration.between(LocalTime.now(ZoneOffset.UTC), time).toMinutes()
+        val minutes = Math.floorMod(ahead + 12 * 60, 24 * 60L) - 12 * 60
+        return ZoneOffset.ofTotalSeconds(minutes.toInt() * 60)
     }
 
     private fun waitFor(tag: String) =

@@ -376,6 +376,10 @@ adb shell am start -n com.frederikberg.mailverdict/.MainActivity --ez fixture_mo
 
 Release builds ignore the flag.
 
+A fixture run's calendar has a clock of its own (`FixtureClock`): it starts at 14:02 on the day the run starts,
+in the phone's zone, as the iPhone app's fixture runs do, and moves on in real time. That minute is the moment of
+launch the calendar's fixtures are placed around, so the List tells the same story at any hour.
+
 The fixtures include two calendar invitations in the private account's Receipts folder (one not in a
 calendar, one waiting for an answer), and orders and tickets (`OrderFixtures`): an activity list, a
 ticket timeline and one ticket with a code. Fixture mode serves JSON only, so a code's image is not

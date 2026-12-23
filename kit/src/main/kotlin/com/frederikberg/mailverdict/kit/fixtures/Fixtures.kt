@@ -52,7 +52,11 @@ object Fixtures {
             folder("00000000-0000-4000-8000-0000000002f3", "Projects", null, 2, 64),
         )
 
-    val routes: Map<String, String> =
+    /** Every canned answer, the calendar's and the contacts' placed around a [FixtureClock] started now. */
+    val routes: Map<String, String> = routes(FixtureClock())
+
+    /** Every canned answer, the calendar's and the contacts' placed around [clock]'s start. */
+    fun routes(clock: FixtureClock): Map<String, String> =
         mapOf(
             "GET /health" to """{"status":"ok"}""",
             "GET /messages/00000000-0000-4000-8000-000000000001/location" to
@@ -106,7 +110,7 @@ object Fixtures {
                 """.trimIndent(),
         ) + MailFixtures.routes + AccountFixtures.routes + ReaderFixtures.routes + OrderFixtures.routes +
             AssistantFixtures.routes + AppearanceFixtures.routes +
-            calendarAndContactRoutes(Instant.now(), ZoneId.systemDefault())
+            calendarAndContactRoutes(clock.start, clock.zone)
 
     /** The calendar and contacts areas' canned answers, placed around [now] and read in [zone]; [pageEvents] adds the event page's own events. */
     fun calendarAndContactRoutes(
