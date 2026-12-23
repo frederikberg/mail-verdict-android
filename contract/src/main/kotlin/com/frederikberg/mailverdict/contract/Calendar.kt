@@ -191,6 +191,23 @@ data class EventInstanceOut(
      * tentative); null otherwise.
      */
     val overlaps: List<EventOverlapOut>? = null,
+    /** Who a write mailed and how, on the answer of a create, an edit or a revert; null on every read. */
+    val mailed: EventMailOut? = null,
+)
+
+/** The addresses each kind of mail a write sent went to; empty lists when it mailed nobody. */
+@Serializable
+data class EventMailOut(
+    val invited: List<String> = emptyList(),
+    val updated: List<String> = emptyList(),
+    val cancelled: List<String> = emptyList(),
+)
+
+/** `POST /calendar/events/{object_id}/occurrences/{recurrence_id}/revert`: the occurrence follows its series again. */
+@Serializable
+data class EventRevertRequest(
+    /** False reverts without mailing the guests. */
+    @EncodeDefault val notify: Boolean = true,
 )
 
 /** `GET /calendar/invitations/count`: what waits for the person and is neither set aside nor from mail marked as spam. */
@@ -234,6 +251,8 @@ data class RespondRequest(
     @SerialName("recurrence_id") val recurrenceId: String? = null,
     /** False records the answer without mailing the organizer. */
     @SerialName("send_reply") @EncodeDefault val sendReply: Boolean = true,
+    /** The person's own reminders for what they answer, never mailed: null leaves them, a list replaces them, empty removes them. */
+    val reminders: List<EventReminder>? = null,
 )
 
 /** `POST /calendar/invitations/{message_id}/import`; no calendar confirms a change awaiting review. */
@@ -389,6 +408,8 @@ data class EventUpdateRequest(
     val transparency: String? = null,
     /** An http or https link; an empty one removes it. */
     val url: String? = null,
+    /** False stores the change without mailing the guests; null is the server's default, which mails. */
+    val notify: Boolean? = null,
 )
 
 /** The optional body of `DELETE /calendar/events/{object_id}`; none deletes the whole event or series. */
@@ -396,6 +417,8 @@ data class EventUpdateRequest(
 data class EventDeleteRequest(
     val scope: RecurrenceScope? = null,
     @SerialName("recurrence_id") val recurrenceId: String? = null,
+    /** False deletes without mailing the guests; null is the server's default, which mails. */
+    val notify: Boolean? = null,
 )
 
 /** `POST /calendars`: a new calendar on one of the person's calendar servers. */
