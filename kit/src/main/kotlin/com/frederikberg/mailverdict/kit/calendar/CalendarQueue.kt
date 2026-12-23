@@ -111,28 +111,27 @@ object EventReminderIds {
     /**
      * `mvl-<uid>|<trigger>@<time>` for each reminder of [entry]'s first occurrence. The trigger is `o`
      * and the offset in minutes, or `a` and an absolute time in UTC; the time is the start plus the
-     * offset, for an all-day event the day's midnight in [zone] plus the offset.
+     * offset, for an all-day event the offset read as wall-clock time on its day in [zone].
      */
     fun queued(
         entry: QueuedCreate,
         zone: ZoneId,
     ): List<ReminderFiring> {
-        val base =
-            if (entry.request.allDay) {
-                entry.start
-                    .atZone(ZoneOffset.UTC)
-                    .toLocalDate()
-                    .atStartOfDay(zone)
-                    .toInstant()
-            } else {
-                entry.start
-            }
+        // An all-day event's offset is wall-clock time on its day here, as the server reads it: "09:00 on the
+        // day" stays 09:00 on the night the clocks change.
+        val midnight =
+            entry.start
+                .atZone(ZoneOffset.UTC)
+                .toLocalDate()
+                .atStartOfDay()
         return entry.request.reminders.orEmpty().mapNotNull { reminder ->
             val offset = reminder.offsetMinutes
             val at = MailFormat.parseInstant(reminder.at)
             val (trigger, firesAt) =
                 when {
-                    offset != null -> "o$offset" to base.plusSeconds(offset * 60L)
+                    offset != null && entry.request.allDay ->
+                        "o$offset" to CalendarTimeRules.instant(midnight.plusMinutes(offset.toLong()), zone)
+                    offset != null -> "o$offset" to entry.start.plusSeconds(offset * 60L)
                     at != null -> "a${utc.format(at)}" to at
                     else -> return@mapNotNull null
                 }

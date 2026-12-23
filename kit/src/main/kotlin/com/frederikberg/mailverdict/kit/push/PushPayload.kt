@@ -2,9 +2,12 @@ package com.frederikberg.mailverdict.kit.push
 
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.PushChannel
+import com.frederikberg.mailverdict.kit.calendar.EventKey
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import java.net.URI
+import java.time.LocalDate
 
 /**
  * What the server sends with every Web Push: the notification's text, where tapping it leads, and the
@@ -19,6 +22,24 @@ data class PushPayload(
     val tag: String? = null,
     val type: String? = null,
     val resolved: List<String> = emptyList(),
+    /** The alert's kind; a reminder and an invitation carry their own keys below, every other kind none of them. */
+    val kind: String? = null,
+    @SerialName("object_id") val objectId: String? = null,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+    val uid: String? = null,
+    @SerialName("reminder_id") val reminderId: String? = null,
+    @SerialName("fires_at") val firesAt: String? = null,
+    val start: String? = null,
+    val end: String? = null,
+    @SerialName("all_day") val allDay: Boolean? = null,
+    val place: String? = null,
+    val link: String? = null,
+    @SerialName("held_change") val heldChange: String? = null,
+    /** `new`, `change` or `cancellation`. */
+    val invitation: String? = null,
+    val organizer: String? = null,
+    val summary: String? = null,
+    val overlap: String? = null,
 ) {
     val isReadSync: Boolean get() = type == TYPE_READ_SYNC
 
@@ -36,6 +57,44 @@ data class PushPayload(
             messageId?.let { PushTarget.Message(it) }
                 ?: chatId?.let { PushTarget.Chat(it) }
                 ?: PushTarget.Alerts
+
+    /** A reminder's push, when it carries everything its notification is written from. */
+    val reminderFacts: ReminderFacts?
+        get() {
+            if (kind != CalendarPushKeys.REMINDER_KIND) return null
+            return ReminderFacts(
+                reminderId = reminderId ?: return null,
+                firesAt = PushWireDate.parse(firesAt) ?: return null,
+                objectId = objectId?.lowercase(),
+                recurrenceId = recurrenceId,
+                uid = uid,
+                summary = title.orEmpty(),
+                start = PushWireDate.parse(start) ?: return null,
+                end = PushWireDate.parse(end) ?: return null,
+                allDay = allDay == true,
+                place = place,
+                link = link,
+                heldChange = heldChange == "change",
+            )
+        }
+
+    /** An invitation's push, when its kind is one this version knows. */
+    val invitationFacts: InvitationFacts?
+        get() {
+            if (kind != CalendarPushKeys.INVITATION_KIND) return null
+            return InvitationFacts(
+                kind = InvitationFacts.Kind.of(invitation) ?: return null,
+                organizer = organizer,
+                summary = summary.orEmpty(),
+                start = PushWireDate.parse(start),
+                end = PushWireDate.parse(end),
+                allDay = allDay == true,
+                overlap = overlap,
+                objectId = objectId?.lowercase(),
+                recurrenceId = recurrenceId,
+                messageId = messageId,
+            )
+        }
 
     /** A read-sync withdraws what it names and raises nothing; any other message is shown. */
     fun deliverTo(
@@ -104,4 +163,22 @@ sealed interface PushTarget {
 
     /** An alert that names no message: the alerts list shows it with its context. */
     data object Alerts : PushTarget
+
+    /**
+     * A reminder, or an invitation that reached a calendar: the event's page over the calendar, which shows
+     * [day] when the person goes back. [answer] is Accept (true) or Decline (false) pressed on the
+     * notification; [messageId] is an invitation's mail, where it leads on a phone that does not show the
+     * calendar.
+     */
+    data class CalendarEvent(
+        val key: EventKey,
+        val day: LocalDate?,
+        val messageId: String? = null,
+        val answer: Boolean? = null,
+    ) : PushTarget
+
+    /** The queue's notice: the calendar on the day of the event that waits. */
+    data class CalendarDay(
+        val day: LocalDate?,
+    ) : PushTarget
 }
