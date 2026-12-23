@@ -165,6 +165,15 @@ class CalendarNotificationSettingsTest {
             ReminderReadiness.obstacle(NotificationPermission.Allowed, remindersOn = true, pushWorks = false),
         )
         assertNull(ReminderReadiness.obstacle(NotificationPermission.Allowed, remindersOn = true, pushWorks = true))
+        assertEquals(
+            ReminderObstacle.LateWithoutConnection,
+            ReminderReadiness.obstacle(
+                NotificationPermission.Allowed,
+                remindersOn = true,
+                pushWorks = true,
+                exactAlarms = false,
+            ),
+        )
         // Never asked on Android 13: asking may still allow it, so it is the person's switch that speaks.
         assertEquals(
             ReminderObstacle.OffOnThisPhone,

@@ -271,6 +271,24 @@ Google's push service (`NativePushController`, `:kit`, `push/`) is the registrat
 - Google's service starts only when notifications are turned on (`firebase_messaging_auto_init_enabled`
   is off in the manifest), so a phone that never does contacts nobody.
 
+Calendar reminders and invitations (`:kit` `push/`: `ReminderPlan`, `ReminderScheduler`,
+`ReminderArrival`, `CalendarBanners`, `CalendarNotificationSettings`; `:app` `push/CalendarNotifications`,
+`CalendarNotifier`) exist only in a build whose calendar switch is on, and act only while the calendar shows:
+
+- The phone keeps its own alarm for each reminder of the next 48 hours (nearest 40) that the events route
+  marks `reminds`, named by the server's reminder id, so it fires without reception. The alarms are kept in
+  `files/reminders/pending.json` beside `AlarmManager` (which cannot list them), set to the minute where exact
+  alarms are allowed, and set again after a restart, an app update or a zone change by `ReminderBootReceiver`;
+  `ReminderRefreshJob` reads the calendar again every few hours. The receivers and the job are declared off in
+  the manifest and turned on only by the calendar's notifications.
+- A reminder posts under its reminder id (notification id 2), whether its alarm or the server's push got there
+  first; `files/reminders/shown.json` lists what has shown, written when something posts, so a late push or a
+  late alarm for the same firing posts nothing. A reminder id in a push's `resolved` withdraws the alarm and the
+  notification. An invitation posts under its alert id in place of its mail's alert.
+- The two device switches (Event reminders, asked once when the calendar first opens; Invitations, on from the
+  start) are kept per server on the phone; the subscription's `reminders_enabled`, `invitations_enabled` and
+  `time_zone` (a region id, never a fixed offset) follow by `PATCH`, field by field where they differ.
+
 The alert list's System tab holds every non-mail alert and the writes PostIMAP gave up on
 (`GET /api/notifications?unacknowledged_only=true`, merged by `AlertsStore`). Acknowledging goes to the
 row's own account (`POST /api/accounts/{id}/notifications/{n}/ack`, or `ack-all` per account for

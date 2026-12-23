@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -61,12 +62,17 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.calendar.rememberCalendarColors
+import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
 import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
+import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.push.CalendarNotificationSection
 import com.frederikberg.mailverdict.kit.push.CalendarNotificationSettings
 import com.frederikberg.mailverdict.kit.push.NotificationPermission
 import com.frederikberg.mailverdict.kit.shell.RootArea
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 object CalendarNotificationTags {
     const val SCREEN = "calendar-notifications-screen"
@@ -168,8 +174,10 @@ fun CalendarNotificationsWarning(
                     },
                     style = MaterialTheme.typography.bodyMedium,
                 )
+                // The button's text starts where the sentence above it does.
                 TextButton(
                     onClick = { onAction(warning.action) },
+                    contentPadding = PaddingValues(vertical = 8.dp),
                     modifier = Modifier.testTag(CalendarNotificationTags.WARNING_ACTION),
                 ) { Text(warning.actionTitle) }
             }
@@ -409,3 +417,33 @@ fun rememberReminderObstacle(graph: AppGraph): ReminderObstacle? {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { current.refreshState() }
     return state.obstacle
 }
+
+/**
+ * Accept or Decline pressed on an invitation's notification, for the event page it opened: once the page can
+ * answer (its calendar's address arrives after the event, up to ten seconds), its reply confirmation opens for
+ * that answer; when it cannot, the page says why. Nothing is sent from the notification itself.
+ */
+@Composable
+fun AnswerFromNotification(
+    graph: AppGraph,
+    key: EventKey,
+    ownSide: EventOwnSideStore,
+    wholeSeries: () -> Boolean,
+    report: (String?) -> Unit,
+) {
+    val calendar = graph.calendarNotifications ?: return
+    val pending by calendar.pendingAnswer.collectAsState()
+    val offline = stringResource(R.string.notify_answer_offline)
+    val unanswerable = stringResource(R.string.notify_answer_unanswerable)
+    LaunchedEffect(pending) {
+        val (target, accept) = pending ?: return@LaunchedEffect
+        if (target != key) return@LaunchedEffect
+        calendar.answerTaken()
+        withTimeoutOrNull(ANSWER_WAIT_MS) { while (!ownSide.canAnswer) delay(ANSWER_POLL_MS) }
+        if (!ownSide.canAnswer) return@LaunchedEffect report(if (ownSide.isOffline) offline else unanswerable)
+        report(ownSide.answer(if (accept) Reply.Accepted else Reply.Declined, wholeSeries()))
+    }
+}
+
+private const val ANSWER_WAIT_MS = 10_000L
+private const val ANSWER_POLL_MS = 50L

@@ -20,4 +20,6 @@
     <string name="notify_screen_title">Calendar notifications</string>
     <string name="notify_settings_row">Calendar reminders and invitations</string>
     <string name="notify_settings_row_summary">Event reminders and invitation notifications on this phone</string>
+    <string name="notify_answer_offline">Answering needs a connection. Nothing was sent.</string>
+    <string name="notify_answer_unanswerable">Nothing was sent: this event cannot be answered from this phone.</string>
 </resources>

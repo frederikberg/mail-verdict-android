@@ -58,6 +58,9 @@ enum class ReminderObstacle {
 
     /** No working push: only what the phone already knows reminds. */
     NoPush,
+
+    /** Android without exact alarms: a reminder may come some minutes late while the phone sleeps offline. */
+    LateWithoutConnection,
 }
 
 /** What an event's page is about: an event the server has, or one made on this phone and still waiting. */
@@ -1002,17 +1005,27 @@ data class EventPage(
                         isWarning = true,
                         opensSystemSettings = false,
                     )
-                null -> {
-                    val calendar = input.calendar ?: return null
-                    if (calendar.notifyReminders != false) return null
-                    ObstacleLine(
-                        "Reminders are off for the ${calendar.displayName} calendar.",
+                ReminderObstacle.LateWithoutConnection ->
+                    calendarOff(input) ?: ObstacleLine(
+                        "Reminders may be some minutes late without a connection.",
                         null,
                         isWarning = false,
                         opensSystemSettings = false,
                     )
-                }
+                null -> calendarOff(input)
             }
+        }
+
+        /** The calendar's own switch, said where the phone has nothing to say first. */
+        private fun calendarOff(input: EventPageInput): ObstacleLine? {
+            val calendar = input.calendar ?: return null
+            if (calendar.notifyReminders != false) return null
+            return ObstacleLine(
+                "Reminders are off for the ${calendar.displayName} calendar.",
+                null,
+                isWarning = false,
+                opensSystemSettings = false,
+            )
         }
 
         private fun answerWord(partstat: Partstat): String? =

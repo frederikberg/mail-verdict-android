@@ -61,8 +61,9 @@ class CalendarReachTest {
     }
 
     /**
-     * The page's destination is declared with the calendar's and opened only from there and from the pages a
-     * person, a mail or a chat leads to, whose own tests show they lead nowhere with the switch off; the
+     * The page's destination is declared with the calendar's and opened only from there, from the pages a
+     * person, a mail or a chat leads to, whose own tests show they lead nowhere with the switch off, and from a
+     * calendar notification's tap, which resolves to the page only while the calendar shows; the
      * calendar's destinations are mounted only under the switch, so with the switch off nothing can open the page.
      */
     @Test
@@ -71,7 +72,10 @@ class CalendarReachTest {
         val sources = File("src/main/kotlin").walk().filter { it.extension == "kt" }.toList()
         assertTrue("no sources found from ${File(".").absolutePath}", sources.size > 50)
         val opening = sources.filter { "EventDestination(" in it.readText() }.map { it.name }.toSet()
-        assertEquals(setOf("CalendarDestinations.kt", "ContactsDestinations.kt"), opening)
+        assertEquals(
+            setOf("CalendarDestinations.kt", "ContactsDestinations.kt", "CalendarNotificationDestinations.kt"),
+            opening,
+        )
         val navigation = sources.single { it.name == "AppNavigation.kt" }.readText()
         assertTrue(
             "the calendar's destinations are mounted behind the switch",

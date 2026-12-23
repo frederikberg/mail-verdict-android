@@ -47,6 +47,8 @@ import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.mailArea
+import com.frederikberg.mailverdict.push.AnswerFromNotification
+import com.frederikberg.mailverdict.push.rememberReminderObstacle
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -71,7 +73,8 @@ class EventPageNavigation(
  * The event page for [key] on the screen [id], wired to the calendar kept for [connection]. What the page shows
  * and what the person answers or changes there are the connection's ([CalendarEditing.page]), so a sheet the
  * person is working in, and an answer on its way, outlive a rotation. [reminderObstacle] is what the phone's
- * own reminder check answers; the check comes with reminder notifications, so until then nothing is said.
+ * own reminder check answers ([rememberReminderObstacle]); Accept or Decline pressed on an invitation's
+ * notification opens the page's reply confirmation for that answer ([AnswerFromNotification]).
  */
 @Composable
 fun EventPageRoute(
@@ -80,7 +83,7 @@ fun EventPageRoute(
     id: String,
     key: EventKey,
     navigation: EventPageNavigation,
-    reminderObstacle: ReminderObstacle? = null,
+    reminderObstacle: ReminderObstacle? = rememberReminderObstacle(graph),
 ) {
     val calendar = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
@@ -166,6 +169,12 @@ fun EventPageRoute(
             scope.launch { pageSnackbar.showRefusal(it) }
         }
     }
+    AnswerFromNotification(
+        graph,
+        key,
+        ownSide,
+        wholeSeries = { (view as? EventPageView.Shown)?.page?.answersWholeSeriesFirst ?: true },
+    ) { report(it) }
     val clipboard = LocalClipboardManager.current
     val noApp = stringResource(R.string.calendar_event_no_app)
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }

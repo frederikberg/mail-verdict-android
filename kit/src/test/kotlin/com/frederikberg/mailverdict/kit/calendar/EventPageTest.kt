@@ -762,6 +762,21 @@ class EventPageTest {
         assertEquals(true, denied.reminders?.obstacle?.isWarning)
         assertEquals(true, denied.reminders?.obstacle?.opensSystemSettings)
 
+        // Late alarms on Android are a grey fact about timing, and the calendar's own switch outranks it.
+        val late = page(reminded, obstacle = ReminderObstacle.LateWithoutConnection).reminders?.obstacle
+        assertEquals("Reminders may be some minutes late without a connection.", late?.lead)
+        assertEquals(false, late?.isWarning)
+        assertEquals(
+            "Reminders are off for the Work calendar.",
+            page(
+                reminded,
+                calendar = calendar(notifyReminders = false),
+                obstacle = ReminderObstacle.LateWithoutConnection,
+            ).reminders
+                ?.obstacle
+                ?.lead,
+        )
+
         // A declined event reminds of nothing, so nothing is said about it.
         val declined =
             event(
