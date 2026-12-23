@@ -91,6 +91,10 @@ data class CalendarState(
     val lastCalendar: LastCalendar? = null,
     /** An event just added, to bring into view in the List without changing the selected day. */
     val reveal: Reveal? = null,
+    /** The phone's own Birthdays, from the contacts on the phone, for the years around the List. */
+    val birthdays: List<BirthdayEntry> = emptyList(),
+    /** The Birthdays calendar is drawn; chosen on this phone. */
+    val showsBirthdays: Boolean = true,
 ) {
     /** An event to show in the List: its key, the day it starts on, and a number so the same event asked twice moves twice. */
     data class Reveal(
@@ -607,6 +611,71 @@ class CalendarStore(
      */
     fun refreshInvitations() {
         scope.launch { readInvitations() }
+    }
+
+    /** New-event settings written on the settings screen: the quick sheet and the form start from them at once. */
+    suspend fun takeSettings(settings: NewEventSettings) {
+        if (_state.value.settings == settings) return
+        _state.update { it.copy(settings = settings) }
+        saveDirectory()
+    }
+
+    /** Reads the calendars again: their own resolved reminder follows a change of the general one. */
+    fun refreshCalendars() {
+        scope.launch { readDirectory() }
+    }
+
+    /**
+     * The server's copy of one calendar after a change made here: it replaces the calendar, so the List, the strips
+     * and the calendars list show it at once; a new one joins them. A calendar enabled or taken out reads every
+     * known month again, since the months the server lists depend on it.
+     */
+    suspend fun takeCalendar(calendar: CalendarResponse) {
+        val before = _state.value.calendars.orEmpty()
+        val known = before.any { it.id == calendar.id }
+        _state.update { state ->
+            val calendars = state.calendars.orEmpty()
+            state.copy(
+                calendars =
+                    if (known) {
+                        calendars.map {
+                            if (it.id ==
+                                calendar.id
+                            ) {
+                                calendar
+                            } else {
+                                it
+                            }
+                        }
+                    } else {
+                        calendars + calendar
+                    },
+            )
+        }
+        saveDirectory()
+        if (before.firstOrNull { it.id == calendar.id }?.isEnabled != calendar.isEnabled) {
+            read(_state.value.loadedMonths.toList(), force = true)
+        }
+    }
+
+    /** The Birthdays calendar from [contacts], for the years the List can reach. */
+    fun setBirthdays(contacts: List<com.frederikberg.mailverdict.contract.ContactResponse>) {
+        val window = _state.value.window
+        val entries = BirthdayCalendar.entries(contacts, window.first.year..window.last.year)
+        if (entries != _state.value.birthdays) _state.update { it.copy(birthdays = entries) }
+    }
+
+    /** The Birthdays calendar drawn or hidden, on this phone. */
+    fun showBirthdays(shown: Boolean) {
+        _state.update { it.copy(showsBirthdays = shown) }
+    }
+
+    /**
+     * The invitations list's own count, the number of rows opening it shows: the line and the tab say what the list
+     * says, also when an event or a count route answered something else a moment earlier.
+     */
+    fun takeInvitationCount(count: Int) {
+        if (_state.value.invitations != count) _state.update { it.copy(invitations = count) }
     }
 
     /**

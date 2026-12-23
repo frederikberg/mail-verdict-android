@@ -1,28 +1,11 @@
 package com.frederikberg.mailverdict.nav
 
-import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.compose.composable
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.calendar.calendarStore
+import com.frederikberg.mailverdict.kit.calendar.InvitationsStore
 import com.frederikberg.mailverdict.kit.push.PushDestination
 import com.frederikberg.mailverdict.kit.session.Connection
-import com.frederikberg.mailverdict.push.CalendarNotificationsRoute
-import kotlinx.serialization.Serializable
-
-/** This phone's two calendar switches on a screen of their own. */
-@Serializable
-data object CalendarNotificationsDestination : Route
-
-fun NavGraphBuilder.calendarNotificationDestinations(navController: NavHostController, graph: AppGraph) {
-    composable<CalendarNotificationsDestination> {
-        CalendarNotificationsRoute(
-            graph = graph,
-            onBack = { navController.popBackStack() },
-            onOpenPushSettings = { navController.navigate(Route.PushSettings) },
-        )
-    }
-}
 
 /**
  * A calendar notification's tap: the calendar on the event's day, with the event's page over it (Back shows
@@ -41,6 +24,8 @@ fun NavHostController.openFromNotification(
             navigate(EventDestination(destination.key.objectId, destination.key.recurrenceId))
         }
         is PushDestination.CalendarDay -> destination.day?.let(store::select)
+        is PushDestination.CalendarInvitations ->
+            openInvitations(graph, connection, InvitationsStore.Target.Message(destination.messageId))
         else -> Unit
     }
 }

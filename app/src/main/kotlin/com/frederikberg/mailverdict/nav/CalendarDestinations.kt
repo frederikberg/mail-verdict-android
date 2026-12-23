@@ -8,17 +8,28 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.calendar.CalendarMenuActions
+import com.frederikberg.mailverdict.calendar.CalendarPageRoute
 import com.frederikberg.mailverdict.calendar.CalendarRoute
+import com.frederikberg.mailverdict.calendar.CalendarSettingsRoute
+import com.frederikberg.mailverdict.calendar.CalendarsNotShownRoute
+import com.frederikberg.mailverdict.calendar.CalendarsRoute
 import com.frederikberg.mailverdict.calendar.EventFormRoute
 import com.frederikberg.mailverdict.calendar.EventPageNavigation
 import com.frederikberg.mailverdict.calendar.EventPageRoute
+import com.frederikberg.mailverdict.calendar.EventSearchRoute
+import com.frederikberg.mailverdict.calendar.InvitationsRoute
+import com.frederikberg.mailverdict.calendar.NewCalendarRoute
 import com.frederikberg.mailverdict.calendar.calendarEditing
 import com.frederikberg.mailverdict.calendar.calendarStore
+import com.frederikberg.mailverdict.calendar.invitationsStore
 import com.frederikberg.mailverdict.compose.toRoute
 import com.frederikberg.mailverdict.contract.ContractJson
+import com.frederikberg.mailverdict.kit.calendar.BirthdayCalendar
 import com.frederikberg.mailverdict.kit.calendar.EventForm
 import com.frederikberg.mailverdict.kit.calendar.EventFormStore
 import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.calendar.InvitationsStore
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.MailtoLink
@@ -100,6 +111,24 @@ data object EventSearchDestination : Route
 @Serializable
 data object CalendarSettingsDestination : Route
 
+/** The calendars: shown or hidden, each one's page, New calendar, those not shown. */
+@Serializable
+data object CalendarsDestination : Route
+
+/** One calendar's page. */
+@Serializable
+data class CalendarPageDestination(
+    val calendarId: String,
+) : Route
+
+/** The calendars taken out of the list, each with the switch that brings it back. */
+@Serializable
+data object CalendarsNotShownDestination : Route
+
+/** A new calendar on one of the person's calendar servers. */
+@Serializable
+data object NewCalendarDestination : Route
+
 /** The calendar screens. The List is the Calendar area's root: no back arrow, and its tab pressed again jumps to today. */
 fun NavGraphBuilder.calendarDestinations(
     graph: AppGraph,
@@ -114,7 +143,13 @@ fun NavGraphBuilder.calendarDestinations(
             day = route.day?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
             onBack = null,
             onOpenEvent = { row ->
-                navController.navigate(EventDestination(row.event.objectId, row.event.recurrenceId))
+                // A birthday is no event of the server's: it opens the person whose birthday it is.
+                val contact = BirthdayCalendar.contactId(EventKey.of(row.event))
+                if (contact != null) {
+                    navController.openPage(ConnectionPage.Person(contactId = contact))
+                } else {
+                    navController.navigate(EventDestination(row.event.objectId, row.event.recurrenceId))
+                }
             },
             onCreate = { day -> graph.calendarEditing(connection).openQuick(QuickEventStore.Context(day = day)) },
             onOpenEventKey = { key -> navController.navigate(EventDestination(key.objectId, key.recurrenceId)) },
@@ -127,6 +162,68 @@ fun NavGraphBuilder.calendarDestinations(
                         .filter { it == RootArea.Calendar }
                         .map {}
                 },
+            menu =
+                CalendarMenuActions(
+                    onCalendars = { navController.navigate(CalendarsDestination) },
+                    onInvitations = { navController.openInvitations(graph, connection) },
+                    onSearch = { navController.navigate(EventSearchDestination) },
+                    onSettings = { navController.navigate(CalendarSettingsDestination) },
+                ),
+        )
+    }
+    composable<EventSearchDestination> {
+        EventSearchRoute(
+            graph = graph,
+            connection = connection,
+            onBack = { navController.popBackStack() },
+            onOpenEvent = { key -> navController.navigate(EventDestination(key.objectId, key.recurrenceId)) },
+        )
+    }
+    composable<CalendarSettingsDestination> {
+        CalendarSettingsRoute(
+            graph = graph,
+            connection = connection,
+            onBack = { navController.popBackStack() },
+            onOpenCalendars = { navController.navigate(CalendarsDestination) },
+            onConnectServer = { navController.navigate(AreasSetupDestination) },
+            onOpenPushSettings = { navController.navigate(Route.PushSettings) },
+        )
+    }
+    composable<CalendarsDestination> {
+        CalendarsRoute(
+            graph = graph,
+            connection = connection,
+            onBack = { navController.popBackStack() },
+            onOpenPage = { navController.navigate(CalendarPageDestination(it)) },
+            onNew = { navController.navigate(NewCalendarDestination) },
+            onNotShown = { navController.navigate(CalendarsNotShownDestination) },
+        )
+    }
+    composable<CalendarPageDestination> { entry ->
+        CalendarPageRoute(
+            graph = graph,
+            connection = connection,
+            calendarId = entry.toRoute<CalendarPageDestination>().calendarId,
+            onBack = { navController.popBackStack() },
+        )
+    }
+    composable<CalendarsNotShownDestination> {
+        CalendarsNotShownRoute(graph, connection, onBack = { navController.popBackStack() })
+    }
+    composable<NewCalendarDestination> { entry ->
+        NewCalendarRoute(
+            graph,
+            connection,
+            onClose = { navController.popBackStack(entry.destination.id, inclusive = true) },
+        )
+    }
+    composable<InvitationsDestination> {
+        InvitationsRoute(
+            graph = graph,
+            connection = connection,
+            onBack = { navController.popBackStack() },
+            onOpenEvent = { key -> navController.navigate(EventDestination(key.objectId, key.recurrenceId)) },
+            onOpenMessage = { navController.openMessageAlone(graph, connection, it) },
         )
     }
     composable<EventDestination> { entry ->
@@ -170,27 +267,16 @@ fun NavGraphBuilder.calendarDestinations(
                             ).toRoute(),
                         )
                     },
-                    // The reader alone, paging through the list the message lives in, so Back returns to the event.
-                    onOpenMessage = { messageId ->
-                        val resolver = graph.mailArea(connection).resolver
-                        when (val found = resolver.resolve(messageId)) {
-                            is PlaceResolution.NotFound -> found.message
-                            is PlaceResolution.Found -> {
-                                resolver.place(connection.api, messageId)?.let { place ->
-                                    navController.navigate(
-                                        place.listRoute().readerRoute(place.messageId, place.folderIds),
-                                    )
-                                }
-                                null
-                            }
-                        }
-                    },
+                    onOpenMessage = { navController.openMessageAlone(graph, connection, it) },
                     onEdit = { key -> navController.navigate(EventEditorDestination(key.objectId, key.recurrenceId)) },
                     onNewEvent = {
                         form,
                         replaces,
                         ->
                         navController.navigate(EventEditorDestination.new(form, replacesQueued = replaces))
+                    },
+                    onOpenInvitations = { objectId ->
+                        navController.openInvitations(graph, connection, InvitationsStore.Target.Event(objectId))
                     },
                 ),
         )
@@ -206,6 +292,37 @@ fun NavGraphBuilder.calendarDestinations(
             fromQuick = route.fromQuick,
             onClose = { navController.popBackStack(entry.destination.id, inclusive = true) },
         )
+    }
+}
+
+/** The invitations list, opened with [target] in view when there is one; one already on the back stack is gone back to. */
+fun NavHostController.openInvitations(
+    graph: AppGraph,
+    connection: Connection,
+    target: InvitationsStore.Target? = null,
+) {
+    target?.let(graph.invitationsStore(connection)::reveal)
+    if (!popBackStack<InvitationsDestination>(inclusive = false)) navigate(InvitationsDestination)
+}
+
+/**
+ * The reader alone, paging through the list the message lives in, so Back returns to the screen it was opened
+ * from; answers why it cannot be opened, or null once it is.
+ */
+suspend fun NavHostController.openMessageAlone(
+    graph: AppGraph,
+    connection: Connection,
+    messageId: String,
+): String? {
+    val resolver = graph.mailArea(connection).resolver
+    return when (val found = resolver.resolve(messageId)) {
+        is PlaceResolution.NotFound -> found.message
+        is PlaceResolution.Found -> {
+            resolver.place(connection.api, messageId)?.let { place ->
+                navigate(place.listRoute().readerRoute(place.messageId, place.folderIds))
+            }
+            null
+        }
     }
 }
 

@@ -414,6 +414,17 @@ until the server took the change and say a refusal in themselves; both, and an a
 stores in `CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were. The note is kept per
 event for as long as the app runs.
 
+The invitations list (`InvitationsStore`, `kit/calendar`) reads `GET /calendar/invitations` and keeps a copy beside the
+calendar's; its count, the number of rows it draws, is handed to the calendar after every change, so the line above the
+List, the tab's badge and the list agree. "Not now" and its Undo go through `POST /calendar/invitations/set-aside` and
+move the row at once; a read that left before a write is never applied over it; an answer given from a row uses the
+event page's own answering and takes the row away until the next read. Search (`EventSearchStore`) asks
+`GET /calendar/events/search` after a pause in the typing, drops answers for older text, and offline searches the months
+the phone holds, saying so; the sections count only a list holding every hit. Calendar settings write the new-event
+defaults one key at a time (`PUT /settings/calendar`) and hold this phone's notification switches; the calendars list and
+a calendar's page write one `PATCH /calendars/{id}` key each. Birthdays are drawn by the phone from the contacts it holds
+(`BirthdayCalendar`), shown or hidden on this phone, as are declined events (`phone.json` beside the calendar's copy).
+
 Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
 `EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in
 `EventEditingTest`. The sheet reads its line with `EventLineParser` and shows what it understood before anything is

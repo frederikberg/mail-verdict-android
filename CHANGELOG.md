@@ -9,12 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The calendar's lists and settings, not reachable yet outside a fixture run: one list of everything that waits for an
+  answer (invitations to answer in place through the reply confirmation, changes and cancellations the organizer
+  mailed, invitations that reached no calendar), opened from the line above the calendar, its menu, an event's page
+  that holds an organizer's change, and an invitation notification for an invitation in no calendar; "Not now" with
+  Undo, "Set all aside" and "Bring all back", its count the line's and the tab's. Search over every calendar and
+  year, upcoming before past, offline over the months saved on the phone. Calendar settings: what new events start
+  with, this phone's notification switches, declined events, the calendars and the calendar servers. The calendars,
+  shown or hidden on every device, each with a page for its name, colour, reminders and invitations, New calendar
+  and the calendars not shown; and Birthdays from the contacts on the phone, shown or hidden on this phone.
 - Reminders and invitations as notifications, not reachable yet outside a fixture run: a phone that said yes to
   "Should this phone remind you of events?" gets each event's reminder at its time, also without reception and
   after a restart, once whether its own alarm or the server's push came first, with Join or Directions and Remind
   in 10 min; an invitation notifies in place of its mail, dated, with Accept, Decline and Open where it is in a
-  calendar. Event reminders and Invitations are two switches for this phone, reached from Notifications in
-  Settings, and an event's page says when this phone will not show its reminders.
+  calendar. Event reminders and Invitations are two switches for this phone, in Calendar settings, and an event's
+  page says when this phone will not show its reminders.
 - Day, 3 Days, Week and Month views of the calendar, not reachable yet outside a fixture run, chosen from a view
   menu that names the view on screen and remembered on the phone; switching keeps the selected day, and a day opened
   from Week or Month keeps the chosen view with one way back. The grids show now, overlapping events side by side and

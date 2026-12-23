@@ -67,6 +67,8 @@ class EventPageNavigation(
     val onEdit: (EventKey) -> Unit = {},
     /** The form for a new event filled with [EventForm]; [replacesQueued] names a refused event made on this phone it replaces. */
     val onNewEvent: (form: EventForm, replacesQueued: String?) -> Unit = { _, _ -> },
+    /** The invitations list, with what waits for the event [String] (its object id) in view. */
+    val onOpenInvitations: (objectId: String) -> Unit = {},
 )
 
 /**
@@ -230,6 +232,7 @@ fun EventPageRoute(
                     EventPage.StatusAction.ShowDeclined -> store.showDeclined(true)
                     EventPage.StatusAction.HideDeclined -> store.showDeclined(false)
                     EventPage.StatusAction.SendAgain -> ownSide.sendAgain()
+                    is EventPage.StatusAction.OpenInvitations -> navigation.onOpenInvitations(action.objectId)
                 }
             },
             onMenu = { kind ->
@@ -376,7 +379,7 @@ fun EventPageRoute(
 /** The reply confirmation over the page, full height: it stays until the server took the answer, and a swipe down while the answer is on its way is held back. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ReplyConfirmationSheet(
+internal fun ReplyConfirmationSheet(
     state: ReplySheetState,
     initialNote: String,
     colors: CalendarColors,
@@ -409,7 +412,7 @@ private fun RemindersSheet(
 }
 
 /** The invitation's mail as answering needs it: read for whether it is unread, marked read through the mail actions' one queue. */
-private fun invitationMail(
+internal fun invitationMail(
     graph: AppGraph,
     connection: Connection,
 ): InvitationMail =

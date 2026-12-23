@@ -14,22 +14,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.contacts.ContactsLook
-import com.frederikberg.mailverdict.kit.push.CalendarNotificationChoice
-import com.frederikberg.mailverdict.kit.push.CalendarNotificationSection
-import com.frederikberg.mailverdict.kit.push.CalendarNotificationSettings
-import com.frederikberg.mailverdict.kit.push.NotificationPermission
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -40,9 +31,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * The first-open question and this phone's two switches, drawn from their states: all well, notifications
- * denied, no push, no exact alarms; in light, dark and at the largest text. Each is handed exactly the
- * callbacks its route wires.
+ * The first-open question, in light, dark and at the largest text, its answers on screen at every size. This phone's
+ * two switches are pictured where they live, in Calendar settings (`CalendarListsScreensTest`).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -74,28 +64,6 @@ class CalendarNotificationScreensTest {
         look = false to false
         compose.waitForIdle()
     }
-
-    private fun state(
-        permission: NotificationPermission = NotificationPermission.Allowed,
-        reminders: Boolean = true,
-        invitations: Boolean = true,
-        pushWorks: Boolean = true,
-        exactAlarms: Boolean = true,
-        notice: String? = null,
-    ) = CalendarNotificationSettings.State(
-        CalendarNotificationChoice(answered = true, reminders = reminders, invitations = invitations),
-        permission,
-        pushWorks,
-        exactAlarms,
-        notice,
-    )
-
-    private val callbacks =
-        CalendarNotificationCallbacks(
-            onReminders = { done += "reminders:$it" },
-            onInvitations = { done += "invitations:$it" },
-            onWarningAction = { done += "warning:$it" },
-        )
 
     /** The question as the sheet draws it over the calendar: its words above, both answers pinned under them. */
     @Composable
@@ -135,49 +103,5 @@ class CalendarNotificationScreensTest {
         picture("c8-5-360-large")
         compose.onNodeWithTag(CalendarNotificationTags.QUESTION_YES).assertIsDisplayed()
         compose.onNodeWithTag(CalendarNotificationTags.QUESTION_NO).assertIsDisplayed()
-    }
-
-    @Test
-    fun theSwitchesSayWhatTheyDo() {
-        show { CalendarNotificationsScreen(state(), callbacks, onBack = {}) }
-        everyLook("c8-4")
-        compose.onNodeWithTag(CalendarNotificationTags.WARNING).assertDoesNotExist()
-        compose.onNodeWithTag(CalendarNotificationTags.REMINDERS).assertIsOn().performClick()
-        compose.onNodeWithTag(CalendarNotificationTags.INVITATIONS).assertIsOn().performClick()
-        assertEquals(listOf("reminders:false", "invitations:false"), done)
-    }
-
-    @Test
-    fun withNotificationsDeniedTheCardSaysSoAndTurnOnOpensTheSystemsSettings() {
-        show { CalendarNotificationsScreen(state(permission = NotificationPermission.Denied), callbacks, onBack = {}) }
-        everyLook("c8-6")
-        compose.onAllNodesWithText("On, but nothing can show").assertCountEquals(2)
-        compose.onNodeWithTag(CalendarNotificationTags.WARNING_ACTION).performClick()
-        assertEquals(listOf("warning:${CalendarNotificationSection.Warning.Action.SystemSettings}"), done)
-    }
-
-    @Test
-    fun withoutPushOnlyTheRemindersThisPhoneKnowsShow() {
-        show { CalendarNotificationsScreen(state(pushWorks = false), callbacks, onBack = {}) }
-        compose.waitForIdle()
-        picture("c8-6-no-push")
-        compose.onNodeWithTag(CalendarNotificationTags.WARNING_ACTION).performClick()
-        assertEquals(listOf("warning:${CalendarNotificationSection.Warning.Action.PushSettings}"), done)
-    }
-
-    @Test
-    fun withoutExactAlarmsTheRemindersLineSaysTheyMayBeLate() {
-        show {
-            CalendarNotificationsScreen(
-                state(exactAlarms = false, invitations = false, notice = CalendarNotificationSettings.NOT_TOLD),
-                callbacks,
-                onBack = {},
-            )
-        }
-        compose.waitForIdle()
-        picture("c8-4-inexact")
-        compose.onNodeWithText(CalendarNotificationSection.INEXACT_LINE).assertIsDisplayed()
-        compose.onNodeWithTag(CalendarNotificationTags.INVITATIONS).assertIsOff()
-        compose.onNodeWithTag(CalendarNotificationTags.NOTICE).assertIsDisplayed()
     }
 }

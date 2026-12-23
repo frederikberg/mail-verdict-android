@@ -36,7 +36,8 @@ val LaunchTarget.area: RootArea
         when (this) {
             is LaunchTarget.Notification ->
                 when (target) {
-                    is PushTarget.CalendarEvent, is PushTarget.CalendarDay -> RootArea.Calendar
+                    is PushTarget.CalendarEvent, is PushTarget.CalendarDay, is PushTarget.CalendarInvitations ->
+                        RootArea.Calendar
                     else -> RootArea.Mail
                 }
             is LaunchTarget.Mailto,

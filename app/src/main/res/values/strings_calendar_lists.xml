@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The calendar's menu. -->
+    <string name="calendar_menu_calendars">Calendars</string>
+    <string name="calendar_menu_invitations">Invitations</string>
+    <string name="calendar_menu_search">Search</string>
+    <string name="calendar_menu_settings">Calendar settings</string>
+
+    <!-- The invitations list. -->
+    <string name="invitations_title">Invitations</string>
+    <string name="invitations_waiting">Waiting for your answer</string>
+    <string name="invitations_changed">Changed by the organizer</string>
+    <string name="invitations_unfiled">Not in a calendar</string>
+    <string name="invitations_set_aside">Set aside</string>
+    <string name="invitations_spam">From mail marked as spam</string>
+    <string name="invitations_set_all_aside">Set all aside</string>
+    <string name="invitations_bring_all_back">Bring all back</string>
+    <string name="invitations_unsupported">This server has no invitations list yet. Invitations are answered from their mail.</string>
+    <string name="invitations_retry">Retry</string>
+    <string name="invitations_try_again">Try again</string>
+    <string name="invitations_unavailable">The invitations could not be read</string>
+    <string name="invitations_unavailable_offline">The server cannot be reached, and this phone has no saved copy yet.</string>
+    <string name="invitations_offline">Offline · list from %1$s. Answering and Not now need a connection.</string>
+    <string name="invitations_refresh_failed">Could not refresh · copy from %1$s</string>
+    <string name="invitations_add_to_which">Add to which calendar?</string>
+    <string name="invitations_fold_open">Show them</string>
+    <string name="invitations_fold_close">Hide them</string>
+    <string name="invitations_undo">Undo</string>
+
+    <!-- The calendar's settings. -->
+    <string name="calendar_settings_title">Calendar settings</string>
+    <string name="calendar_settings_new_events">New events</string>
+    <string name="calendar_settings_calendar">Calendar</string>
+    <string name="calendar_settings_length">Length</string>
+    <string name="calendar_settings_reminder">Reminder</string>
+    <string name="calendar_settings_reading">Reading the settings…</string>
+    <string name="calendar_settings_new_events_line">What a new event starts with, on the web and on every phone. A calendar picked for one event is kept for the next on this phone.</string>
+    <string name="calendar_settings_this_phone">This phone</string>
+    <string name="calendar_settings_declined">Show declined events</string>
+    <string name="calendar_settings_declined_line">Struck through, in every view</string>
+    <string name="calendar_settings_region">The first day of the week and the 12- or 24-hour clock follow the phone\'s language and region.</string>
+    <string name="calendar_settings_calendars">Calendars</string>
+    <string name="calendar_settings_calendars_line">Show, hide, colours, reminders</string>
+    <string name="calendar_settings_connect">Connect another calendar server</string>
+
+    <!-- Search over events. -->
+    <string name="event_search_placeholder">Search events</string>
+    <string name="event_search_clear">Clear</string>
+    <string name="event_search_hint">Titles, places, notes and guests, in every calendar and every year.</string>
+    <string name="event_search_recent">Recent searches</string>
+    <string name="event_search_upcoming">Upcoming</string>
+    <string name="event_search_past">Past</string>
+    <string name="event_search_none">No events found for “%1$s”.</string>
+    <string name="event_search_none_saved">Nothing in the saved months for “%1$s”.</string>
+    <string name="event_search_again">Search again</string>
+    <string name="event_search_truncated">The search ran out of time: some events may be missing. A longer word searches faster.</string>
+    <string name="event_search_offline">Offline: only the months this phone has saved (saved %1$s) were searched. Events in other months are not listed.</string>
+    <string name="event_search_offline_never">never</string>
+    <string name="event_search_unsupported">This server cannot search events yet.</string>
+    <string name="event_search_failed">The search did not finish. %1$s</string>
+    <string name="event_search_more_failed">The rest could not be read. %1$s</string>
+    <string name="event_search_hidden_calendar">In a hidden calendar</string>
+
+    <!-- The calendars and a calendar's page. -->
+    <string name="calendar_birthday">Birthday</string>
+    <string name="calendars_on_this_phone">On this phone</string>
+    <string name="calendars_birthdays_line">From your contacts, on this phone only</string>
+    <string name="calendars_new">New calendar</string>
+    <string name="calendars_new_add">Add</string>
+    <string name="calendars_new_server">Server</string>
+    <string name="calendars_about">About %1$s</string>
+    <string name="calendars_not_shown_title">Not shown</string>
+    <string name="calendars_not_shown_line">On puts a calendar back in the list, on every device.</string>
+    <string name="calendar_page_gone">This calendar is no longer on the server.</string>
+    <string name="calendar_page_name">Name</string>
+    <string name="calendar_page_rename_line">Renames it on the calendar server, for every app that shows it.</string>
+    <string name="calendar_page_colour">Colour</string>
+    <string name="calendar_page_server_colour">The calendar server\'s colour</string>
+    <string name="calendar_page_reminders">Reminders</string>
+    <string name="calendar_page_default_reminder">Default for new events</string>
+    <string name="calendar_page_notifies">Reminders from this calendar</string>
+    <string name="calendar_page_invitations">Invitations</string>
+    <string name="calendar_page_show">Show in Calendars</string>
+</resources>

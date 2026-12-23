@@ -118,6 +118,8 @@ object CalendarTags {
     fun day(day: LocalDate) = "calendar-day:$day"
 
     fun retry(month: YearMonth) = "calendar-retry:$month"
+
+    fun menu(label: Int) = "calendar-menu:$label"
 }
 
 /** What the calendar screen draws, at one moment. */
@@ -173,6 +175,8 @@ class CalendarCallbacks(
     val onCreate: (() -> Unit)? = null,
     /** The List brought [CalendarState.Reveal]'s event into view. */
     val onRevealed: (CalendarState.Reveal) -> Unit = {},
+    /** The screens the "..." menu opens beside Refresh. */
+    val menu: CalendarMenuActions = CalendarMenuActions(),
 )
 
 /**
@@ -320,7 +324,7 @@ fun CalendarScreen(
                     },
                     actions = {
                         views?.let { CalendarViewMenu(view, it.onChoose) }
-                        MoreMenu(callbacks.onRefresh)
+                        MoreMenu(callbacks.menu, callbacks.onRefresh)
                     },
                 )
             }
@@ -483,13 +487,28 @@ private fun RevealRow(
 }
 
 @Composable
-private fun MoreMenu(onRefresh: () -> Unit) {
+private fun MoreMenu(
+    menu: CalendarMenuActions,
+    onRefresh: () -> Unit,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag(CalendarTags.MORE)) {
             Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.calendar_more))
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            // In the design's order; an entry whose screen is not there is left out.
+            for ((label, icon, action) in menu.entries()) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(label)) },
+                    leadingIcon = { Icon(icon, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        action()
+                    },
+                    modifier = Modifier.testTag(CalendarTags.menu(label)),
+                )
+            }
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.calendar_refresh)) },
                 leadingIcon = { Icon(Icons.Default.Refresh, contentDescription = null) },

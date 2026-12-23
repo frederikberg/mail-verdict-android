@@ -11,7 +11,8 @@ object CalendarPushRouting {
     /**
      * A reminder or an invitation in a calendar opens the event's page over the calendar on the event's day
      * in [zone] (an all-day event's own day); the phone's own copy of an event not saved yet opens it from the
-     * queue. An invitation that reached no calendar opens its mail, where it can be added; the queue's notice
+     * queue. An invitation that reached no calendar opens the invitations list on its row, where it can be added
+     * (its mail on a phone that does not show the calendar); the queue's notice
      * opens the calendar on the waiting event's day. Null for anything that is not a calendar notification.
      */
     fun target(
@@ -37,7 +38,8 @@ object CalendarPushRouting {
                         )
                     kind == CalendarPushKeys.REMINDER_KIND && uid != null ->
                         PushTarget.CalendarEvent(EventKey(QueuedCreate.LOCAL_PREFIX + uid.lowercase(), null), day)
-                    kind == CalendarPushKeys.INVITATION_KIND && messageId != null -> PushTarget.Message(messageId)
+                    kind == CalendarPushKeys.INVITATION_KIND && messageId != null ->
+                        PushTarget.CalendarInvitations(messageId)
                     else -> PushTarget.Alerts
                 }
             }

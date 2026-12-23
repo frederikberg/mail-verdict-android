@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -22,23 +21,19 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -192,49 +187,6 @@ fun CalendarNotificationsWarning(
     }
 }
 
-/**
- * The two switches on a screen of their own, with the warning on top: reached from the phone's notification
- * settings until Calendar settings embeds the section.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun CalendarNotificationsScreen(
-    state: CalendarNotificationSettings.State,
-    callbacks: CalendarNotificationCallbacks,
-    onBack: () -> Unit,
-) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.notify_screen_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
-        },
-        modifier = Modifier.testTag(CalendarNotificationTags.SCREEN),
-    ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            CalendarNotificationsWarning(state, callbacks.onWarningAction)
-            Text(
-                stringResource(R.string.notify_section_title),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            CalendarNotificationsSection(state, callbacks)
-        }
-    }
-}
-
 /** The settings' state while signed in, with the switches wired to them, the permission dialog and the system's settings. */
 @Composable
 fun rememberCalendarNotifications(
@@ -291,16 +243,6 @@ private fun rememberPermissionAsk(settings: CalendarNotificationSettings?): () -
             launcher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
-}
-
-@Composable
-fun CalendarNotificationsRoute(
-    graph: AppGraph,
-    onBack: () -> Unit,
-    onOpenPushSettings: () -> Unit,
-) {
-    val (state, callbacks) = rememberCalendarNotifications(graph, onOpenPushSettings) ?: return
-    CalendarNotificationsScreen(state, callbacks, onBack)
 }
 
 /**

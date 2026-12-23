@@ -217,6 +217,11 @@ data class EventPage(
 
         /** The reply to the organizer once more, through its confirmation. */
         data object SendAgain : StatusAction
+
+        /** The invitations list, with what the organizer's mail holds for this event in view. */
+        data class OpenInvitations(
+            val objectId: String,
+        ) : StatusAction
     }
 
     data class CalendarChip(
@@ -666,7 +671,14 @@ data class EventPage(
                     else -> return null
                 }
             val verb = if (event.heldChange == HeldChange.Change) "changed" else "cancelled"
-            return StatusLine(StatusLine.Kind.HeldByMail, "$who $verb this by mail.", text, StatusLine.Tone.Warning)
+            return StatusLine(
+                StatusLine.Kind.HeldByMail,
+                "$who $verb this by mail.",
+                text,
+                StatusLine.Tone.Warning,
+                action = StatusAction.OpenInvitations(event.objectId),
+                actionTitle = "Invitations",
+            )
         }
 
         /** "You declined." with where declined events are drawn, and the way to change that. */

@@ -18,6 +18,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contacts.contactStore
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarWriteBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarBackend
@@ -25,6 +26,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarGridInput
 import com.frederikberg.mailverdict.kit.calendar.CalendarLift
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
+import com.frederikberg.mailverdict.kit.calendar.CalendarPhoneChoices
 import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
@@ -38,8 +40,13 @@ import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -82,8 +89,57 @@ fun AppGraph.calendarStore(connection: Connection): CalendarStore =
             clockMs = { calendarClock().toEpochMilli() },
         ).also {
             it.follow(connection.liveEventHub.events, connection.reachability)
+            followPhoneChoices(it, connection, scope)
+            followBirthdays(it, connection, scope)
         }
     }
+
+/**
+ * What this phone shows of the calendar (declined events, the Birthdays), kept beside its copy and written when it
+ * changes; a fixture run keeps nothing.
+ */
+private fun AppGraph.followPhoneChoices(
+    store: CalendarStore,
+    connection: Connection,
+    scope: CoroutineScope,
+) {
+    if (fixtureMode) return
+    val root = File(calendarRoot, serverDirectory(connection.serverUrl))
+    scope.launch {
+        val saved = CalendarPhoneChoices.read(root)
+        store.showDeclined(saved.showsDeclined)
+        store.showBirthdays(saved.showsBirthdays)
+        store.state
+            .map { CalendarPhoneChoices(it.showDeclined, it.showsBirthdays) }
+            .distinctUntilChanged()
+            .drop(1)
+            .collect { CalendarPhoneChoices.write(root, it) }
+    }
+}
+
+/** The phone's own Birthdays, drawn from the contacts on the phone for the years the List can reach. */
+private fun AppGraph.followBirthdays(
+    store: CalendarStore,
+    connection: Connection,
+    scope: CoroutineScope,
+) {
+    val contacts = contactStore(connection)
+    scope.launch {
+        contacts.start()
+        combine(
+            contacts.state
+                .map {
+                    it.book.contacts
+                }.distinctUntilChanged(),
+            store.state.map { it.window }.distinctUntilChanged(),
+        ) {
+            book,
+            _,
+            ->
+            book
+        }.collect { store.setBirthdays(it) }
+    }
+}
 
 /**
  * The calendar's List, wired to the store of the signed-in server; [day] opens it on that day. [onBack] is
@@ -103,6 +159,8 @@ fun CalendarRoute(
     onOpenEventKey: ((EventKey) -> Unit)? = null,
     /** A new event at a day and, from a grid, a minute: the quick sheet there. */
     onCreateAt: ((LocalDate, Int?) -> Unit)? = null,
+    /** What the "..." menu opens; the invitations line opens the same list as its Invitations entry. */
+    menu: CalendarMenuActions = CalendarMenuActions(),
 ) {
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
@@ -149,6 +207,8 @@ fun CalendarRoute(
             onNewDay = store::arrive,
             onCreate = onCreate?.let { create -> { create(state.selectedDay) } },
             onRevealed = store::revealed,
+            onOpenInvitations = menu.onInvitations,
+            menu = menu,
         ),
         toToday = jumps,
         snackbar = snackbar,
