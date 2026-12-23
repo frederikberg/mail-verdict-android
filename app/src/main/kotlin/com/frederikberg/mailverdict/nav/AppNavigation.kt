@@ -46,6 +46,7 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertsRoute
 import com.frederikberg.mailverdict.alerts.alertsStore
+import com.frederikberg.mailverdict.calendar.calendarStore
 import com.frederikberg.mailverdict.calendar.rememberNow
 import com.frederikberg.mailverdict.compose.ComposeOverlay
 import com.frederikberg.mailverdict.compose.ComposeRoute
@@ -238,7 +239,11 @@ fun AppNavigation(
             coldStartDone = true
             if (graph.deepLinks.pending.value == null) shell.coldStartArea()?.let(navController::openArea)
         }
-        LaunchedEffect(currentArea) { shell.entered(currentArea) }
+        LaunchedEffect(currentArea) {
+            shell.entered(currentArea)
+            // Events declined while looking stay in the List only until the person leaves the calendar.
+            if (currentArea != RootArea.Calendar) graph.calendarStore(connection).leftCalendar()
+        }
         ShellFollowsServers(graph, connection, navController)
         val announcement = stringResource(R.string.shell_announcement)
         LaunchedEffect(barShows, currentArea, place) {

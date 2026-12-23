@@ -385,7 +385,14 @@ the calendar store holds, then reads the event alone (`GET /calendar/events/{id}
 goes into the List as well, a 404 says the event was deleted and takes it out of the List. What the page shows for
 the person's part in the event and its state is worked out in the kit, from the same cases as the iPhone kit's page
 model, so both phones draw one page alike. Its fixture events (`EventFixtures.routes(..., pageEvents = true)`) are the
-iPhone's for its `c6-*` pictures.
+iPhone's for its `c6-*` and `c7-*` pictures.
+
+Answering and the person's own side (`EventOwnSideStore`, `EventReplyConfirmation` in `kit/calendar`) write through
+`POST /calendar/events/{id}/respond` and `PATCH /calendar/events/{id}`: an answer is mailed only from the reply
+confirmation's Send reply, carries the reminder chosen there, and goes to the occurrence or the series; reminders,
+Busy or Free and the calendar are sent alone, as the whole series for a series, which the server mails nobody about.
+The confirmation stays open until the server took the answer, and its note is kept per event for as long as the app
+runs.
 
 ## Fixture mode
 

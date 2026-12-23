@@ -84,12 +84,15 @@ data class EventPageInput(
     /** When the copy shown was saved, set while the server cannot be reached. */
     val offlineCopySavedAt: Instant? = null,
     val reminderObstacle: ReminderObstacle? = null,
+    /** When the copy shown was saved, while a read of the event failed for another reason than the server being unreachable. */
+    val refreshFailedOverCopyAt: Instant? = null,
 )
 
 /**
  * What the event's page shows: worked out once from the event, its calendar, the person's part in it and
  * the moment, so the screen only draws it. Everything the person cannot do here is left out, or listed
- * disabled in the menu, rather than drawn as if it worked.
+ * disabled in the menu, rather than drawn as if it worked. The rules and their cases are the iPhone kit's
+ * (`MVEventPage`), so the two phones draw one page alike.
  */
 data class EventPage(
     val statusLines: List<StatusLine>,
@@ -118,7 +121,38 @@ data class EventPage(
     val shareText: String,
     /** The day the event starts on where the person is: what "Show in calendar" opens. */
     val firstDay: LocalDate,
+    /** Join is the filled button while the meeting is ahead or running, a plain one once it is over. */
+    val joinIsProminent: Boolean = true,
+    /**
+     * This event or the whole series, before the person picks: the series an invitation came for, this one
+     * when the page shows an occurrence that differs from it.
+     */
+    val answersWholeSeriesFirst: Boolean = true,
 ) {
+    /** The line under the answer bar: nothing once a status card says what became of the reply, except while an answer is on its way. */
+    fun barStatus(status: AnswerStatus?): AnswerStatus? {
+        if (statusLines.none { it.isAnswerCard }) return status
+        return status?.takeIf { it.rowNote == "sending" }
+    }
+
+    /**
+     * The page with the person's own row saying what became of their reply, as the line under the answer bar
+     * does: "Accepted · not sent" rather than a bare "Accepted" while the organizer has not been told.
+     */
+    fun withReply(status: AnswerStatus?): EventPage {
+        val note = status?.rowNote ?: return this
+        return copy(
+            guests =
+                guests.map { guest ->
+                    if (!guest.isSelf || guest.answer == null || guest.answer == Person.Answer.None) {
+                        guest
+                    } else {
+                        guest.copy(replyNote = note, replyNoteWarns = status.waits)
+                    }
+                },
+        )
+    }
+
     /** A line about the event's state, at the top; [kind] fixes the order lines appear in. */
     data class StatusLine(
         val kind: Kind,
@@ -127,6 +161,13 @@ data class EventPage(
         val tone: Tone = Tone.Plain,
         val action: StatusAction? = null,
         val actionTitle: String? = null,
+        /** A second action after the first, as its own link. */
+        val secondAction: StatusAction? = null,
+        val secondActionTitle: String? = null,
+        /** The words of [lead] set in bold, where the lead is a sentence rather than a heading: the names of the events an invitation overlaps. */
+        val emphasized: List<String> = emptyList(),
+        /** The one card that speaks for the person's answer: the line under the bar then says nothing more about the reply. */
+        val isAnswerCard: Boolean = false,
     ) {
         /** In the order of the design's catalogue. */
         enum class Kind {
@@ -136,6 +177,9 @@ data class EventPage(
             CouldNotBeSaved,
             ChangeNotKept,
             AnswerNotSent,
+
+            /** An invitation in a calendar no address is linked to: nothing here can answer it. */
+            CannotAnswer,
             Overlap,
             Declined,
             Exception,
@@ -152,6 +196,11 @@ data class EventPage(
         ) : StatusAction
 
         data object ShowDeclined : StatusAction
+
+        data object HideDeclined : StatusAction
+
+        /** The reply to the organizer once more, through its confirmation. */
+        data object SendAgain : StatusAction
     }
 
     data class CalendarChip(
@@ -206,6 +255,12 @@ data class EventPage(
         val detail: String?,
         /** A `geo:` address the phone's maps app opens on the place's text. */
         val mapsUri: String,
+        /**
+         * The place reads as somewhere to go: a second line, a house number such as "12" or "2a", or a part
+         * after a comma that names no room ("Haus Overbach, Jülich"). Only then is there Directions, and does
+         * the row open the maps app; a room alone ("Room Oslo") has nowhere to route to.
+         */
+        val routes: Boolean = false,
     )
 
     /** The reminders, one line each, and what keeps them from showing on this phone. */
@@ -214,6 +269,10 @@ data class EventPage(
         /** Under the lines: "You choose one when you answer", "From the invitation". */
         val note: String?,
         val obstacle: ObstacleLine?,
+        /** "Change", or "Add" while there is none: the one button for the group, on an event the person may write; null where nothing can be changed. */
+        val changeTitle: String? = null,
+        /** A series' reminders are changed for the whole series, and the list says so. */
+        val changesWholeSeries: Boolean = false,
     )
 
     data class ObstacleLine(
@@ -229,8 +288,14 @@ data class EventPage(
         val name: String,
         val subtitle: String?,
         val email: String,
-        /** Null for an organizer the guest list does not name. */
+        /** Null for the organizer, who attends by definition. */
         val answer: Answer?,
+        /** The person reading the page. */
+        val isSelf: Boolean = false,
+        /** Beside the person's own answer: what became of their reply ("not sent", "sending"). */
+        val replyNote: String? = null,
+        /** The note waits for the person: amber. */
+        val replyNoteWarns: Boolean = false,
     ) {
         enum class Answer(
             val title: String,
@@ -271,7 +336,22 @@ data class EventPage(
         val current: Partstat?,
         /** An occurrence of a series: answer this event or the whole series. */
         val offersSeriesChoice: Boolean,
-    )
+        /** Who the answer tells: the organizer's name, else their address. */
+        val organizer: String? = null,
+    ) {
+        /**
+         * "Answer Mira Klein as sam@example.com": whom a tap tells, and as whom. Once an answer is on record,
+         * "Change your answer to Mira Klein": the switch beside it is then plainly about the next tap, never a
+         * record of what the answer given covered.
+         */
+        val header: String
+            get() =
+                if (current != null) {
+                    organizer?.let { "Change your answer to $it" } ?: "Change your answer as $address"
+                } else {
+                    organizer?.let { "Answer $it as $address" } ?: "Answer as $address"
+                }
+    }
 
     companion object {
         private const val NO_TITLE = "(no title)"
@@ -299,6 +379,7 @@ data class EventPage(
 
             val lines = mutableListOf<StatusLine>()
             input.offlineCopySavedAt?.let { lines += offlineLine(it, input) }
+            input.refreshFailedOverCopyAt?.let { lines += refreshFailedLine(it, input) }
             if (look.cancelled) {
                 val by = event.organizer?.let { "Cancelled by ${name(it.cn, it.email)}." } ?: "Cancelled."
                 val rest =
@@ -309,17 +390,23 @@ data class EventPage(
                     }
                 lines += StatusLine(StatusLine.Kind.Cancelled, by, rest, StatusLine.Tone.Failure)
             }
-            if (event.syncError != null) {
+            val bar = answerBar(event, organizedBySelf, writable, address)
+            // Two or more of "not told", "not kept" and "declined and hidden" about one answer are said as one
+            // card; alone, each keeps its own place.
+            val answerCard = answerCard(event, look, bar != null, input)
+            answerCard?.let { lines += it }
+            if (event.syncError != null && answerCard == null) {
                 lines +=
                     StatusLine(
                         StatusLine.Kind.ChangeNotKept,
                         "Your last change was not kept.",
-                        "The calendar server stored a different version, shown here.",
+                        "The calendar server kept another version, shown here; the change itself is not kept anywhere.",
                         StatusLine.Tone.Failure,
                     )
             }
+            // Under an answer bar, the line beneath it says that the reply was not sent, with Send again.
             val answered = event.partstat?.let(::answerWord)
-            if (look.replyNotSent && answered != null) {
+            if (look.replyNotSent && bar == null && answered != null) {
                 lines +=
                     StatusLine(
                         StatusLine.Kind.AnswerNotSent,
@@ -328,25 +415,43 @@ data class EventPage(
                         StatusLine.Tone.Warning,
                     )
             }
-            overlapLine(event, start, input)?.let { lines += it }
-            if (look.presence == EventLook.Presence.Declined) {
+            // Someone else's invitation the server holds an answer state for, in a calendar no address answers
+            // for: the bar cannot be offered, and the page says why instead of leaving it out.
+            if (bar == null &&
+                address == null &&
+                writable &&
+                !look.cancelled &&
+                event.partstat != null &&
+                event.organizer != null
+            ) {
                 lines +=
-                    if (input.showsDeclined) {
-                        StatusLine(StatusLine.Kind.Declined, "You declined.")
-                    } else {
-                        StatusLine(
-                            StatusLine.Kind.Declined,
-                            "You declined.",
-                            "Declined events are hidden in the calendar.",
-                            action = StatusAction.ShowDeclined,
-                            actionTitle = "Show declined events",
-                        )
-                    }
+                    StatusLine(
+                        StatusLine.Kind.CannotAnswer,
+                        "No address is linked to this calendar:",
+                        "invitations in it cannot be answered here. Links are set on the web, in Settings, Calendar.",
+                    )
             }
-            if (event.isException) {
+            if (!look.cancelled) {
+                OverlapSentence.text(event.overlaps.orEmpty(), input.calendars, input.now, clock)?.let {
+                    lines +=
+                        StatusLine(
+                            StatusLine.Kind.Overlap,
+                            it,
+                            tone = StatusLine.Tone.Warning,
+                            emphasized = event.overlaps.orEmpty().map { overlap -> title(overlap.summary) },
+                        )
+                }
+            }
+            if (look.presence == EventLook.Presence.Declined && answerCard == null) {
+                lines += declinedLine(input.showsDeclined)
+            }
+            // The phone cannot say how one occurrence differs; for a guest that is the organizer's business, so
+            // only the person's own series says it.
+            if (event.isException && organizedBySelf) {
                 lines += StatusLine(StatusLine.Kind.Exception, "This one differs from the rest of the series.")
             }
-            if (!writable) {
+            // A cancelled event's card already says the calendar is read-only, and the chip has the lock.
+            if (!writable && !look.cancelled) {
                 lines +=
                     StatusLine(
                         StatusLine.Kind.ReadOnly,
@@ -364,7 +469,7 @@ data class EventPage(
             val place = place(event.location)
             val actions = mutableListOf<Action>()
             meeting?.let { actions += Action.Join(it.url, it.label) }
-            if (place != null && !look.cancelled) actions += Action.Directions(place.mapsUri)
+            if (place != null && place.routes && !look.cancelled) actions += Action.Directions(place.mapsUri)
             val others = event.attendees.map { it.email }.filter { it.lowercase() != address }
             if (organizedBySelf && others.isNotEmpty()) actions += Action.MailGuests(others, title)
             event.sourceMessageId?.let {
@@ -373,7 +478,8 @@ data class EventPage(
             openLink(event.url)?.let { actions += it }
 
             val (invitedBy, guests) = people(event, address, organizedBySelf)
-            val isInvitation = !organizedBySelf && event.partstat == Partstat.NeedsAction
+            // Waiting for the person's answer, which the bar can give.
+            val isInvitation = bar != null && event.partstat == Partstat.NeedsAction
             val time = time(start, end, event.allDay, input.now, clock)
             return EventPage(
                 statusLines = lines.sortedBy { it.kind },
@@ -395,16 +501,18 @@ data class EventPage(
                     },
                 actions = actions,
                 place = place,
-                reminders = reminders(event, isInvitation, input),
+                reminders = reminders(event, isInvitation, writable, input),
                 invitedBy = invitedBy,
                 guestsLine = guestsLine(guests),
                 guests = guests,
                 notes = EventNotes.parts(event.description),
                 showsAsFree = look.free,
                 menu = menu(organizedBySelf, writable, look.free, look.cancelled),
-                answerBar = answerBar(event, organizedBySelf, writable, address),
+                answerBar = bar,
                 shareText = shareText(title, time, event.location, event.url),
                 firstDay = firstDay(start, event.allDay, clock.zone),
+                joinIsProminent = end > input.now,
+                answersWholeSeriesFirst = !event.isException,
             )
         }
 
@@ -425,10 +533,15 @@ data class EventPage(
                         "It is sent as soon as there is a connection.",
                     )
                 } else {
+                    // The server's reason as its own sentence: it may start with a calendar's name, which must keep
+                    // its capital. The form that would let the person pick another calendar is not on this phone
+                    // yet, so Discard is the one action.
                     StatusLine(
                         StatusLine.Kind.CouldNotBeSaved,
-                        "Could not be saved: ${midSentence(entry.refusal.orEmpty().trimEnd('.'))}.",
-                        "What you entered is kept on this phone.",
+                        "Could not be saved.",
+                        "${sentence(
+                            entry.refusal.orEmpty(),
+                        )} It stays on this phone, as you entered it, until you discard it.",
                         StatusLine.Tone.Failure,
                         StatusAction.DiscardQueued(entry.uid),
                         "Discard",
@@ -440,7 +553,7 @@ data class EventPage(
                 request.reminders
                     .orEmpty()
                     .sortedByDescending { it.offsetMinutes ?: 0 }
-                    .map { reminderText(it, clock, today) }
+                    .map { reminderText(it, clock, today, request.allDay) }
             val time = time(entry.start, entry.end, request.allDay, input.now, clock)
             return EventPage(
                 statusLines = listOf(line),
@@ -451,7 +564,7 @@ data class EventPage(
                 pill = pill(entry.start, entry.end, request.allDay, input.now, clock),
                 otherZone = null,
                 repeatSentence = RecurrenceSentence.describe(request.rrule, entry.start, clock.zone),
-                actions = listOfNotNull(place?.let { Action.Directions(it.mapsUri) }),
+                actions = listOfNotNull(place?.takeIf { it.routes }?.let { Action.Directions(it.mapsUri) }),
                 place = place,
                 reminders = if (reminderLines.isEmpty()) null else Reminders(reminderLines, null, null),
                 invitedBy = null,
@@ -474,26 +587,116 @@ data class EventPage(
 
         fun title(summary: String): String = summary.trim().ifEmpty { NO_TITLE }
 
-        /** The server's own sentence, read on after a colon: "This calendar is read-only" without its capital, an acronym kept. */
-        private fun midSentence(text: String): String =
-            if (text.getOrNull(1)?.isLowerCase() == true) text.replaceFirstChar { it.lowercaseChar() } else text
+        /** "This calendar is read-only." from the server's words, with or without their full stop. */
+        private fun sentence(text: String): String = text.trim().let { if (it.endsWith(".")) it else "$it." }
 
-        private fun offlineLine(
+        /** When a copy was saved, as the List's capsule says it: the time today, the day and time before. */
+        private fun savedAt(
             saved: Instant,
             input: EventPageInput,
-        ): StatusLine {
+        ): String {
             val clock = input.clock
             val savedDay = saved.atZone(clock.zone).toLocalDate()
             val today = input.now.atZone(clock.zone).toLocalDate()
-            val at =
-                if (savedDay ==
-                    today
-                ) {
-                    clock.time(saved)
+            return if (savedDay ==
+                today
+            ) {
+                clock.time(saved)
+            } else {
+                "${clock.shortDay(savedDay, today)} ${clock.time(saved)}"
+            }
+        }
+
+        /** The List's words for the same state: "Offline · saved 13:48". */
+        private fun offlineLine(
+            saved: Instant,
+            input: EventPageInput,
+        ) = StatusLine(StatusLine.Kind.Offline, "Offline · saved ${savedAt(saved, input)}")
+
+        /** The List's words for a read that failed over a saved copy: "Could not refresh · copy from 13:48". */
+        private fun refreshFailedLine(
+            saved: Instant,
+            input: EventPageInput,
+        ) = StatusLine(StatusLine.Kind.Offline, "Could not refresh · copy from ${savedAt(saved, input)}")
+
+        /** "You declined." with where declined events are drawn, and the way to change that. */
+        private fun declinedLine(showsDeclined: Boolean) =
+            StatusLine(
+                StatusLine.Kind.Declined,
+                "You declined.",
+                if (showsDeclined) {
+                    "Declined events are shown in the calendar."
                 } else {
-                    "${clock.shortDay(savedDay, today)}, ${clock.time(saved)}"
+                    "Declined events are hidden in the calendar."
+                },
+                action = if (showsDeclined) StatusAction.HideDeclined else StatusAction.ShowDeclined,
+                actionTitle = if (showsDeclined) "Hide declined events" else "Show declined events",
+            )
+
+        /**
+         * "You declined, but Ben Fischer has not been told.": the person's answer in one card when two or more of
+         * these are true of it: the reply was not sent, the server did not keep a later change, the answer hides
+         * the event. The worst true thing heads it (not told, then not kept, then declined), every other is one
+         * line after it; null when fewer than two apply or there is no answer bar, and each then has its own line.
+         */
+        private fun answerCard(
+            event: EventInstanceOut,
+            look: EventLook,
+            hasBar: Boolean,
+            input: EventPageInput,
+        ): StatusLine? {
+            val partstat = event.partstat
+            if (!hasBar || partstat == null || partstat == Partstat.NeedsAction) return null
+            val notTold = look.replyNotSent
+            val notKept = event.syncError != null
+            val declined = look.presence == EventLook.Presence.Declined
+            if (listOf(notTold, notKept, declined).count { it } < 2) return null
+            val offline = input.offlineCopySavedAt != null
+            val answered =
+                when (partstat) {
+                    Partstat.Declined -> "You declined"
+                    Partstat.Accepted -> "You accepted"
+                    else -> "You answered Tentative"
                 }
-            return StatusLine(StatusLine.Kind.Offline, "Offline.", "Showing the copy saved at $at.")
+            val organizer = event.organizer?.let(EventReplyConfirmation::name) ?: "the organizer"
+            val sentences = mutableListOf<String>()
+            val lead: String
+            if (notTold) {
+                lead = "$answered, but $organizer has not been told."
+                sentences += "The reply was not sent."
+                if (offline) sentences += "Send it again once you are online."
+                // The phone does not know which field the server did not keep, only that it came after the answer.
+                if (notKept) {
+                    sentences += "The calendar server did not keep a change you made after answering;" +
+                        " this page shows its version."
+                }
+            } else {
+                lead = "Your last change to this event was not kept."
+                sentences += "The calendar server kept its own version, shown here: ${answered.lowercase()}."
+            }
+            if (declined) {
+                sentences +=
+                    if (input.showsDeclined) {
+                        "Declined events are shown in the calendar."
+                    } else {
+                        "Declined events are hidden in the calendar."
+                    }
+            }
+            val showOrHide = if (input.showsDeclined) StatusAction.HideDeclined else StatusAction.ShowDeclined
+            val showOrHideTitle = if (input.showsDeclined) "Hide declined events" else "Show declined events"
+            val sendsAgain = notTold && !offline
+            return StatusLine(
+                StatusLine.Kind.AnswerNotSent,
+                lead,
+                // One short line each, under the headline.
+                sentences.joinToString("\n"),
+                if (notTold || notKept) StatusLine.Tone.Warning else StatusLine.Tone.Plain,
+                action = if (sendsAgain) StatusAction.SendAgain else showOrHide.takeIf { declined },
+                actionTitle = if (sendsAgain) "Send again" else showOrHideTitle.takeIf { declined },
+                secondAction = showOrHide.takeIf { sendsAgain && declined },
+                secondActionTitle = showOrHideTitle.takeIf { sendsAgain && declined },
+                isAnswerCard = true,
+            )
         }
 
         fun firstDay(
@@ -601,50 +804,6 @@ data class EventPage(
             return "${there.time(start)} – ${there.time(end)} in $city"
         }
 
-        /**
-         * "Overlaps Dentist, 15:00 – 15:45 in Personal.": what the server found this undecided invitation
-         * overlaps, the first by name and the others after it. Nothing on a cancelled event.
-         */
-        private fun overlapLine(
-            event: EventInstanceOut,
-            eventStart: Instant,
-            input: EventPageInput,
-        ): StatusLine? {
-            val overlaps = event.overlaps.orEmpty()
-            if (overlaps.isEmpty() || event.status == "cancelled") return null
-            val clock = input.clock
-            val today = input.now.atZone(clock.zone).toLocalDate()
-            val eventDay = eventStart.atZone(clock.zone).toLocalDate()
-            val texts =
-                overlaps.map { overlap ->
-                    val start = MailFormat.parseInstant(overlap.start)
-                    val end = MailFormat.parseInstant(overlap.end) ?: start
-                    val day = start?.atZone(clock.zone)?.toLocalDate()
-                    val times =
-                        if (start == null || end == null) {
-                            null
-                        } else if (day == eventDay) {
-                            "${clock.time(start)} – ${clock.time(end)}"
-                        } else {
-                            "${clock.shortDay(day!!, today)} · ${clock.time(start)} – ${clock.time(end)}"
-                        }
-                    val calendar = input.calendars.firstOrNull { it.id == overlap.calendarId }?.displayName
-                    title(overlap.summary) to listOfNotNull(times, calendar?.let { "in $it" }).joinToString(" ")
-                }
-            val (firstTitle, firstWhere) = texts.first()
-            val rest =
-                texts.drop(1).joinToString("") { (title, where) ->
-                    "; and $title" +
-                        if (where.isEmpty()) "" else ", $where"
-                }
-            return StatusLine(
-                StatusLine.Kind.Overlap,
-                "Overlaps $firstTitle" + if (firstWhere.isEmpty()) "" else ",",
-                "$firstWhere$rest.".trimStart(),
-                StatusLine.Tone.Warning,
-            )
-        }
-
         /** The first line is the place's name, the rest its address. A place that is only a link is a meeting, not somewhere to go. */
         fun place(location: String?): Place? {
             val lines =
@@ -665,7 +824,29 @@ data class EventPage(
                 first,
                 rest.ifEmpty { null },
                 "geo:0,0?q=" + URLEncoder.encode(query, "UTF-8").replace("+", "%20"),
+                routes = lines.size > 1 || readsAsSomewhereToGo(first),
             )
+        }
+
+        /** Words that make a part of a place a spot inside a building rather than somewhere to go. */
+        private val roomWords =
+            Regex(
+                """\b(room|rooms|floor|level|suite|wing|building|desk|raum|etage|stock|stockwerk|geb(ä|ae)ude|og|eg|ug)\b""",
+                RegexOption.IGNORE_CASE,
+            )
+
+        private val houseNumber = Regex("""\b\d+[A-Za-z]?\b""")
+
+        /**
+         * One line of a place: a house number outside a room name ("Theaterstr. 12"), or a part after a comma
+         * that names no room ("Haus Overbach, Jülich"). "Room 4", "Room Oslo" and "Room Kopenhagen, 3rd floor"
+         * are rooms.
+         */
+        fun readsAsSomewhereToGo(line: String): Boolean {
+            val parts = line.split(',').map(String::trim).filter(String::isNotEmpty)
+            val head = parts.firstOrNull() ?: return false
+            if (!roomWords.containsMatchIn(head) && houseNumber.containsMatchIn(head)) return true
+            return parts.drop(1).any { !roomWords.containsMatchIn(it) }
         }
 
         /**
@@ -693,38 +874,47 @@ data class EventPage(
             return Action.OpenLink(url, "Open in ${host.removePrefix("www.")}")
         }
 
+        /** One line each; on an event the person may write, one Change for the group (Add while there is none). */
         private fun reminders(
             event: EventInstanceOut,
             isInvitation: Boolean,
+            writable: Boolean,
             input: EventPageInput,
         ): Reminders? {
             val today = input.now.atZone(input.clock.zone).toLocalDate()
+            // An invitation not answered yet gets its reminder in the reply confirmation, which is where the page
+            // says it is chosen: no Add or Change beside that sentence.
+            val changeable = writable && event.status != "cancelled" && !isInvitation
             if (event.reminders.isEmpty()) {
-                if (!isInvitation || event.status == "cancelled") return null
-                return Reminders(listOf("No reminder yet"), "You choose one when you answer", null)
+                if (isInvitation) {
+                    return Reminders(
+                        listOf("No reminder yet"),
+                        "You choose one when you answer",
+                        null,
+                        changesWholeSeries = event.isRecurring,
+                    )
+                }
+                // A declined event reminds of nothing: an Add there offers what cannot happen.
+                if (!changeable || event.partstat == Partstat.Declined) return null
+                return Reminders(listOf("No reminder"), null, null, "Add", event.isRecurring)
             }
-            val lines = event.reminders.map { reminderText(it, input.clock, today) }
+            val lines = event.reminders.map { reminderText(it, input.clock, today, event.allDay) }
             return Reminders(
                 lines,
                 if (isInvitation) "From the invitation" else null,
                 obstacle(event, lines.size, input),
+                if (changeable) "Change" else null,
+                event.isRecurring,
             )
         }
 
-        /** "15 min before", "1 day before", "At the start", "10 min after the start", "At 20 Dec, 18:00". */
+        /** "15 min before", "1 day before", "At the start", "10 min after the start", "At 20 Dec, 18:00"; on an all-day event a day and a time, "On the day at 09:00". */
         fun reminderText(
             reminder: EventReminder,
             clock: CalendarClock,
             today: LocalDate,
-        ): String {
-            MailFormat.parseInstant(reminder.at)?.let { at ->
-                val day = at.atZone(clock.zone).toLocalDate()
-                val date = clock.shortDay(day, today).substringAfter(' ')
-                return "At $date, ${clock.time(at)}"
-            }
-            val offset = reminder.offsetMinutes ?: 0
-            return offsetText(offset) ?: "${CalendarRelativeText.duration(offset)} after the start"
-        }
+            allDay: Boolean = false,
+        ): String = ReminderPresets.text(reminder, allDay, clock, today)
 
         /** A reminder before the start in words; null for one after it. */
         fun offsetText(offsetMinutes: Int): String? {
@@ -798,7 +988,7 @@ data class EventPage(
                 else -> null
             }
 
-        private fun answer(partstat: Partstat): Person.Answer =
+        fun answer(partstat: Partstat): Person.Answer =
             when (partstat) {
                 Partstat.Accepted -> Person.Answer.Accepted
                 Partstat.Tentative -> Person.Answer.Tentative
@@ -820,6 +1010,8 @@ data class EventPage(
             val answers = mutableMapOf<String, Partstat>()
             for (attendee in event.attendees) answers.putIfAbsent(attendee.email.lowercase(), attendee.partstat)
 
+            // The organizer attends by definition: their row carries no answer, so the first answer on an
+            // invitation is never theirs, and they are not counted among the guests.
             fun person(
                 email: String,
                 cn: String?,
@@ -839,15 +1031,20 @@ data class EventPage(
                     shown,
                     subtitle.joinToString(" · ").ifEmpty { null },
                     email,
-                    answers[email.lowercase()]?.let(::answer),
+                    if (isOrganizer) null else answers[email.lowercase()]?.let(::answer),
+                    isSelf = isSelf,
                 )
             }
             val organizerEmail = event.organizer?.email?.lowercase()
             val organizer = event.organizer?.let { person(it.email, it.cn, isOrganizer = true) }
+            // The person themself first among the guests, where they look for their own answer.
+            val invited = event.attendees.filter { it.email.lowercase() != organizerEmail }
             val others =
-                event.attendees
-                    .filter { it.email.lowercase() != organizerEmail }
-                    .map { person(it.email, it.cn, isOrganizer = false) }
+                (
+                    invited.filter {
+                        it.email.lowercase() == address
+                    } + invited.filter { it.email.lowercase() != address }
+                ).map { person(it.email, it.cn, isOrganizer = false) }
             if (event.attendees.isEmpty() && organizedBySelf) return null to emptyList()
             if (organizedBySelf) return null to (listOfNotNull(organizer) + others)
             return organizer to others
@@ -866,6 +1063,16 @@ data class EventPage(
             return "$noun · ${parts.joinToString(", ")}"
         }
 
+        /** What the menu can do on this phone; Duplicate, Delete and Remove wait for the event form and the delete question. */
+        private val available =
+            setOf(
+                MenuEntry.Kind.ShowInCalendar,
+                MenuEntry.Kind.ShareAsText,
+                MenuEntry.Kind.MoveToCalendar,
+                MenuEntry.Kind.ShowAsFree,
+                MenuEntry.Kind.ShowAsBusy,
+            )
+
         private fun menu(
             organizedBySelf: Boolean,
             writable: Boolean,
@@ -880,7 +1087,7 @@ data class EventPage(
                 kind,
                 title,
                 destructive,
-                isEnabled = kind == MenuEntry.Kind.ShowInCalendar || kind == MenuEntry.Kind.ShareAsText,
+                isEnabled = kind in available,
             )
             val common =
                 listOf(
@@ -924,6 +1131,7 @@ data class EventPage(
                 address,
                 partstat.takeIf { it != Partstat.NeedsAction },
                 event.isRecurring && event.recurrenceId != null,
+                event.organizer?.let { name(it.cn, it.email) },
             )
         }
 

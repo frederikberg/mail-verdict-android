@@ -26,9 +26,10 @@ import java.time.temporal.ChronoUnit
  * result and its body is what [FixtureInterceptor.recorded] keeps.
  *
  * [routes] with `pageEvents` adds the events the iPhone app draws its event page's pictures from: an
- * invitation to a monthly series tomorrow, a train journey of the person's own in two days, and a weekly
+ * invitation to a monthly series tomorrow, a train journey of the person's own in two days, a weekly
  * dinner whose occurrence in five days was moved, declined, the answer not sent and the last change not
- * kept.
+ * kept, and an all-day offsite in a week; and today's planning meeting is then one occurrence of a series
+ * every three months, come in by mail, as on the iPhone's answering pictures.
  */
 object EventFixtures {
     const val PERSONAL = ReaderFixtures.CALENDAR
@@ -93,9 +94,14 @@ object EventFixtures {
     /** One moved occurrence of Ben's weekly dinner: declined, the answer not sent, the last change not kept. */
     val FAMILY_DINNER = id('e', 22)
 
+    /** A whole-day team offsite in a week, from Ada, not answered, at a venue one can be routed to. */
+    val TEAM_OFFSITE = id('e', 23)
+
     /** The mails the page events came from. */
     val BUDGET_REVIEW_MAIL = id('m', 1)
     val TRAIN_MAIL = id('m', 2)
+    val PLANNING_MAIL = id('m', 3)
+    val OFFSITE_MAIL = id('m', 4)
 
     /** What `GET /calendar/invitations/count` answers, as the iPhone's fixture server does. */
     const val OPEN_INVITATIONS = 4
@@ -415,6 +421,8 @@ object EventFixtures {
                         ),
                     partstat = "needs-action",
                     overlaps = listOf(dentist),
+                    rrule = if (pageEvents) "FREQ=MONTHLY;INTERVAL=3" else null,
+                    sourceMessageId = if (pageEvents) PLANNING_MAIL else null,
                 ),
                 Item(HAIRCUT, PERSONAL, "Haircut", at(2, "17:30"), at(2, "18:15"), location = "Salon Nord"),
                 Item(
@@ -533,6 +541,21 @@ object EventFixtures {
         val dinner = at(5, "19:00")
         return listOf(
             Item(
+                TEAM_OFFSITE,
+                WORK,
+                "Team offsite",
+                day = today.plusDays(7),
+                location = "Haus Overbach, Jülich",
+                organizer = ada,
+                attendees =
+                    listOf(
+                        guest("ada@example.org", "Ada Lovelace", "accepted"),
+                        guest("alex@example.com", "Alex Example", "needs-action"),
+                    ),
+                partstat = "needs-action",
+                sourceMessageId = OFFSITE_MAIL,
+            ),
+            Item(
                 BUDGET_REVIEW,
                 WORK,
                 "Budget review",
@@ -637,6 +660,7 @@ object EventFixtures {
                 val page = (occurrences.firstOrNull { it.rrule == null } ?: occurrences.first()).json
                 put("GET /api/calendar/events/$id", page)
                 put("PATCH /api/calendar/events/$id", page)
+                put("POST /api/calendar/events/$id/respond", page)
                 put("DELETE /api/calendar/events/$id", "{}")
                 for (occurrence in occurrences) {
                     occurrence.recurrenceId?.let {

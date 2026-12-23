@@ -78,6 +78,8 @@ data class CalendarState(
     val invitations: Int? = null,
     /** Declined events are drawn too, struck through, for as long as this store lives. */
     val showDeclined: Boolean = false,
+    /** Events (by object id, lower-cased) the person declined here: drawn struck through until they leave the calendar. */
+    val keptDeclined: Set<String> = emptySet(),
 ) {
     val loadedMonths: Set<YearMonth> get() = months.filterValues { it is MonthStatus.Loaded }.keys
 
@@ -210,9 +212,39 @@ class CalendarStore(
         _state.update { it.copy(viewport = viewport) }
     }
 
-    /** Draws declined events too, struck through, from now on. */
-    fun showDeclined() {
-        _state.update { it.copy(showDeclined = true) }
+    /** Draws declined events too, struck through, from now on; or hides them again. */
+    fun showDeclined(shown: Boolean = true) {
+        _state.update { it.copy(showDeclined = shown) }
+    }
+
+    /** An event the person just declined stays in the List, struck through, until they leave the calendar. */
+    fun keepDeclined(objectId: String) {
+        _state.update { it.copy(keptDeclined = it.keptDeclined + objectId.lowercase()) }
+    }
+
+    /** The person left the calendar: events declined meanwhile are hidden like every declined event. */
+    fun leftCalendar() {
+        if (_state.value.keptDeclined.isNotEmpty()) _state.update { it.copy(keptDeclined = emptySet()) }
+    }
+
+    private val notes = ConcurrentHashMap<String, ReplyNotes>()
+
+    /**
+     * The notes of the reply confirmation for one event, kept for as long as the app runs: a note typed and
+     * not sent survives Cancel, a refusal and leaving the page.
+     */
+    fun replyNotes(objectId: String): ReplyNotes = notes[objectId.lowercase()] ?: ReplyNotes()
+
+    fun setReplyNotes(
+        objectId: String,
+        value: ReplyNotes,
+    ) {
+        notes[objectId.lowercase()] = value
+    }
+
+    /** Reads again every known month holding [objectId]: a series written as a whole, as its live event would. */
+    suspend fun reread(objectId: String) {
+        read(monthsHolding(objectId).toList(), force = true)
     }
 
     /**
