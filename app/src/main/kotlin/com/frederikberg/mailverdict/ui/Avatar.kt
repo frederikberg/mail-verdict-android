@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -71,17 +72,19 @@ fun Avatar(
                 modifier = Modifier.size(size).clip(CircleShape),
             )
         } else {
-            val color = Color(0xFF000000.toInt() or AvatarStyle.color(identity))
+            val hue = AvatarStyle.color(identity)
+            val color = Color(0xFF000000.toInt() or hue)
+            val ink = avatarInk(hue)
             Box(
                 Modifier
                     .size(size)
                     .clip(CircleShape)
-                    .background(color.copy(alpha = 0.2f)),
+                    .background(color.copy(alpha = AvatarStyle.FILL_SHARE)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     AvatarStyle.initials(displayName),
-                    color = color,
+                    color = ink,
                     fontWeight = FontWeight.Medium,
                     fontSize = with(density) { (size * INITIALS_SHARE).toSp() },
                     maxLines = 1,
@@ -101,6 +104,17 @@ fun Avatar(
             )
         }
     }
+}
+
+/**
+ * The colour of what is drawn on an avatar's pale fill of [hue]: a tone of the hue that reads on it, on the page
+ * and on a card alike, in the light and the dark theme.
+ */
+@Composable
+fun avatarInk(hue: Int): Color {
+    val scheme = MaterialTheme.colorScheme
+    val grounds = listOf(scheme.surface, scheme.surfaceContainerHighest).map { it.toArgb() and 0xFFFFFF }
+    return remember(hue, grounds) { Color(0xFF000000.toInt() or AvatarStyle.ink(hue, grounds)) }
 }
 
 private const val INITIALS_SHARE = 0.4f

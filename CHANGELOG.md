@@ -120,6 +120,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Avatar initials read on their pale circle in every colour, in light and dark: a darker tone of their colour in the
+  light theme, a lighter one in the dark, at least 4.5:1 (the yellow and green ones read at under 2:1 before). This
+  changes every avatar without a photo, the mail list's included.
+
 - Calendar: a message with Undo (after a move, a quick add, a change on an event's page) stays to be read and
   pressed, ten seconds where it has Undo; it was taken down a frame after it showed. A lift that cannot happen says
   so briefly instead of staying until closed. Every write (a save and its question, an add, Undo, a delete, a move,
