@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.avatars
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AvatarStyleTest {
@@ -24,5 +25,28 @@ class AvatarStyleTest {
         assertEquals("", AvatarStyle.initials("   "))
         assertEquals("😀B", AvatarStyle.initials("😀 Bob"))
         assertEquals("😀😀", AvatarStyle.initials("😀😀😀"))
+    }
+
+    /**
+     * Initials read on their pale fill for every colour of the palette, on light and dark grounds alike, the
+     * hardest ones included: a light page and its greyer cards, a black page and its dark grey cards.
+     */
+    @Test
+    fun initialsReadOnTheirFillForEveryColourInLightAndDark() {
+        val light = listOf(0xFFFFFF, 0xF2F2F7, 0xE6E0E9)
+        val dark = listOf(0x000000, 0x1C1C1E, 0x2C2C2E, 0x36343B)
+        for (grounds in listOf(light, dark)) {
+            for (hue in AvatarStyle.palette) {
+                val ink = AvatarStyle.ink(hue, grounds)
+                for (ground in grounds) {
+                    val fill = AvatarStyle.mix(hue, ground, AvatarStyle.FILL_SHARE)
+                    val ratio = AvatarStyle.contrast(ink, fill)
+                    assertTrue("${"%06X".format(hue)} on ${"%06X".format(ground)}: $ratio", ratio >= 4.5)
+                }
+            }
+        }
+        // The yellow that read at 1.6:1 on cream turns dark; on a dark page initials turn light.
+        assertTrue(AvatarStyle.luminance(AvatarStyle.ink(0xEAB308, light)) < AvatarStyle.luminance(0xEAB308))
+        assertTrue(AvatarStyle.luminance(AvatarStyle.ink(0x3B82F6, dark)) > AvatarStyle.luminance(0x3B82F6))
     }
 }

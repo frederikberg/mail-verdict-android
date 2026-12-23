@@ -38,6 +38,7 @@ import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.avatars.AvatarStyle
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.ui.Avatar
+import com.frederikberg.mailverdict.ui.avatarInk
 
 /**
  * A line that says something was not done ("Not deleted: <the server's reason>"): it stays until the person closes
@@ -138,21 +139,21 @@ fun ContactAvatar(
         Avatar(contact.avatarIdentity, name, contact.photoSource, size = size)
         return
     }
-    val color = Color(0xFF000000.toInt() or AvatarStyle.color(contact.avatarIdentity))
+    val hue = AvatarStyle.color(contact.avatarIdentity)
+    val color = Color(0xFF000000.toInt() or hue)
     Box(
-        Modifier.size(size).clip(CircleShape).background(color.copy(alpha = AVATAR_WASH)),
+        Modifier.size(size).clip(CircleShape).background(color.copy(alpha = AvatarStyle.FILL_SHARE)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             Icons.Default.Person,
             contentDescription = null,
-            tint = color,
+            tint = avatarInk(hue),
             modifier = Modifier.size(size * FIGURE_SHARE),
         )
     }
 }
 
-private const val AVATAR_WASH = 0.2f
 private const val FIGURE_SHARE = 0.6f
 
 /**
