@@ -285,6 +285,52 @@ data class EventListResponse(
     val truncated: Boolean = false,
 )
 
+/** Where an event search matched: `title`, `place`, `notes`, `guest` or `organizer`, and the text a result shows for it. */
+@Serializable
+data class EventSearchMatchOut(
+    val field: String,
+    val text: String,
+)
+
+/**
+ * One event an event search found. A series is one hit, shown as its next occurrence not yet over (or its
+ * last); [recurrenceId] names that occurrence, null for an event that does not repeat.
+ */
+@Serializable
+data class EventSearchHitOut(
+    @SerialName("object_id") val objectId: String,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+    @SerialName("calendar_id") val calendarId: String,
+    val uid: String,
+    val summary: String,
+    val dtstart: String,
+    val dtend: String,
+    val tz: String? = null,
+    @SerialName("all_day") val allDay: Boolean,
+    val location: String? = null,
+    val status: String,
+    val rrule: String? = null,
+    @SerialName("is_recurring") val isRecurring: Boolean,
+    val organizer: EventOrganizerOut? = null,
+    /** The caller's own answer; null when the caller is not a guest. */
+    val partstat: Partstat? = null,
+    /** Not over yet. */
+    val upcoming: Boolean,
+    @SerialName("calendar_hidden") val calendarHidden: Boolean,
+    val match: EventSearchMatchOut,
+)
+
+/**
+ * `GET /calendar/events/search`: upcoming hits nearest first, then past ones newest first. [truncated] says
+ * the search ran out of time, so a hit may be missing.
+ */
+@Serializable
+data class EventSearchResponse(
+    val hits: List<EventSearchHitOut>,
+    @SerialName("next_cursor") val nextCursor: String? = null,
+    val truncated: Boolean = false,
+)
+
 @Serializable
 data class EventAttendeeIn(
     val email: String,

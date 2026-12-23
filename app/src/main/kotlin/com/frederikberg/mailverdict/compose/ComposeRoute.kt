@@ -14,8 +14,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contacts.connections
 import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -28,6 +30,8 @@ fun ComposeRoute(
     connection: Connection,
     intent: ComposeIntent,
     onClose: () -> Unit,
+    /** A recipient's page, opened over the composer, which waits under it as it was. */
+    onOpenPage: (ConnectionPage) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -66,6 +70,8 @@ fun ComposeRoute(
             area.close(intent)
             onClose()
         },
+        connections = graph.connections,
+        onOpenPage = onOpenPage,
     )
 }
 

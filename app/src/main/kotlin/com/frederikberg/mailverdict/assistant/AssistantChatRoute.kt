@@ -26,6 +26,8 @@ import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsStore
 import com.frederikberg.mailverdict.kit.assistant.ChipTarget
 import com.frederikberg.mailverdict.kit.assistant.openingText
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
+import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.push.OnScreenChat
@@ -50,6 +52,9 @@ class AssistantChatNavigation(
     val onCreated: (chatId: String) -> Unit,
     /** Null where there is no screen for orders: an order chip is then drawn as its label. */
     val onOpenOrder: ((orderId: String) -> Unit)? = null,
+    /** Where an event, contact or calendar server chip leads; with the areas off each keeps its own sheet or label. */
+    val connections: Connections = Connections(areasOn = false),
+    val onOpenPage: (ConnectionPage) -> Unit = {},
 )
 
 /** One chat wired to its store, the person's assistant settings, and the sheets a chip opens. */
@@ -186,9 +191,11 @@ fun AssistantChatRoute(
                                 if ((sheet as? AssistantSheet.Contact)?.contactId == target.contactId) sheet = loaded
                             }
                         }
+                        is ChipTarget.Page -> navigation.onOpenPage(target.page)
                         ChipTarget.None -> Unit
                     }
                 },
+                page = navigation.connections::page,
             )
         }
 

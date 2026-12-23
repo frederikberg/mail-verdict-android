@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
+import com.frederikberg.mailverdict.kit.contacts.PersonEvents
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -37,8 +38,8 @@ class PersonScreenTest {
     private val events = mutableListOf<String>()
 
     /**
-     * The actions `PersonRoute` wires, and only those, so a picture shows the page a person meets: opening one
-     * of the mails, "All mail with" and "New event with" are not built yet and stay left out or greyed.
+     * The actions `PersonRoute` wires, and only those, so a picture shows the page a person meets: "New event
+     * with" waits for the calendar's quick sheet and stays left out.
      */
     private val callbacks =
         PersonCallbacks(
@@ -58,6 +59,9 @@ class PersonScreenTest {
             onDelete = { events += "delete" },
             onAddToGroup = { events += "add-to-group:$it" },
             groups = listOf("Book club", "Climbing", "Family", "Work"),
+            onOpenMail = { events += "open-mail:${it.id}" },
+            onAllMail = { events += "all-mail" },
+            onOpenEvent = { events += "event:${it.objectId}" },
         )
 
     private fun show(
@@ -65,10 +69,11 @@ class PersonScreenTest {
         mail: PersonMail? = null,
         deleted: Boolean = false,
         actions: PersonCallbacks = callbacks,
+        personEvents: PersonEvents? = null,
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
-                PersonScreen(person, deleted, mail, ContactsTestData.TODAY, SnackbarHostState(), actions)
+                PersonScreen(person, deleted, mail, ContactsTestData.TODAY, SnackbarHostState(), actions, personEvents)
             }
         }
     }
@@ -100,22 +105,67 @@ class PersonScreenTest {
     }
 
     @Test
-    fun furtherDownAreNotesGroupsMailAndEvents() {
-        show(lena, ContactsTestData.lenaMail)
+    fun furtherDownAreNotesGroupsMailAndEventsAndEachOpens() {
+        show(lena, ContactsTestData.lenaMail, personEvents = ContactsTestData.lenaEvents)
 
-        compose.onNodeWithTag(PersonTags.ALL_MAIL).performScrollTo()
+        compose.onNodeWithTag(PersonTags.event("e2")).performScrollTo()
         compose.onNodeWithText("47 messages").assertIsDisplayed()
         // Scrolled past the header, the bar says whose page this is.
         compose.onNodeWithTag(PersonTags.BAR_NAME).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k2-3-scrolled.png")
 
-        // No events section until a new event with someone can be made: no heading over a greyed row.
+        // "New event with" waits for the quick sheet: left out, not a greyed row.
         compose.onNodeWithTag(PersonTags.NEW_EVENT).assertDoesNotExist()
-        compose.onNodeWithText("Events with", substring = true).assertDoesNotExist()
-        compose.onNodeWithTag(PersonTags.ALL_MAIL).assertHasNoClickAction()
+        compose.onNodeWithText("Events with Lena").assertIsDisplayed()
+        compose.onNodeWithText("Tomorrow, 12:30 · Pizzeria Roma").assertIsDisplayed()
         compose.onNodeWithText("In address book “Contacts” on Nextcloud").assertExists()
+        compose.onNodeWithTag(PersonTags.mail("m2")).performClick()
+        compose.onNodeWithTag(PersonTags.ALL_MAIL).performClick()
+        compose.onNodeWithTag(PersonTags.event("e1")).performClick()
         compose.onNodeWithTag(PersonTags.group("Climbing")).performScrollTo().performClick()
-        assertEquals(listOf("group:${ContactFilter.Category("Climbing")}"), events)
+        assertEquals(
+            listOf("open-mail:m2", "all-mail", "event:e1", "group:${ContactFilter.Category("Climbing")}"),
+            events,
+        )
+    }
+
+    /** Without events the section is left out, never "None". */
+    @Test
+    fun theEventsSectionIsLeftOutWithoutEvents() {
+        show(lena, ContactsTestData.lenaMail, personEvents = PersonEvents.Loaded(emptyList()))
+        compose.onNodeWithText("Events with", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun aFailedReadOfTheEventsSaysSo() {
+        show(lena, ContactsTestData.lenaMail, personEvents = PersonEvents.Failed)
+        compose.onNodeWithTag(PersonTags.EVENTS_FAILED).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Events with Lena could not be loaded.").assertIsDisplayed()
+    }
+
+    /** Over the composer the page shows and hands off, but starts no second message. */
+    @Test
+    fun overTheComposerMailIsGreyedAndAnAddressOnlyCopies() {
+        show(
+            lena,
+            actions =
+                PersonCallbacks(
+                    onBack = {},
+                    onMail = { events += "mail:$it" },
+                    onCall = {},
+                    onMessage = {},
+                    onDirections = {},
+                    onWebsite = {},
+                    onCopy = { events += "copy:$it" },
+                    onShare = {},
+                    onGroup = {},
+                    canMail = false,
+                ),
+        )
+        compose.onNodeWithTag(PersonTags.action("mail")).assertIsNotEnabled()
+        compose.onNodeWithTag(PersonTags.line("lena.hofmann@example.com")).performClick()
+        compose.onNodeWithTag(PersonTags.line("lena.hofmann@example.com")).performTouchInput { longClick() }
+        assertEquals(listOf("copy:lena.hofmann@example.com"), events)
     }
 
     /** Notes and the birthday have nothing a tap could do: a tap shows nothing, a long press copies. */

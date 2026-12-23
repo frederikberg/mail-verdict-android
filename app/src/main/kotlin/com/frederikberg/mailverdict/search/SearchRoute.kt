@@ -30,11 +30,17 @@ fun SearchRoute(
     scopeLabel: String?,
     onOpenMessage: (MessageTarget) -> Unit,
     onBack: () -> Unit,
+    /** The mail with one person, from or to this address, already searched: no keyboard comes up. */
+    address: String? = null,
 ) {
     val context = LocalContext.current.applicationContext
     val store =
-        remember(connection, accountId, folderId) {
-            graph.searchStore(connection, accountId, folderId, SearchPreferences(context, graph.fixtureMode))
+        remember(connection, accountId, folderId, address) {
+            if (address != null) {
+                graph.addressSearchStore(connection, address)
+            } else {
+                graph.searchStore(connection, accountId, folderId, SearchPreferences(context, graph.fixtureMode))
+            }
         }
     val state by store.state.collectAsState()
     val area = remember(connection) { graph.mailArea(connection) }
@@ -56,6 +62,7 @@ fun SearchRoute(
                     onOpen = { onOpenMessage(MessageTarget(it.id, it.accountId, it.folderId)) },
                     onLoadMore = store::loadMore,
                 ),
+            focusOnOpen = address == null,
         )
     }
 }

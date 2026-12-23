@@ -18,6 +18,8 @@ import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoLoader
 import com.frederikberg.mailverdict.kit.contacts.ContactBook
 import com.frederikberg.mailverdict.kit.contacts.ContactsState
+import com.frederikberg.mailverdict.kit.contacts.PersonEventRow
+import com.frederikberg.mailverdict.kit.contacts.PersonEvents
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import com.frederikberg.mailverdict.ui.decodeAvatar
@@ -259,6 +261,15 @@ internal object ContactsTestData {
         mirroredAt = at,
         hasAttachments = false,
     )
+
+    /** "Events with Lena" as the kit reads the server's search: a lunch tomorrow and the climbing hall on Saturday. */
+    val lenaEvents =
+        PersonEvents.Loaded(
+            listOf(
+                PersonEventRow("e1", null, "Lunch with Lena", "Tomorrow, 12:30 · Pizzeria Roma", "#0d9488"),
+                PersonEventRow("e2", null, "Climbing with Lena", "Sat 26 Dec, 10:00 · Kletterhalle Aachen", "#65a30d"),
+            ),
+        )
 
     val lenaMail =
         PersonMail(

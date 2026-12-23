@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.contacts
 
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.kit.contacts.ApiContactBookSource
+import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.contacts.ContactDraftStore
 import com.frederikberg.mailverdict.kit.contacts.ContactEditor
 import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
@@ -56,3 +57,10 @@ fun AppGraph.contactEditor(
 private class ContactEditorScope(
     val scope: CoroutineScope,
 )
+
+/**
+ * Where a person or an event named on a mail screen, in the composer or in an assistant chat leads: only
+ * where the contacts and calendar destinations are part of the navigation, so a line never points at a page
+ * the app does not have.
+ */
+val AppGraph.connections: Connections get() = Connections(areasOn = shell.offered)

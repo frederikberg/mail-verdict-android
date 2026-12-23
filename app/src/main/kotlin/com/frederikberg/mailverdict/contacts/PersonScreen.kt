@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.contacts
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -60,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
@@ -83,12 +86,15 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.SearchResult
+import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactGroupCard
 import com.frederikberg.mailverdict.kit.contacts.ContactLabels
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.kit.contacts.PersonActions
+import com.frederikberg.mailverdict.kit.contacts.PersonEventRow
+import com.frederikberg.mailverdict.kit.contacts.PersonEvents
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.search.SearchRowFormat
@@ -110,6 +116,7 @@ object PersonTags {
     const val COPY_TO_MY_BOOK = "person-copy-to-my-book"
     const val ALL_MAIL = "person-all-mail"
     const val NEW_EVENT = "person-new-event"
+    const val EVENTS_FAILED = "person-events-failed"
     const val BIRTHDAY = "person-birthday"
     const val DELETE = "person-delete"
     const val ADD_TO_GROUP = "person-add-to-group"
@@ -126,6 +133,8 @@ object PersonTags {
     fun group(name: String) = "person-group:$name"
 
     fun mail(id: String) = "person-mail:$id"
+
+    fun event(id: String) = "person-event:$id"
 
     fun choice(value: String) = "person-choice:$value"
 }
@@ -163,7 +172,10 @@ class PersonCallbacks(
     val onCopyToMyBook: (() -> Unit)? = null,
     val onOpenMail: ((SearchResult) -> Unit)? = null,
     val onAllMail: (() -> Unit)? = null,
+    val onOpenEvent: ((PersonEventRow) -> Unit)? = null,
     val onNewEvent: (() -> Unit)? = null,
+    /** False where a new message would start under one being written: Mail is greyed, an address only copies. */
+    val canMail: Boolean = true,
     /** Deletes a contact, asking first; offered only for one the person may change. */
     val onDelete: (() -> Unit)? = null,
     /** Puts the contact in a group: one of [groups], or a new one named in place. */
@@ -188,6 +200,7 @@ fun PersonScreen(
     today: LocalDate,
     snackbar: SnackbarHostState,
     callbacks: PersonCallbacks,
+    events: PersonEvents? = null,
 ) {
     val contact = (person as? Person.Contact)?.contact
     val readOnly = contact?.readOnly == true
@@ -316,7 +329,7 @@ fun PersonScreen(
                 when (person) {
                     is Person.Contact -> PersonActions.of(person.contact)
                     is Person.Address -> PersonActions.ofAddress(person.email)
-                }
+                }.let { if (callbacks.canMail) it else it.copy(mail = emptyList()) }
             ActionButtons(actions, callbacks)
             when (person) {
                 is Person.Contact -> ContactLines(person, today, callbacks)
@@ -340,8 +353,7 @@ fun PersonScreen(
             }
             val called = calledName(person)
             mail?.takeIf { it.latest.isNotEmpty() }?.let { MailSection(called, it, callbacks) }
-            // No section until it can act: a heading over one greyed row would be on every page.
-            callbacks.onNewEvent?.let { EventsSection(called, it) }
+            EventsSection(called, events, callbacks)
             if (person is Person.Contact) {
                 val book = person.addressbook
                 Text(
@@ -766,7 +778,13 @@ private fun ContactLines(
     )
     LineCard(
         rememberVectorPainter(Icons.Outlined.Email),
-        contact.emails.map { Line(ContactLabels.email(it.type), it.email, onTap = { callbacks.onMail(it.email) }) },
+        contact.emails.map {
+            Line(
+                ContactLabels.email(it.type),
+                it.email,
+                onTap = if (callbacks.canMail) ({ callbacks.onMail(it.email) }) else null,
+            )
+        },
         callbacks,
     )
     LineCard(
@@ -984,28 +1002,83 @@ private fun MailSection(
     }
 }
 
-/** Only "New event with ..." until events with a person can be looked up; never a word saying there are none. */
+/**
+ * The person's next events, each opening its page, then "New event with ..." where events can be made. Left out
+ * while the events load and when there are none and nothing to make: it never says "None".
+ */
 @Composable
 private fun EventsSection(
     called: String,
-    newEvent: () -> Unit,
+    events: PersonEvents?,
+    callbacks: PersonCallbacks,
 ) {
+    val rows = (events as? PersonEvents.Loaded)?.rows.orEmpty()
+    val failed = events == PersonEvents.Failed
+    val newEvent = callbacks.onNewEvent
+    if (rows.isEmpty() && !failed && newEvent == null) return
     SectionTitle(stringResource(R.string.person_events_with, called))
     Card {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clickable(onClick = newEvent)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-                .testTag(PersonTags.NEW_EVENT),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-            Spacer(Modifier.width(16.dp))
+        if (failed) {
             Text(
-                stringResource(R.string.person_new_event_with, called),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
+                stringResource(R.string.person_events_failed, called),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp).testTag(PersonTags.EVENTS_FAILED),
+            )
+        }
+        rows.forEach { row -> EventRow(row, callbacks.onOpenEvent) }
+        newEvent?.let {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = it)
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag(PersonTags.NEW_EVENT),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Default.Add, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.width(16.dp))
+                Text(
+                    stringResource(R.string.person_new_event_with, called),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+        }
+    }
+}
+
+/** One event: its calendar's dot, the title, and when and where. */
+@Composable
+private fun EventRow(
+    row: PersonEventRow,
+    onOpen: ((PersonEventRow) -> Unit)?,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (onOpen != null) Modifier.clickable { onOpen(row) } else Modifier)
+            .padding(horizontal = 16.dp, vertical = 10.dp)
+            .testTag(PersonTags.event(row.objectId)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier
+                .size(12.dp)
+                .clip(CircleShape)
+                .background(Color(CalendarColor.argb(row.color))),
+        )
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            // Regular weight, as the mail rows above: nothing here is unread. Two lines each, so the time and
+            // place still read at the largest text.
+            Text(row.title, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                row.detail,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }

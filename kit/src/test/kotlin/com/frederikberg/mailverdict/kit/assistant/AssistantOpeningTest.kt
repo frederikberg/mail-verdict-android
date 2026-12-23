@@ -12,8 +12,12 @@ class AssistantOpeningTest {
 
     @Test
     fun onlyTheMailEntriesThatAskForSomethingSpecificStartTheAssistantAtOnce() {
-        listOf(ChatStarterIntent.Summarise, ChatStarterIntent.DraftReply, ChatStarterIntent.AddToCalendar)
-            .forEach { assertNotNull(mail(it).openingText) }
+        listOf(
+            ChatStarterIntent.Summarise,
+            ChatStarterIntent.DraftReply,
+            ChatStarterIntent.AddToCalendar,
+            ChatStarterIntent.AddToContacts,
+        ).forEach { assertNotNull(mail(it).openingText) }
 
         assertNull(mail(ChatStarterIntent.Ask).openingText)
         assertNull(mail(null).openingText)

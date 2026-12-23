@@ -43,6 +43,10 @@ data class ReaderMessage(
     /** "to Alex, Sam" */
     val recipients: String,
     val cc: String?,
+    /** The From, To and Cc addresses as the headers write them ("Lena Hofmann <lena@example.com>"), in order. */
+    val fromWritten: String = "",
+    val toWritten: List<String> = emptyList(),
+    val ccWritten: List<String> = emptyList(),
     /** The header's date: what the list shows. */
     val date: String,
     val fullDate: String,
@@ -107,22 +111,19 @@ object ReaderMessages {
                 text != null -> ReaderBody.Text(PlainText.prepare(text), text)
                 else -> ReaderBody.Empty
             }
-        val to =
-            message.toAddrs
-                ?.addresses
-                .orEmpty()
-                .map(MailFormat::senderName)
-        val cc =
-            message.ccAddrs
-                ?.addresses
-                .orEmpty()
-                .map(MailFormat::senderName)
+        val toWritten = message.toAddrs?.addresses.orEmpty()
+        val ccWritten = message.ccAddrs?.addresses.orEmpty()
+        val to = toWritten.map(MailFormat::senderName)
+        val cc = ccWritten.map(MailFormat::senderName)
         return ReaderMessage(
             id = message.id,
             senderName = MailFormat.senderName(message.fromAddr),
             senderEmail = MailFormat.email(message.fromAddr),
             recipients = if (to.isEmpty()) "" else "to " + to.joinToString(", "),
             cc = cc.takeIf { it.isNotEmpty() }?.joinToString(", "),
+            fromWritten = message.fromAddr.orEmpty(),
+            toWritten = toWritten,
+            ccWritten = ccWritten,
             date = MailFormat.listDate(message.receivedAt ?: message.createdAt, now),
             fullDate = MailFormat.fullDate(message.receivedAt ?: message.createdAt),
             preview =

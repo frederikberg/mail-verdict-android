@@ -12,6 +12,7 @@ import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventSearchResponse
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
 import com.frederikberg.mailverdict.contract.InvitationCountResponse
@@ -94,6 +95,21 @@ suspend fun ApiClient.listEvents(
                 "calendars" to calendarIds?.joinToString(","),
                 "tz" to zone.id,
             ),
+    )
+
+/**
+ * Events where any of [attendees] is a guest or the organizer, one hit per event, upcoming first. [zone], the
+ * device's, is the one the server reads days in.
+ */
+suspend fun ApiClient.searchEvents(
+    attendees: Collection<String>,
+    zone: ZoneId,
+    limit: Int? = null,
+): EventSearchResponse =
+    send(
+        EventSearchResponse.serializer(),
+        "/calendar/events/search",
+        query = repeated("attendee", attendees) + query("tz" to zone.id, "limit" to limit),
     )
 
 /** The longest span of days one event list may cover; the server refuses a longer one. */

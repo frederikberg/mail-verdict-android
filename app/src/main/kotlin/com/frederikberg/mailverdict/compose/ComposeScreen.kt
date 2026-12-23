@@ -87,6 +87,8 @@ import com.frederikberg.mailverdict.kit.compose.ComposeInlineImage
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerState
 import com.frederikberg.mailverdict.kit.compose.RecipientField
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
+import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
@@ -108,6 +110,7 @@ object ComposeTags {
     const val RESTORE = "compose-restore"
     const val RETRY = "compose-retry"
     const val ERROR = "compose-error"
+    const val CHIP_SHOW_PERSON = "compose-chip-show-person"
     const val CHIP_COPY = "compose-chip-copy"
     const val CHIP_CUT = "compose-chip-cut"
     const val CHIP_EDIT = "compose-chip-edit"
@@ -211,7 +214,13 @@ fun ComposeScreen(
     onDiscard: () -> Unit,
     onClose: () -> Unit,
     onRetry: () -> Unit,
+    /** Where a recipient's Show contact leads; with the areas off a chip's menu is as it always was. */
+    connections: Connections = Connections(areasOn = false),
+    onOpenPage: (ConnectionPage) -> Unit = {},
 ) {
+    val personOf: (String) -> (() -> Unit)? = { address ->
+        connections.person(address)?.let { link -> { onOpenPage(link.page) } }
+    }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -265,7 +274,7 @@ fun ComposeScreen(
                         }
                     }
                 ComposerPhase.Editing, ComposerPhase.Sending -> {
-                    Form(state, editing, suggestions, focusRecipients, onFocusRecipientField)
+                    Form(state, editing, suggestions, focusRecipients, onFocusRecipientField, personOf)
                     if (phase == ComposerPhase.Sending) Sending()
                 }
             }
@@ -324,6 +333,7 @@ private fun Form(
     suggestions: List<ContactSearchHitOut>,
     focusRecipients: Boolean,
     onFocusRecipientField: (RecipientField?) -> Unit,
+    personOf: (String) -> (() -> Unit)?,
 ) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf<RecipientField?>(null) }
@@ -347,6 +357,7 @@ private fun Form(
                     field = field,
                     state = state,
                     editing = editing,
+                    personOf = personOf,
                     requestFocus = focusRecipients && field == RecipientField.To,
                     onFocus = { has ->
                         if (has) {
@@ -518,6 +529,7 @@ private fun RecipientRow(
     requestFocus: Boolean,
     onFocus: (Boolean) -> Unit,
     trailing: @Composable () -> Unit,
+    personOf: (String) -> (() -> Unit)?,
 ) {
     var value by remember(field) { mutableStateOf(TextFieldValue(editing.recipientText(field))) }
     LaunchedEffect(field, state.recipientRevision) {
@@ -536,7 +548,7 @@ private fun RecipientRow(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.Center,
         ) {
-            state.recipients(field).forEach { address -> RecipientChip(field, address, editing) }
+            state.recipients(field).forEach { address -> RecipientChip(field, address, editing, personOf(address)) }
             BasicTextField(
                 value = value,
                 onValueChange = {
@@ -573,6 +585,8 @@ private fun RecipientChip(
     field: RecipientField,
     address: String,
     editing: ComposeEditing,
+    /** Opens the person's page; null where it leads nowhere. */
+    showPerson: (() -> Unit)?,
 ) {
     var open by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
@@ -604,6 +618,7 @@ private fun RecipientChip(
                 },
                 modifier = Modifier.testTag(tag),
             )
+            showPerson?.let { item(ComposeTags.CHIP_SHOW_PERSON, stringResource(R.string.compose_show_contact), it) }
             item(ComposeTags.CHIP_COPY, stringResource(R.string.compose_chip_copy)) {
                 clipboard.setText(AnnotatedString(address))
             }

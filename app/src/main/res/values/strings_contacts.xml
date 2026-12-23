@@ -69,9 +69,7 @@
     <string name="contact_form_close">Close</string>
     <string name="contact_form_save">Save</string>
     <string name="contact_form_saving">Saving…</string>
-    <string name="contact_form_save_reason">A contact needs a name, a company or a mail address before it can be saved.</string>
-    <string name="contact_form_save_reason_any">A contact needs a name, a company, a mail address or a phone number before it can be saved.</string>
-    <string name="contact_form_save_reason_number">Add a name to save this number.</string>
+    <string name="contact_form_save_reason">A contact needs a name, a company, a mail address or a phone number before it can be saved.</string>
     <string name="contact_form_offline">Not saved: the server cannot be reached. What you typed is kept on this phone; save again when you are online.</string>
     <string name="contact_form_refused">Not saved: %1$s. What you typed is kept.</string>
     <string name="contact_form_restored_at">Restored what you had typed at %1$s.</string>

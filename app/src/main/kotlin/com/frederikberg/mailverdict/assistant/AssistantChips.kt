@@ -34,13 +34,17 @@ import com.frederikberg.mailverdict.contract.Chip
 import com.frederikberg.mailverdict.contract.ChipKind
 import com.frederikberg.mailverdict.kit.assistant.AssistantMarkdown
 import com.frederikberg.mailverdict.kit.assistant.ChipTarget
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 
 /** What tapping a chip or a link does: the chat screen decides which targets this app can open. */
 class ChipActions(
     private val canOpen: (ChipTarget) -> Boolean,
     private val onOpen: (ChipTarget) -> Unit,
+    /** The calendar and contacts page a chip opens instead of its own target; null for every chip while those areas are off. */
+    private val page: (Chip) -> ConnectionPage? = { null },
 ) {
-    fun target(chip: Chip): ChipTarget = ChipTarget.of(chip).takeIf(canOpen) ?: ChipTarget.None
+    fun target(chip: Chip): ChipTarget =
+        page(chip)?.let(ChipTarget::Page) ?: ChipTarget.of(chip).takeIf(canOpen) ?: ChipTarget.None
 
     fun open(target: ChipTarget) {
         if (target != ChipTarget.None) onOpen(target)

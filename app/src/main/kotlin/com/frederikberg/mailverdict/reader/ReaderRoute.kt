@@ -4,12 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -22,9 +24,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.core.content.FileProvider
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
@@ -40,6 +47,11 @@ import com.frederikberg.mailverdict.kit.calendar.InvitationCard
 import com.frederikberg.mailverdict.kit.calendar.InvitationStore
 import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.compose.MailtoLink
+import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
+import com.frederikberg.mailverdict.kit.contacts.Connections
+import com.frederikberg.mailverdict.kit.contacts.ContactAddition
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.reader.MailScheme
@@ -79,6 +91,11 @@ fun ReaderRoute(
     onCompose: (ComposeIntent) -> Unit = {},
     /** Opens a chat about a message for an intent (ask, summarise, draft a reply, add to the calendar); null where the assistant cannot start one. */
     onAssistant: ((messageId: String, intent: ChatStarterIntent) -> Unit)? = null,
+    /** Where a sender, a recipient and an invitation's event lead; with the areas off, nowhere new. */
+    connections: Connections = Connections(areasOn = false),
+    onOpenPage: (ConnectionPage) -> Unit = {},
+    /** "Add to a contact..." for a phone number in a message. */
+    onAddToAContact: (ContactAddition) -> Unit = {},
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -134,6 +151,7 @@ fun ReaderRoute(
     var findIndex by rememberSaveable { mutableIntStateOf(0) }
     var findCount by remember { mutableIntStateOf(0) }
     var invitationDialog by remember { mutableStateOf<InvitationDialog?>(null) }
+    var linkMenu by remember { mutableStateOf<LinkMenu?>(null) }
 
     LaunchedEffect(moving) {
         if (!moving) return@LaunchedEffect
@@ -189,10 +207,13 @@ fun ReaderRoute(
                 serverUrl = connection.serverUrl,
                 loadResource = area.resources::load,
                 onNavigate = {
-                    if (it is ReaderNavigation.Mailto) {
-                        onCompose(ComposeIntent(ComposeIntent.Kind.Mailto(it.url)))
-                    } else {
-                        open(context, it)
+                    when {
+                        it is ReaderNavigation.Mailto -> onCompose(ComposeIntent(ComposeIntent.Kind.Mailto(it.url)))
+                        it is ReaderNavigation.Phone &&
+                            connections.areasOn &&
+                            it.url.startsWith("tel:", ignoreCase = true) ->
+                            linkMenu = LinkMenu.Phone(it.url.substringAfter(':'))
+                        else -> open(context, it)
                     }
                 },
             )
@@ -248,7 +269,14 @@ fun ReaderRoute(
                 }
             },
             onToggleAlwaysUse = card::toggleAlwaysUse,
-            onDetails = { invitationDialog = InvitationDialog.Details(card) },
+            onDetails = {
+                val page =
+                    card.model.value
+                        ?.invitation
+                        ?.objectId
+                        ?.let { connections.event(it) }
+                if (page != null) onOpenPage(page) else invitationDialog = InvitationDialog.Details(card)
+            },
             onNote = { invitationDialog = InvitationDialog.Note(card) },
             onRetry = { request { retry() } },
             onSendAgain = { request { sendAgain() } },
@@ -297,6 +325,12 @@ fun ReaderRoute(
                     requested = reader.appearance,
                     find = if (isCurrent && findOpen) FindQuery(findQuery, findIndex) else null,
                     onFindCount = { findCount = it },
+                    onAddress =
+                        if (connections.areasOn) {
+                            { message, role, written -> linkMenu = LinkMenu.Address(message, role, written) }
+                        } else {
+                            null
+                        },
                 ),
             modifier = modifier.testTag(ReaderTags.page(id)),
         )
@@ -331,98 +365,119 @@ fun ReaderRoute(
         }
     }
 
-    ReaderScreen(
-        state = state,
-        offline = OfflineNotice.make(reachability, state.savedCopyAtMs),
-        web = web,
-        onBack = onBack,
-        onRetry = { scope.launch { current.load() } },
-        onToggle = current::toggleExpanded,
-        onShowImages = { scope.launch { current.loadImages(it) } },
-        onShowFullBody = current::showFullBody,
-        onOpenAttachment = { message, attachment -> openAttachmentOf(current, message, attachment) },
-        onDismissNotice = current::dismissNotice,
-        actions =
-            ReaderActions(
-                notices = area.actions.notices,
-                // Reading the state of the queue is what makes the menu follow an action just taken (Mark as unread turning into Mark as read).
-                groups =
-                    queue.let {
-                        current
-                            .actionContext(
-                                pagingState.currentId,
-                            )?.let(MessageActionSet::forMessage)
-                            .orEmpty()
-                    },
-                onAction = { run(it) },
-                onUndo = area.actions::undo,
-                onRetryAction = { area.actions.retry(listOf(it)) },
-            ),
-        tools =
-            ReaderTools(
-                paging =
-                    source?.let {
-                        ReaderPaging(
-                            hasNewer = pagingState.newerId != null,
-                            hasOlder = pagingState.olderId != null,
-                            onNewer = { paging.move(PageDirection.Newer) },
-                            onOlder = { paging.move(PageDirection.Older) },
-                        )
-                    },
-                find =
-                    if (findOpen) {
-                        FindBar(
-                            query = findQuery,
-                            index = if (findCount > 0) Math.floorMod(findIndex, findCount) else 0,
-                            count = findCount,
-                            onQuery = {
-                                findQuery = it
-                                findIndex = 0
-                            },
-                            onStep = { findIndex += it },
-                            onClose = {
-                                findOn = null
-                                findQuery = ""
-                                findIndex = 0
-                                findCount = 0
-                            },
-                        )
-                    } else {
-                        null
-                    },
-                onFind = {
-                    if (opened != null && opened.id !in state.expandedIds) current.toggleExpanded(opened.id)
-                    findOn = pagingState.currentId
-                    findQuery = ""
-                    findIndex = 0
-                    findCount = 0
-                },
-                onAssistant = onAssistant?.let { start -> { intent -> start(pagingState.currentId, intent) } },
-                schemeTarget = schemeShown?.other,
-                onToggleScheme = {
-                    if (opened != null &&
-                        schemeShown != null
-                    ) {
-                        reader.schemes.toggle(opened.id, schemeShown, themeScheme)
+    // A number in a plain-text body is a link like any other; with the areas on it offers the person's book too.
+    val systemUris = LocalUriHandler.current
+    val uris =
+        remember(systemUris, connections.areasOn) {
+            if (!connections.areasOn) {
+                systemUris
+            } else {
+                object : UriHandler {
+                    override fun openUri(uri: String) {
+                        if (uri.startsWith("tel:", ignoreCase = true)) {
+                            linkMenu = LinkMenu.Phone(uri.substringAfter(':'))
+                        } else {
+                            systemUris.openUri(uri)
+                        }
                     }
-                },
-            ),
-        pager = { modifier ->
-            HorizontalPager(
-                state = pagerState,
-                key = { index -> pages.getOrNull(index)?.key() ?: index },
-                // A page is a whole conversation: it is laid out before the reader swipes onto it, never while they do.
-                beyondViewportPageCount = 1,
-                userScrollEnabled = !findOpen,
-                modifier = modifier.fillMaxSize().testTag(ReaderTags.PAGER),
-            ) { index ->
-                when (val slot = pages.getOrNull(index)) {
-                    is ReaderSlot.Message -> Page(slot.id, Modifier.fillMaxSize())
-                    else -> LoadingMorePage()
                 }
             }
-        },
-    )
+        }
+    CompositionLocalProvider(LocalUriHandler provides uris) {
+        ReaderScreen(
+            state = state,
+            offline = OfflineNotice.make(reachability, state.savedCopyAtMs),
+            web = web,
+            onBack = onBack,
+            onRetry = { scope.launch { current.load() } },
+            onToggle = current::toggleExpanded,
+            onShowImages = { scope.launch { current.loadImages(it) } },
+            onShowFullBody = current::showFullBody,
+            onOpenAttachment = { message, attachment -> openAttachmentOf(current, message, attachment) },
+            onDismissNotice = current::dismissNotice,
+            actions =
+                ReaderActions(
+                    notices = area.actions.notices,
+                    // Reading the state of the queue is what makes the menu follow an action just taken (Mark as unread turning into Mark as read).
+                    groups =
+                        queue.let {
+                            current
+                                .actionContext(
+                                    pagingState.currentId,
+                                )?.let(MessageActionSet::forMessage)
+                                .orEmpty()
+                        },
+                    onAction = { run(it) },
+                    onUndo = area.actions::undo,
+                    onRetryAction = { area.actions.retry(listOf(it)) },
+                ),
+            tools =
+                ReaderTools(
+                    paging =
+                        source?.let {
+                            ReaderPaging(
+                                hasNewer = pagingState.newerId != null,
+                                hasOlder = pagingState.olderId != null,
+                                onNewer = { paging.move(PageDirection.Newer) },
+                                onOlder = { paging.move(PageDirection.Older) },
+                            )
+                        },
+                    find =
+                        if (findOpen) {
+                            FindBar(
+                                query = findQuery,
+                                index = if (findCount > 0) Math.floorMod(findIndex, findCount) else 0,
+                                count = findCount,
+                                onQuery = {
+                                    findQuery = it
+                                    findIndex = 0
+                                },
+                                onStep = { findIndex += it },
+                                onClose = {
+                                    findOn = null
+                                    findQuery = ""
+                                    findIndex = 0
+                                    findCount = 0
+                                },
+                            )
+                        } else {
+                            null
+                        },
+                    onFind = {
+                        if (opened != null && opened.id !in state.expandedIds) current.toggleExpanded(opened.id)
+                        findOn = pagingState.currentId
+                        findQuery = ""
+                        findIndex = 0
+                        findCount = 0
+                    },
+                    onAssistant = onAssistant?.let { start -> { intent -> start(pagingState.currentId, intent) } },
+                    offersContacts = connections.areasOn,
+                    schemeTarget = schemeShown?.other,
+                    onToggleScheme = {
+                        if (opened != null &&
+                            schemeShown != null
+                        ) {
+                            reader.schemes.toggle(opened.id, schemeShown, themeScheme)
+                        }
+                    },
+                ),
+            pager = { modifier ->
+                HorizontalPager(
+                    state = pagerState,
+                    key = { index -> pages.getOrNull(index)?.key() ?: index },
+                    // A page is a whole conversation: it is laid out before the reader swipes onto it, never while they do.
+                    beyondViewportPageCount = 1,
+                    userScrollEnabled = !findOpen,
+                    modifier = modifier.fillMaxSize().testTag(ReaderTags.PAGER),
+                ) { index ->
+                    when (val slot = pages.getOrNull(index)) {
+                        is ReaderSlot.Message -> Page(slot.id, Modifier.fillMaxSize())
+                        else -> LoadingMorePage()
+                    }
+                }
+            },
+        )
+    }
 
     if (moving) {
         val id = pagingState.currentId
@@ -449,12 +504,126 @@ fun ReaderRoute(
             onDismiss = { confirmForever = false },
         )
     }
+    linkMenu?.let { menu ->
+        LinkMenuSheet(menu, connections, onOpenPage, onAddToAContact, onCompose, onDismiss = { linkMenu = null })
+    }
     InvitationDialogs(
         dialog = invitationDialog,
         onClose = { invitationDialog = null },
         onFailure = current::reportNotice,
         loadEvent = { objectId -> runCatching { connection.api.getEvent(objectId) } },
     )
+}
+
+/** What a tapped address or phone number opened. */
+private sealed interface LinkMenu {
+    class Address(
+        val message: ReaderMessage,
+        val role: AddressRole,
+        val written: String,
+    ) : LinkMenu
+
+    class Phone(
+        val number: String,
+    ) : LinkMenu
+}
+
+@Composable
+private fun LinkMenuSheet(
+    menu: LinkMenu,
+    connections: Connections,
+    onOpenPage: (ConnectionPage) -> Unit,
+    onAddToAContact: (ContactAddition) -> Unit,
+    onCompose: (ComposeIntent) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val copied = stringResource(R.string.connection_copied)
+
+    fun copy(text: String) {
+        clipboard.setText(AnnotatedString(text))
+        Toast.makeText(context, copied, Toast.LENGTH_SHORT).show()
+    }
+    when (menu) {
+        is LinkMenu.Address -> {
+            val email = MailFormat.email(menu.written).trim()
+            val lines =
+                buildList {
+                    connections.person(menu.written)?.let { link ->
+                        add(
+                            LinkMenuLine(
+                                link.title,
+                                ReaderLinkMenuTags.SHOW_PERSON,
+                                LinkMenuIcons.person,
+                                leads = true,
+                            ) {
+                                onOpenPage(link.page)
+                            },
+                        )
+                    }
+                    add(
+                        LinkMenuLine(
+                            stringResource(R.string.connection_new_message_to, email),
+                            ReaderLinkMenuTags.NEW_MESSAGE,
+                            LinkMenuIcons.mail,
+                        ) {
+                            onCompose(
+                                ComposeIntent(ComposeIntent.Kind.Mailto(MailtoLink(to = listOf(email)).toUrl())),
+                            )
+                        },
+                    )
+                    add(
+                        LinkMenuLine(
+                            stringResource(R.string.connection_copy_address),
+                            ReaderLinkMenuTags.COPY,
+                            LinkMenuIcons.copy,
+                        ) {
+                            copy(email)
+                        },
+                    )
+                    if (menu.role != AddressRole.From) {
+                        add(
+                            LinkMenuLine(
+                                stringResource(R.string.connection_copy_all),
+                                ReaderLinkMenuTags.COPY_ALL,
+                                LinkMenuIcons.copy,
+                            ) {
+                                copy((menu.message.toWritten + menu.message.ccWritten).joinToString(", "))
+                            },
+                        )
+                    }
+                }
+            ReaderLinkMenu(email, lines, onDismiss)
+        }
+        is LinkMenu.Phone ->
+            ReaderLinkMenu(
+                menu.number,
+                listOf(
+                    LinkMenuLine(
+                        stringResource(R.string.connection_call),
+                        ReaderLinkMenuTags.CALL,
+                        LinkMenuIcons.call,
+                    ) {
+                        open(context, ReaderNavigation.Phone("tel:${menu.number}"))
+                    },
+                    LinkMenuLine(
+                        stringResource(R.string.connection_message),
+                        ReaderLinkMenuTags.MESSAGE,
+                        LinkMenuIcons.message,
+                    ) {
+                        open(context, ReaderNavigation.Phone("sms:${menu.number}"))
+                    },
+                    LinkMenuLine(
+                        stringResource(R.string.connection_add_to_a_contact),
+                        ReaderLinkMenuTags.ADD_TO_A_CONTACT,
+                        LinkMenuIcons.add,
+                        leads = true,
+                    ) { onAddToAContact(ContactAddition.Phone(menu.number)) },
+                ),
+                onDismiss,
+            )
+    }
 }
 
 /** The sheet or dialog an invitation card opened. */

@@ -15,6 +15,7 @@ import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -23,6 +24,7 @@ import com.frederikberg.mailverdict.kit.reader.ApiReaderBackend
 import com.frederikberg.mailverdict.kit.reader.ReaderPhase
 import com.frederikberg.mailverdict.kit.reader.ReaderState
 import com.frederikberg.mailverdict.kit.reader.ReaderStore
+import com.frederikberg.mailverdict.ui.clickOnText
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.flow.emptyFlow
@@ -61,6 +63,7 @@ class ReaderScreenTest {
         state: ReaderState,
         offline: OfflineNotice? = null,
         tools: ReaderTools = ReaderTools.None,
+        extras: PageExtras = PageExtras(),
     ) {
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
@@ -79,6 +82,7 @@ class ReaderScreenTest {
                     },
                     onDismissNotice = {},
                     tools = tools,
+                    extras = extras,
                 )
             }
         }
@@ -99,6 +103,37 @@ class ReaderScreenTest {
         }
 
         assertEquals(listOf("ask", "summarise", "draft_reply", "add_to_calendar"), events)
+    }
+
+    /** With the calendar and contacts areas off the header is text and the menu is the mail app's alone. */
+    @Test
+    fun withTheAreasOffNoAddressLeadsAnywhereAndTheMenuHasNoAddToContacts() {
+        show(loaded(conversation), tools = ReaderTools(onAssistant = { events += it.raw }))
+
+        compose.onNodeWithTag(ReaderTags.address(AddressRole.From, conversation)).assertDoesNotExist()
+        compose.onNodeWithTag(ReaderTags.recipients(conversation)).assertDoesNotExist()
+        compose.onNodeWithTag(ReaderTags.MENU).performClick()
+        compose.onNodeWithTag(ReaderTags.ADD_TO_CALENDAR).assertExists()
+        compose.onNodeWithTag(ReaderTags.ADD_TO_CONTACTS).assertDoesNotExist()
+    }
+
+    @Test
+    fun withTheAreasOnTheSenderAndEachRecipientLeadToTheirMenuAndTheAssistantAddsToContacts() {
+        val state = loaded(conversation)
+        show(
+            state,
+            tools = ReaderTools(onAssistant = { events += it.raw }, offersContacts = true),
+            extras = PageExtras(onAddress = { _, role, written -> events += "${role.name}:$written" }),
+        )
+
+        compose.onNodeWithTag(ReaderTags.address(AddressRole.From, conversation)).performClick()
+        val opened = state.messages.first { it.id == conversation }
+        val recipient = MailFormat.senderName(opened.toWritten.first())
+        compose.onNodeWithTag(ReaderTags.recipients(conversation), useUnmergedTree = true).clickOnText(recipient)
+        compose.onNodeWithTag(ReaderTags.MENU).performClick()
+        compose.onNodeWithTag(ReaderTags.ADD_TO_CONTACTS).performClick()
+
+        assertEquals(listOf("From:${opened.fromWritten}", "To:${opened.toWritten.first()}", "add_to_contacts"), events)
     }
 
     @Test

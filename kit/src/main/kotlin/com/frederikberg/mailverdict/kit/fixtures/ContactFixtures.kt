@@ -1,7 +1,12 @@
 package com.frederikberg.mailverdict.kit.fixtures
 
+import java.time.DayOfWeek
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
 import java.util.Base64
 
 /**
@@ -254,6 +259,94 @@ object ContactFixtures {
             put("GET /api/contacts/resolve?email=$STRANGER", "null")
             everyone.filter { it.photo }.forEach { put("GET /api/contacts/${it.id}/photo", photo) }
         }
+
+    /**
+     * The person page's events as the server's search finds them, placed around [now] in [zone]: a lunch with
+     * Lena tomorrow, the climbing hall on the coming Saturday, and an evening twelve days ago the page leaves
+     * out. The search ignores which addresses it is asked for, as the mail search does; each event also opens.
+     */
+    fun eventsWithLena(
+        now: Instant,
+        zone: ZoneId,
+    ): Map<String, String> {
+        val today = now.atZone(zone).toLocalDate()
+        val saturday = today.with(TemporalAdjusters.next(DayOfWeek.SATURDAY))
+
+        fun at(
+            day: LocalDate,
+            hour: Int,
+            minute: Int = 0,
+        ) = day.atTime(hour, minute).atZone(zone)
+        val events =
+            listOf(
+                PersonEvent(
+                    LUNCH,
+                    "Lunch with Lena",
+                    EventFixtures.PERSONAL,
+                    at(today.plusDays(1), 12, 30),
+                    60,
+                    "Pizzeria Roma",
+                ),
+                PersonEvent(
+                    CLIMBING_WITH_LENA,
+                    "Climbing with Lena",
+                    EventFixtures.CLIMBING,
+                    at(saturday, 10),
+                    150,
+                    "Kletterhalle Aachen",
+                ),
+                PersonEvent(
+                    BOOK_CLUB,
+                    "Book club",
+                    EventFixtures.PERSONAL,
+                    at(today.minusDays(12), 19),
+                    120,
+                    "Café Kittel",
+                ),
+            )
+        val lena = """{"email":"lena@example.com","cn":"Lena Hofmann","partstat":"accepted","role":"req-participant"}"""
+        return buildMap {
+            val hits =
+                events.joinToString(",") {
+                    """{${it.common(
+                        zone,
+                    )},"recurrence_id":null,"rrule":null,"organizer":null,"partstat":"accepted",""" +
+                        """"upcoming":${it.start.toInstant() > now},"calendar_hidden":false,""" +
+                        """"match":{"field":"guest","text":"Lena Hofmann <lena@example.com>"}}"""
+                }
+            put("GET /api/calendar/events/search", """{"hits":[$hits],"next_cursor":null,"truncated":false}""")
+            for (event in events) {
+                put(
+                    "GET /api/calendar/events/${event.id}",
+                    """{${event.common(
+                        zone,
+                    )},"sequence":0,"organizer":{"email":"alex@example.com","cn":"Alex Example"},""" +
+                        """"attendees":[$lena],"is_exception":false,"pending":false,"read_only":false,"transparency":"opaque"}""",
+                )
+            }
+        }
+    }
+
+    private class PersonEvent(
+        val id: String,
+        val summary: String,
+        val calendar: String,
+        val start: ZonedDateTime,
+        val minutes: Long,
+        val place: String,
+    ) {
+        /** The fields a search hit and the event itself share. */
+        fun common(zone: ZoneId): String {
+            val time = DateTimeFormatter.ISO_OFFSET_DATE_TIME
+            return """"object_id":"$id","calendar_id":"$calendar","uid":"$id@example.com","summary":"$summary",""" +
+                """"dtstart":"${time.format(start)}","dtend":"${time.format(start.plusMinutes(minutes))}",""" +
+                """"tz":"${zone.id}","all_day":false,"location":"$place","status":"confirmed","is_recurring":false"""
+        }
+    }
+
+    private val LUNCH = EventFixtures.id('f', 1)
+    private val CLIMBING_WITH_LENA = EventFixtures.id('f', 2)
+    private val BOOK_CLUB = EventFixtures.id('f', 3)
 
     /** The invented picture every contact with a photo shows, as the photo route answers it. */
     private val photo: String by lazy {

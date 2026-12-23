@@ -80,6 +80,7 @@ import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.calendar.InvitationCard
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.reader.MailScheme
 import com.frederikberg.mailverdict.kit.reader.PlainBody
@@ -103,6 +104,7 @@ object ReaderTags {
     const val SUMMARISE = "reader-summarise"
     const val DRAFT_REPLY = "reader-draft-reply"
     const val ADD_TO_CALENDAR = "reader-add-to-calendar"
+    const val ADD_TO_CONTACTS = "reader-add-to-contacts"
     const val PAGER = "reader-pager"
     const val PREVIOUS = "reader-previous"
     const val NEXT = "reader-next"
@@ -135,6 +137,13 @@ object ReaderTags {
         action: UiAction,
         id: String,
     ) = "reader-answer:${action.name}:$id"
+
+    fun address(
+        role: AddressRole,
+        id: String,
+    ) = "reader-address:${role.name}:$id"
+
+    fun recipients(id: String) = "reader-recipients:$id"
 }
 
 /**
@@ -254,12 +263,14 @@ private fun ReaderMenu(
                 }
             }
             tools.onAssistant?.let { onAssistant ->
-                ASSISTANT_STARTERS.forEach { starter ->
-                    Entry(stringResource(starter.label), starter.tag) {
-                        open = false
-                        onAssistant(starter.intent)
+                ASSISTANT_STARTERS
+                    .filter { it.intent != ChatStarterIntent.AddToContacts || tools.offersContacts }
+                    .forEach { starter ->
+                        Entry(stringResource(starter.label), starter.tag) {
+                            open = false
+                            onAssistant(starter.intent)
+                        }
                     }
-                }
             }
             tools.schemeTarget?.let { target ->
                 // Named for what choosing it does, as on the web's sun and moon switch.
@@ -293,6 +304,7 @@ private val ASSISTANT_STARTERS =
         AssistantStarter(ChatStarterIntent.Summarise, R.string.reader_summarise, ReaderTags.SUMMARISE),
         AssistantStarter(ChatStarterIntent.DraftReply, R.string.reader_draft_reply, ReaderTags.DRAFT_REPLY),
         AssistantStarter(ChatStarterIntent.AddToCalendar, R.string.reader_add_to_calendar, ReaderTags.ADD_TO_CALENDAR),
+        AssistantStarter(ChatStarterIntent.AddToContacts, R.string.reader_add_to_contacts, ReaderTags.ADD_TO_CONTACTS),
     )
 
 @Composable
@@ -430,6 +442,10 @@ fun ReaderPage(
                                     extras.themeScheme == MailScheme.Dark,
                             find = extras.find.takeIf { message.id == state.openedId },
                             onFindCount = extras.onFindCount,
+                            onAddress =
+                                extras.onAddress?.let { open ->
+                                    { role, written -> open(message, role, written) }
+                                },
                         )
                     }
                 }
@@ -459,8 +475,12 @@ private fun MessageCard(
     fallbackNotice: Boolean = false,
     find: FindQuery? = null,
     onFindCount: (Int) -> Unit = {},
+    /** A sender or recipient tapped in the expanded header; null where an address leads nowhere. */
+    onAddress: ((AddressRole, String) -> Unit)? = null,
 ) {
     val colors = MaterialTheme.colorScheme
+    // Only an expanded header names the addresses; a collapsed one is the toggle as a whole.
+    val tapAddress = onAddress?.takeIf { expanded }
     Column(Modifier.fillMaxWidth().testTag(ReaderTags.message(message.id))) {
         HorizontalDivider()
         Row(
@@ -481,7 +501,10 @@ private fun MessageCard(
                         fontWeight = if (message.isUnread) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .addressTap(tapAddress, AddressRole.From, message.fromWritten, message.id),
                     )
                     Text(
                         if (expanded) message.fullDate else message.date,
@@ -497,22 +520,46 @@ private fun MessageCard(
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
                         maxLines = 1,
+                        // The same tap as the name's, so the tag stays on the name alone.
+                        modifier = Modifier.addressTap(tapAddress, AddressRole.From, message.fromWritten, null),
                     )
                     if (message.recipients.isNotEmpty()) {
-                        Text(
-                            message.recipients,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 2,
-                        )
+                        if (tapAddress != null && message.toWritten.isNotEmpty()) {
+                            Text(
+                                tappableAddresses("to ", message.toWritten) { tapAddress(AddressRole.To, it) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                                modifier = Modifier.testTag(ReaderTags.recipients(message.id)),
+                            )
+                        } else {
+                            Text(
+                                message.recipients,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
                     }
                     message.cc?.let {
-                        Text(
-                            stringResource(R.string.reader_cc, it),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 2,
-                        )
+                        if (tapAddress != null && message.ccWritten.isNotEmpty()) {
+                            Text(
+                                tappableAddresses(
+                                    stringResource(R.string.reader_cc, ""),
+                                    message.ccWritten,
+                                ) { written -> tapAddress(AddressRole.Cc, written) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        } else {
+                            Text(
+                                stringResource(R.string.reader_cc, it),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.onSurfaceVariant,
+                                maxLines = 2,
+                            )
+                        }
                     }
                 } else {
                     Text(
@@ -539,6 +586,41 @@ private fun MessageCard(
         }
     }
 }
+
+/** Which header an address was tapped in: the sender's, or a recipient's (To, Cc). */
+enum class AddressRole { From, To, Cc }
+
+/** A tap on a header's address, where one leads somewhere. */
+private fun Modifier.addressTap(
+    onAddress: ((AddressRole, String) -> Unit)?,
+    role: AddressRole,
+    written: String,
+    messageId: String?,
+): Modifier =
+    if (onAddress == null || written.isEmpty()) {
+        this
+    } else {
+        clickable { onAddress(role, written) }.then(
+            if (messageId != null) Modifier.testTag(ReaderTags.address(role, messageId)) else Modifier,
+        )
+    }
+
+/** "to Lena, Jonas" with each name its own tap target; the names are drawn as the plain line draws them. */
+private fun tappableAddresses(
+    prefix: String,
+    written: List<String>,
+    onTap: (String) -> Unit,
+): AnnotatedString =
+    buildAnnotatedString {
+        append(prefix)
+        written.forEachIndexed { index, address ->
+            if (index > 0) append(", ")
+            // Drawn as the plain line draws it, like the sender above: a name, not a web link.
+            withLink(LinkAnnotation.Clickable("address-$index", TextLinkStyles(SpanStyle())) { onTap(address) }) {
+                append(MailFormat.senderName(address))
+            }
+        }
+    }
 
 /** Reply, Reply all and Forward under a message, or Edit draft under a draft: the same entries as the menu. */
 @Composable
@@ -808,6 +890,8 @@ class ReaderTools(
     val onToggleScheme: () -> Unit = {},
     /** Opens a chat about the opened message for the intent chosen; null where the assistant cannot start one. */
     val onAssistant: ((ChatStarterIntent) -> Unit)? = null,
+    /** Whether the assistant's Add to Contacts is offered: only where the contacts area is. */
+    val offersContacts: Boolean = false,
 ) {
     val hasMenuEntries: Boolean get() = onFind != null || schemeTarget != null || onAssistant != null
 
@@ -836,4 +920,6 @@ class PageExtras(
     /** Applied to the conversation's opened message only. */
     val find: FindQuery? = null,
     val onFindCount: (Int) -> Unit = {},
+    /** A sender or recipient tapped in an expanded header; null where addresses lead nowhere. */
+    val onAddress: ((ReaderMessage, AddressRole, String) -> Unit)? = null,
 )

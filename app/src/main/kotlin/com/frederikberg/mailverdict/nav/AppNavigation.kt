@@ -122,6 +122,8 @@ sealed interface Route {
         val fromSearch: Boolean = false,
         val searchAccountId: String? = null,
         val searchFolderId: String? = null,
+        /** Opened from the mail with one person: their search, from or to this address. */
+        val searchAddress: String? = null,
         val fromSpamReview: Boolean = false,
         val orderId: String? = null,
     ) : Route
@@ -275,6 +277,7 @@ fun AppNavigation(
                     navController.navigate(AssistantRoutes.Chats) { popUpTo(Route.Mailboxes) }
                     navController.navigate(AssistantRoutes.newChat(focusComposer = true))
                 }
+                LaunchTarget.NewContact -> navController.openNewContact(shell)
             }
         }
     }
@@ -461,7 +464,9 @@ fun AppNavigation(
         readerDestinations(graph, connection, navController, openComposer)
         composable<Route.Compose> { entry ->
             val intent = remember(entry) { entry.toRoute<Route.Compose>().toIntent() }
-            ComposeRoute(graph, connection, intent, onClose = { navController.popBackStack() })
+            ComposeRoute(graph, connection, intent, onClose = { navController.popBackStack() }) {
+                navController.openPage(it, overComposer = true)
+            }
         }
     }
 

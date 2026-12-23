@@ -101,7 +101,6 @@ import com.frederikberg.mailverdict.kit.contacts.ContactLabels
 import com.frederikberg.mailverdict.kit.contacts.LabelledValue
 import com.frederikberg.mailverdict.kit.contacts.LineSlot
 import com.frederikberg.mailverdict.kit.contacts.RemovedLines
-import com.frederikberg.mailverdict.kit.contacts.SaveBlock
 import com.frederikberg.mailverdict.ui.Avatar
 import java.time.Instant
 import java.time.LocalDate
@@ -216,7 +215,7 @@ class ContactEditorCallbacks(
  * The contact form, a full-screen page: photo, first and last name, company and job title, labelled lists of
  * phones, mail addresses, postal addresses (five fields each) and websites, birthday, groups as chips,
  * notes, the address book of a new contact, and Delete contact at the end of an edit. Every field carries
- * its label above its value. Save stays off until the form can be saved ([ContactForm.saveBlock]); the
+ * its label above its value. Save stays off until the form can be saved ([ContactForm.canSave]); the
  * reason, and what became of a save that did not go through, sit under the bar, where they are seen however
  * far down the person is. A removed line stays in its place, struck through, with Undo, until the form
  * closes. Closing with changes asks first; Back does the same.
@@ -354,29 +353,23 @@ private fun TopBar(
 /** Why Save is off, and what became of a save that did not go through: under the bar, outside the scrolling form. */
 @Composable
 private fun PinnedNotes(view: ContactEditorView) {
-    val block = view.form.saveBlock
+    val blocked = !view.form.canSave
     val problem = view.problem
-    if (block == null && problem == null) return
+    if (!blocked && problem == null) return
     Column(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        block?.let { Note(stringResource(reasonOf(it)), ContactEditorTags.SAVE_REASON, error = false) }
+        if (blocked) {
+            Note(
+                stringResource(R.string.contact_form_save_reason),
+                ContactEditorTags.SAVE_REASON,
+                error = false,
+            )
+        }
         problem?.let { Note(it, ContactEditorTags.PROBLEM, error = true) }
     }
 }
-
-/** The words for why the form cannot be saved: what to add, so the person's input has somewhere to go. */
-private fun reasonOf(block: SaveBlock): Int =
-    when (block) {
-        SaveBlock.NumberOnly -> R.string.contact_form_save_reason_number
-        SaveBlock.Empty ->
-            if (ContactForm.NUMBER_IS_ENOUGH) {
-                R.string.contact_form_save_reason_any
-            } else {
-                R.string.contact_form_save_reason
-            }
-    }
 
 @Composable
 private fun Note(
@@ -787,20 +780,20 @@ private fun LabelPicker(
     onPick: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
-    var custom by remember { mutableStateOf<String?>(null) }
+    // A typed label is the line's label from its first letter, so Save, Back and the draft all see it.
+    var custom by rememberSaveable { mutableStateOf<String?>(null) }
     Box(modifier) {
         val typing = custom
         if (typing != null) {
             TextField(
                 value = typing,
-                onValueChange = { custom = it },
+                onValueChange = {
+                    custom = it
+                    it.trim().takeIf { label -> label.isNotEmpty() }?.let(onPick)
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions =
-                    KeyboardActions(onDone = {
-                        typing.trim().takeIf { it.isNotEmpty() }?.let(onPick)
-                        custom = null
-                    }),
+                keyboardActions = KeyboardActions(onDone = { custom = null }),
                 colors = plainFieldColors(),
                 textStyle = MaterialTheme.typography.bodyLarge,
                 modifier = Modifier.fillMaxWidth().testTag("$tag-custom"),
@@ -1444,6 +1437,10 @@ private fun Groups(
     onChange: (List<String>) -> Unit,
 ) {
     var naming by rememberSaveable { mutableStateOf<String?>(null) }
+    // A new group's name is in the form while it is typed, so Save, Back and the draft all see it; the groups
+    // before it began are what each keystroke starts from.
+    var before by rememberSaveable { mutableStateOf<List<String>?>(null) }
+    val typedName = naming?.trim()?.takeIf { it.isNotEmpty() && it !in before.orEmpty() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         SectionLabel(stringResource(R.string.person_groups))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1463,11 +1460,15 @@ private fun Groups(
                         ),
                 )
             }
-            (known + groups).distinct().filterNot { it in locked }.forEach { name ->
+            // The name being typed shows in its field, not as a chip changing with every letter.
+            (known + groups).distinct().filterNot { it in locked || it == typedName }.forEach { name ->
                 val selected = name in groups
                 FilterChip(
                     selected = selected,
-                    onClick = { onChange(if (selected) groups - name else groups + name) },
+                    onClick = {
+                        before = before?.let { if (selected) it - name else it + name }
+                        onChange(if (selected) groups - name else groups + name)
+                    },
                     label = { Text(name) },
                     leadingIcon =
                         if (selected) {
@@ -1486,7 +1487,10 @@ private fun Groups(
             }
             if (naming == null) {
                 AssistChip(
-                    onClick = { naming = "" },
+                    onClick = {
+                        before = groups
+                        naming = ""
+                    },
                     label = { Text(stringResource(R.string.contact_form_new_group)) },
                     leadingIcon = { Icon(Icons.Default.Add, contentDescription = null, Modifier.size(18.dp)) },
                     modifier = Modifier.testTag(ContactEditorTags.NEW_GROUP),
@@ -1495,13 +1499,18 @@ private fun Groups(
         }
         naming?.let { typed ->
             val add = {
-                typed.trim().takeIf { it.isNotEmpty() }?.let { if (it !in groups) onChange(groups + it) }
                 naming = null
+                before = null
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextField(
                     value = typed,
-                    onValueChange = { naming = it },
+                    onValueChange = {
+                        naming = it
+                        val start = before ?: groups
+                        val name = it.trim()
+                        onChange(if (name.isEmpty() || name in start) start else start + name)
+                    },
                     singleLine = true,
                     label = { Text(stringResource(R.string.contact_form_group_name)) },
                     keyboardOptions =
