@@ -21,8 +21,6 @@ import com.frederikberg.mailverdict.maillist.serverDirectory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import java.io.File
 
 /**
@@ -113,7 +111,6 @@ val AppGraph.connections: Connections get() = Connections(areasOn = shell.state.
  */
 @Composable
 fun AppGraph.rememberConnections(): Connections {
-    val reachable by remember(shell) { shell.state.map { it.reachable }.distinctUntilChanged() }
-        .collectAsState(shell.state.value.reachable)
-    return remember(reachable) { Connections(areasOn = reachable) }
+    val state by shell.state.collectAsState()
+    return remember(state.reachable) { Connections(areasOn = state.reachable) }
 }

@@ -13,8 +13,8 @@ import com.frederikberg.mailverdict.contacts.ContactEditorRoute
 import com.frederikberg.mailverdict.contacts.ContactPickerRoute
 import com.frederikberg.mailverdict.contacts.ContactsRoute
 import com.frederikberg.mailverdict.contacts.PersonRoute
-import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.contacts.rememberConnections
+import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.MailtoLink
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
