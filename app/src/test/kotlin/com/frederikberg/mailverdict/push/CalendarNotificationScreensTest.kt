@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.push
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -99,7 +100,10 @@ class CalendarNotificationScreensTest {
     /** The question as the sheet draws it over the calendar: its words above, both answers pinned under them. */
     @Composable
     private fun QuestionSheet() {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(
+            Modifier.fillMaxSize().background(MaterialTheme.colorScheme.scrim),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
             Surface(
                 shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
                 color = MaterialTheme.colorScheme.surfaceContainerLow,

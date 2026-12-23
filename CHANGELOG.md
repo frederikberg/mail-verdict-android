@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Reminders and invitations as notifications, not reachable yet outside a fixture run: a phone that said yes to
+  "Should this phone remind you of events?" gets each event's reminder at its time, also without reception and
+  after a restart, once whether its own alarm or the server's push came first, with Join or Directions and Remind
+  in 10 min; an invitation notifies in place of its mail, dated, with Accept, Decline and Open where it is in a
+  calendar. Event reminders and Invitations are two switches for this phone, reached from Notifications in
+  Settings, and an event's page says when this phone will not show its reminders.
 - A custom reminder in the event form: a number of minutes, hours, days or weeks before, or for an all-day event a
   number of days before at a time, written out before it is added.
 - Creating and changing events, not reachable yet outside a fixture run: the calendar's create button, "New event

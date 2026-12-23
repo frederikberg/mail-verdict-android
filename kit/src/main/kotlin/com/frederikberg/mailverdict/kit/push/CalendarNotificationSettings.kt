@@ -28,18 +28,21 @@ enum class NotificationPermission {
 /**
  * "Can this phone show a reminder": the one check every place that lists a reminder reads (the event's page,
  * the calendar's notification settings). The system's permission comes first, then the person's own switch,
- * then whether push works; a phone without push still shows the reminders it holds.
+ * then whether push works (a phone without push still shows the reminders it holds), then whether alarms can be
+ * set to the minute.
  */
 object ReminderReadiness {
     fun obstacle(
         permission: NotificationPermission,
         remindersOn: Boolean,
         pushWorks: Boolean,
+        exactAlarms: Boolean = true,
     ): ReminderObstacle? =
         when {
             permission == NotificationPermission.Denied -> ReminderObstacle.NotificationsOff
             !remindersOn -> ReminderObstacle.OffOnThisPhone
             !pushWorks -> ReminderObstacle.NoPush
+            !exactAlarms -> ReminderObstacle.LateWithoutConnection
             else -> null
         }
 
@@ -139,7 +142,8 @@ class CalendarNotificationSettings(
         /** Reminders show only once the person said yes. */
         val remindersOn: Boolean get() = choice.answered && choice.reminders
 
-        val obstacle: ReminderObstacle? get() = ReminderReadiness.obstacle(permission, remindersOn, pushWorks)
+        val obstacle: ReminderObstacle?
+            get() = ReminderReadiness.obstacle(permission, remindersOn, pushWorks, exactAlarms)
 
         val section: CalendarNotificationSection
             get() = CalendarNotificationSection(permission, remindersOn, choice.invitations, pushWorks, exactAlarms)
