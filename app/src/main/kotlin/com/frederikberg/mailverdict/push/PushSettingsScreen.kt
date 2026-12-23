@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.push
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,6 +12,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +69,8 @@ class PushSettingsCallbacks(
     val onMuted: (PushChannel, Boolean) -> Unit,
     /** The folders that should notify; `null` is the default, every folder mail arrives in. */
     val onFolderScope: (List<String>?) -> Unit,
+    /** The calendar's reminders and invitations on this phone; null where the calendar does not show. */
+    val onOpenCalendarNotifications: (() -> Unit)? = null,
 )
 
 /**
@@ -143,6 +147,27 @@ fun PushSettingsScreen(
             }
             if (status is PushStatus.Registered) {
                 FolderChecklist(status.subscription.alertFolderIds, folderGroups, callbacks.onFolderScope)
+            }
+            callbacks.onOpenCalendarNotifications?.let { open ->
+                HorizontalDivider()
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = open)
+                        .padding(vertical = 8.dp)
+                        .testTag(CalendarNotificationTags.SETTINGS_ROW),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.notify_settings_row), style = MaterialTheme.typography.bodyLarge)
+                        Text(
+                            stringResource(R.string.notify_settings_row_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                }
             }
             notice?.let {
                 Text(

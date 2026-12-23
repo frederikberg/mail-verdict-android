@@ -34,7 +34,11 @@ sealed interface LaunchTarget {
 val LaunchTarget.area: RootArea
     get() =
         when (this) {
-            is LaunchTarget.Notification,
+            is LaunchTarget.Notification ->
+                when (target) {
+                    is PushTarget.CalendarEvent, is PushTarget.CalendarDay -> RootArea.Calendar
+                    else -> RootArea.Mail
+                }
             is LaunchTarget.Mailto,
             LaunchTarget.NewMessage,
             LaunchTarget.OpenTickets,

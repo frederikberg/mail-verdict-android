@@ -14,14 +14,21 @@ import androidx.core.content.ContextCompat
 import com.frederikberg.mailverdict.MainActivity
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.PushChannel
+import com.frederikberg.mailverdict.kit.push.CalendarPushRouting
 import com.frederikberg.mailverdict.kit.push.OnScreenChat
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushTarget
 import com.frederikberg.mailverdict.kit.push.ShownNotifications
+import java.time.ZoneId
 
-/** Turns a push payload into a system notification, and a tap on it back into a [PushTarget]. */
+/**
+ * Turns a push payload into a system notification, and a tap on it back into a [PushTarget]. A reminder and an
+ * invitation are the calendar's to show ([calendar], present only in a build that shows the calendar); with
+ * none, every alert is shown as it always was.
+ */
 class PushNotifier(
     private val context: Context,
+    private val calendar: () -> CalendarNotifications? = { null },
 ) : ShownNotifications {
     private val manager = NotificationManagerCompat.from(context)
 
@@ -53,6 +60,7 @@ class PushNotifier(
             PackageManager.PERMISSION_GRANTED
 
     fun show(payload: PushPayload) {
+        if (calendar()?.show(payload) == true) return
         if (!isAllowed()) return
         // The chat a push is about is open on this phone: the banner would only repeat the screen.
         if (payload.chatId?.let(OnScreenChat::isShowing) == true) return
@@ -76,16 +84,22 @@ class PushNotifier(
         }
     }
 
-    /** Withdraws the notification of an alert that was read in the app. */
-    override fun cancel(alertId: String) = manager.cancel(alertId, NOTIFICATION_ID)
+    /**
+     * Withdraws the notification of an alert that was read in the app, or dismissed elsewhere; a reminder the
+     * server names by its reminder id takes the phone's own copy of that firing with it.
+     */
+    override fun cancel(alertId: String) {
+        manager.cancel(alertId, NOTIFICATION_ID)
+        calendar()?.withdraw(alertId)
+    }
 
-    /** The tags of the notifications on screen, which for an alert are its id. */
+    /** The tags of the notifications on screen, which for an alert are its id, and the alert ids pushed reminders carry. */
     override fun shownTags(): List<String> =
         context
             .getSystemService(NotificationManager::class.java)
             .activeNotifications
             .filter { it.id == NOTIFICATION_ID }
-            .mapNotNull { it.tag }
+            .mapNotNull { it.tag } + calendar()?.alertIdsShown().orEmpty()
 
     private fun tapIntent(payload: PushPayload): PendingIntent {
         val intent =
@@ -132,6 +146,21 @@ class PushNotifier(
         /** Where a launch intent from a notification leads; null for any other launch. */
         fun targetOf(intent: Intent?): PushTarget? {
             if (intent?.action != ACTION_OPEN) return null
+            val answer =
+                if (intent.hasExtra(
+                        CalendarNotifier.EXTRA_ANSWER,
+                    )
+                ) {
+                    intent.getBooleanExtra(CalendarNotifier.EXTRA_ANSWER, true)
+                } else {
+                    null
+                }
+            CalendarPushRouting
+                .target(
+                    CalendarNotifier.extrasOf(intent.extras),
+                    ZoneId.systemDefault(),
+                    answer,
+                )?.let { return it }
             return intent.getStringExtra(EXTRA_MESSAGE_ID)?.let { PushTarget.Message(it) }
                 ?: intent.getStringExtra(EXTRA_CHAT_ID)?.let { PushTarget.Chat(it) }
                 ?: PushTarget.Alerts

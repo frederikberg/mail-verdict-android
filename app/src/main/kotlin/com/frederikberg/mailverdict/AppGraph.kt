@@ -37,6 +37,7 @@ import com.frederikberg.mailverdict.platform.AndroidConnectivity
 import com.frederikberg.mailverdict.platform.AndroidKeystoreKey
 import com.frederikberg.mailverdict.platform.AppPreferences
 import com.frederikberg.mailverdict.platform.DeviceNames
+import com.frederikberg.mailverdict.push.CalendarNotifications
 import com.frederikberg.mailverdict.push.FcmAvailability
 import com.frederikberg.mailverdict.push.FirebaseFcmPlatform
 import com.frederikberg.mailverdict.push.NoPushPlatform
@@ -108,6 +109,10 @@ class AppGraph private constructor(
     /** The bar between Mail, Calendar and Contacts: when it shows and where a tap lands. */
     val shell: Shell,
 ) {
+    /** Reminders and invitations as notifications; only in a build whose calendar switch is on. */
+    var calendarNotifications: CalendarNotifications? = null
+        private set
+
     /** Withdraws the notifications of alerts the server says were read or dismissed elsewhere. */
     suspend fun readSync(notifier: PushNotifier) {
         val connection = (session.state.value as? SessionState.SignedIn)?.connection ?: return
@@ -136,6 +141,7 @@ class AppGraph private constructor(
     /** Coming to the front: mail read elsewhere while the app was away leaves no banner behind. */
     fun readSyncOnForeground() {
         appScope.launch { readSync(ownNotifier) }
+        calendarNotifications?.foreground()
     }
 
     /**
@@ -225,6 +231,7 @@ class AppGraph private constructor(
                     }
                 }
             val wiring = createPush(context, fixtureMode, client, session, scope)
+            val calendarNotifications = AtomicReference<CalendarNotifications?>(null)
             pushControl.set(wiring.control)
             Timber.i("app graph created, fixtureMode=%s", fixtureMode)
             return AppGraph(
@@ -248,10 +255,19 @@ class AppGraph private constructor(
                 wiring.unifiedPush,
                 wiring.native,
                 DeepLinks(),
-                PushNotifier(context.applicationContext),
+                PushNotifier(context.applicationContext, calendarNotifications::get),
                 calendarContactsSwitch,
                 shell,
-            ).also { if (!fixtureMode) it.withdrawWhileSignedIn() }
+            ).also { graph ->
+                if (!fixtureMode) graph.withdrawWhileSignedIn()
+                if (calendarContactsSwitch) {
+                    graph.calendarNotifications =
+                        CalendarNotifications(context.applicationContext, graph).also {
+                            calendarNotifications.set(it)
+                            it.start()
+                        }
+                }
+            }
         }
 
         /** The notification path chosen for this start, with the objects of the one that was. */
