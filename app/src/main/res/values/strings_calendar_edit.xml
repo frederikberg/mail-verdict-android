@@ -17,7 +17,6 @@
     <string name="calendar_calendar">Calendar</string>
     <string name="calendar_place">Place</string>
     <string name="calendar_guests">Guests</string>
-    <string name="calendar_guests_count">%1$d guests</string>
     <string name="calendar_guests_none">None</string>
     <string name="calendar_title_hint">Title</string>
     <string name="calendar_notes_hint">Notes</string>
@@ -25,13 +24,11 @@
     <string name="calendar_busy">Busy</string>
     <string name="calendar_free_word">Free</string>
     <string name="calendar_add_reminder">Add reminder</string>
-    <string name="calendar_no_reminder">No reminder</string>
     <string name="calendar_remove_reminder">Remove %1$s</string>
     <string name="calendar_remove_guest">Remove %1$s</string>
     <string name="calendar_custom">Custom…</string>
     <string name="calendar_never">Never</string>
     <string name="calendar_keep_rule">Keep: %1$s</string>
-    <string name="calendar_time_zone">Time zone</string>
     <string name="calendar_other_zone">Times shown here are yours; the event keeps %1$s\'s.</string>
     <string name="calendar_save">Save</string>
     <string name="calendar_ends_before_start">Ends before it starts</string>
@@ -43,12 +40,6 @@
     <string name="calendar_keep_editing">Keep editing</string>
     <string name="calendar_cancel">Cancel</string>
     <string name="calendar_ok">OK</string>
-    <string name="calendar_custom_reminder">Custom reminder</string>
-    <string name="calendar_custom_amount">Amount</string>
-    <string name="calendar_minutes_before">minutes before</string>
-    <string name="calendar_hours_before">hours before</string>
-    <string name="calendar_days_before">days before</string>
-    <string name="calendar_weeks_before">weeks before</string>
     <string name="calendar_custom_repeat">Custom repeat</string>
     <string name="calendar_repeat_every">Every</string>
     <string name="calendar_repeat_daily">day</string>
@@ -59,7 +50,6 @@
     <string name="calendar_repeat_on_weekday">On the %1$s</string>
     <string name="calendar_repeat_ends_never">Never ends</string>
     <string name="calendar_repeat_ends_on">Ends on %1$s</string>
-    <string name="calendar_repeat_ends_after">Ends after %1$d times</string>
     <string name="calendar_guests_search">Name or address</string>
     <string name="calendar_guests_contacts">Contacts</string>
     <string name="calendar_guests_from_mail">From your mail</string>
@@ -67,10 +57,17 @@
     <string name="calendar_guests_from">Invitations go from %1$s, the address linked to the %2$s calendar. Nothing is mailed until you save and say so.</string>
     <string name="calendar_guests_removed">%1$s removed</string>
     <string name="calendar_edit">Edit</string>
-    <string name="calendar_more_fields">More</string>
     <string name="calendar_event_gone">%1$s is no longer in your calendars</string>
     <string name="calendar_event_gone_untitled">This event is no longer in your calendars</string>
     <string name="calendar_event_gone_back">Back to the calendar</string>
     <string name="calendar_new_event_from_mail">New event from this mail</string>
     <string name="launch_new_event">New event</string>
+    <plurals name="calendar_guests_count">
+        <item quantity="one">%1$d guest</item>
+        <item quantity="other">%1$d guests</item>
+    </plurals>
+    <plurals name="calendar_repeat_ends_after">
+        <item quantity="one">Ends after %1$d time</item>
+        <item quantity="other">Ends after %1$d times</item>
+    </plurals>
 </resources>
