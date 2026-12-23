@@ -30,6 +30,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- A fixture run's calendar starts at 14:02 on the day the run starts and moves on from there, as the iPhone
+  app's does, so its story (one event running, the next within the hour) is the same late in the evening; it
+  had been placed around the real time, which listed the running event on two days near midnight.
 - A credential renewed by a request still in flight when the session ended was stored again after the sign-out
   had removed it, so the next start could sign in by itself.
 - Contacts: a birthday stored without its year in Apple's form (the year 1604) shows no age; the list's counts

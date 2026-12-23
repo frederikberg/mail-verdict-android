@@ -40,7 +40,13 @@ fun AppGraph.calendarStore(connection: Connection): CalendarStore =
                     File(calendarRoot, serverDirectory(connection.serverUrl)),
                 )
             }
-        CalendarStore(ApiCalendarBackend(connection.api), copy, scope).also {
+        CalendarStore(
+            ApiCalendarBackend(connection.api),
+            copy,
+            scope,
+            today = { calendarClock().atZone(ZoneId.systemDefault()).toLocalDate() },
+            clockMs = { calendarClock().toEpochMilli() },
+        ).also {
             it.follow(connection.liveEventHub.events, connection.reachability)
         }
     }
@@ -64,7 +70,7 @@ fun CalendarRoute(
     val state by store.state.collectAsState()
     val reachability by connection.reachability.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
-    val now = rememberNow()
+    val now = rememberNow(graph.calendarClock)
     val today = now.atZone(zone).toLocalDate()
     // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
     // while the phone was locked.

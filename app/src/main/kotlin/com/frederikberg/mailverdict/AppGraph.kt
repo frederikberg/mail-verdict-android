@@ -8,6 +8,7 @@ import com.frederikberg.mailverdict.kit.auth.OidcTokens
 import com.frederikberg.mailverdict.kit.auth.SealedFileTokenStore
 import com.frederikberg.mailverdict.kit.cache.FileOfflineCache
 import com.frederikberg.mailverdict.kit.dav.CalendarContactsSwitch
+import com.frederikberg.mailverdict.kit.fixtures.FixtureClock
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -51,6 +52,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.File
+import java.time.Instant
 import java.util.concurrent.atomic.AtomicReference
 
 /**
@@ -81,6 +83,11 @@ class AppGraph private constructor(
     val calendarRoot: File,
     /** The canned server of a fixture run, which also records what was sent to it; null otherwise. */
     val fixtures: FixtureInterceptor?,
+    /**
+     * The moment the calendar takes as now: a fixture run's [FixtureClock], which its events are placed around;
+     * the device's otherwise.
+     */
+    val calendarClock: () -> Instant,
     /** Whichever way notifications reach this phone, as the screens and the alert list see it. */
     val push: PushControl,
     val pushBackend: PushBackend,
@@ -156,7 +163,8 @@ class AppGraph private constructor(
             context: Context,
             fixtureMode: Boolean,
         ): AppGraph {
-            val fixtures = if (fixtureMode) FixtureInterceptor(Fixtures.routes) else null
+            val fixtureClock = if (fixtureMode) FixtureClock() else null
+            val fixtures = fixtureClock?.let { FixtureInterceptor(Fixtures.routes(it)) }
             val client =
                 OkHttpClient
                     .Builder()
@@ -228,6 +236,7 @@ class AppGraph private constructor(
                 contactsRoot,
                 calendarRoot,
                 fixtures,
+                fixtureClock?.let { it::now } ?: Instant::now,
                 wiring.control,
                 wiring.backend,
                 wiring.unifiedPush,
