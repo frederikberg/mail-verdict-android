@@ -1,7 +1,5 @@
 package com.frederikberg.mailverdict.nav
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.navigation.NavGraphBuilder
@@ -20,7 +18,6 @@ import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.RootArea
-import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
@@ -188,18 +185,3 @@ private fun mailTo(recipients: List<String>) =
 private fun NavHostController.backToList() {
     if (!popBackStack<ContactsDestination>(inclusive = false)) navigate(ContactsDestination)
 }
-
-/**
- * The way into the contacts list while the area has no place in the app's navigation: a row on Mailboxes,
- * in a fixture run only. Null otherwise, so a person using the app never meets it.
- */
-fun contactsMailboxesEntry(
-    graph: AppGraph,
-    label: String,
-    onOpen: () -> Unit,
-): MailboxesEntry? =
-    if (graph.fixtureMode && graph.calendarContactsSwitchOn) {
-        MailboxesEntry("contacts", label, Icons.Default.Person, onClick = onOpen)
-    } else {
-        null
-    }

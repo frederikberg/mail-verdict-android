@@ -7,19 +7,17 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.FixtureMode
 import com.frederikberg.mailverdict.MailVerdictApp
 import com.frederikberg.mailverdict.MainActivity
+import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
-import com.frederikberg.mailverdict.nav.calendarMailboxesEntry
+import com.frederikberg.mailverdict.shell.ShellTags
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,8 +33,8 @@ import java.util.TimeZone
 
 /**
  * Who can reach the calendar and an event's page: nobody using the released app, where their destinations
- * are not mounted and Mailboxes has no way in; a fixture run, through its own row on Mailboxes, and the page
- * from a row of the List.
+ * are not mounted and no bar is drawn; a fixture run, through the bar's Calendar tab, and the page from a row
+ * of the List.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -51,7 +49,7 @@ class CalendarReachTest {
     fun outsideAFixtureRunTheCalendarIsNotReachable() {
         val live = app.graphFor(fixtureMode = false)
         assertFalse("destinations mounted", live.calendarContactsSwitchOn)
-        assertNull(calendarMailboxesEntry(live, "Calendar") {})
+        assertFalse("the bar offered", live.shell.offered)
     }
 
     /**
@@ -78,26 +76,29 @@ class CalendarReachTest {
      * on both days, unless the fixture run keeps its own clock, as it must for its story to hold at any hour.
      */
     @Test
-    fun aFixtureRunOpensTheCalendarFromMailboxesAndBackReturns() {
+    fun aFixtureRunOpensTheCalendarFromItsTabAndBackReturnsToMailboxes() {
         val zone = TimeZone.getDefault()
         TimeZone.setDefault(TimeZone.getTimeZone(zoneWhereItIs(LocalTime.of(23, 50))))
         try {
-            opensTheCalendarFromMailboxesAndBackReturns()
+            opensTheCalendarFromItsTabAndBackReturnsToMailboxes()
         } finally {
             TimeZone.setDefault(zone)
         }
     }
 
-    private fun opensTheCalendarFromMailboxesAndBackReturns() {
-        assertNotNull(calendarMailboxesEntry(app.graphFor(fixtureMode = true), "Calendar") {})
+    /**
+     * The tab, not a row of the list: on the first showing of the bar, Mailboxes' message about it lies over
+     * the lowest rows of the list, and a tap there lands on the message.
+     */
+    private fun opensTheCalendarFromItsTabAndBackReturnsToMailboxes() {
         val intent =
             Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
                 .putExtra(FixtureMode.EXTRA, true)
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             waitFor(MailboxesTags.LIST)
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Inboxes")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("calendar"))
-            compose.onNodeWithTag(MailboxesTags.entry("calendar")).performClick()
+            waitFor(ShellTags.tab(RootArea.Calendar))
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).performClick()
             waitFor(CalendarTags.LIST)
             try {
                 compose.waitUntil(30_000) {

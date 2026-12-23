@@ -204,23 +204,32 @@ class Shell(
 /**
  * What the one slot above the bar shows. A toast is alone in it for as long as it shows; otherwise the
  * offline capsule and Today sit side by side, the capsule shortened while Today is beside it, so being
- * offline never takes Today away.
+ * offline never takes Today away. At a large text size the capsule is short alone too, so it covers less of
+ * the rows being read.
  */
 data class ShellSlot(
     val showsCapsule: Boolean,
     val showsToday: Boolean,
     /** The capsule's short form: its symbol and the save time. */
-    val capsuleBesideToday: Boolean,
+    val shortCapsule: Boolean,
 ) {
     companion object {
+        /** From this font scale on, the capsule takes its short form. */
+        const val LARGE_TEXT_SCALE = 1.5f
+
         fun layout(
             toastShowing: Boolean,
             todayWanted: Boolean,
+            fontScale: Float = 1f,
         ): ShellSlot =
             if (toastShowing) {
-                ShellSlot(showsCapsule = false, showsToday = false, capsuleBesideToday = false)
+                ShellSlot(showsCapsule = false, showsToday = false, shortCapsule = false)
             } else {
-                ShellSlot(showsCapsule = true, showsToday = todayWanted, capsuleBesideToday = todayWanted)
+                ShellSlot(
+                    showsCapsule = true,
+                    showsToday = todayWanted,
+                    shortCapsule = todayWanted || fontScale >= LARGE_TEXT_SCALE,
+                )
             }
     }
 }

@@ -14,12 +14,11 @@ import com.frederikberg.mailverdict.FixtureMode
 import com.frederikberg.mailverdict.MailVerdictApp
 import com.frederikberg.mailverdict.MainActivity
 import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
+import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
-import com.frederikberg.mailverdict.nav.contactsMailboxesEntry
+import com.frederikberg.mailverdict.shell.ShellTags
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,7 +28,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Who can reach the contacts screens: nobody using the released app, where the destinations are not
- * mounted and Mailboxes has no way in; a fixture run, through its own row on Mailboxes.
+ * mounted and no bar is drawn; a fixture run, through the bar's Contacts tab.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -44,20 +43,19 @@ class ContactsReachTest {
     fun outsideAFixtureRunNoContactsScreenIsReachable() {
         val live = app.graphFor(fixtureMode = false)
         assertFalse("destinations mounted", live.calendarContactsSwitchOn)
-        assertNull(contactsMailboxesEntry(live, "Contacts") {})
+        assertFalse("the bar offered", live.shell.offered)
     }
 
     @Test
-    fun aFixtureRunOpensTheListAndAPersonFromMailboxesAndBackReturns() {
-        assertNotNull(contactsMailboxesEntry(app.graphFor(fixtureMode = true), "Contacts") {})
+    fun aFixtureRunOpensTheListFromItsTabAndAPersonAndBackReturns() {
         val intent =
             Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
                 .putExtra(FixtureMode.EXTRA, true)
         ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             waitFor(MailboxesTags.LIST)
             compose.waitUntil(10_000) { compose.onAllNodes(hasText("Inboxes")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onNodeWithTag(MailboxesTags.LIST).performScrollToKey(MailboxesTags.entry("contacts"))
-            compose.onNodeWithTag(MailboxesTags.entry("contacts")).performClick()
+            waitFor(ShellTags.tab(RootArea.Contacts))
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
             waitFor(ContactsTags.LIST)
             // The app as it runs, every control wired by the routes themselves.
             compose.waitForIdle()

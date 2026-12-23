@@ -1,19 +1,21 @@
 package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -77,6 +79,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarViewport
 import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
 import com.frederikberg.mailverdict.kit.live.Reachability
+import com.frederikberg.mailverdict.shell.ShellSlot
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -161,13 +164,15 @@ class CalendarCallbacks(
  * selected day, the lines about what waits or what is missing, and the List of days, which holds its
  * place by row identity whatever arrives around the reader.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun CalendarScreen(
     state: CalendarScreenState,
     callbacks: CalendarCallbacks,
     listState: LazyListState =
         rememberCalendarListState(state.window, state.model.rows, state.viewport, state.selectedDay),
+    /** A change jumps to today: the Calendar tab pressed while the List shows. */
+    toToday: Int = 0,
 ) {
     val format = rememberCalendarFormat(state.zone, state.today)
     val colors = rememberCalendarColors()
@@ -189,6 +194,7 @@ fun CalendarScreen(
         jumpTo = day
         callbacks.onSelectDay(day)
     }
+    LaunchedEffect(toToday) { if (toToday > 0) jump(state.today) }
     val rows = state.model.rows
     val shownRows by rememberUpdatedState(rows)
     // The title names the month of the rows being read, also where the List cannot bring the selected day to
@@ -260,7 +266,10 @@ fun CalendarScreen(
             CappedFontScale { Strips(days, monthStripOpen) { monthStripOpen = it } }
             Banners(shownLines, format, colors, callbacks)
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
-            Box(Modifier.weight(1f)) {
+            // Under the app's bar the system navigation bar is the bar's, and the List's end leaves room for
+            // what is left of it only.
+            var consumed by remember { mutableStateOf(WindowInsets(0, 0, 0, 0)) }
+            Box(Modifier.weight(1f).onConsumedWindowInsetsChanged { consumed = it }) {
                 val error = state.error
                 if (error != null) {
                     ErrorPage(error, callbacks.onRetry)
@@ -282,7 +291,11 @@ fun CalendarScreen(
                             callbacks.onRetryMonth,
                             callbacks.onReloadMonth,
                         )
-                    val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    val navigationBar =
+                        WindowInsets.navigationBars
+                            .exclude(consumed)
+                            .asPaddingValues()
+                            .calculateBottomPadding()
                     LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(bottom = 88.dp + navigationBar),
@@ -303,12 +316,14 @@ fun CalendarScreen(
                             }
                         }
                     }
-                    // The slot is as high as the List's bottom inset holds, whatever the text size.
+                    // The slot is as high as the List's bottom inset holds, whatever the text size; at a large one
+                    // the capsule is short, so it covers less of the rows under it.
                     CappedFontScale {
                         BottomSlot(
                             showToday = !todayShown,
                             state = state,
                             format = format,
+                            rowsFontScale = density.fontScale,
                             onToday = { jump(state.today) },
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
@@ -480,88 +495,94 @@ private fun Notice(
 }
 
 /**
- * The slot above the bottom edge: the offline capsule and Today while today is off screen. Both at once
- * share it, the capsule cut to the save time and what waits so Today stays reachable.
+ * The shell's slot above the bottom edge: the offline capsule and Today while today is off screen. Both at
+ * once share it, the capsule cut to the save time and what waits so Today stays reachable.
  */
 @Composable
 private fun BottomSlot(
     showToday: Boolean,
     state: CalendarScreenState,
     format: CalendarFormat,
+    rowsFontScale: Float,
     onToday: () -> Unit,
     modifier: Modifier,
 ) {
-    val offline = state.reachability != Reachability.Online
-    if (!showToday && !offline) return
-    Row(
-        modifier.navigationBarsPadding().padding(bottom = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    ShellSlot(
+        toastShowing = false,
+        todayWanted = showToday,
+        capsule = if (state.reachability != Reachability.Online) { short -> Capsule(state, format, short) } else null,
+        modifier = modifier.navigationBarsPadding().padding(bottom = 16.dp),
+        fontScale = rowsFontScale,
     ) {
-        if (offline) {
-            val saved = state.savedAtMs?.let { format.savedAt(it) }
-            val offlineWord =
-                if (state.reachability == Reachability.Offline) {
-                    R.string.calendar_offline
-                } else {
-                    R.string.calendar_server_unreachable
-                }
-            val why = stringResource(offlineWord)
-            val waiting =
-                state.model.waiting
-                    .takeIf { it > 0 }
-                    ?.let { waitingText(it) }
-            val parts =
-                if (showToday) {
-                    listOfNotNull(saved ?: why, waiting)
-                } else {
-                    listOfNotNull(why, saved?.let { stringResource(R.string.calendar_saved_at, it) }, waiting)
-                }
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.inverseSurface,
-                contentColor = MaterialTheme.colorScheme.inverseOnSurface,
-                modifier = Modifier.testTag(CalendarTags.CAPSULE),
+        Surface(
+            shape = RoundedCornerShape(50),
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            tonalElevation = 3.dp,
+            shadowElevation = 3.dp,
+            modifier = Modifier.clickable(onClick = onToday).testTag(CalendarTags.TODAY),
+        ) {
+            Row(
+                Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        ImageVector.vectorResource(R.drawable.ic_calendar_offline),
-                        contentDescription = stringResource(R.string.calendar_offline),
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
-                }
+                Icon(
+                    Icons.Default.KeyboardArrowUp,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.width(4.dp))
+                Text(
+                    stringResource(R.string.calendar_today),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                )
             }
         }
-        if (showToday) {
-            Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation = 3.dp,
-                shadowElevation = 3.dp,
-                modifier = Modifier.clickable(onClick = onToday).testTag(CalendarTags.TODAY),
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.Default.KeyboardArrowUp,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                    Spacer(Modifier.width(4.dp))
-                    Text(
-                        stringResource(R.string.calendar_today),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            }
+    }
+}
+
+/** The offline capsule; [short] keeps only the save time and what waits. */
+@Composable
+private fun Capsule(
+    state: CalendarScreenState,
+    format: CalendarFormat,
+    short: Boolean,
+) {
+    val saved = state.savedAtMs?.let { format.savedAt(it) }
+    val offlineWord =
+        if (state.reachability == Reachability.Offline) {
+            R.string.calendar_offline
+        } else {
+            R.string.calendar_server_unreachable
+        }
+    val why = stringResource(offlineWord)
+    val waiting =
+        state.model.waiting
+            .takeIf { it > 0 }
+            ?.let { waitingText(it) }
+    val parts =
+        if (short) {
+            listOfNotNull(saved ?: why, waiting)
+        } else {
+            listOfNotNull(why, saved?.let { stringResource(R.string.calendar_saved_at, it) }, waiting)
+        }
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = MaterialTheme.colorScheme.inverseSurface,
+        contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+        modifier = Modifier.testTag(CalendarTags.CAPSULE),
+    ) {
+        Row(
+            Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                ImageVector.vectorResource(R.drawable.ic_calendar_offline),
+                contentDescription = stringResource(R.string.calendar_offline),
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelLarge)
         }
     }
 }

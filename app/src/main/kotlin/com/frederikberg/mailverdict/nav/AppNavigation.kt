@@ -204,6 +204,8 @@ fun AppNavigation(
     val selecting = backStack?.id?.let { selections[it] } == true
     val barShows = offered && shellState.barShows(place, selecting)
     val mailboxesSnackbar = remember { SnackbarHostState() }
+    var mailboxesSnackbarHeight by remember { mutableStateOf(0.dp) }
+    val density = LocalDensity.current
 
     // A message named only by its id (an alert, a notification) is first placed in the list it now belongs
     // to, so Back lands there.
@@ -287,16 +289,6 @@ fun AppNavigation(
     val assistantEntry = assistantMailboxesEntry(graph, connection) { navController.navigate(AssistantRoutes.Chats) }
     val ordersLabel = stringResource(R.string.orders_title)
     val spamReviewEntry = spamReviewMailboxesEntry { navController.navigate(SpamReviewDestination) }
-    val calendarEntry =
-        calendarMailboxesEntry(
-            graph,
-            stringResource(R.string.calendar_title),
-        ) { navController.navigate(CalendarDestination()) }
-    val contactsEntry =
-        contactsMailboxesEntry(
-            graph,
-            stringResource(R.string.contacts_title),
-        ) { navController.navigate(ContactsDestination) }
     val setupEntry =
         setupMailboxesEntry(
             shellState,
@@ -315,8 +307,6 @@ fun AppNavigation(
                     onClick = { navController.navigate(OrdersDestination()) },
                 ),
             )
-            calendarEntry?.let(::add)
-            contactsEntry?.let(::add)
             setupEntry?.let(::add)
         }
     val calendarContactsRow =
@@ -367,7 +357,17 @@ fun AppNavigation(
                         ) { Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.shell_compose)) }
                     }
                 },
-                snackbarHost = { if (offered) SnackbarHost(mailboxesSnackbar) },
+                snackbarHost = {
+                    if (offered) {
+                        SnackbarHost(
+                            mailboxesSnackbar,
+                            Modifier.onSizeChanged { mailboxesSnackbarHeight = with(density) { it.height.toDp() } },
+                        )
+                    }
+                },
+                // Under the bar the list's last rows scroll clear of the create button, and of the message
+                // above it while that shows.
+                bottomInset = if (shellState.reachable) FAB_ROOM + mailboxesSnackbarHeight else 0.dp,
             )
         }
         composable<Route.Settings> {
@@ -494,8 +494,7 @@ fun AppNavigation(
     // The bar sits under the screens, so what floats at a screen's bottom (a floating button, a snackbar, the
     // undo-send capsule) stays above it; the screens are told the system's navigation bar is the bar's.
     var barHeight by remember { mutableStateOf(0.dp) }
-    val density = LocalDensity.current
-    val today = rememberNow().atZone(ZoneId.systemDefault()).toLocalDate()
+    val today = rememberNow(graph.calendarClock).atZone(ZoneId.systemDefault()).toLocalDate()
     // Asked for only once there is a calendar to ask about.
     val invitations = if (shellState.reachable) rememberInvitationBadge(graph, connection) else null
     Column(Modifier.fillMaxSize()) {
@@ -550,6 +549,9 @@ private fun ShellFollowsServers(
         if (!has) navController.popBackStack<CalendarServersDestination>(inclusive = true)
     }
 }
+
+/** A floating button with its margins: what a list under it leaves free at its end. */
+private val FAB_ROOM = 88.dp
 
 /** The area of the screen on show. */
 private fun NavHostController.currentArea(): RootArea = currentBackStackEntry?.destination?.area() ?: RootArea.Mail

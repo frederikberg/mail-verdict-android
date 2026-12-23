@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.shell
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
@@ -101,10 +102,12 @@ private fun CalendarTabIcon(
                 Badge(
                     containerColor = waits,
                     contentColor = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.testTag(ShellTags.BADGE),
+                    // Off the sheet's corner a little further than Material places it, clear of the day number.
+                    modifier = Modifier.offset(x = 3.dp, y = (-3).dp).testTag(ShellTags.BADGE),
                 ) {
                     // At the badge's own size whatever the text size, so it never covers the day number.
-                    Text(badge, fontSize = with(LocalDensity.current) { 11.dp.toSp() })
+                    val size = with(LocalDensity.current) { 11.dp.toSp() }
+                    Text(badge, fontSize = size, lineHeight = size)
                 }
             }
         },

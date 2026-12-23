@@ -18,9 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   language, and puts times above titles at the largest text sizes.
 - A bar at the bottom switching between Mail, Calendar and Contacts, not reachable yet outside a fixture run: it
   shows on Mailboxes, a mail list, Orders and the two other areas' first screens, leaves while several things are
-  selected, and each area opens where it was left; without a calendar server Mailboxes has one row instead that
-  leads to setting one up (or can be put away), and Settings lists the calendar servers with Sync now and Change
-  password.
+  selected, and each area opens where it was left; the Calendar tab carries today's date and the number of
+  invitations waiting, and pressed again on the calendar jumps to today; the calendar sits under the bar without a
+  back arrow, and at large text its offline note keeps to its short form beside the rows being read; without a
+  calendar server Mailboxes has one row instead that leads to setting one up (or can be put away), and Settings
+  lists the calendar servers with Sync now and Change password.
 - Contacts: a person's "…" menu adds them to a group or copies them to another address book; a group tapped on a
   person's page opens that group's list, and Back returns to the person; pull down to refresh the list.
 - An event's page, not reachable yet outside a fixture run: opened from a row of the List at once with what the
