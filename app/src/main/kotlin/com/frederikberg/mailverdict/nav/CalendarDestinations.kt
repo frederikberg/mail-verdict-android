@@ -1,7 +1,8 @@
 package com.frederikberg.mailverdict.nav
 
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -126,13 +127,10 @@ fun NavGraphBuilder.calendarDestinations(
     }
     composable<EventDestination> { entry ->
         val route = entry.toRoute<EventDestination>()
-        // What the page holds is kept through a rotation and let go once its screen has left the back stack.
-        DisposableEffect(entry.id) {
-            onDispose {
-                if (navController.currentBackStack.value.none { it.id == entry.id }) {
-                    graph.calendarEditing(connection).releasePage(entry.id)
-                }
-            }
+        // What the page holds is kept through a rotation and let go once its screen has left the back stack: the
+        // entry's own ViewModel store is cleared then, and only then.
+        remember(entry) { ViewModelProvider(entry)[PageRelease::class.java] }.onCleared = {
+            graph.calendarEditing(connection).releasePage(entry.id)
         }
         EventPageRoute(
             graph = graph,
@@ -204,6 +202,15 @@ fun NavGraphBuilder.calendarDestinations(
             fromQuick = route.fromQuick,
             onClose = { navController.popBackStack(entry.destination.id, inclusive = true) },
         )
+    }
+}
+
+/** Kept in an event page's back-stack entry: told when the entry has left the back stack for good. */
+class PageRelease : ViewModel() {
+    var onCleared: (() -> Unit)? = null
+
+    override fun onCleared() {
+        onCleared?.invoke()
     }
 }
 
