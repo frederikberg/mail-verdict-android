@@ -4,6 +4,15 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Calendar reminders at their minute, also while the phone sleeps: a calendar app's exact alarms
+         (USE_EXACT_ALARM from Android 13, granted at install; before it SCHEDULE_EXACT_ALARM, granted by
+         default there), and set again after a restart. Granted without a prompt; nothing uses them until the
+         calendar's notifications turn the components below on. -->
+    <uses-permission
+        android:name="android.permission.SCHEDULE_EXACT_ALARM"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <application
         android:name=".MailVerdictApp"
@@ -101,6 +110,32 @@
         <receiver
             android:name=".push.MarkReadReceiver"
             android:exported="false" />
+
+        <!-- Calendar reminders while the app is closed: off here, turned on at runtime by the calendar's
+             notifications (AlarmReminderCenter.setComponentsEnabled), so a build that does not show the calendar
+             never runs them. -->
+        <receiver
+            android:name=".push.ReminderAlarmReceiver"
+            android:enabled="false"
+            android:exported="false" />
+
+        <receiver
+            android:name=".push.ReminderBootReceiver"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <service
+            android:name=".push.ReminderRefreshJob"
+            android:enabled="false"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
 
         <!-- Quick Settings tiles; the system binds them, which the permission lets only it do. -->
         <service
