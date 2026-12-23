@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MailOutline
@@ -36,11 +37,14 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -76,8 +80,10 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
 import com.frederikberg.mailverdict.kit.calendar.CalendarRow
+import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarViewport
 import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
+import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.shell.ShellSlot
 import java.time.Instant
@@ -102,6 +108,7 @@ object CalendarTags {
     const val REFRESH = "calendar-refresh"
     const val NOT_REFRESHED = "calendar-not-refreshed"
     const val RETRY_REFRESH = "calendar-retry-refresh"
+    const val CREATE = "calendar-create"
 
     fun row(key: String) = "calendar-row:$key"
 
@@ -130,6 +137,8 @@ data class CalendarScreenState(
     val viewport: CalendarViewport?,
     /** How many things wait for the person, as the server counts them; null while that is not known. */
     val invitations: Int? = null,
+    /** An event just added, to bring into view without changing the selected day. */
+    val reveal: CalendarState.Reveal? = null,
 )
 
 sealed interface CalendarError {
@@ -157,6 +166,10 @@ class CalendarCallbacks(
     val onOpenInvitations: (() -> Unit)? = null,
     /** The day turned while the List was at rest: the calendar opens on the new day. */
     val onNewDay: () -> Unit = {},
+    /** The round create button: a new event on the selected day. Null leaves the button out. */
+    val onCreate: (() -> Unit)? = null,
+    /** The List brought [CalendarState.Reveal]'s event into view. */
+    val onRevealed: (CalendarState.Reveal) -> Unit = {},
 )
 
 /**
@@ -173,6 +186,7 @@ fun CalendarScreen(
         rememberCalendarListState(state.window, state.model.rows, state.viewport, state.selectedDay),
     /** A change jumps to today: the Calendar tab pressed while the List shows. */
     toToday: Int = 0,
+    snackbar: SnackbarHostState = remember { SnackbarHostState() },
 ) {
     val format = rememberCalendarFormat(state.zone, state.today)
     val colors = rememberCalendarColors()
@@ -223,6 +237,15 @@ fun CalendarScreen(
         modifier = Modifier.testTag(CalendarTags.SCREEN),
         // The List runs to the bottom edge, under the navigation bar; its own inset keeps the last row clear.
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        floatingActionButton = {
+            callbacks.onCreate?.let { create ->
+                FloatingActionButton(
+                    onClick = create,
+                    modifier = Modifier.navigationBarsPadding().testTag(CalendarTags.CREATE),
+                ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.calendar_new_event)) }
+            }
+        },
+        snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         topBar = {
             CappedFontScale {
                 TopAppBar(
@@ -279,6 +302,7 @@ fun CalendarScreen(
                     FollowFinger(listState, rows, state.today, callbacks.onScrolledToDay)
                     ReadAhead(listState, rows, callbacks.onNeedMonth)
                     ReportPlace(listState, callbacks.onViewport)
+                    RevealRow(listState, rows, state.reveal, callbacks.onRevealed)
                     val context =
                         CalendarRowContext(
                             state.today,
@@ -320,6 +344,7 @@ fun CalendarScreen(
                     // the capsule is short, so it covers less of the rows under it.
                     CappedFontScale {
                         BottomSlot(
+                            toastShowing = snackbar.currentSnackbarData != null,
                             showToday = !todayShown,
                             state = state,
                             format = format,
@@ -331,6 +356,36 @@ fun CalendarScreen(
                 }
             }
         }
+    }
+}
+
+/**
+ * Brings an event just added to the List's top, the one strip of the List a sheet over it leaves in sight, from
+ * above or from below alike; the selected day stays. Waits while the event's month is read.
+ */
+@Composable
+private fun RevealRow(
+    listState: LazyListState,
+    rows: List<CalendarRow>,
+    reveal: CalendarState.Reveal?,
+    onRevealed: (CalendarState.Reveal) -> Unit,
+) {
+    LaunchedEffect(reveal, rows) {
+        val target = reveal ?: return@LaunchedEffect
+        val index =
+            rows.indexOfFirst { it is CalendarRow.Event && it.day == target.day && EventKey.of(it.event) == target.key }
+        if (index < 0) return@LaunchedEffect
+        val title = rows.getOrNull(index - 1)
+        listState.requestScrollToItem(
+            if (title is CalendarRow.DayTitle &&
+                title.day == target.day
+            ) {
+                index - 1
+            } else {
+                index
+            },
+        )
+        onRevealed(target)
     }
 }
 
@@ -500,6 +555,7 @@ private fun Notice(
  */
 @Composable
 private fun BottomSlot(
+    toastShowing: Boolean,
     showToday: Boolean,
     state: CalendarScreenState,
     format: CalendarFormat,
@@ -508,7 +564,7 @@ private fun BottomSlot(
     modifier: Modifier,
 ) {
     ShellSlot(
-        toastShowing = false,
+        toastShowing = toastShowing,
         todayWanted = showToday,
         capsule = if (state.reachability != Reachability.Online) { short -> Capsule(state, format, short) } else null,
         modifier = modifier.navigationBarsPadding().padding(bottom = 16.dp),

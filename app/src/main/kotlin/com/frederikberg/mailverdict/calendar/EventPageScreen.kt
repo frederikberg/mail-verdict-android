@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.MoreVert
@@ -47,6 +48,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -113,6 +116,7 @@ object EventPageTags {
     const val ANSWER_STATUS = "event-page-answer-status"
     const val ANSWER_STATUS_ACTION = "event-page-answer-status-action"
     const val SERIES_SWITCH = "event-page-series-switch"
+    const val EDIT = "event-page-edit"
     const val CHANGE_REMINDERS = "event-page-change-reminders"
 }
 
@@ -152,6 +156,8 @@ class EventPageCallbacks(
     val onSendOne: () -> Unit = {},
     /** Change or Add beside the reminders: their list. */
     val onChangeReminders: () -> Unit = {},
+    /** Edit in the top bar, on an event the person owns or organizes; null where the form cannot open. */
+    val onEdit: (() -> Unit)? = null,
 )
 
 /** What the answer bar says about the answer in flight and the reply: the line under it, and whether its buttons wait. */
@@ -172,11 +178,15 @@ fun EventPageScreen(
     view: EventPageView,
     callbacks: EventPageCallbacks,
     answer: EventAnswerState = EventAnswerState(),
+    /** The title of the event the page showed before it was deleted, for the words that say so. */
+    deletedTitle: String? = null,
+    snackbar: SnackbarHostState? = null,
 ) {
     val colors = rememberCalendarColors()
     val page = (view as? EventPageView.Shown)?.page
     Scaffold(
         modifier = Modifier.testTag(EventPageTags.SCREEN),
+        snackbarHost = { snackbar?.let { SnackbarHost(it) } },
         topBar = {
             TopAppBar(
                 navigationIcon = {
@@ -188,7 +198,15 @@ fun EventPageScreen(
                     }
                 },
                 title = {},
-                actions = { if (page != null && page.menu.isNotEmpty()) PageMenu(page.menu, callbacks.onMenu) },
+                actions = {
+                    val edit = callbacks.onEdit
+                    if (page != null && page.canEdit && edit != null) {
+                        IconButton(onClick = edit, modifier = Modifier.testTag(EventPageTags.EDIT)) {
+                            Icon(Icons.Default.Edit, contentDescription = stringResource(R.string.calendar_edit))
+                        }
+                    }
+                    if (page != null && page.menu.isNotEmpty()) PageMenu(page.menu, callbacks.onMenu)
+                },
             )
         },
         bottomBar = {
@@ -214,9 +232,13 @@ fun EventPageScreen(
                 EventPageView.Deleted ->
                     StandIn(
                         tag = EventPageTags.DELETED,
-                        title = stringResource(R.string.calendar_event_deleted),
+                        // A 404 also follows a calendar unshared or switched off: "no longer in your calendars" is
+                        // true in every case, and names the event the person was reading.
+                        title =
+                            deletedTitle?.let { stringResource(R.string.calendar_event_gone, it) }
+                                ?: stringResource(R.string.calendar_event_gone_untitled),
                         body = stringResource(R.string.calendar_event_deleted_body),
-                        button = stringResource(R.string.calendar_event_back),
+                        button = stringResource(R.string.calendar_event_gone_back),
                         onButton = callbacks.onBack,
                     )
                 is EventPageView.Unavailable ->
@@ -389,6 +411,7 @@ private fun statusIcon(kind: EventPage.StatusLine.Kind): ImageVector =
         EventPage.StatusLine.Kind.OnThisPhoneOnly -> ImageVector.vectorResource(R.drawable.ic_calendar_waiting)
         EventPage.StatusLine.Kind.CouldNotBeSaved,
         EventPage.StatusLine.Kind.ChangeNotKept,
+        EventPage.StatusLine.Kind.HeldByMail,
         EventPage.StatusLine.Kind.AnswerNotSent,
         EventPage.StatusLine.Kind.Overlap,
         -> Icons.Default.Warning

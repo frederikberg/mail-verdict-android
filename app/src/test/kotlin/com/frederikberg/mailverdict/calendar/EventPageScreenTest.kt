@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -103,6 +104,7 @@ class EventPageScreenTest {
             onSendAgain = { events += "send-again" },
             onSendOne = { events += "send-one" },
             onChangeReminders = { events += "change-reminders" },
+            onEdit = { events += "edit" },
         )
 
     /** The fixture server with the page's events, and what a real one can do wrong on a single read. */
@@ -407,15 +409,17 @@ class EventPageScreenTest {
     // C6.3: the menu of an own event
 
     @Test
-    fun anOwnEventsMenuOffersWhatWorksAndListsTheRestDisabled() {
+    fun anOwnEventsMenuOffersWhatWorksAndEditIsInTheBar() {
         show(scene(EventFixtures.TRAIN))
+        compose.onNodeWithTag(EventPageTags.EDIT).performClick()
+        assertEquals("edit", events.last())
         compose.onNodeWithTag(EventPageTags.MENU).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.Delete)).assertIsNotEnabled()
-        compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.Duplicate)).assertIsNotEnabled()
+        compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.Delete)).assertIsEnabled()
+        compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.Duplicate)).assertIsEnabled()
         captureScreenRoboImage("build/outputs/roborazzi/calendar-c6-3.png")
-        compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.ShowInCalendar)).performClick()
-        assertEquals("menu:ShowInCalendar", events.last())
+        compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.Delete)).performClick()
+        assertEquals("menu:Delete", events.last())
     }
 
     // C6.4: cancelled, another zone, read-only
@@ -555,7 +559,7 @@ class EventPageScreenTest {
         val store = store(backend)
         val key = key(store, EventFixtures.DENTIST)
         show(view(store, backend, key))
-        compose.onNodeWithText("This event was deleted").assertIsDisplayed()
+        compose.onNodeWithText("This event is no longer in your calendars").assertIsDisplayed()
         assertTrue("left the List too", store.state.value.event(key) == null)
         compose.onNodeWithTag(EventPageTags.STAND_IN_BUTTON).performClick()
         assertEquals("back", events.last())

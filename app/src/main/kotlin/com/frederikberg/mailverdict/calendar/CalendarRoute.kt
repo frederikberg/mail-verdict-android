@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -9,15 +10,21 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
+import com.frederikberg.mailverdict.kit.calendar.ApiCalendarWriteBackend
+import com.frederikberg.mailverdict.kit.calendar.CalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
 import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
+import com.frederikberg.mailverdict.kit.calendar.CalendarWriteBackend
 import com.frederikberg.mailverdict.kit.calendar.FileCalendarCopy
+import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarWrites
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
 import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -32,6 +39,22 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
+/** What the calendar of [connection] reads and writes through; a fixture run keeps its writes in memory over the canned answers. */
+fun AppGraph.calendarBackend(connection: Connection): CalendarBackend =
+    connectionStores.get(connection, CalendarBackend::class) {
+        if (fixtureMode) {
+            FixtureCalendarWrites(
+                ApiCalendarBackend(connection.api),
+            )
+        } else {
+            ApiCalendarBackend(connection.api)
+        }
+    }
+
+/** Where the person's own side of an event is written: the server, or a fixture run's memory. */
+fun AppGraph.calendarWrites(connection: Connection): CalendarWriteBackend =
+    calendarBackend(connection) as? CalendarWriteBackend ?: ApiCalendarWriteBackend(connection.api)
+
 /** The calendar kept for [connection], one directory per server; a fixture run keeps nothing. */
 fun AppGraph.calendarStore(connection: Connection): CalendarStore =
     connectionStores.get(connection, CalendarStore::class) { scope ->
@@ -44,7 +67,7 @@ fun AppGraph.calendarStore(connection: Connection): CalendarStore =
                 )
             }
         CalendarStore(
-            ApiCalendarBackend(connection.api),
+            calendarBackend(connection),
             copy,
             scope,
             today = { calendarClock().atZone(ZoneId.systemDefault()).toLocalDate() },
@@ -66,6 +89,8 @@ fun CalendarRoute(
     onBack: (() -> Unit)?,
     onOpenEvent: (CalendarRow.Event) -> Unit,
     toToday: Flow<Unit>? = null,
+    /** The create button: a new event on the day given. Null leaves the button out. */
+    onCreate: ((LocalDate) -> Unit)? = null,
 ) {
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
@@ -82,6 +107,14 @@ fun CalendarRoute(
     val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today, state.showDeclined) }
     var jumps by remember { mutableIntStateOf(0) }
     LaunchedEffect(toToday) { toToday?.collect { jumps++ } }
+    val snackbar = remember { SnackbarHostState() }
+    CalendarMessages(
+        remember(connection) {
+            graph.calendarEditing(connection)
+        },
+        snackbar,
+        stringResource(R.string.calendar_undo),
+    )
     CalendarScreen(
         calendarScreenState(state, model, now, zone, today, reachability),
         CalendarCallbacks(
@@ -98,8 +131,11 @@ fun CalendarRoute(
             // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
             // while the phone was locked; the screen holds it back while the reader's finger moves the List.
             onNewDay = store::arrive,
+            onCreate = onCreate?.let { create -> { create(state.selectedDay) } },
+            onRevealed = store::revealed,
         ),
         toToday = jumps,
+        snackbar = snackbar,
     )
 }
 
@@ -158,5 +194,6 @@ fun calendarScreenState(
         error = error,
         viewport = state.viewport,
         invitations = state.invitations,
+        reveal = state.reveal,
     )
 }

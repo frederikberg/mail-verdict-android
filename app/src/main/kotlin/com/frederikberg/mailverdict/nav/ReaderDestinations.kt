@@ -9,9 +9,11 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.calendar.calendarEditing
 import com.frederikberg.mailverdict.contacts.connections
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.assistant.canChat
+import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.reader.MailListSource
@@ -57,6 +59,9 @@ fun NavGraphBuilder.readerDestinations(
             connections = graph.connections,
             onOpenPage = navController::openPage,
             onAddToAContact = { navController.navigate(ContactPickerDestination.of(it)) },
+            onNewEvent = { request ->
+                graph.calendarEditing(connection).openQuick(QuickEventStore.Context.of(request))
+            },
         )
     }
 }

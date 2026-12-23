@@ -7,18 +7,21 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.calendar.calendarEditing
 import com.frederikberg.mailverdict.compose.toRoute
 import com.frederikberg.mailverdict.contacts.ContactEditorRoute
 import com.frederikberg.mailverdict.contacts.ContactPickerRoute
 import com.frederikberg.mailverdict.contacts.ContactsRoute
 import com.frederikberg.mailverdict.contacts.PersonRoute
 import com.frederikberg.mailverdict.contacts.connections
+import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.MailtoLink
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 import com.frederikberg.mailverdict.kit.contacts.ContactAddition
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
+import com.frederikberg.mailverdict.kit.contacts.NewEventRequest
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.kit.shell.Shell
@@ -181,6 +184,16 @@ fun NavGraphBuilder.contactsDestinations(
                     { row -> nav.navigate(EventDestination(row.objectId, row.recurrenceId)) }
                 },
             canMail = !route.overComposer,
+            onNewEvent =
+                graph.takeIf { it.connections.areasOn }?.let {
+                    { name, email ->
+                        graph
+                            .calendarEditing(connection)
+                            .openQuick(
+                                QuickEventStore.Context.of(NewEventRequest(personName = name, personEmail = email)),
+                            )
+                    }
+                },
         )
     }
     composable<PersonMailDestination> { entry ->

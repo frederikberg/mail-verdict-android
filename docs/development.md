@@ -394,6 +394,19 @@ Busy or Free and the calendar are sent alone, as the whole series for a series, 
 The confirmation stays open until the server took the answer, and its note is kept per event for as long as the app
 runs.
 
+Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
+`EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in
+`EventEditingTest`. The sheet reads its line with `EventLineParser` and shows what it understood before anything is
+saved; a chip's pick wins over the line for its kind until a newer reading is typed. Both keep a draft
+(`EventDrafts`: under the calendar's directory, removed on sign-out, in memory in a fixture run): a new event's is the
+whole form with the uid its create goes out under, an edit's only the changed fields and a fingerprint of the event, laid
+over the event as it is now when the form opens again. Every write sends `notify`, false unless the question showed the
+mail switch and it was on, and the words after it are read from the answer's `mailed`. A create without guests that
+cannot reach the server is queued; one with guests is kept as a draft. The sheet and the forms live in
+`CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were; the sheet is one host over every
+screen (`QuickEventSheetHost`), the form a destination (`EventEditorDestination`). A fixture run keeps its calendar
+writes and answers in memory over the canned answers (`FixtureCalendarWrites`), so the screen after a write shows it.
+
 ## Fixture mode
 
 A debug build started with the launch flag serves canned data from `:kit`'s `Fixtures` instead of

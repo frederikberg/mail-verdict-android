@@ -25,6 +25,9 @@ sealed interface LaunchTarget {
 
     /** The new-contact form, where the contacts area is part of the app; elsewhere the app opens where it was. */
     data object NewContact : LaunchTarget
+
+    /** The quick sheet for a new event, where the calendar area is part of the app; elsewhere the app opens where it was. */
+    data object NewEvent : LaunchTarget
 }
 
 /** The area a target opens in; a new kind of target has to say where it lands. */
@@ -38,4 +41,5 @@ val LaunchTarget.area: RootArea
             LaunchTarget.NewAssistantChat,
             -> RootArea.Mail
             LaunchTarget.NewContact -> RootArea.Contacts
+            LaunchTarget.NewEvent -> RootArea.Calendar
         }

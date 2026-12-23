@@ -656,6 +656,12 @@ object EventFixtures {
             }
             put("POST /api/calendar/events", items.first { it.id == DENTIST }.json)
             put("GET /api/calendar/invitations/count", """{"count":$OPEN_INVITATIONS}""")
+            // The person's new-event settings, as the iPhone's fixtures hold them.
+            put(
+                "GET /api/settings/calendar",
+                """{"default_event_duration_minutes":30,"default_calendar_id":"$PERSONAL",""" +
+                    """"default_reminder_minutes":15}""",
+            )
             for ((id, occurrences) in items.groupBy { it.id }) {
                 val page = (occurrences.firstOrNull { it.rrule == null } ?: occurrences.first()).json
                 put("GET /api/calendar/events/$id", page)

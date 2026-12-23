@@ -97,6 +97,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 object ReaderTags {
+    const val NEW_EVENT = "reader-new-event"
     const val RETRY = "reader-retry"
     const val LIST = "reader-list"
     const val MENU = "reader-menu"
@@ -271,6 +272,12 @@ private fun ReaderMenu(
                             onAssistant(starter.intent)
                         }
                     }
+            }
+            tools.onNewEvent?.let { start ->
+                Entry(stringResource(R.string.calendar_new_event_from_mail), ReaderTags.NEW_EVENT) {
+                    open = false
+                    start()
+                }
             }
             tools.schemeTarget?.let { target ->
                 // Named for what choosing it does, as on the web's sun and moon switch.
@@ -892,8 +899,14 @@ class ReaderTools(
     val onAssistant: ((ChatStarterIntent) -> Unit)? = null,
     /** Whether the assistant's Add to Contacts is offered: only where the contacts area is. */
     val offersContacts: Boolean = false,
+    /** "New event from this mail": the quick sheet with the subject; null where the calendar area is not. */
+    val onNewEvent: (() -> Unit)? = null,
 ) {
-    val hasMenuEntries: Boolean get() = onFind != null || schemeTarget != null || onAssistant != null
+    val hasMenuEntries: Boolean get() =
+        onFind != null ||
+            schemeTarget != null ||
+            onAssistant != null ||
+            onNewEvent != null
 
     companion object {
         val None = ReaderTools()

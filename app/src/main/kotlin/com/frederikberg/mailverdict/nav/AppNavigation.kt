@@ -46,6 +46,7 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertsRoute
 import com.frederikberg.mailverdict.alerts.alertsStore
+import com.frederikberg.mailverdict.calendar.QuickEventSheetHost
 import com.frederikberg.mailverdict.calendar.calendarStore
 import com.frederikberg.mailverdict.calendar.rememberNow
 import com.frederikberg.mailverdict.compose.ComposeOverlay
@@ -283,6 +284,7 @@ fun AppNavigation(
                     navController.navigate(AssistantRoutes.newChat(focusComposer = true))
                 }
                 LaunchTarget.NewContact -> navController.openNewContact(shell)
+                LaunchTarget.NewEvent -> navController.openNewEvent(graph, connection)
             }
         }
     }
@@ -490,6 +492,10 @@ fun AppNavigation(
                         if (selectingNow) selections[id] = true else selections.remove(id)
                     }
                 }
+            }
+            // The quick sheet over whatever shows; More opens the form where the person is.
+            QuickEventSheetHost(graph, connection) { form, source ->
+                navController.navigate(EventEditorDestination.new(form, source, fromQuick = true))
             }
         } else {
             NavHost(navController, startDestination = Route.Mailboxes) { mailDestinations() }

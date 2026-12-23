@@ -18,6 +18,9 @@ object ExternalLaunch {
     /** Published by [AreaShortcuts] only while the contacts area is part of the app. */
     const val ACTION_NEW_CONTACT = "com.frederikberg.mailverdict.NEW_CONTACT"
 
+    /** Published by [AreaShortcuts] only while the calendar area is part of the app. */
+    const val ACTION_NEW_EVENT = "com.frederikberg.mailverdict.NEW_EVENT"
+
     /** The intent a shortcut or tile fires: the activity, on top of whatever task it already has. */
     fun intentFor(
         context: Context,
@@ -38,6 +41,7 @@ object ExternalLaunch {
             ACTION_OPEN_TICKETS -> LaunchTarget.OpenTickets
             ACTION_NEW_ASSISTANT_CHAT -> LaunchTarget.NewAssistantChat
             ACTION_NEW_CONTACT -> LaunchTarget.NewContact
+            ACTION_NEW_EVENT -> LaunchTarget.NewEvent
             Intent.ACTION_SENDTO, Intent.ACTION_VIEW -> mailtoOf(intent)
             else -> null
         }

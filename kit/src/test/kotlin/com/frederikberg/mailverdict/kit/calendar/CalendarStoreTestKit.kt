@@ -1,10 +1,14 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.CalendarLinkRowOut
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.contract.EventOrganizerOut
+import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.kit.net.ApiError
 import java.time.YearMonth
@@ -90,6 +94,10 @@ internal class FakeCalendarBackend : CalendarBackend {
     var calendars = listOf(calendar("cal-1"))
     var identities = mapOf("id-1" to "alex@example.com")
 
+    /** Calendars linked to an identity without being its own, by identity id. */
+    var linked = emptyMap<String, List<String>>()
+    var settings: NewEventSettings? = null
+
     /** What `GET /calendar/invitations/count` answers. */
     var invitations = 0
     var invitationsAsked = 0
@@ -123,9 +131,16 @@ internal class FakeCalendarBackend : CalendarBackend {
         return calendars
     }
 
-    override suspend fun identityAddresses(): Map<String, String> {
+    override suspend fun links(): List<CalendarLinkRowOut> {
         readFailure?.let { throw it }
-        return identities
+        return identities.map { (id, address) ->
+            CalendarLinkRowOut(id, address, "account-1", linked[id].orEmpty())
+        }
+    }
+
+    override suspend fun newEventSettings(): NewEventSettings? {
+        readFailure?.let { throw it }
+        return settings
     }
 
     override suspend fun event(
@@ -142,11 +157,45 @@ internal class FakeCalendarBackend : CalendarBackend {
         return invitations
     }
 
+    /** How long a create takes, so a test can type while one is on its way. */
+    var createDelayMs = 0L
+
+    /** What every write reports it mailed. */
+    var mailed: EventMailOut? = null
+
     override suspend fun create(request: EventCreateRequest): EventInstanceOut {
         created += request
+        if (createDelayMs > 0) kotlinx.coroutines.delay(createDelayMs)
         createFailure?.let { throw it }
         val entry = QueuedCreate(request, 0)
-        return entry.instance().copy(objectId = "srv-${request.uid}", pending = false)
+        return entry.instance().copy(objectId = "srv-${request.uid}", pending = false, mailed = mailed)
+    }
+
+    /** Set: every update and delete fails with it. */
+    var writeFailure: ApiError? = null
+    val updates = mutableListOf<Pair<String, EventUpdateRequest>>()
+    val deletes = mutableListOf<Pair<String, EventDeleteRequest?>>()
+
+    /** What an update answers: the event as [single] or the months hold it, with the request's title applied. */
+    override suspend fun update(
+        objectId: String,
+        request: EventUpdateRequest,
+    ): EventInstanceOut {
+        updates += objectId to request
+        writeFailure?.let { throw it }
+        val known =
+            single.values.firstOrNull { it.objectId.equals(objectId, true) && it.recurrenceId == request.recurrenceId }
+                ?: events.values.flatten().first { it.objectId.equals(objectId, true) }
+        return known.copy(summary = request.summary ?: known.summary, mailed = mailed)
+    }
+
+    override suspend fun delete(
+        objectId: String,
+        request: EventDeleteRequest?,
+    ): EventMailOut? {
+        deletes += objectId to request
+        writeFailure?.let { throw it }
+        return mailed
     }
 
     override suspend fun changesSince(token: String?): CalendarChanges? {

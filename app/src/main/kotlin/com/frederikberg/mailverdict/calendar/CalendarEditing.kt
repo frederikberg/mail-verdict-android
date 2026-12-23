@@ -1,0 +1,160 @@
+package com.frederikberg.mailverdict.calendar
+
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
+import com.frederikberg.mailverdict.kit.calendar.CalendarStore
+import com.frederikberg.mailverdict.kit.calendar.EventDraftStorage
+import com.frederikberg.mailverdict.kit.calendar.EventFormStore
+import com.frederikberg.mailverdict.kit.calendar.FileEventDrafts
+import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
+import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
+import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.serverDirectory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.File
+import java.time.Instant
+import java.time.ZoneId
+
+/**
+ * Creating and changing events for one sign-in: the quick sheet that is open, the event forms that are open,
+ * their drafts, and the sentence a closed sheet or form leaves behind. Kept with the connection, so what the
+ * person typed outlives a rotation and the screen that showed it; the drafts on disk outlive the process.
+ */
+class CalendarEditing(
+    val calendar: CalendarStore,
+    val drafts: EventDraftStorage,
+    private val scope: CoroutineScope,
+    private val now: () -> Instant,
+) {
+    /** The phone's clock style, as the screen on show last read it from the system. */
+    @Volatile
+    var clock24: Boolean = true
+
+    val clock: () -> CalendarClock = { CalendarClock(ZoneId.systemDefault(), clock24) }
+
+    /** What a closed sheet or form leaves to say, with Undo while it can still be taken back. */
+    data class Message(
+        val text: String,
+        val undo: (suspend () -> Unit)? = null,
+    )
+
+    private val _quick = MutableStateFlow<QuickEventStore?>(null)
+
+    /** The quick sheet on screen; null while none is. */
+    val quick: StateFlow<QuickEventStore?> = _quick.asStateFlow()
+
+    private val _message = MutableStateFlow<Message?>(null)
+
+    /** The sentence waiting to be said by the next screen that shows: kept until one takes it. */
+    val message: StateFlow<Message?> = _message.asStateFlow()
+
+    /** The screen on show took [message] to say it. */
+    fun took(message: Message) {
+        _message.compareAndSet(message, null)
+    }
+
+    private val forms = HashMap<String, EventFormStore>()
+
+    /** Opens the quick sheet for [context]; a sheet already open stays as it is. */
+    fun openQuick(context: QuickEventStore.Context) {
+        if (_quick.value != null) return
+        val store = QuickEventStore(context, calendar, drafts, scope, now, clock)
+        _quick.value = store
+        scope.launch { store.open() }
+    }
+
+    /** The sheet closed: its line is written down, and an add it can still take back is said with Undo. */
+    fun closeQuick() {
+        val store = _quick.value ?: return
+        _quick.value = null
+        scope.launch {
+            store.flushDraft()
+            val added = store.state.value.added
+            if (added != null && added.canUndo) _message.value = Message(added.message) { store.undo() }
+        }
+    }
+
+    /** The sheet whose line went on to the full form with More: once the form saves, the line's work is done. */
+    private var handedToForm: QuickEventStore? = null
+
+    /** More: the sheet closes, its line kept, and the form opens with everything so far. */
+    fun handQuickToForm() {
+        handedToForm = _quick.value
+        closeQuick()
+    }
+
+    /** The form opened from the sheet saved: the line it came from empties. */
+    fun formFromQuickSaved() {
+        val store = handedToForm ?: return
+        handedToForm = null
+        scope.launch { store.formSaved() }
+    }
+
+    /** The form for the screen [id], built on first use and kept until [releaseForm]. */
+    @Synchronized
+    fun form(
+        id: String,
+        mode: EventFormStore.Mode,
+    ): EventFormStore =
+        forms.getOrPut(id) {
+            EventFormStore(mode, calendar, drafts, scope, now, clock).also { scope.launch { it.open() } }
+        }
+
+    /** The form left the screen for good: saved, discarded, or the screen gone from the back stack. */
+    @Synchronized
+    fun releaseForm(id: String) {
+        forms.remove(id)?.let { form -> scope.launch { form.flushDraft() } }
+    }
+
+    fun say(message: Message) {
+        _message.value = message
+    }
+}
+
+/** The editing of [connection]'s calendar; its drafts live beside the calendar's copy and go with it on sign-out, a fixture run keeps them in memory. */
+fun AppGraph.calendarEditing(connection: Connection): CalendarEditing =
+    connectionStores.get(connection, CalendarEditing::class) { scope ->
+        val drafts =
+            if (fixtureMode) {
+                MemoryEventDrafts()
+            } else {
+                FileEventDrafts(File(File(calendarRoot, serverDirectory(connection.serverUrl)), "drafts"))
+            }
+        CalendarEditing(calendarStore(connection), drafts, scope, calendarClock)
+    }
+
+/**
+ * Says the editing's waiting sentence on [host] while this screen shows: once, with Undo where it can still be
+ * taken back.
+ */
+@androidx.compose.runtime.Composable
+fun CalendarMessages(
+    editing: CalendarEditing,
+    host: androidx.compose.material3.SnackbarHostState,
+    undoLabel: String,
+    /** False while the screen is leaving: what it leaves to say is for the screen below. */
+    enabled: Boolean = true,
+) {
+    val message by editing.message.collectAsState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    androidx.compose.runtime.LaunchedEffect(message, enabled) {
+        if (!enabled) return@LaunchedEffect
+        val shown = message ?: return@LaunchedEffect
+        editing.took(shown)
+        val undo = shown.undo
+        val result =
+            host.showSnackbar(
+                shown.text,
+                actionLabel = undo?.let { undoLabel },
+                withDismissAction = undo == null,
+                duration = androidx.compose.material3.SnackbarDuration.Short,
+            )
+        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed && undo != null) scope.launch { undo() }
+    }
+}

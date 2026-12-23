@@ -1,0 +1,440 @@
+package com.frederikberg.mailverdict.calendar
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.kit.calendar.EventForm
+import com.frederikberg.mailverdict.kit.calendar.EventQuestion
+import com.frederikberg.mailverdict.kit.calendar.GuestPicker
+import java.time.LocalDate
+import java.time.ZoneOffset
+
+object EventEditTags {
+    const val QUESTION = "event-question"
+    const val QUESTION_CONFIRM = "event-question-confirm"
+    const val QUESTION_SECOND = "event-question-second"
+    const val QUESTION_CANCEL = "event-question-cancel"
+    const val QUESTION_MAIL = "event-question-mail"
+    const val QUESTION_ALL = "event-question-all"
+    const val QUESTION_THIS = "event-question-this"
+    const val GUESTS = "event-guests"
+    const val GUESTS_FIELD = "event-guests-field"
+    const val GUESTS_BACK = "event-guests-back"
+
+    fun guest(email: String) = "event-guest:$email"
+
+    fun suggestion(email: String) = "event-guest-suggestion:$email"
+}
+
+/**
+ * The one question before mail goes out or several events change, as a Material dialog: which events, whether
+ * the guests are told, and the button that repeats the outcome. It stays while the answer is on its way, and a
+ * refusal is said in it with the choice kept.
+ */
+@Composable
+fun EventQuestionDialog(
+    question: EventQuestion,
+    busy: Boolean,
+    failure: String?,
+    onAnswer: (mail: Boolean, wholeSeries: Boolean) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var mail by rememberSaveable(question) { mutableStateOf(true) }
+    var wholeSeries by rememberSaveable(question) { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = { if (!busy) onCancel() },
+        modifier = Modifier.testTag(EventEditTags.QUESTION),
+        title = { Text(question.title) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                question.change?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                question.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                question.scope?.let { scope ->
+                    Column {
+                        ScopeOption(scope.thisLabel, !wholeSeries, EventEditTags.QUESTION_THIS) { wholeSeries = false }
+                        ScopeOption(scope.allLabel, wholeSeries, EventEditTags.QUESTION_ALL) { wholeSeries = true }
+                    }
+                }
+                question.seriesNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                val part = question.mail
+                if (part != null && question.kind != EventQuestion.Kind.SendInvitations) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(part.switchTitle, style = MaterialTheme.typography.bodyLarge)
+                            for (line in part.lines) Text(line, style = MaterialTheme.typography.bodySmall)
+                            part.detail?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(mail, { mail = it }, Modifier.testTag(EventEditTags.QUESTION_MAIL), enabled = !busy)
+                    }
+                }
+                question.mailNote?.let {
+                    Text(
+                        it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                failure?.let {
+                    Text(
+                        it,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                if (question.kind == EventQuestion.Kind.SendInvitations) {
+                    TextButton(
+                        onClick = { onAnswer(true, false) },
+                        enabled = !busy,
+                        modifier = Modifier.testTag(EventEditTags.QUESTION_CONFIRM),
+                    ) { Text(question.confirmTitle(mail = true, wholeSeries = false)) }
+                    TextButton(
+                        onClick = { onAnswer(false, false) },
+                        enabled = !busy,
+                        modifier = Modifier.testTag(EventEditTags.QUESTION_SECOND),
+                    ) { Text(question.confirmTitle(mail = false, wholeSeries = false)) }
+                } else {
+                    Button(
+                        onClick = { onAnswer(mail, wholeSeries) },
+                        enabled = !busy,
+                        colors =
+                            if (question.isDestructive) {
+                                ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                        modifier = Modifier.testTag(EventEditTags.QUESTION_CONFIRM),
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(question.confirmTitle(mail, wholeSeries))
+                    }
+                }
+                TextButton(
+                    onClick = onCancel,
+                    enabled = !busy,
+                    modifier = Modifier.testTag(EventEditTags.QUESTION_CANCEL),
+                ) {
+                    Text(stringResource(R.string.calendar_cancel))
+                }
+            }
+        },
+    )
+}
+
+@Composable
+private fun ScopeOption(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onSelect: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected, onClick = onSelect, role = Role.RadioButton)
+            .heightIn(min = 48.dp)
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected, onClick = null)
+        Spacer(Modifier.width(12.dp))
+        Text(label, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+/** The platform's date picker on [day]: OK picks, Cancel and the scrim leave the day as it was. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DayPickerDialog(
+    day: LocalDate,
+    onPick: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val state =
+        rememberDatePickerState(initialSelectedDateMillis = day.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli())
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                state.selectedDateMillis?.let {
+                    onPick(
+                        java.time.Instant
+                            .ofEpochMilli(it)
+                            .atZone(ZoneOffset.UTC)
+                            .toLocalDate(),
+                    )
+                } ?: onDismiss()
+            }) { Text(stringResource(R.string.calendar_ok)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.calendar_cancel)) } },
+    ) { DatePicker(state) }
+}
+
+/**
+ * The platform's time picker on [minute], in the phone's clock style. [onAllDay] adds "All day" (the quick
+ * sheet's way back from a time), [lengths] the lengths to pick beside it.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun TimePickerDialog(
+    minute: Int,
+    clock24: Boolean,
+    onPick: (Int) -> Unit,
+    onDismiss: () -> Unit,
+    onAllDay: (() -> Unit)? = null,
+    lengths: List<Pair<Int, String>> = emptyList(),
+    length: Int? = null,
+    onLength: (Int) -> Unit = {},
+) {
+    val state = rememberTimePickerState(minute / 60 % 24, minute % 60, clock24)
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { onPick(state.hour * 60 + state.minute) },
+            ) { Text(stringResource(R.string.calendar_ok)) }
+        },
+        dismissButton = {
+            Row {
+                onAllDay?.let { TextButton(onClick = it) { Text(stringResource(R.string.calendar_all_day_switch)) } }
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.calendar_cancel)) }
+            }
+        },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally) {
+                TimePicker(state)
+                if (lengths.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for ((minutes, label) in lengths) {
+                            FilterChip(
+                                selected = length == minutes,
+                                onClick = { onLength(minutes) },
+                                label = { Text(label) },
+                            )
+                        }
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** A suggestion under the guest field: a contact's address, or someone from the person's mail. */
+data class GuestSuggestion(
+    val name: String?,
+    val email: String,
+    val fromContacts: Boolean,
+)
+
+/**
+ * Picking an event's guests, in place of the sheet's or the form's own content: every pick and removal reaches
+ * the event at once, so Back keeps them; Done (the keyboard's action) adds an address still in the field.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GuestPickerContent(
+    picker: GuestPicker,
+    state: GuestPicker.State,
+    query: String,
+    onQuery: (String) -> Unit,
+    suggestions: List<GuestSuggestion>,
+    from: String?,
+    calendarName: String?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    BackHandler(onBack = onBack)
+    Column(modifier.fillMaxWidth().testTag(EventEditTags.GUESTS)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack, modifier = Modifier.testTag(EventEditTags.GUESTS_BACK)) {
+                Icon(
+                    Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = stringResource(R.string.calendar_event_back),
+                )
+            }
+            Text(stringResource(R.string.calendar_guests), style = MaterialTheme.typography.titleLarge)
+        }
+        Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (guest in state.guests) {
+                    InputChip(
+                        selected = false,
+                        onClick = {},
+                        label = { Text(guest.shown, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        trailingIcon = {
+                            IconButton(onClick = { picker.remove(guest) }, modifier = Modifier.size(24.dp)) {
+                                Icon(
+                                    Icons.Default.Close,
+                                    contentDescription = stringResource(R.string.calendar_remove_guest, guest.shown),
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag(EventEditTags.guest(guest.email)),
+                    )
+                }
+            }
+            state.removed?.let { removed ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        stringResource(R.string.calendar_guests_removed, removed.guest.shown),
+                        Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    TextButton(onClick = picker::undoRemoval) { Text(stringResource(R.string.calendar_undo)) }
+                }
+            }
+            val known = suggestions.map { it.email }
+            OutlinedTextField(
+                value = query,
+                onValueChange = onQuery,
+                placeholder = { Text(stringResource(R.string.calendar_guests_search)) },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { if (picker.finish(query, known)) onQuery("") }),
+                modifier = Modifier.fillMaxWidth().testTag(EventEditTags.GUESTS_FIELD),
+            )
+            GuestPicker.typedAddress(query, known)?.let { typed ->
+                SuggestionRow(
+                    GuestSuggestion(null, typed, false),
+                    stringResource(R.string.calendar_guests_add_typed, typed),
+                ) {
+                    picker.add(EventForm.Guest(typed))
+                    onQuery("")
+                }
+            }
+            val (contacts, mail) =
+                suggestions
+                    .filter { s ->
+                        state.guests.none { it.id == s.email.lowercase() }
+                    }.partition { it.fromContacts }
+            if (contacts.isNotEmpty()) SectionTitle(stringResource(R.string.calendar_guests_contacts))
+            for (suggestion in contacts) {
+                SuggestionRow(suggestion) {
+                    picker.add(EventForm.Guest(suggestion.email, suggestion.name)).also { onQuery("") }
+                }
+            }
+            if (mail.isNotEmpty()) SectionTitle(stringResource(R.string.calendar_guests_from_mail))
+            for (suggestion in mail) {
+                SuggestionRow(suggestion) {
+                    picker.add(EventForm.Guest(suggestion.email, suggestion.name)).also { onQuery("") }
+                }
+            }
+            if (from != null && calendarName != null) {
+                Text(
+                    stringResource(R.string.calendar_guests_from, from, calendarName),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+@Composable
+private fun SuggestionRow(
+    suggestion: GuestSuggestion,
+    title: String? = null,
+    onClick: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clickable(onClick = onClick)
+            .testTag(EventEditTags.suggestion(suggestion.email)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Default.Person, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.width(16.dp))
+        Column {
+            Text(title ?: suggestion.name ?: suggestion.email, style = MaterialTheme.typography.bodyLarge)
+            if (title == null && suggestion.name != null) {
+                Text(
+                    suggestion.email,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+    HorizontalDivider()
+}

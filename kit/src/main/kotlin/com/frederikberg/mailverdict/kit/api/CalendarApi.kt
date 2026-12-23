@@ -10,8 +10,10 @@ import com.frederikberg.mailverdict.contract.DavAccountResponse
 import com.frederikberg.mailverdict.contract.DavAccountUpdateRequest
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
+import com.frederikberg.mailverdict.contract.EventDeleteResponse
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.contract.EventRevertRequest
 import com.frederikberg.mailverdict.contract.EventSearchResponse
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
@@ -20,6 +22,7 @@ import com.frederikberg.mailverdict.contract.InvitationCountResponse
 import com.frederikberg.mailverdict.contract.InvitationResponse
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
+import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.serialization.builtins.ListSerializer
 import java.time.LocalDate
 import java.time.ZoneId
@@ -152,15 +155,24 @@ suspend fun ApiClient.revertOccurrence(
         body = encode(EventRevertRequest.serializer(), request),
     )
 
-/** Deletes the event or series; with [request] one occurrence is cancelled instead. */
+/**
+ * Deletes the event or series; with [request] one occurrence is cancelled instead. Answers whom the server
+ * mailed a cancellation to; null from a server that answers a delete without a body.
+ */
 suspend fun ApiClient.deleteEvent(
     objectId: String,
     request: EventDeleteRequest? = null,
-) = sendNoContent(
-    "/calendar/events/$objectId",
-    "DELETE",
-    body = request?.let { encode(EventDeleteRequest.serializer(), it) },
-)
+): EventMailOut? =
+    try {
+        send(
+            EventDeleteResponse.serializer(),
+            "/calendar/events/$objectId",
+            "DELETE",
+            body = request?.let { encode(EventDeleteRequest.serializer(), it) },
+        ).mailed
+    } catch (e: ApiError.Decoding) {
+        null
+    }
 
 suspend fun ApiClient.createCalendar(request: CalendarCreateRequest): CalendarResponse =
     send(

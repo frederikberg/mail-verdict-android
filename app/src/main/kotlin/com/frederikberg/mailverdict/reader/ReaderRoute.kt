@@ -53,6 +53,7 @@ import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.contacts.ContactAddition
 import com.frederikberg.mailverdict.kit.contacts.ContactStore
+import com.frederikberg.mailverdict.kit.contacts.NewEventRequest
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -99,6 +100,8 @@ fun ReaderRoute(
     onOpenPage: (ConnectionPage) -> Unit = {},
     /** "Add to a contact..." for a phone number in a message. */
     onAddToAContact: (ContactAddition) -> Unit = {},
+    /** "New event from this mail", where the calendar area is part of the app. */
+    onNewEvent: ((NewEventRequest) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
@@ -455,6 +458,10 @@ fun ReaderRoute(
                     },
                     onAssistant = onAssistant?.let { start -> { intent -> start(pagingState.currentId, intent) } },
                     offersContacts = connections.areasOn,
+                    onNewEvent =
+                        onNewEvent?.takeIf { connections.areasOn }?.let { start ->
+                            { start(NewEventRequest.from(state.subject, pagingState.currentId)) }
+                        },
                     schemeTarget = schemeShown?.other,
                     onToggleScheme = {
                         if (opened != null &&
