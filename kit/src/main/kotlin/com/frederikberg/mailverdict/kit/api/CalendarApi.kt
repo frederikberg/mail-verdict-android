@@ -12,6 +12,7 @@ import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventRevertRequest
 import com.frederikberg.mailverdict.contract.EventSearchResponse
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
@@ -133,6 +134,22 @@ suspend fun ApiClient.updateEvent(
         "/calendar/events/$objectId",
         method = "PATCH",
         body = encode(EventUpdateRequest.serializer(), request),
+    )
+
+/**
+ * Drops the stored exception of one occurrence, so it follows its series again; an occurrence without one
+ * is answered as it is, so a repeated call changes nothing.
+ */
+suspend fun ApiClient.revertOccurrence(
+    objectId: String,
+    recurrenceId: String,
+    request: EventRevertRequest = EventRevertRequest(),
+): EventInstanceOut =
+    send(
+        EventInstanceOut.serializer(),
+        "/calendar/events/$objectId/occurrences/$recurrenceId/revert",
+        method = "POST",
+        body = encode(EventRevertRequest.serializer(), request),
     )
 
 /** Deletes the event or series; with [request] one occurrence is cancelled instead. */

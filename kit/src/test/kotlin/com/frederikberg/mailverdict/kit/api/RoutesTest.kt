@@ -20,6 +20,7 @@ import com.frederikberg.mailverdict.contract.DavAccountCreateRequest
 import com.frederikberg.mailverdict.contract.DavAccountUpdateRequest
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
+import com.frederikberg.mailverdict.contract.EventRevertRequest
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.FolderCreateRequest
 import com.frederikberg.mailverdict.contract.FolderPrefsUpdate
@@ -345,6 +346,7 @@ class RoutesTest {
                 ),
             )
         }
+        call { api.revertOccurrence(id, "20261221T143000Z", EventRevertRequest(notify = false)) }
         call { api.deleteEvent(id) }
         call { api.deleteEvent(id, EventDeleteRequest(RecurrenceScope.This, "20261221T143000Z")) }
         call { api.createCalendar(CalendarCreateRequest(id, "Climbing", "#22c55e")) }
