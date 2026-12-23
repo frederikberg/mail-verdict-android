@@ -47,6 +47,8 @@ class EventPageStore(
             val ownAddress: String?,
             val showsDeclined: Boolean,
             val offlineCopySavedAt: Instant?,
+            /** When the copy shown was saved, while the last read of the event failed for another reason than the server being unreachable. */
+            val refreshFailedOverCopyAt: Instant? = null,
         ) : Phase {
             fun input(
                 now: Instant,
@@ -62,6 +64,7 @@ class EventPageStore(
                 showsDeclined,
                 offlineCopySavedAt,
                 reminderObstacle,
+                refreshFailedOverCopyAt,
             )
         }
 
@@ -120,6 +123,12 @@ class EventPageStore(
                 ownAddress = state.answerAddress(calendarId),
                 showsDeclined = state.showDeclined,
                 offlineCopySavedAt = offlineCopySavedAt(state, own, subject),
+                refreshFailedOverCopyAt =
+                    if (own.failure is Failure.Failed) {
+                        savedAt(state, own, subject)
+                    } else {
+                        null
+                    },
             )
         }
         // A queued event that left the queue without reaching the List was discarded.
@@ -150,7 +159,17 @@ class EventPageStore(
         own: Own,
         subject: EventPageSubject,
     ): Instant? {
-        if (own.failure != Failure.Unreachable || subject !is EventPageSubject.Event) return null
+        if (own.failure != Failure.Unreachable) return null
+        return savedAt(state, own, subject)
+    }
+
+    /** When the copy on screen was saved: the month it was read with, or this page's own read. */
+    private fun savedAt(
+        state: CalendarState,
+        own: Own,
+        subject: EventPageSubject,
+    ): Instant? {
+        if (subject !is EventPageSubject.Event) return null
         if (state.event(key) != null) {
             val start = MailFormat.parseInstant(subject.event.dtstart)
             if (start != null) {
@@ -201,8 +220,17 @@ class EventPageStore(
         }
     }
 
+    /** The event on the page, when it is one the server has: the calendar store's copy, else this page's own read. */
+    fun event(): EventInstanceOut? {
+        if (queuedUid != null) return null
+        return calendar.state.value.event(key) ?: own.value.fetched
+    }
+
+    /** The last read of the event did not reach the server. */
+    val isOffline: Boolean get() = own.value.failure == Failure.Unreachable
+
     /** Lets a refused event made on this phone go. */
     suspend fun discardQueued(uid: String) = calendar.discard(uid)
 
-    fun showDeclined() = calendar.showDeclined()
+    fun showDeclined(shown: Boolean = true) = calendar.showDeclined(shown)
 }

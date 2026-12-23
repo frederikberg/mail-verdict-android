@@ -30,7 +30,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   change not kept, answer not sent, what an invitation overlaps, declined, changed in a series, read-only), hands
   the event to the meeting, the maps app, the composer, the mail it came from and its own link, and lists the
   reminders, who invited and the guests with their answers, and the notes with tappable links, addresses and
-  numbers; answering and changing the event come later.
+  numbers.
+- Answering an invitation from its page, not reachable yet outside a fixture run: Accept, Tentative and Decline open
+  a reply confirmation that names the event, what it overlaps, whom it tells and from which address, this event or
+  the whole series, the reminder the person will get, a note and the invitation mail to mark read; Send reply and
+  "without telling the organizer" stay in sight, nothing is mailed before them, and a refused send keeps the note.
+  Under the answer bar the reply's state names the organizer, with Send again for a reply not sent and Send one
+  where none was; a declined event stays in the List, struck through, until the calendar is left. A guest changes
+  their reminders, Busy or Free and the event's calendar without mailing anyone.
 - The calendar reads its months as day ranges, keeps the server's reminder names and times, each calendar's
   reminder switch, an event's link and the mail it came from, and the invitations line shows the server's own
   count of what waits for the person (absent until the server has answered).
@@ -40,6 +47,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   pages; an invitation's event details open the event's page; the reader's menu asks the assistant to add the
   sender to the contacts; a person's page lists their next events and opens their mail and all mail with them;
   a launcher shortcut opens a new contact. A contact can be saved with only a phone number.
+
+### Changed
+
+- An event's page puts its calendar, title and time first and its status cards after them, one paragraph each with
+  its action at the end; says several things about one answer as one card; gives the organizer no answer and leaves
+  them out of the guest count, the person's own row first; offers Directions, and a tappable place, only where
+  there is somewhere to go; and fills Join only until the meeting is over.
 
 ### Fixed
 

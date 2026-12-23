@@ -1,19 +1,45 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.contract.EventReminder
+import com.frederikberg.mailverdict.contract.OwnReplyOut
 import com.frederikberg.mailverdict.contract.Partstat
+import com.frederikberg.mailverdict.kit.calendar.AnswerStatus
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
@@ -21,7 +47,10 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarStore
 import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
+import com.frederikberg.mailverdict.kit.calendar.EventPageSubject
+import com.frederikberg.mailverdict.kit.calendar.EventReplyConfirmation
 import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
+import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.fixtures.EventFixtures
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
@@ -44,8 +73,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.ZoneId
 
+private const val ALEX = "alex@example.com"
+
 /**
- * The event's page for the same events, per screen id, as the iPhone app's pictures (`c6-*`), read through
+ * The event's page for the same events, per screen id, as the iPhone app's pictures (`c6-*`, `c7-*`), read through
  * the real calendar store and page store from the fixtures, recorded for a person to compare with the
  * design's screens; and what each page offers in words. `-dark`, `-larger` (1.5x text) and `-large` (2x)
  * say how a picture differs.
@@ -72,6 +103,10 @@ class EventPageScreenTest {
             onMenu = { events += "menu:$it" },
             onTurnOnNotifications = { events += "turn-on" },
             onRetry = { events += "retry" },
+            onAnswer = { reply, wholeSeries -> events += "answer:${reply.name}:$wholeSeries" },
+            onSendAgain = { events += "send-again" },
+            onSendOne = { events += "send-one" },
+            onChangeReminders = { events += "change-reminders" },
         )
 
     /** The fixture server with the page's events, and what a real one can do wrong on a single read. */
@@ -149,6 +184,8 @@ class EventPageScreenTest {
         view: EventPageView,
         dark: Boolean = false,
         fontScale: Float? = null,
+        answer: EventAnswerState = EventAnswerState(),
+        sheet: (@Composable () -> Unit)? = null,
     ) {
         compose.setContent {
             MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
@@ -156,11 +193,160 @@ class EventPageScreenTest {
                 CompositionLocalProvider(
                     LocalDensity provides Density(density.density, fontScale ?: density.fontScale),
                 ) {
-                    EventPageScreen(view, callbacks)
+                    Box(Modifier.fillMaxSize()) {
+                        EventPageScreen(view, callbacks, answer)
+                        // A sheet as the app shows it over the page: the page dimmed, the sheet from just under the top, its handle and corners.
+                        if (sheet != null) {
+                            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
+                            Surface(
+                                shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxSize().padding(top = 48.dp),
+                            ) {
+                                Column {
+                                    Box(
+                                        Modifier.fillMaxWidth().padding(vertical = 16.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Box(
+                                            Modifier
+                                                .size(32.dp, 4.dp)
+                                                .background(
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                                                    RoundedCornerShape(2.dp),
+                                                ),
+                                        )
+                                    }
+                                    sheet()
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
         compose.waitForIdle()
+    }
+
+    /** The node showing exactly [text] inside the reply confirmation, not on the page under it. */
+    private fun inSheet(text: String) =
+        compose.onNode(
+            hasText(text) and hasAnyAncestor(hasTestTag(EventAnswerTags.SHEET)),
+        )
+
+    /** A tap on [word] inside this node's text: a link set into a paragraph is no node of its own. */
+    private fun SemanticsNodeInteraction.clickOnText(word: String) {
+        val node = fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        val layout = layouts.first()
+        val start =
+            layout.layoutInput.text.text
+                .lastIndexOf(word)
+        assertTrue("\"$word\" is in the text", start >= 0)
+        val box = layout.getBoundingBox(start + word.length / 2)
+        performTouchInput { click(box.center) }
+        compose.waitForIdle()
+    }
+
+    /** The page for [objectId] with its event changed by [change], as the server would answer after an answer. */
+    private fun answered(
+        objectId: String,
+        change: (EventInstanceOut) -> EventInstanceOut,
+    ): Pair<EventPageView, EventInstanceOut> {
+        val backend = Backend()
+        val store = store(backend)
+        val key = key(store, objectId)
+        val phase =
+            runBlocking {
+                EventPageStore(
+                    key,
+                    store,
+                    backend,
+                    CoroutineScope(SupervisorJob() + Dispatchers.IO),
+                    { CalendarTestData.zone },
+                ).phase
+                    .first() as EventPageStore.Phase.Shown
+            }
+        val event = change((phase.subject as EventPageSubject.Event).event)
+        val page =
+            EventPage.build(
+                phase.copy(subject = EventPageSubject.Event(event)).input(CalendarTestData.now, clock),
+            )
+        return EventPageView.Shown(page) to event
+    }
+
+    private fun status(
+        event: EventInstanceOut,
+        silent: Boolean = false,
+        offline: Boolean = false,
+    ) = AnswerStatus.make(
+        event,
+        sending = false,
+        silent = silent,
+        offline = offline,
+        ownAddress = ALEX,
+        now = CalendarTestData.now,
+        clock = clock,
+    )
+
+    private fun confirmation(
+        event: EventInstanceOut,
+        reply: Reply = Reply.Accepted,
+        purpose: EventReplyConfirmation.Purpose = EventReplyConfirmation.Purpose.Answer,
+        wholeSeries: Boolean = true,
+    ): EventReplyConfirmation {
+        val calendars =
+            CalendarTestData
+                .opened(store(Backend()))
+                .state.value.calendars
+                .orEmpty()
+        return EventReplyConfirmation.make(
+            event,
+            calendars.firstOrNull { it.id == event.calendarId },
+            calendars,
+            ALEX,
+            reply,
+            mailUnread = true,
+            now = CalendarTestData.now,
+            clock = clock,
+            purpose = purpose,
+            wholeSeries = wholeSeries,
+        )
+    }
+
+    private val sheetCallbacks =
+        ReplySheetCallbacks(
+            onWholeSeries = { events += "whole-series:$it" },
+            onNote = { events += "note:$it" },
+            onSend = { reminder, sendReply, markRead -> events += "send:$reminder:$sendReply:$markRead" },
+            onCancel = { events += "cancel" },
+        )
+
+    /** The reply confirmation for [objectId] over its page. */
+    private fun confirm(
+        objectId: String,
+        reply: Reply = Reply.Accepted,
+        note: String = "",
+        failure: String? = null,
+        offline: Boolean = false,
+        dark: Boolean = false,
+        fontScale: Float? = null,
+    ) {
+        val view = scene(objectId)
+        val event = (answered(objectId) { it }.second)
+        val state =
+            ReplySheetState(
+                confirmation(event, reply, wholeSeries = (view as EventPageView.Shown).page.answersWholeSeriesFirst),
+                view.page.answersWholeSeriesFirst,
+                false,
+                offline,
+                failure,
+            )
+        show(view, dark, fontScale) {
+            val colors = rememberCalendarColors()
+            ReplyConfirmationContent(state, note, colors, sheetCallbacks)
+        }
     }
 
     private fun capture(name: String) = compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-$name.png")
@@ -172,7 +358,7 @@ class EventPageScreenTest {
         show(scene(EventFixtures.DESIGN_REVIEW))
 
         compose.onNodeWithText("Organizer · you").assertIsDisplayed()
-        compose.onNodeWithText("4 guests · 2 accepted, 1 tentative, 1 no answer").assertIsDisplayed()
+        compose.onNodeWithText("3 guests · 1 accepted, 1 tentative, 1 no answer").assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.action("Join Zoom meeting")).performClick()
         compose.onNodeWithTag(EventPageTags.action("Mail guests")).performClick()
         compose.onNodeWithTag(EventPageTags.ANSWER_BAR).assertDoesNotExist()
@@ -202,46 +388,39 @@ class EventPageScreenTest {
 
     // C6.2: an invitation to answer
 
-    /** The answer bar shows how the person would answer, but answering is not on the page yet: every button is disabled. */
+    /** Quarterly planning, one occurrence of a series every three months, overlapping the Dentist: the bar is live, a tap answers. */
     @Test
-    fun anInvitationShowsItsAnswerBarWithNothingLiveOnIt() {
-        show(scene(EventFixtures.BUDGET_REVIEW))
-
-        compose.onNodeWithText("Answer as alex@example.com").assertIsDisplayed()
+    fun anInvitationSaysWhatItOverlapsAndWhomAnAnswerTells() {
+        show(scene(EventFixtures.PLANNING))
+        compose.onNodeWithText("Answer Mira Klein as alex@example.com, for").assertIsDisplayed()
         compose.onNodeWithText("Whole series").assertIsDisplayed()
-        for (answer in listOf(Partstat.Accepted, Partstat.Tentative, Partstat.Declined)) {
-            compose.onNodeWithTag(EventPageTags.answer(answer)).assertIsNotEnabled()
-        }
-        compose.onNodeWithText("No reminder yet").assertIsDisplayed()
-        compose.onNodeWithTag(EventPageTags.action("Invitation mail")).assertIsDisplayed()
+        compose.onNodeWithText("Overlaps Dentist, 15:00 – 15:45 in Personal.").assertIsDisplayed()
+        compose.onNodeWithText("You choose one when you answer").assertIsDisplayed()
+        compose.onNodeWithTag(EventPageTags.CHANGE_REMINDERS).assertDoesNotExist()
+        compose.onNodeWithTag(EventPageTags.action("Directions")).assertDoesNotExist()
+        compose.onNodeWithTag(EventPageTags.answer(Partstat.Tentative)).performClick()
+        assertEquals("answer:Tentative:true", events.last())
         capture("c6-2")
     }
 
     @Test
     fun anInvitationInTheDark() {
-        show(scene(EventFixtures.BUDGET_REVIEW), dark = true)
+        show(scene(EventFixtures.PLANNING), dark = true)
         capture("c6-2-dark")
     }
 
     @Test
     fun anInvitationAtALargeTextSize() {
-        show(scene(EventFixtures.BUDGET_REVIEW), fontScale = 1.5f)
+        show(scene(EventFixtures.PLANNING), fontScale = 1.5f)
         capture("c6-2-larger")
     }
 
+    /** Above 1.3x the three answers are one button in the colour of the answer it shows. */
     @Test
     fun anInvitationAtTheLargestTextSize() {
-        show(scene(EventFixtures.BUDGET_REVIEW), fontScale = 2f)
+        show(scene(EventFixtures.PLANNING), fontScale = 2f)
+        compose.onNodeWithTag(EventPageTags.ANSWER_MENU).assertIsDisplayed()
         capture("c6-2-large")
-    }
-
-    /** The planning meeting the person has not answered overlaps the dentist, as the server works out. */
-    @Test
-    fun anUndecidedInvitationSaysWhatItOverlaps() {
-        show(scene(EventFixtures.PLANNING))
-        compose.onNodeWithTag(EventPageTags.status(EventPage.StatusLine.Kind.Overlap)).assertIsDisplayed()
-        compose.onNodeWithText("Overlaps Dentist,", substring = true).assertIsDisplayed()
-        capture("c6-2-overlap")
     }
 
     // C6.3: the menu of an own event
@@ -268,7 +447,9 @@ class EventPageScreenTest {
                 "Cancelled by Ada Lovelace. It stays in this read-only calendar, crossed out.",
             ).assertIsDisplayed()
         compose.onNodeWithText("15:00 – 15:30 in Lisbon").assertIsDisplayed()
-        compose.onNodeWithTag(EventPageTags.status(EventPage.StatusLine.Kind.ReadOnly)).assertIsDisplayed()
+        // The card says read-only; the chip has the lock.
+        compose.onNodeWithTag(EventPageTags.status(EventPage.StatusLine.Kind.ReadOnly)).assertDoesNotExist()
+        compose.onNodeWithText("Accepted").assertDoesNotExist()
         capture("c6-4")
     }
 
@@ -280,7 +461,10 @@ class EventPageScreenTest {
 
     // C6.5: several status lines
 
-    /** The dinner from the copy saved a quarter of an hour ago, the server out of reach: every line in the catalogue's order. */
+    /**
+     * The dinner from the copy saved a quarter of an hour ago, the server out of reach: declined, the reply not
+     * sent and the last change not kept are one card about one answer, under the event's name.
+     */
     @Test
     fun severalStatusLinesKeepTheCataloguesOrder() {
         val backend = Backend()
@@ -291,18 +475,10 @@ class EventPageScreenTest {
         show(view)
 
         val kinds = ((view as EventPageView.Shown).page.statusLines).map { it.kind }
-        assertEquals(
-            listOf(
-                EventPage.StatusLine.Kind.Offline,
-                EventPage.StatusLine.Kind.ChangeNotKept,
-                EventPage.StatusLine.Kind.AnswerNotSent,
-                EventPage.StatusLine.Kind.Declined,
-                EventPage.StatusLine.Kind.Exception,
-            ),
-            kinds,
-        )
-        compose.onNodeWithText("Offline. Showing the copy saved at 13:47.").assertIsDisplayed()
-        compose.onNodeWithTag(EventPageTags.statusAction(EventPage.StatusLine.Kind.Declined)).performClick()
+        assertEquals(listOf(EventPage.StatusLine.Kind.Offline, EventPage.StatusLine.Kind.AnswerNotSent), kinds)
+        compose.onNodeWithText("Offline · saved 13:47").assertIsDisplayed()
+        compose.onNodeWithText("You declined, but Ben Fischer has not been told.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Show declined events", substring = true).clickOnText("Show declined events")
         assertEquals("status:ShowDeclined", events.last())
         capture("c6-5")
     }
@@ -326,7 +502,9 @@ class EventPageScreenTest {
         compose.onNodeWithText("1 day before").assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.action("Original mail")).assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.action("Open in ns.nl")).assertIsDisplayed()
-        compose.onNodeWithTag(EventPageTags.TURN_ON).performScrollTo().performClick()
+        compose.onNodeWithTag(EventPageTags.CHANGE_REMINDERS).assertIsDisplayed()
+        compose.onNodeWithTag(EventPageTags.OBSTACLE).performScrollTo()
+        compose.onNodeWithText("Turn on", substring = true).clickOnText("Turn on")
         assertEquals("turn-on", events.last())
         capture("c6-6")
     }
@@ -371,8 +549,8 @@ class EventPageScreenTest {
                     ).also { store.drain() }
             }
         show(view(store, backend, entry.key))
-        compose.onNodeWithText("Could not be saved: this calendar is read-only.", substring = true).assertIsDisplayed()
-        compose.onNodeWithTag(EventPageTags.statusAction(EventPage.StatusLine.Kind.CouldNotBeSaved)).performClick()
+        compose.onNodeWithText("Could not be saved. This calendar is read-only.", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Discard", substring = true).clickOnText("Discard")
         assertEquals("status:DiscardQueued(uid=u-parcel)", events.last())
         capture("c6-queued")
     }
@@ -416,5 +594,208 @@ class EventPageScreenTest {
         show(view(CalendarTestData.store(backend), backend, EventKey(EventFixtures.DENTIST, null)))
         compose.onNodeWithText("The calendar service failed to answer.").assertIsDisplayed()
         capture("c6-failed")
+    }
+
+    // C7.1: the reply confirmation
+
+    /** Accept on Quarterly planning: which event, the overlap, whom it tells and from which address, the series switch, the reminder, the note; Send reply in sight. */
+    @Test
+    fun theReplyConfirmationNamesTheEventAndWhomItTells() {
+        confirm(EventFixtures.PLANNING)
+        inSheet("Accept this invitation?").assertIsDisplayed()
+        inSheet("Quarterly planning Q1").assertIsDisplayed()
+        inSheet("Overlaps Dentist, 15:00 – 15:45 in Personal.").assertIsDisplayed()
+        inSheet("Mira Klein").assertIsDisplayed()
+        inSheet("alex@example.com").assertIsDisplayed()
+        inSheet("15 min before").assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.SEND).assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.SILENT).assertIsDisplayed()
+        capture("c7-1")
+        compose.onNodeWithTag(EventAnswerTags.SEND).performClick()
+        assertEquals("send:Offset(minutes=-15):true:true", events.last())
+    }
+
+    @Test
+    fun theReplyConfirmationInTheDark() {
+        confirm(EventFixtures.PLANNING, dark = true)
+        capture("c7-1-dark")
+    }
+
+    @Test
+    fun theReplyConfirmationAtALargeTextSize() {
+        confirm(EventFixtures.PLANNING, fontScale = 1.5f)
+        compose.onNodeWithTag(EventAnswerTags.SEND).assertIsDisplayed()
+        capture("c7-1-larger")
+    }
+
+    @Test
+    fun theReplyConfirmationAtTheLargestTextSize() {
+        confirm(EventFixtures.PLANNING, fontScale = 2f)
+        compose.onNodeWithTag(EventAnswerTags.SEND).assertIsDisplayed()
+        capture("c7-1-large")
+    }
+
+    /** The offsite is all-day: the reminder starts at None, never the evening before; its venue has Directions. */
+    @Test
+    fun anAllDayInvitationStartsWithoutAReminder() {
+        confirm(EventFixtures.TEAM_OFFSITE)
+        inSheet("None").assertIsDisplayed()
+        capture("c7-1-all-day")
+    }
+
+    @Test
+    fun declineAsksNothingAboutAReminder() {
+        confirm(EventFixtures.PLANNING, Reply.Declined)
+        inSheet("Decline this invitation?").assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.REMINDER).assertDoesNotExist()
+        capture("c7-1-decline")
+    }
+
+    /** A refused send: the note as typed, the reason over Send reply, both buttons still in sight. */
+    @Test
+    fun aRefusedReplyKeepsTheNoteAndSaysWhy() {
+        confirm(
+            EventFixtures.PLANNING,
+            note = "Running ten minutes late, start without me.",
+            failure = "Not sent. This calendar is read-only. Your answer and note are still here.",
+        )
+        inSheet("Running ten minutes late, start without me.").assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.BLOCKING).assertIsDisplayed()
+        compose.onNodeWithText(EventReplyConfirmation.SILENT_NOTE_LINE).assertIsDisplayed()
+        capture("c7-1-failed")
+    }
+
+    @Test
+    fun offlineTheReplyWaitsAndSaysSo() {
+        confirm(EventFixtures.PLANNING, offline = true)
+        compose.onNodeWithText(EventReplyConfirmation.NEEDS_CONNECTION).assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.SEND).assertIsNotEnabled()
+        capture("c7-1-offline")
+    }
+
+    /** Send again on Budget review, its reply dead: which answer goes out to whom, for which events, and nothing asked again. */
+    @Test
+    fun sendAgainSaysWhichAnswerGoesOut() {
+        val (view, event) =
+            answered(EventFixtures.BUDGET_REVIEW) {
+                it.copy(
+                    partstat = Partstat.Accepted,
+                    ownReply =
+                        OwnReplyOut(
+                            Partstat.Accepted,
+                            "o1",
+                            "dead",
+                            "Connection refused",
+                            "2026-12-22T13:01:00Z",
+                        ),
+                )
+            }
+        val sheet =
+            ReplySheetState(
+                confirmation(event, purpose = EventReplyConfirmation.Purpose.SendAgain),
+                true,
+                false,
+                false,
+                null,
+            )
+        show(view, answer = EventAnswerState(status(event))) {
+            ReplyConfirmationContent(sheet, "Numbers are ready.", rememberCalendarColors(), sheetCallbacks)
+        }
+        compose.onNodeWithText("Send again?").assertIsDisplayed()
+        compose.onNodeWithText("Accepted · to Mira Klein").assertIsDisplayed()
+        compose.onNodeWithText("For the whole series").assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.REMINDER).assertDoesNotExist()
+        compose.onNodeWithTag(EventAnswerTags.SILENT).assertDoesNotExist()
+        capture("c7-resend")
+    }
+
+    // The sent states under the bar
+
+    private fun sent(
+        outbox: String?,
+        name: String,
+        silent: Boolean = false,
+    ) {
+        val (view, event) =
+            answered(EventFixtures.BUDGET_REVIEW) { it ->
+                it.copy(
+                    partstat = Partstat.Accepted,
+                    attendees =
+                        it.attendees.map { a ->
+                            if (a.email ==
+                                ALEX
+                            ) {
+                                a.copy(partstat = Partstat.Accepted)
+                            } else {
+                                a
+                            }
+                        },
+                    ownReply =
+                        outbox?.let { o ->
+                            OwnReplyOut(Partstat.Accepted, "o1", o, null, "2026-12-22T13:01:00Z")
+                        },
+                )
+            }
+        val shown = (view as EventPageView.Shown).page
+        val status = status(event, silent = silent)
+        show(EventPageView.Shown(shown.withReply(status)), answer = EventAnswerState(status))
+        capture(name)
+    }
+
+    @Test
+    fun aSentReplyNamesWhomItReached() {
+        sent("sent", "c7-sent")
+        compose.onNodeWithText("Reply sent to Mira Klein 14:01").assertIsDisplayed()
+        compose.onNodeWithText("Change your answer to Mira Klein, for").assertIsDisplayed()
+    }
+
+    @Test
+    fun aReplyOnItsWayIsSaidOnTheOwnRowToo() {
+        sent("pending", "c7-sending")
+        compose.onNodeWithText("Sending to Mira Klein…").assertIsDisplayed()
+        compose.onNodeWithText("sending").assertExists()
+    }
+
+    @Test
+    fun aDeadReplyOffersSendAgain() {
+        sent("dead", "c7-not-sent")
+        compose.onNodeWithText("Your answer was not sent to Mira Klein.").assertIsDisplayed()
+        compose.onNodeWithTag(EventPageTags.ANSWER_STATUS_ACTION).performClick()
+        assertEquals("send-again", events.last())
+    }
+
+    @Test
+    fun aSilentAnswerReadAgainSaysNobodyWasToldAndOffersSendOne() {
+        sent(null, "c7-silent")
+        compose.onNodeWithText("No reply to Mira Klein was mailed from MailVerdict.").assertIsDisplayed()
+        compose.onNodeWithTag(EventPageTags.ANSWER_STATUS_ACTION).performClick()
+        assertEquals("send-one", events.last())
+    }
+
+    // C6.6: the reminders' Change list
+
+    @Test
+    fun theRemindersChangeListOffersEveryReminderAndTheTimesThatFit() {
+        val (view, event) = answered(EventFixtures.TRAIN) { it }
+        var done: List<EventReminder>? = null
+        show(view) {
+            RemindersContent(
+                event.reminders,
+                event.allDay,
+                event.isRecurring,
+                { EventPage.reminderText(it, clock, CalendarTestData.today, event.allDay) },
+                { done = it },
+                {},
+            )
+        }
+        compose
+            .onNode(
+                hasText("1 h before") and hasAnyAncestor(hasTestTag(EventAnswerTags.REMINDERS)),
+            ).assertIsDisplayed()
+        compose.onNodeWithText("Only your reminders change. Nobody is mailed.").assertIsDisplayed()
+        capture("c6-6-change")
+        compose.onNodeWithTag(EventAnswerTags.reminderRemove(0)).performClick()
+        compose.onNodeWithTag(EventAnswerTags.REMINDERS_DONE).performClick()
+        assertEquals(1, done?.size)
     }
 }

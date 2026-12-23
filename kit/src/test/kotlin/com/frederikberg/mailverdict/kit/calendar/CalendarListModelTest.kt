@@ -134,7 +134,7 @@ class CalendarListModelTest {
                 now,
                 BERLIN,
                 today,
-                keepDeclined = setOf(EventKey("declined", null)),
+                keepDeclined = setOf("declined"),
             )
         assertTrue(kept.rows.any { it is CalendarRow.Event && it.event.objectId == "declined" && it.look.struck })
         assertEquals(

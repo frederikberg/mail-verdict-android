@@ -165,9 +165,10 @@ class EventPageTest {
             ),
         )
         assertEquals("Organizer · you", mine.guests.first().subtitle)
-        // The count line counts exactly the rows under it.
+        // The organizer heads the rows without an answer; the count line counts the invited.
         assertEquals(4, mine.guests.size)
-        assertEquals("4 guests · 2 accepted, 1 tentative, 1 no answer", mine.guestsLine)
+        assertNull(mine.guests.first().answer)
+        assertEquals("3 guests · 1 accepted, 1 tentative, 1 no answer", mine.guestsLine)
         assertTrue(mine.menu.any { it.kind == EventPage.MenuEntry.Kind.Delete && !it.isEnabled })
         assertEquals(
             listOf(EventPage.MenuEntry.Kind.ShowInCalendar, EventPage.MenuEntry.Kind.ShareAsText),
@@ -209,10 +210,14 @@ class EventPageTest {
         )
         assertTrue(invitation.actions.contains(EventPage.Action.SourceMail("m1", "Invitation mail")))
         assertEquals(listOf("No reminder yet"), invitation.reminders?.lines)
-        // A guest's own side waits for its own pieces; nothing that writes is offered yet.
-        assertTrue(invitation.menu.any { it.kind == EventPage.MenuEntry.Kind.MoveToCalendar && !it.isEnabled })
+        // A guest's own side: which calendar, Busy or Free.
         assertEquals(
-            listOf(EventPage.MenuEntry.Kind.ShowInCalendar, EventPage.MenuEntry.Kind.ShareAsText),
+            listOf(
+                EventPage.MenuEntry.Kind.MoveToCalendar,
+                EventPage.MenuEntry.Kind.ShowAsFree,
+                EventPage.MenuEntry.Kind.ShowInCalendar,
+                EventPage.MenuEntry.Kind.ShareAsText,
+            ),
             enabledMenu(invitation),
         )
     }
@@ -229,8 +234,8 @@ class EventPageTest {
                 ),
             )
         assertEquals(Partstat.Tentative, answered.answerBar?.current)
-        assertEquals(listOf(EventPage.StatusLine.Kind.AnswerNotSent), answered.statusLines.map { it.kind })
-        assertEquals("It is recorded here as Tentative.", answered.statusLines.first().text)
+        // Under the answer bar its own line says the reply was not sent, with Send again.
+        assertEquals(emptyList<EventPage.StatusLine.Kind>(), answered.statusLines.map { it.kind })
     }
 
     @Test
@@ -251,7 +256,8 @@ class EventPageTest {
             )
 
         assertEquals(
-            listOf(EventPage.StatusLine.Kind.Cancelled, EventPage.StatusLine.Kind.ReadOnly),
+            "the card says read-only; once is enough",
+            listOf(EventPage.StatusLine.Kind.Cancelled),
             cancelled.statusLines.map { it.kind },
         )
         assertEquals("Cancelled by Ada Lovelace.", cancelled.statusLines.first().lead)
@@ -310,12 +316,10 @@ class EventPageTest {
                 EventPage.StatusLine.Kind.ChangeNotKept,
                 EventPage.StatusLine.Kind.AnswerNotSent,
                 EventPage.StatusLine.Kind.Declined,
-                EventPage.StatusLine.Kind.Exception,
-                EventPage.StatusLine.Kind.ReadOnly,
             ),
             troubled.statusLines.map { it.kind },
         )
-        assertEquals("Showing the copy saved at 13:48.", troubled.statusLines.first().text)
+        assertEquals("the page says it in the List's words", "Offline · saved 13:48", troubled.statusLines.first().lead)
     }
 
     /** What the server found an undecided invitation overlaps, named once, between the answer not sent and the decline. */
@@ -341,7 +345,8 @@ class EventPageTest {
             )
         val line = invitation.statusLines.single()
         assertEquals(EventPage.StatusLine.Kind.Overlap, line.kind)
-        assertEquals("Overlaps Dentist, 15:00 – 15:45 in Work.", "${line.lead} ${line.text}")
+        assertEquals("Overlaps Dentist, 15:00 – 15:45 in Work.", line.lead)
+        assertEquals(listOf("Dentist"), line.emphasized)
         assertTrue(
             EventPage.StatusLine.Kind.AnswerNotSent < EventPage.StatusLine.Kind.Overlap &&
                 EventPage.StatusLine.Kind.Overlap < EventPage.StatusLine.Kind.Declined,
@@ -352,7 +357,11 @@ class EventPageTest {
     fun decliningSaysTheEventIsHiddenOnlyWhileDeclinedEventsAre() {
         val declined = event(organizer = EventOrganizerOut("ben@example.com", null), partstat = Partstat.Declined)
         assertEquals(EventPage.StatusAction.ShowDeclined, page(declined).statusLines.first().action)
-        assertNull(page(declined, showsDeclined = true).statusLines.first().action)
+        // Shown, the same line takes it back.
+        assertEquals(
+            EventPage.StatusAction.HideDeclined,
+            page(declined, showsDeclined = true).statusLines.first().action,
+        )
     }
 
     @Test
@@ -373,11 +382,281 @@ class EventPageTest {
         }
         assertEquals(listOf(EventPage.StatusLine.Kind.OnThisPhoneOnly), queued(null).statusLines.map { it.kind })
         assertNull(queued(null).statusLines.first().action)
-        val refused = queued("This calendar is read-only")
+        val refused = queued("Work (shared) is read-only")
         assertEquals(listOf(EventPage.StatusLine.Kind.CouldNotBeSaved), refused.statusLines.map { it.kind })
         assertEquals(EventPage.StatusAction.DiscardQueued("u1"), refused.statusLines.first().action)
-        assertEquals("Could not be saved: this calendar is read-only.", refused.statusLines.first().lead)
+        // The reason stands as its own sentence, so a calendar's name keeps its capital.
+        assertEquals("Could not be saved.", refused.statusLines.first().lead)
+        assertTrue(
+            refused.statusLines
+                .first()
+                .text!!
+                .startsWith("Work (shared) is read-only. "),
+        )
         assertNull(refused.answerBar)
+    }
+
+    // Where the person decides
+
+    private val mira = EventOrganizerOut("mira@example.com", "Mira Klein")
+
+    @Test
+    fun theOrganizerCarriesNoAnswerAndIsNotCountedAmongTheGuests() {
+        val invitation =
+            page(
+                event(
+                    organizer = mira,
+                    attendees =
+                        listOf(
+                            guest("mira@example.com", Partstat.Accepted, "Mira Klein"),
+                            guest("ben@example.com", Partstat.NeedsAction),
+                            guest(sam, Partstat.NeedsAction, "Sam Berger"),
+                        ),
+                    partstat = Partstat.NeedsAction,
+                ),
+            )
+        assertNull("the first answer on an invitation is never the organizer's", invitation.invitedBy?.answer)
+        assertEquals("the person's own row comes first", sam, invitation.guests.first().email)
+        assertEquals("2 guests · 2 no answer", invitation.guestsLine)
+    }
+
+    @Test
+    fun anAnswerIsForTheSeriesUnlessThePageShowsAnOccurrenceThatDiffers() {
+        fun occurrence(isException: Boolean) =
+            event(
+                organizer = mira,
+                attendees = listOf(guest(sam, Partstat.NeedsAction)),
+                partstat = Partstat.NeedsAction,
+                rrule = "FREQ=MONTHLY",
+                recurrence = "20261221T143000Z",
+                isException = isException,
+            )
+        assertTrue(page(occurrence(false)).answersWholeSeriesFirst)
+        assertFalse(page(occurrence(true)).answersWholeSeriesFirst)
+    }
+
+    @Test
+    fun directionsAndATappablePlaceOnlyWhereThereIsSomewhereToGo() {
+        fun routes(location: String): Boolean {
+            val built = page(event(location = location))
+            // The button and the row agree: both, or neither.
+            assertEquals(location, built.actions.any { it is EventPage.Action.Directions }, built.place?.routes == true)
+            return built.place?.routes == true
+        }
+        assertTrue(routes("Praxis Dr. Weber\nTheaterstr. 12, Aachen"))
+        assertTrue(routes("Theaterstr. 12, Aachen"))
+        // A venue: one line, no house number, a town after the comma.
+        assertTrue(routes("Haus Overbach, Jülich"))
+        // Rooms, however written, have nowhere to route to.
+        assertFalse(routes("Room Kopenhagen, 3rd floor"))
+        assertFalse(routes("Room Oslo"))
+        assertFalse(routes("Meeting room 4"))
+        assertFalse(routes("Raum 2.14, 2. OG"))
+        // The place itself is still shown, and copied on a long press.
+        assertEquals("Room Oslo", page(event(location = "Room Oslo")).place?.title)
+    }
+
+    /**
+     * The reminder of an invitation is chosen in the reply confirmation, as the line says: no Add or Change
+     * beside it, so nothing the person adds is later called "from the invitation". A declined event offers no
+     * reminder to add.
+     */
+    @Test
+    fun anInvitationOffersNoReminderButtonUntilItIsAnswered() {
+        val unanswered =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest(sam, Partstat.NeedsAction)),
+                    partstat = Partstat.NeedsAction,
+                ),
+            )
+        assertEquals(listOf("No reminder yet"), unanswered.reminders?.lines)
+        assertEquals("You choose one when you answer", unanswered.reminders?.note)
+        assertNull(unanswered.reminders?.changeTitle)
+
+        val accepted =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest(sam, Partstat.Accepted)),
+                    partstat = Partstat.Accepted,
+                ),
+            )
+        assertEquals("Add", accepted.reminders?.changeTitle)
+
+        val declined =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest(sam, Partstat.Declined)),
+                    partstat = Partstat.Declined,
+                ),
+            )
+        assertNull(declined.reminders)
+    }
+
+    @Test
+    fun theAnswerBarNamesWhoIsToldAndAsWhom() {
+        val bar =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest(sam, Partstat.NeedsAction)),
+                    partstat = Partstat.NeedsAction,
+                ),
+            ).answerBar
+        assertEquals("Answer Mira Klein as sam@example.com", bar?.header)
+        val answered =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest(sam, Partstat.Accepted)),
+                    partstat = Partstat.Accepted,
+                ),
+            ).answerBar
+        assertEquals("Change your answer to Mira Klein", answered?.header)
+    }
+
+    /** The person's own row says what became of their reply, as the line under the bar does. */
+    @Test
+    fun theOwnRowCarriesTheReplysState() {
+        val built =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest("ben@example.com", Partstat.Accepted), guest(sam, Partstat.Accepted)),
+                    partstat = Partstat.Accepted,
+                ),
+            )
+        val notSent =
+            AnswerStatus.make(
+                event(
+                    organizer = mira,
+                    partstat = Partstat.Accepted,
+                    ownReply = OwnReplyOut(Partstat.Accepted, "o1", "dead", updatedAt = "2026-12-21T10:00:00Z"),
+                ),
+                sending = false,
+                silent = false,
+                offline = false,
+                ownAddress = sam,
+                now = now,
+                clock = clock,
+            )
+        val marked = built.withReply(notSent).guests
+        assertEquals(sam, marked.first().email)
+        assertEquals("not sent", marked.first().replyNote)
+        assertTrue(marked.first().replyNoteWarns)
+        assertNull("only the person's own row", marked.last().replyNote)
+    }
+
+    @Test
+    fun anInvitationNoAddressAnswersForSaysWhyItCannotBeAnswered() {
+        val unlinked =
+            EventPage.build(
+                EventPageInput(
+                    subject =
+                        EventPageSubject.Event(
+                            event(
+                                organizer = mira,
+                                attendees = listOf(guest(sam, Partstat.NeedsAction)),
+                                partstat = Partstat.NeedsAction,
+                            ),
+                        ),
+                    calendar = calendar(),
+                    ownAddress = null,
+                    now = now,
+                    clock = clock,
+                ),
+            )
+        assertNull(unlinked.answerBar)
+        assertTrue(unlinked.statusLines.any { it.kind == EventPage.StatusLine.Kind.CannotAnswer })
+        assertNull("no \"you choose one when you answer\" where nobody can", unlinked.reminders?.note)
+    }
+
+    @Test
+    fun joinIsTheFilledButtonOnlyUntilTheMeetingIsOver() {
+        val link = "Join: https://zoom.us/j/123"
+        assertTrue(page(event(description = link)).joinIsProminent)
+        assertFalse(page(event(end = "2026-12-21T13:00", description = link)).joinIsProminent)
+    }
+
+    /**
+     * Declined, not told and not kept are one card about one answer, headed by the worst; the line under the
+     * bar then adds nothing. One fact alone keeps its own line.
+     */
+    @Test
+    fun twoFactsAboutOneAnswerAreOneCard() {
+        val troubled =
+            event(
+                organizer = mira,
+                attendees = listOf(guest(sam, Partstat.Declined)),
+                partstat = Partstat.Declined,
+                syncError = "kept another version",
+                ownReply = OwnReplyOut(Partstat.Declined, "o1", "dead", updatedAt = "2026-12-21T10:00:00Z"),
+            )
+        val built = page(troubled)
+        assertTrue(built.answerBar != null)
+        val cards =
+            built.statusLines.filter {
+                it.kind in
+                    setOf(
+                        EventPage.StatusLine.Kind.ChangeNotKept,
+                        EventPage.StatusLine.Kind.AnswerNotSent,
+                        EventPage.StatusLine.Kind.Declined,
+                    )
+            }
+        assertEquals(1, cards.size)
+        assertEquals("You declined, but Mira Klein has not been told.", cards.first().lead)
+        assertEquals(EventPage.StatusAction.SendAgain, cards.first().action)
+        assertEquals(EventPage.StatusAction.ShowDeclined, cards.first().secondAction)
+        assertTrue(cards.first().text!!.contains("did not keep a change you made after answering"))
+        val status =
+            AnswerStatus.make(
+                troubled,
+                sending = false,
+                silent = false,
+                offline = false,
+                ownAddress = sam,
+                now = now,
+                clock = clock,
+            )
+        assertTrue(status != null)
+        assertNull("the card says it; the line under the bar does not repeat it", built.barStatus(status))
+
+        // Offline, Send again cannot go: the card says when it can, and offers none.
+        val offline = page(troubled, offlineSince = local("2026-12-21T13:48"))
+        val offlineCard = offline.statusLines.single { it.isAnswerCard }
+        assertTrue(offlineCard.text!!.contains("Send it again once you are online."))
+        assertEquals(EventPage.StatusAction.ShowDeclined, offlineCard.action)
+
+        val onlyDeclined =
+            page(
+                event(
+                    organizer = mira,
+                    attendees = listOf(guest(sam, Partstat.Declined)),
+                    partstat = Partstat.Declined,
+                ),
+            )
+        assertEquals(
+            "You declined.",
+            onlyDeclined.statusLines.single { it.kind == EventPage.StatusLine.Kind.Declined }.lead,
+        )
+        assertFalse(onlyDeclined.statusLines.any { it.isAnswerCard })
+    }
+
+    @Test
+    fun aGuestIsNotToldAnOccurrenceDiffers() {
+        val differing =
+            event(
+                organizer = mira,
+                attendees = listOf(guest(sam, Partstat.Accepted)),
+                partstat = Partstat.Accepted,
+                rrule = "FREQ=WEEKLY",
+                recurrence = "20261221T143000Z",
+                isException = true,
+            )
+        assertFalse(page(differing).statusLines.any { it.kind == EventPage.StatusLine.Kind.Exception })
     }
 
     // When

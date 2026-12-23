@@ -210,7 +210,7 @@ data class CalendarListModel(
             zone: ZoneId,
             today: LocalDate,
             showDeclined: Boolean = false,
-            keepDeclined: Set<EventKey> = emptySet(),
+            keepDeclined: Set<String> = state.keptDeclined,
         ): CalendarListModel {
             val calendars = state.calendars.orEmpty().associateBy { it.id }
             val known = state.loadedMonths

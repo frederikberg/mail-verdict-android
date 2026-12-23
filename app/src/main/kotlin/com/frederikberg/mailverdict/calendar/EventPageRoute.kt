@@ -5,9 +5,14 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,19 +22,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contract.EventReminder
+import com.frederikberg.mailverdict.kit.actions.IntentRequest
+import com.frederikberg.mailverdict.kit.actions.TriageAction
+import com.frederikberg.mailverdict.kit.api.getMessage
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
+import com.frederikberg.mailverdict.kit.calendar.ApiCalendarWriteBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
 import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
+import com.frederikberg.mailverdict.kit.calendar.EventPageSubject
+import com.frederikberg.mailverdict.kit.calendar.InvitationMail
 import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
+import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.mailArea
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.ZoneId
@@ -79,6 +96,26 @@ fun EventPageRoute(
         android.text.format.DateFormat
             .is24HourFormat(context)
     val clock = remember(zone, clock24) { CalendarClock(zone, clock24) }
+    val ownSide =
+        remember(store) {
+            EventOwnSideStore(
+                store,
+                calendar,
+                ApiCalendarWriteBackend(connection.api),
+                invitationMail(graph, connection),
+                now = graph.calendarClock,
+                clock = { clock },
+            )
+        }
+    val own by ownSide.state.collectAsState()
+    // The invitation's mail, once the event is on the page: whether it is still unread, which the confirmation asks about.
+    val sourceMessage =
+        (phase as? EventPageStore.Phase.Shown)?.subject?.let {
+            (it as? EventPageSubject.Event)?.event?.sourceMessageId
+        }
+    LaunchedEffect(sourceMessage) { if (sourceMessage != null) ownSide.readMailState() }
+    // Read with the phase and the own side's state, so the line under the bar follows both.
+    val status = remember(phase, own, now) { ownSide.status() }
     val view =
         when (val current = phase) {
             EventPageStore.Phase.Loading -> EventPageView.Loading
@@ -86,9 +123,17 @@ fun EventPageRoute(
             is EventPageStore.Phase.Unavailable -> EventPageView.Unavailable(current.failure)
             is EventPageStore.Phase.Shown ->
                 EventPageView.Shown(
-                    EventPage.build(current.input(now, clock, reminderObstacle)),
+                    EventPage.build(current.input(now, clock, reminderObstacle)).withReply(status),
                 )
         }
+    val colors = rememberCalendarColors()
+    var showsReminders by rememberSaveable { mutableStateOf(false) }
+    var showsMove by rememberSaveable { mutableStateOf(false) }
+
+    /** A refusal of a change the person made here, in the server's words. */
+    fun report(refusal: String?) {
+        refusal?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
     val clipboard = LocalClipboardManager.current
     val noApp = stringResource(R.string.calendar_event_no_app)
     var discarding by rememberSaveable { mutableStateOf<String?>(null) }
@@ -132,7 +177,9 @@ fun EventPageRoute(
             onStatusAction = { action ->
                 when (action) {
                     is EventPage.StatusAction.DiscardQueued -> discarding = action.uid
-                    EventPage.StatusAction.ShowDeclined -> store.showDeclined()
+                    EventPage.StatusAction.ShowDeclined -> store.showDeclined(true)
+                    EventPage.StatusAction.HideDeclined -> store.showDeclined(false)
+                    EventPage.StatusAction.SendAgain -> ownSide.sendAgain()
                 }
             },
             onMenu = { kind ->
@@ -147,6 +194,9 @@ fun EventPageRoute(
                                 ).setType("text/plain").putExtra(Intent.EXTRA_TEXT, it.shareText)
                             context.startActivity(Intent.createChooser(send, null))
                         }
+                    EventPage.MenuEntry.Kind.MoveToCalendar -> showsMove = true
+                    EventPage.MenuEntry.Kind.ShowAsFree -> scope.launch { report(ownSide.setFree(true)) }
+                    EventPage.MenuEntry.Kind.ShowAsBusy -> scope.launch { report(ownSide.setFree(false)) }
                     // Listed disabled until their actions exist.
                     else -> Unit
                 }
@@ -163,8 +213,55 @@ fun EventPageRoute(
                 }
             },
             onRetry = { scope.launch { store.refresh() } },
+            onAnswer = { reply, wholeSeries -> scope.launch { report(ownSide.answer(reply, wholeSeries)) } },
+            onSendAgain = ownSide::sendAgain,
+            onSendOne = ownSide::sendLate,
+            onChangeReminders = { showsReminders = true },
         ),
+        EventAnswerState(status, own.answering),
     )
+
+    own.asking?.let { asking ->
+        ReplyConfirmationSheet(
+            ReplySheetState(asking.confirmation, asking.wholeSeries, own.answering, ownSide.isOffline, own.failure),
+            initialNote = ownSide.note,
+            colors = colors,
+            callbacks =
+                ReplySheetCallbacks(
+                    onWholeSeries = ownSide::setWholeSeries,
+                    onNote = { ownSide.note = it },
+                    onSend = { reminder, sendReply, markRead ->
+                        scope.launch { ownSide.confirm(reminder, sendReply, markRead) }
+                    },
+                    onCancel = ownSide::cancel,
+                ),
+        )
+    }
+    val event = ownSide.event
+    if (showsReminders && event != null) {
+        RemindersSheet(
+            initial = event.reminders,
+            allDay = event.allDay,
+            wholeSeries = event.isRecurring,
+            words = { EventPage.reminderText(it, clock, now.atZone(zone).toLocalDate(), event.allDay) },
+            onDone = { reminders ->
+                showsReminders = false
+                scope.launch { report(ownSide.setReminders(reminders)) }
+            },
+            onCancel = { showsReminders = false },
+        )
+    }
+    if (showsMove && event != null) {
+        MovePickerDialog(
+            calendars = ownSide.moveTargets,
+            current = event.calendarId,
+            onPick = { target ->
+                showsMove = false
+                scope.launch { report(ownSide.move(target.id)) }
+            },
+            onDismiss = { showsMove = false },
+        )
+    }
 
     discarding?.let { uid ->
         AlertDialog(
@@ -186,3 +283,57 @@ fun EventPageRoute(
         )
     }
 }
+
+/** The reply confirmation over the page, full height: it stays until the server took the answer, and a swipe down while the answer is on its way is held back. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReplyConfirmationSheet(
+    state: ReplySheetState,
+    initialNote: String,
+    colors: CalendarColors,
+    callbacks: ReplySheetCallbacks,
+) {
+    val sheet =
+        rememberModalBottomSheetState(
+            skipPartiallyExpanded = true,
+            confirmValueChange = { it != SheetValue.Hidden || !state.busy },
+        )
+    ModalBottomSheet(onDismissRequest = callbacks.onCancel, sheetState = sheet) {
+        ReplyConfirmationContent(state, initialNote, colors, callbacks)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RemindersSheet(
+    initial: List<EventReminder>,
+    allDay: Boolean,
+    wholeSeries: Boolean,
+    words: (EventReminder) -> String,
+    onDone: (List<EventReminder>) -> Unit,
+    onCancel: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onCancel) {
+        RemindersContent(initial, allDay, wholeSeries, words, onDone, onCancel, Modifier.padding(bottom = 24.dp))
+    }
+}
+
+/** The invitation's mail as answering needs it: read for whether it is unread, marked read through the mail actions' one queue. */
+private fun invitationMail(
+    graph: AppGraph,
+    connection: Connection,
+): InvitationMail =
+    InvitationMail(
+        state = { messageId ->
+            try {
+                connection.api.getMessage(messageId).let { InvitationMail.MailState(it.id, it.accountId, it.isSeen) }
+            } catch (e: ApiError) {
+                null
+            }
+        },
+        markRead = { mail ->
+            graph.mailArea(connection).actions.enqueue(
+                IntentRequest(mail.accountId, TriageAction.MarkRead, listOf(mail.messageId)),
+            )
+        },
+    )

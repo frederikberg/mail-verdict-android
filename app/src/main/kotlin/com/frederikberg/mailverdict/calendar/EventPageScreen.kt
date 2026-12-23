@@ -9,13 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,21 +44,18 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +65,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextLinkStyles
@@ -83,10 +79,12 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.Partstat
+import com.frederikberg.mailverdict.kit.calendar.AnswerStatus
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.calendar.EventNotes
 import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
+import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.ui.Avatar
 
 object EventPageTags {
@@ -98,13 +96,10 @@ object EventPageTags {
     const val BACK = "event-page-back"
     const val PLACE = "event-page-place"
     const val ANSWER_BAR = "event-page-answer-bar"
-    const val TURN_ON = "event-page-turn-on"
     const val OBSTACLE = "event-page-obstacle"
     const val STAND_IN_BUTTON = "event-page-stand-in-button"
 
     fun status(kind: EventPage.StatusLine.Kind) = "event-page-status:$kind"
-
-    fun statusAction(kind: EventPage.StatusLine.Kind) = "event-page-status-action:$kind"
 
     fun action(title: String) = "event-page-action:$title"
 
@@ -113,6 +108,12 @@ object EventPageTags {
     fun menu(kind: EventPage.MenuEntry.Kind) = "event-page-menu:$kind"
 
     fun answer(answer: Partstat) = "event-page-answer:${answer.raw}"
+
+    const val ANSWER_MENU = "event-page-answer-menu"
+    const val ANSWER_STATUS = "event-page-answer-status"
+    const val ANSWER_STATUS_ACTION = "event-page-answer-status-action"
+    const val SERIES_SWITCH = "event-page-series-switch"
+    const val CHANGE_REMINDERS = "event-page-change-reminders"
 }
 
 /** What the page draws: the page itself, or the state that stands in for it. */
@@ -143,19 +144,34 @@ class EventPageCallbacks(
     val onMenu: (EventPage.MenuEntry.Kind) -> Unit,
     val onTurnOnNotifications: () -> Unit,
     val onRetry: () -> Unit,
+    /** Accept, Tentative or Decline, for the whole series or only this occurrence. */
+    val onAnswer: (Reply, wholeSeries: Boolean) -> Unit = { _, _ -> },
+    /** "Send again" under the bar: the answer on record, through its confirmation once more. */
+    val onSendAgain: () -> Unit = {},
+    /** "Send one" under the bar: the answer on record, mailed now, where none was. */
+    val onSendOne: () -> Unit = {},
+    /** Change or Add beside the reminders: their list. */
+    val onChangeReminders: () -> Unit = {},
+)
+
+/** What the answer bar says about the answer in flight and the reply: the line under it, and whether its buttons wait. */
+data class EventAnswerState(
+    val status: AnswerStatus? = null,
+    val busy: Boolean = false,
 )
 
 /**
- * An event's page, pushed from the row that was tapped: status lines in their fixed order, the calendar,
- * title and time, the buttons that hand the event on, place and reminders, who is invited, notes. The
- * answer bar shows the current answer; answering itself is not on this page yet, so its buttons are drawn
- * disabled.
+ * An event's page, pushed from the row that was tapped: the calendar, title and time first, then the status
+ * cards in their fixed order, one paragraph each; the buttons that hand the event on, place and reminders,
+ * who is invited, notes. An invitation has the answer bar at the bottom: whom an answer tells, the three
+ * answers with the current one filled, and under them what became of the reply.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventPageScreen(
     view: EventPageView,
     callbacks: EventPageCallbacks,
+    answer: EventAnswerState = EventAnswerState(),
 ) {
     val colors = rememberCalendarColors()
     val page = (view as? EventPageView.Shown)?.page
@@ -175,7 +191,20 @@ fun EventPageScreen(
                 actions = { if (page != null && page.menu.isNotEmpty()) PageMenu(page.menu, callbacks.onMenu) },
             )
         },
-        bottomBar = { page?.answerBar?.let { AnswerBar(it, colors) } },
+        bottomBar = {
+            page?.answerBar?.let { bar ->
+                key(page.answersWholeSeriesFirst) {
+                    EventAnswerBar(
+                        bar,
+                        page.answersWholeSeriesFirst,
+                        page.barStatus(answer.status),
+                        answer.busy,
+                        colors,
+                        callbacks,
+                    )
+                }
+            }
+        },
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when (view) {
@@ -229,11 +258,22 @@ private fun PageMenu(
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             for (entry in entries) {
-                val tint =
-                    if (entry.isDestructive && entry.isEnabled) MaterialTheme.colorScheme.error else Color.Unspecified
+                // A disabled entry takes the menu's disabled colour, icon and words alike.
+                val destructive = entry.isDestructive && entry.isEnabled
                 DropdownMenuItem(
-                    text = { Text(entry.title, color = tint) },
-                    leadingIcon = { Icon(menuIcon(entry.kind), contentDescription = null, tint = tint) },
+                    text = {
+                        Text(
+                            entry.title,
+                            color = if (destructive) MaterialTheme.colorScheme.error else Color.Unspecified,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            menuIcon(entry.kind),
+                            contentDescription = null,
+                            tint = if (destructive) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                        )
+                    },
                     enabled = entry.isEnabled,
                     onClick = {
                         open = false
@@ -271,13 +311,14 @@ private fun PageBody(
             .padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // The event's name and time first; what is special about it after, so the title never sinks under its cards.
+        Header(page, colors)
         if (page.statusLines.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (line in page.statusLines) StatusLine(line, colors, callbacks.onStatusAction)
             }
         }
-        Header(page, colors)
-        if (page.actions.isNotEmpty()) ActionButtons(page.actions, callbacks.onAction)
+        if (page.actions.isNotEmpty()) ActionButtons(page.actions, page.joinIsProminent, callbacks.onAction)
         DetailsCard(page, colors, callbacks)
         People(page, colors, callbacks.onOpenPerson)
         if (page.notes.isNotEmpty()) Notes(page.notes, callbacks.onOpenNotesLink)
@@ -321,17 +362,22 @@ private fun StatusLine(
         }
         return
     }
-    val action = line.action
-    val title = line.actionTitle
+    val actions =
+        listOfNotNull(
+            line.action?.let { action -> line.actionTitle?.let { it to { onAction(action) } } },
+            line.secondAction?.let { action -> line.secondActionTitle?.let { it to { onAction(action) } } },
+        )
     Line(
         icon = statusIcon(line.kind),
         tint = tint,
         container = container,
         lead = line.lead,
         text = line.text,
-        action = if (action != null && title != null) title to { onAction(action) } else null,
+        actions = actions,
         tag = EventPageTags.status(line.kind),
-        actionTag = EventPageTags.statusAction(line.kind),
+        emphasized = line.emphasized,
+        // The answer's one card: its headline on a line of its own, then one short line for each fact.
+        leadAlone = line.isAnswerCard,
     )
 }
 
@@ -346,12 +392,17 @@ private fun statusIcon(kind: EventPage.StatusLine.Kind): ImageVector =
         EventPage.StatusLine.Kind.AnswerNotSent,
         EventPage.StatusLine.Kind.Overlap,
         -> Icons.Default.Warning
-        EventPage.StatusLine.Kind.Declined -> Icons.Default.Close
+        EventPage.StatusLine.Kind.CannotAnswer -> Icons.Default.MailOutline
+        // A cross in a circle: a bare cross at a card's edge reads as its close button.
+        EventPage.StatusLine.Kind.Declined -> ImageVector.vectorResource(R.drawable.ic_calendar_declined)
         EventPage.StatusLine.Kind.Exception -> ImageVector.vectorResource(R.drawable.ic_calendar_repeat)
         EventPage.StatusLine.Kind.ReadOnly -> Icons.Default.Lock
     }
 
-/** One line of the catalogue's look: an icon, the words with their bold lead, and the one thing it lets the person do. */
+/**
+ * One card of the catalogue's look: an icon and one paragraph, its bold lead first, the words after it, and
+ * the things it lets the person do as links at its end, so a card is as tall as its words.
+ */
 @Composable
 private fun Line(
     icon: ImageVector,
@@ -359,38 +410,60 @@ private fun Line(
     container: Color,
     lead: String,
     text: String?,
-    action: Pair<String, () -> Unit>?,
+    actions: List<Pair<String, () -> Unit>>,
     tag: String,
-    actionTag: String,
+    emphasized: List<String> = emptyList(),
+    leadAlone: Boolean = false,
 ) {
+    val link = MaterialTheme.colorScheme.primary
     Surface(shape = RoundedCornerShape(14.dp), color = container, modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = if (action == null) 10.dp else 2.dp)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 1.dp).size(20.dp))
             Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(
-                    buildAnnotatedString {
+            Text(
+                buildAnnotatedString {
+                    when {
                         // A lead with words after it is their headline; a lead alone is the whole sentence.
-                        if (text == null) {
-                            append(lead)
-                        } else {
-                            withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(lead) }
-                        }
-                        if (text != null) append(" $text")
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                if (action != null) {
-                    TextButton(
-                        onClick = action.second,
-                        contentPadding = PaddingValues(horizontal = 0.dp, vertical = 4.dp),
-                        modifier = Modifier.testTag(actionTag),
-                    ) { Text(action.first) }
-                }
-            }
+                        text != null -> withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(lead) }
+                        else -> appendEmphasized(lead, emphasized)
+                    }
+                    if (text != null) append(if (leadAlone) "\n$text" else " $text")
+                    for ((index, action) in actions.withIndex()) {
+                        append(if (index == 0) " " else " · ")
+                        withLink(
+                            LinkAnnotation.Clickable(
+                                "action:$index",
+                                TextLinkStyles(SpanStyle(color = link, fontWeight = FontWeight.SemiBold)),
+                            ) { action.second() },
+                        ) { append(action.first) }
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
         }
     }
+}
+
+/** [text] with each of [words] set in bold: the names of the events an invitation overlaps, which read faster than the sentence around them. */
+internal fun AnnotatedString.Builder.appendEmphasized(
+    text: String,
+    words: List<String>,
+) {
+    var at = 0
+    val spans =
+        words
+            .filter(String::isNotEmpty)
+            .mapNotNull { word -> text.indexOf(word).takeIf { it >= 0 }?.let { it until it + word.length } }
+            .sortedBy { it.first }
+    for (span in spans) {
+        if (span.first < at) continue
+        append(text.substring(at, span.first))
+        withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(text.substring(span.first, span.last + 1)) }
+        at = span.last + 1
+    }
+    append(text.substring(at))
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -487,6 +560,7 @@ private fun SubLine(
 @Composable
 private fun ActionButtons(
     actions: List<EventPage.Action>,
+    joinIsProminent: Boolean,
     onAction: (EventPage.Action) -> Unit,
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -497,7 +571,7 @@ private fun ActionButtons(
                 Text(action.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val modifier = Modifier.testTag(EventPageTags.action(action.title))
-            if (index == 0 && action is EventPage.Action.Join) {
+            if (index == 0 && action is EventPage.Action.Join && joinIsProminent) {
                 Button(onClick = { onAction(action) }, modifier = modifier) { content() }
             } else {
                 FilledTonalButton(onClick = { onAction(action) }, modifier = modifier) { content() }
@@ -534,8 +608,9 @@ private fun DetailsCard(
                     Row(
                         Modifier
                             .fillMaxWidth()
+                            // A room alone has nowhere to route to: the row opens nothing then, and a long press still copies.
                             .combinedClickable(
-                                onClick = { callbacks.onOpenPlace(place) },
+                                onClick = { if (place.routes) callbacks.onOpenPlace(place) },
                                 onLongClick = { callbacks.onCopyPlace(place) },
                                 onLongClickLabel = copy,
                             ).padding(14.dp)
@@ -558,11 +633,13 @@ private fun DetailsCard(
                                 )
                             }
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        if (place.routes) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
                 if (reminders != null) {
@@ -580,7 +657,15 @@ private fun DetailsCard(
                                     }
                                 }
                                 Spacer(Modifier.width(12.dp))
-                                Text(line, style = MaterialTheme.typography.bodyLarge)
+                                Text(line, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                                // One Change for the group, beside the first reminder.
+                                val change = reminders.changeTitle
+                                if (index == 0 && change != null) {
+                                    TextButton(
+                                        onClick = callbacks.onChangeReminders,
+                                        modifier = Modifier.testTag(EventPageTags.CHANGE_REMINDERS),
+                                    ) { Text(change) }
+                                }
                             }
                         }
                         reminders.note?.let {
@@ -602,14 +687,15 @@ private fun DetailsCard(
                 container = if (obstacle.isWarning) colors.waitsContainer else MaterialTheme.colorScheme.surfaceVariant,
                 lead = obstacle.lead,
                 text = obstacle.text,
-                action =
-                    if (obstacle.opensSystemSettings) {
-                        stringResource(R.string.calendar_event_turn_on) to callbacks.onTurnOnNotifications
-                    } else {
-                        null
-                    },
+                actions =
+                    listOfNotNull(
+                        if (obstacle.opensSystemSettings) {
+                            stringResource(R.string.calendar_event_turn_on) to callbacks.onTurnOnNotifications
+                        } else {
+                            null
+                        },
+                    ),
                 tag = EventPageTags.OBSTACLE,
-                actionTag = EventPageTags.TURN_ON,
             )
         }
     }
@@ -681,7 +767,22 @@ private fun PeopleSection(
                         }
                         person.answer?.let {
                             Spacer(Modifier.width(8.dp))
-                            AnswerLabel(it, colors)
+                            Column(horizontalAlignment = Alignment.End) {
+                                AnswerLabel(it, colors)
+                                // What became of the person's own reply: the list reads as what everybody sees.
+                                person.replyNote?.let { note ->
+                                    Text(
+                                        note,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color =
+                                            if (person.replyNoteWarns) {
+                                                colors.waits
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -754,80 +855,6 @@ private fun Notes(
                 modifier = Modifier.padding(14.dp),
             )
         }
-    }
-}
-
-/**
- * The answer bar: whom the answer goes out as, This event or the whole series for an occurrence, and the
- * current answer filled. The three buttons are disabled until answering exists on this page.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AnswerBar(
-    bar: EventPage.AnswerBar,
-    colors: CalendarColors,
-) {
-    var wholeSeries by rememberSaveable { mutableStateOf(false) }
-    // The bar stays at the bottom of every page, so it stops growing at a large text size, as the List's header does:
-    // the page above it is where large text goes, and three answers stay side by side, whole.
-    CappedFontScale {
-        Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.testTag(EventPageTags.ANSWER_BAR)) {
-            Column(
-                Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.calendar_event_answer_as, bar.address),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (bar.offersSeriesChoice) {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        val choices =
-                            listOf(
-                                false to R.string.calendar_event_this_event,
-                                true to R.string.calendar_event_whole_series,
-                            )
-                        choices.forEachIndexed { index, (series, label) ->
-                            SegmentedButton(
-                                selected = wholeSeries == series,
-                                onClick = { wholeSeries = series },
-                                shape = SegmentedButtonDefaults.itemShape(index, choices.size),
-                                icon = {},
-                            ) { Text(stringResource(label), maxLines = 1) }
-                        }
-                    }
-                }
-                val answers =
-                    listOf(
-                        Partstat.Accepted to R.string.calendar_event_accept,
-                        Partstat.Tentative to R.string.calendar_event_tentative,
-                        Partstat.Declined to R.string.calendar_event_decline,
-                    )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for ((answer, label) in answers) AnswerButton(answer, label, bar.current, Modifier.weight(1f))
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AnswerButton(
-    answer: Partstat,
-    label: Int,
-    current: Partstat?,
-    modifier: Modifier,
-) {
-    val padding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
-    val text: @Composable () -> Unit = {
-        Text(stringResource(label), maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
-    }
-    val tagged = modifier.testTag(EventPageTags.answer(answer))
-    if (answer == current) {
-        Button(onClick = {}, enabled = false, contentPadding = padding, modifier = tagged) { text() }
-    } else {
-        OutlinedButton(onClick = {}, enabled = false, contentPadding = padding, modifier = tagged) { text() }
     }
 }
 
