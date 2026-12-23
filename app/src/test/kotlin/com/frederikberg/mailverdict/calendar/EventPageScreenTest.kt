@@ -16,11 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -30,8 +27,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.contract.EventCreateRequest
@@ -53,6 +48,7 @@ import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
 import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.fixtures.EventFixtures
 import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.ui.clickOnText
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -233,21 +229,6 @@ class EventPageScreenTest {
         compose.onNode(
             hasText(text) and hasAnyAncestor(hasTestTag(EventAnswerTags.SHEET)),
         )
-
-    /** A tap on [word] inside this node's text: a link set into a paragraph is no node of its own. */
-    private fun SemanticsNodeInteraction.clickOnText(word: String) {
-        val node = fetchSemanticsNode()
-        val layouts = mutableListOf<TextLayoutResult>()
-        node.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
-        val layout = layouts.first()
-        val start =
-            layout.layoutInput.text.text
-                .lastIndexOf(word)
-        assertTrue("\"$word\" is in the text", start >= 0)
-        val box = layout.getBoundingBox(start + word.length / 2)
-        performTouchInput { click(box.center) }
-        compose.waitForIdle()
-    }
 
     /** The page for [objectId] with its event changed by [change], as the server would answer after an answer. */
     private fun answered(
@@ -479,6 +460,7 @@ class EventPageScreenTest {
         compose.onNodeWithText("Offline · saved 13:47").assertIsDisplayed()
         compose.onNodeWithText("You declined, but Ben Fischer has not been told.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Show declined events", substring = true).clickOnText("Show declined events")
+        compose.waitForIdle()
         assertEquals("status:ShowDeclined", events.last())
         capture("c6-5")
     }
@@ -505,6 +487,7 @@ class EventPageScreenTest {
         compose.onNodeWithTag(EventPageTags.CHANGE_REMINDERS).assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.OBSTACLE).performScrollTo()
         compose.onNodeWithText("Turn on", substring = true).clickOnText("Turn on")
+        compose.waitForIdle()
         assertEquals("turn-on", events.last())
         capture("c6-6")
     }
@@ -551,6 +534,7 @@ class EventPageScreenTest {
         show(view(store, backend, entry.key))
         compose.onNodeWithText("Could not be saved. This calendar is read-only.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Discard", substring = true).clickOnText("Discard")
+        compose.waitForIdle()
         assertEquals("status:DiscardQueued(uid=u-parcel)", events.last())
         capture("c6-queued")
     }
