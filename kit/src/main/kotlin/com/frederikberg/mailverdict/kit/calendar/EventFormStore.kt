@@ -120,6 +120,11 @@ class EventFormStore(
         val dismissedEarlier: EventDraft? = null,
         /** Counts the times the form's text was replaced here rather than typed, so the fields read it in. */
         val revision: Int = 0,
+        /**
+         * How the save ended, once the server took it (or the event was queued): the screen that shows the form when
+         * it lands closes it, whichever screen started the save.
+         */
+        val outcome: Outcome? = null,
     ) {
         val isDirty: Boolean get() = form.differs(base)
 
@@ -588,7 +593,9 @@ class EventFormStore(
         val event = state.event ?: return null
         if (state.form.changedFields(state.base).isEmpty()) {
             discard()
-            return Outcome.Saved(EventKey.of(event), "Nothing changed")
+            return Outcome.Saved(EventKey.of(event), "Nothing changed").also { done ->
+                _state.update { it.copy(outcome = done) }
+            }
         }
         EventQuestion
             .forChange(
@@ -670,7 +677,7 @@ class EventFormStore(
             finished = true
             draftJob?.cancel()
             drafts.remove(draftKey)
-            _state.update { it.copy(base = it.form, restoredLine = null, removal = null) }
+            _state.update { it.copy(base = it.form, restoredLine = null, removal = null, outcome = outcome) }
             return outcome
         } catch (e: ApiError) {
             _state.update { it.copy(saveFailure = failureText(e)) }
@@ -769,13 +776,31 @@ class EventFormStore(
             return result
         }
 
+        /**
+         * The server's reason for refusing a write, as words: its own sentence where it gave one; where it answered
+         * with a bare status ("Not Found"), what that means for an event's write.
+         */
+        fun reason(error: ApiError): String {
+            val words = (error as? ApiError.Http)?.reason ?: error.userMessage
+            val bare = error is ApiError.Http || words in STATUS_PHRASES
+            return when {
+                bare && error.statusCode == 404 -> "the calendar was not found on the server; pick another one"
+                bare -> "the server refused it (${error.statusCode} $words)"
+                else -> words
+            }
+        }
+
+        /** What a server says when it says nothing more than its status. */
+        private val STATUS_PHRASES =
+            setOf("Not Found", "Forbidden", "Bad Request", "Internal Server Error", "Conflict", "Unprocessable Entity")
+
         /** What the line under the form says: what happened to the input, and no guessed cause. */
         fun failureText(error: ApiError): String {
             if (error is ApiError.Transport) {
                 return "Not saved: the server cannot be reached. What you entered is kept on this phone; " +
                     "save again when you are online."
             }
-            val reason = error.userMessage
+            val reason = reason(error)
             // The phone's copy said the calendar can be written; the next step is another calendar.
             if (reason.lowercase().contains(
                     "read-only",

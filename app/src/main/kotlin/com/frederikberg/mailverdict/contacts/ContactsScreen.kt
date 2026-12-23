@@ -47,7 +47,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -113,6 +112,7 @@ import com.frederikberg.mailverdict.kit.contacts.MatchField
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.shell.ShellSlot
 import com.frederikberg.mailverdict.ui.Avatar
+import com.frederikberg.mailverdict.ui.CreateButton
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.distinctUntilChanged
 import java.text.NumberFormat
@@ -404,7 +404,7 @@ fun ContactsScreen(
             // The empty book has its own Add button, and a group's list is reached to look, not to add.
             if (!selecting && !state.isEmpty && group == null) {
                 callbacks.onNew?.let { onNew ->
-                    FloatingActionButton(onClick = onNew, modifier = Modifier.testTag(ContactsTags.NEW)) {
+                    CreateButton(onClick = onNew, modifier = Modifier.testTag(ContactsTags.NEW)) {
                         Icon(
                             painterResource(R.drawable.ic_contact_add),
                             contentDescription = stringResource(R.string.contacts_new),

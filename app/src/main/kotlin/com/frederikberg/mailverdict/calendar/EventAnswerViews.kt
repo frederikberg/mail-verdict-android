@@ -62,6 +62,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -391,6 +392,8 @@ data class ReplySheetState(
     val busy: Boolean,
     val offline: Boolean,
     val failure: String?,
+    /** Why the reminder chosen here will not ring on this phone; null when nothing keeps it from ringing. */
+    val reminderLine: EventPage.ObstacleLine? = null,
 )
 
 class ReplySheetCallbacks(
@@ -405,7 +408,8 @@ class ReplySheetCallbacks(
  * The reply confirmation's content: which event, the overlap, whom it tells and from which address, which
  * events it applies to, the reminder, a note and the invitation mail; Send reply and the silent answer pinned
  * at its bottom over a hairline, above the keyboard too, so the question and its answer are always on one
- * screen. A refusal, or no connection, is said over Send reply with everything still in place.
+ * screen, while the form keeps a usable height above them. A refusal, or no connection, is said over Send reply
+ * with everything still in place.
  */
 @Composable
 fun ReplyConfirmationContent(
@@ -424,87 +428,145 @@ fun ReplyConfirmationContent(
         )
     }
     var markRead by rememberSaveable { mutableStateOf(true) }
-    Column(modifier.fillMaxSize().imePadding().testTag(EventAnswerTags.SHEET)) {
-        SheetHeader(
-            confirmation.title,
-            enabled = !state.busy,
-            closeTag = EventAnswerTags.CLOSE,
-            onClose = callbacks.onCancel,
-        )
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            EventCard(confirmation, colors)
-            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
-                    Fact(stringResource(R.string.calendar_reply_to), confirmation.recipient)
-                    HorizontalDivider()
-                    Fact(stringResource(R.string.calendar_reply_from), confirmation.fromAddress)
-                    if (confirmation.offersSeriesChoice) {
-                        HorizontalDivider()
-                        Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text(
-                                stringResource(R.string.calendar_reply_applies_to),
-                                style = MaterialTheme.typography.bodyLarge,
-                            )
-                            SeriesSwitch(
-                                state.wholeSeries,
-                                Modifier.fillMaxWidth().testTag(EventAnswerTags.SCOPE),
-                                callbacks.onWholeSeries,
-                            )
-                        }
-                    }
-                    confirmation.scopeLine?.let {
-                        HorizontalDivider()
-                        Text(
-                            it,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                        )
-                    }
-                    if (confirmation.reminderOptions.isNotEmpty()) {
-                        HorizontalDivider()
-                        ReminderChoiceRow(confirmation, reminderIndex) { reminderIndex = it }
-                    }
-                    HorizontalDivider()
-                    OutlinedTextField(
-                        value = note,
-                        onValueChange = {
-                            note = it
-                            callbacks.onNote(it)
-                        },
-                        placeholder = { Text(confirmation.notePlaceholder) },
-                        minLines = 1,
-                        maxLines = 6,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(EventAnswerTags.NOTE),
+    val reminder = confirmation.reminderOptions.getOrNull(reminderIndex)?.choice
+    val marksRead = confirmation.offersMarkRead && markRead
+    val footer: @Composable (Modifier) -> Unit = { footerModifier ->
+        ReplyButtons(state, confirmation, colors, note.isNotBlank(), footerModifier) { sendReply ->
+            callbacks.onSend(reminder, sendReply, marksRead)
+        }
+    }
+    // The buttons stay pinned under the form only while the form keeps a usable height above them (a phone on its
+    // side, the keyboard up); otherwise they end the one scrolling column, so what is typed stays in sight.
+    BoxWithConstraints(modifier.fillMaxSize().imePadding().testTag(EventAnswerTags.SHEET)) {
+        val density = LocalDensity.current
+        var headerHeight by remember { mutableIntStateOf(0) }
+        var footerHeight by remember { mutableIntStateOf(0) }
+        val room = with(density) { maxHeight - (headerHeight + footerHeight).toDp() }
+        val pinned = footerHeight == 0 || room >= MIN_FORM_ROOM
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.onSizeChanged { headerHeight = it.height }) {
+                SheetHeader(
+                    confirmation.title,
+                    enabled = !state.busy,
+                    closeTag = EventAnswerTags.CLOSE,
+                    onClose = callbacks.onCancel,
+                )
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+                Column(
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ReplyForm(state, confirmation, colors, callbacks, note, { note = it }, reminderIndex, {
+                        reminderIndex = it
+                    }, markRead) { markRead = !markRead }
+                }
+                if (!pinned) footer(Modifier.onSizeChanged { footerHeight = it.height })
+            }
+            if (pinned) footer(Modifier.onSizeChanged { footerHeight = it.height })
+        }
+    }
+}
+
+/** The reply confirmation's fields, top to bottom, in the one scrolling column. */
+@Composable
+private fun ReplyForm(
+    state: ReplySheetState,
+    confirmation: EventReplyConfirmation,
+    colors: CalendarColors,
+    callbacks: ReplySheetCallbacks,
+    note: String,
+    onNote: (String) -> Unit,
+    reminderIndex: Int,
+    onReminder: (Int) -> Unit,
+    markRead: Boolean,
+    onMarkRead: () -> Unit,
+) {
+    EventCard(confirmation, colors)
+    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 6.dp)) {
+            Fact(stringResource(R.string.calendar_reply_to), confirmation.recipient)
+            HorizontalDivider()
+            Fact(stringResource(R.string.calendar_reply_from), confirmation.fromAddress)
+            if (confirmation.offersSeriesChoice) {
+                HorizontalDivider()
+                Column(Modifier.padding(vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        stringResource(R.string.calendar_reply_applies_to),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    SeriesSwitch(
+                        state.wholeSeries,
+                        Modifier.fillMaxWidth().testTag(EventAnswerTags.SCOPE),
+                        callbacks.onWholeSeries,
                     )
                 }
             }
-            if (confirmation.offersMarkRead) {
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Switch) { markRead = !markRead }
-                            .padding(horizontal = 14.dp, vertical = 8.dp)
-                            .testTag(EventAnswerTags.MARK_READ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            stringResource(R.string.calendar_reply_mark_read),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        Switch(checked = markRead, onCheckedChange = null)
-                    }
+            confirmation.scopeLine?.let {
+                HorizontalDivider()
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(vertical = 12.dp),
+                )
+            }
+            if (confirmation.reminderOptions.isNotEmpty()) {
+                HorizontalDivider()
+                ReminderChoiceRow(confirmation, reminderIndex, onReminder)
+                state.reminderLine?.let {
+                    Box(Modifier.padding(bottom = 8.dp)) { ReminderObstacleLine(it, colors) }
                 }
             }
+            HorizontalDivider()
+            OutlinedTextField(
+                value = note,
+                onValueChange = {
+                    onNote(it)
+                    callbacks.onNote(it)
+                },
+                placeholder = { Text(confirmation.notePlaceholder) },
+                minLines = 1,
+                maxLines = 6,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(EventAnswerTags.NOTE),
+            )
         }
-        // The hairline says the form goes on under the pinned buttons, rather than ending against nothing.
+    }
+    if (confirmation.offersMarkRead) {
+        Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Switch, onClick = onMarkRead)
+                    .padding(horizontal = 14.dp, vertical = 8.dp)
+                    .testTag(EventAnswerTags.MARK_READ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    stringResource(R.string.calendar_reply_mark_read),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Switch(checked = markRead, onCheckedChange = null)
+            }
+        }
+    }
+}
+
+/**
+ * Send reply and the silent answer over a hairline, which says the form goes on above them; a refusal, or no
+ * connection, is said over Send reply with everything still in place.
+ */
+@Composable
+private fun ReplyButtons(
+    state: ReplySheetState,
+    confirmation: EventReplyConfirmation,
+    colors: CalendarColors,
+    hasNote: Boolean,
+    modifier: Modifier,
+    onSend: (sendReply: Boolean) -> Unit,
+) {
+    Column(modifier.fillMaxWidth()) {
         HorizontalDivider()
-        val reminder = confirmation.reminderOptions.getOrNull(reminderIndex)?.choice
-        val marksRead = confirmation.offersMarkRead && markRead
         Column(
             Modifier
                 .fillMaxWidth()
@@ -524,7 +586,7 @@ fun ReplyConfirmationContent(
                 }
             }
             Button(
-                onClick = { callbacks.onSend(reminder, true, marksRead) },
+                onClick = { onSend(true) },
                 enabled = !state.busy && !state.offline,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(EventAnswerTags.SEND),
             ) {
@@ -538,11 +600,11 @@ fun ReplyConfirmationContent(
             }
             confirmation.silentTitle?.let { title ->
                 TextButton(
-                    onClick = { callbacks.onSend(reminder, false, marksRead) },
+                    onClick = { onSend(false) },
                     enabled = !state.busy && !state.offline,
                     modifier = Modifier.fillMaxWidth().testTag(EventAnswerTags.SILENT),
                 ) { Text(title, textAlign = TextAlign.Center) }
-                if (note.isNotBlank()) {
+                if (hasNote) {
                     Text(
                         EventReplyConfirmation.SILENT_NOTE_LINE,
                         style = MaterialTheme.typography.bodySmall,
@@ -555,6 +617,9 @@ fun ReplyConfirmationContent(
         }
     }
 }
+
+/** The least height a sheet's form keeps above buttons pinned under it; with less, the buttons scroll with it. */
+private val MIN_FORM_ROOM = 240.dp
 
 /** The event answered, at the top: for the answer on record what goes out to whom, then its name, when, how it repeats, and what it overlaps. */
 @Composable
@@ -736,7 +801,8 @@ fun RemindersContent(
         ReminderPresets.reminders(state.allDay).filter { preset ->
             reminders.none { it.offsetMinutes == preset.offsetMinutes && it.at == null }
         }
-    Column(modifier.fillMaxWidth().testTag(EventAnswerTags.REMINDERS)) {
+    // One scrolling column: on a short window the list and Done scroll rather than fall off the sheet.
+    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()).testTag(EventAnswerTags.REMINDERS)) {
         SheetHeader(
             stringResource(R.string.calendar_reminders_title),
             enabled = !state.busy,
@@ -755,7 +821,7 @@ fun RemindersContent(
                     }) { preset ->
                         onChange(sorted(reminders.filterIndexed { at, _ -> at != index } + preset))
                     }
-                    HorizontalDivider(Modifier.padding(start = 56.dp))
+                    HorizontalDivider(Modifier.padding(start = 16.dp))
                 }
                 PresetMenu(available.map { it to words(it) }, enabled = available.isNotEmpty()) { preset ->
                     onChange(sorted(reminders + preset))
@@ -807,14 +873,41 @@ private fun ReminderRow(
 ) {
     var open by remember { mutableStateOf(false) }
     val remove = stringResource(R.string.calendar_reminders_remove, text)
+    // As the form lists a reminder: its words first, the mark that takes it out at the row's end.
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.testTag(EventAnswerTags.reminderRow(index)),
     ) {
+        // The words and the arrow open the times, and the one picked takes its place: "1 h before" becomes "30 min before" in one step.
+        Box(Modifier.weight(1f)) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.DropdownList) { open = true }
+                    .padding(start = 16.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Icon(
+                    Icons.Default.ArrowDropDown,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                for ((preset, words) in presets) {
+                    DropdownMenuItem(text = { Text(words) }, onClick = {
+                        open = false
+                        onReplace(preset)
+                    })
+                }
+            }
+        }
         IconButton(
             onClick = onRemove,
             modifier =
                 Modifier
+                    .padding(end = 4.dp)
                     .testTag(
                         EventAnswerTags.reminderRemove(index),
                     ).semantics { contentDescription = remove },
@@ -825,29 +918,6 @@ private fun ReminderRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-        // The rest of the row opens the times, and the one picked takes its place: "1 h before" becomes "30 min before" in one step.
-        Box(Modifier.weight(1f)) {
-            Row(
-                Modifier.fillMaxWidth().clickable(role = Role.DropdownList) { open = true }.padding(vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                Icon(
-                    Icons.Default.ArrowDropDown,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(Modifier.width(12.dp))
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for ((preset, words) in presets) {
-                    DropdownMenuItem(text = { Text(words) }, onClick = {
-                        open = false
-                        onReplace(preset)
-                    })
-                }
-            }
         }
     }
 }

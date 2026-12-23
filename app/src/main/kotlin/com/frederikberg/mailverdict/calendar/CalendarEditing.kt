@@ -1,7 +1,14 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.contacts.showRefusal
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
@@ -9,6 +16,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarStore
 import com.frederikberg.mailverdict.kit.calendar.EventDraftStorage
 import com.frederikberg.mailverdict.kit.calendar.EventFormStore
 import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
+import com.frederikberg.mailverdict.kit.calendar.EventPageEditing
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
 import com.frederikberg.mailverdict.kit.calendar.FileEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
@@ -19,6 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.Instant
@@ -37,11 +47,17 @@ class CalendarEditing(
     private val scope: CoroutineScope,
     private val now: () -> Instant,
 ) {
-    /** One event page on the back stack: what it shows, and the answer or own-side change the person is making there. */
+    /**
+     * One event page on the back stack: what it shows, the answer or own-side change the person is making there, and
+     * a deletion on its way with how it ended, so the screen that shows the page when it lands acts on it.
+     */
     class PageSession(
         val page: EventPageStore,
         val ownSide: EventOwnSideStore,
-    )
+    ) {
+        val deleting = MutableStateFlow(false)
+        val deleted = MutableStateFlow<EventPageEditing.DeleteResult?>(null)
+    }
 
     /** The phone's clock style, as the screen on show last read it from the system. */
     @Volatile
@@ -69,10 +85,8 @@ class CalendarEditing(
     /** The sentence waiting to be said by the next screen that shows: kept until one takes it. */
     val message: StateFlow<Message?> = _message.asStateFlow()
 
-    /** The screen on show took [message] to say it. */
-    fun took(message: Message) {
-        _message.compareAndSet(message, null)
-    }
+    /** The screen on show took [message] to say it; false when another screen took it first. */
+    fun took(message: Message): Boolean = _message.compareAndSet(message, null)
 
     private val forms = HashMap<String, EventFormStore>()
 
@@ -117,6 +131,13 @@ class CalendarEditing(
     fun handQuickToForm() {
         handedToForm = _quick.value
         closeQuick()
+    }
+
+    /** The form opened from the sheet closed without a save: the sheet comes back as it was, line and choices. */
+    fun backToQuick() {
+        val store = handedToForm ?: return
+        handedToForm = null
+        if (_quick.value == null) _quick.value = store
     }
 
     /** The form opened from the sheet saved: the line it came from empties. */
@@ -166,34 +187,68 @@ fun AppGraph.calendarEditing(connection: Connection): CalendarEditing =
 
 /**
  * Says the editing's waiting sentence on [host] while this screen shows: once, with Undo where it can still be
- * taken back.
+ * taken back, and an Undo pressed runs on the connection's scope.
  */
-@androidx.compose.runtime.Composable
+@Composable
 fun CalendarMessages(
     editing: CalendarEditing,
-    host: androidx.compose.material3.SnackbarHostState,
+    host: SnackbarHostState,
     undoLabel: String,
     /** False while the screen is leaving: what it leaves to say is for the screen below. */
     enabled: Boolean = true,
 ) {
     val message by editing.message.collectAsState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    androidx.compose.runtime.LaunchedEffect(message, enabled) {
-        if (!enabled) return@LaunchedEffect
-        val shown = message ?: return@LaunchedEffect
-        editing.took(shown)
-        if (shown.refusal) {
-            host.showRefusal(shown.text)
-            return@LaunchedEffect
-        }
+    CalendarMessages(message, editing::took, enabled) { shown ->
         val undo = shown.undo
-        val result =
-            host.showSnackbar(
-                shown.text,
-                actionLabel = undo?.let { undoLabel },
-                withDismissAction = undo == null,
-                duration = androidx.compose.material3.SnackbarDuration.Short,
-            )
-        if (result == androidx.compose.material3.SnackbarResult.ActionPerformed && undo != null) scope.launch { undo() }
+        if (host.sayCalendarMessage(shown.text, undo?.let { undoLabel }, shown.refusal) && undo != null) {
+            editing.launchWrite { undo() }
+        }
     }
+}
+
+/**
+ * Says each [message] once, while this screen shows and [enabled]: [take] takes it out of where it waits (false when
+ * another screen took it first) and [say] shows it to its end. Taking it does not cut it short, and a newer message
+ * replaces one on show. Every calendar screen that tells the person what a tap did says it through this.
+ */
+@Composable
+fun <T : Any> CalendarMessages(
+    message: T?,
+    take: (T) -> Boolean,
+    enabled: Boolean = true,
+    say: suspend (T) -> Unit,
+) {
+    val current by rememberUpdatedState(message)
+    val taking by rememberUpdatedState(take)
+    val saying by rememberUpdatedState(say)
+    // Keyed on [enabled] alone: keyed on the message, taking it would end the effect, and the snackbar with it, a
+    // frame after it showed.
+    LaunchedEffect(enabled) {
+        if (!enabled) return@LaunchedEffect
+        snapshotFlow { current }.filterNotNull().collectLatest { shown -> if (taking(shown)) saying(shown) }
+    }
+}
+
+/**
+ * Shows one calendar sentence on this host and answers whether its Undo was pressed: with Undo it stays long
+ * enough to look at what changed first, a [refusal] the person must read stays until closed, anything else goes by
+ * itself.
+ */
+suspend fun SnackbarHostState.sayCalendarMessage(
+    text: String,
+    undoLabel: String?,
+    refusal: Boolean = false,
+): Boolean {
+    if (refusal) {
+        showRefusal(text)
+        return false
+    }
+    val result =
+        showSnackbar(
+            text,
+            actionLabel = undoLabel,
+            withDismissAction = undoLabel == null,
+            duration = if (undoLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+        )
+    return result == SnackbarResult.ActionPerformed
 }

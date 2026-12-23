@@ -639,11 +639,17 @@ class EventPageTest {
                         EventPage.StatusLine.Kind.Declined,
                     )
             }
-        assertEquals(1, cards.size)
-        assertEquals("You declined, but Mira Klein has not been told.", cards.first().lead)
-        assertEquals(EventPage.StatusAction.SendAgain, cards.first().action)
-        assertEquals(EventPage.StatusAction.ShowDeclined, cards.first().secondAction)
-        assertTrue(cards.first().text!!.contains("did not keep a change you made after answering"))
+        // One card for what waits; whether declined events show is a grey line of its own.
+        assertEquals(2, cards.size)
+        val card = cards.single { it.isAnswerCard }
+        assertEquals("You declined, but Mira Klein has not been told.", card.lead)
+        assertEquals(EventPage.StatusAction.SendAgain, card.action)
+        assertTrue(card.text!!.contains("did not keep a change you made after answering"))
+        assertFalse("not said twice", card.text!!.contains("The reply was not sent."))
+        assertEquals(
+            EventPage.StatusAction.ShowDeclined,
+            cards.single { it.kind == EventPage.StatusLine.Kind.Declined }.action,
+        )
         val status =
             AnswerStatus.make(
                 troubled,
@@ -661,7 +667,7 @@ class EventPageTest {
         val offline = page(troubled, offlineSince = local("2026-12-21T13:48"))
         val offlineCard = offline.statusLines.single { it.isAnswerCard }
         assertTrue(offlineCard.text!!.contains("Send it again once you are online."))
-        assertEquals(EventPage.StatusAction.ShowDeclined, offlineCard.action)
+        assertNull(offlineCard.action)
 
         val onlyDeclined =
             page(

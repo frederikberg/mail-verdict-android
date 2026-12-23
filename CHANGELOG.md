@@ -34,7 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Reminders and invitations as notifications, not reachable yet outside a fixture run: a phone that said yes to
   "Should this phone remind you of events?" gets each event's reminder at its time, also without reception and
   after a restart, once whether its own alarm or the server's push came first, with Join or Directions and Remind
-  in 10 min; an invitation notifies in place of its mail, dated, with Accept, Decline and Open where it is in a
+  in 10 min; an invitation notifies in place of its mail, dated, with Accept and Decline where it is in a
   calendar. Event reminders and Invitations are two switches for this phone, in Calendar settings, and an event's
   page says when this phone will not show its reminders.
 - Day, 3 Days, Week and Month views of the calendar, not reachable yet outside a fixture run, chosen from a view
@@ -119,6 +119,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   calendar's header does.
 
 ### Fixed
+
+- Calendar: a message with Undo (after a move, a quick add, a change on an event's page) stays to be read and
+  pressed, ten seconds where it has Undo; it was taken down a frame after it showed. A lift that cannot happen says
+  so briefly instead of staying until closed. Every write (a save and its question, an add, Undo, a delete, a move,
+  Busy or Free) lands whatever happens to the screen, and the screen shown then closes the form or the page, so a
+  rotation never leaves a saved event offering Save again.
+- Calendar on a short window (a phone on its side, the keyboard up): the quick sheet keeps the line being typed and
+  its add button in sight, giving up the chips first; the reply confirmation's buttons end its scrolling form when
+  they would leave it no room; the reminders' list scrolls. The event form and the contact form no longer slide under
+  the status bar when the keyboard opens.
+- Calendar: "Show in calendar" brings the event's row into view; the List keeps its place when months land above it,
+  however many; the day chosen comes back after the app was ended, the same day. The quick sheet's More stands at the
+  end of its chips, closing the form opened from it returns to the sheet with its line, its marks for taking a
+  reading back are round buttons a thumb hits, and a length picked in the time dialog is taken with OK, not at once.
+  A custom reminder's number is typed, on a page of the form's own; "Save and send" is the filled button; the form
+  comes back to where it was after Guests or Custom; the remove mark stands on the right in the form and in the
+  reminders' list. A refusal that is only a status ("Not Found") is said in words.
+- Calendar grids: Today brings now back from any other page; another day opens an hour above its first timed event
+  (07:00 without one) at a whole hour; a short event keeps its title; Week sets titles from whole words and ends at a
+  word longer than a line; a finger just beside a short event still takes it; all-day events are quiet tinted rows
+  with their calendar's edge under a hairline, and a long press on one says they are moved from their page; Today's
+  arrow points where today is; Month names the first day of a month ("1 Jan"); the move question names the event.
+- Notifications: a switch turned off on this phone is off at once, also while the server has not been told; each
+  switch warns about its own channel of the phone's settings; the first-open question survives a rotation; an
+  invitation notification offers Accept and Decline only.
+- Times and phone numbers wrap as a whole; the round create button is the small one at the largest text sizes;
+  "not sent yet" has a cloud mark of its own; what waits for the person (amber) has a thin outline and "No answer" an
+  envelope; the reply confirmation, the form and the quick sheet say when this phone will not ring a reminder; an
+  answer card holds only what waits, declined events keep their own grey line; hidden Birthdays no longer show for a
+  moment at a start; the contact form's add marks follow the phone's colours.
 
 - Contact form: a label or group name typed in place is part of the form as it is typed, so Save takes it and
   closing asks before throwing it away; before, it was kept only once confirmed with the keyboard's Done.

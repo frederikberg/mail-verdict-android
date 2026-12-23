@@ -423,8 +423,7 @@ data class EventPage(
             }
             heldLine(event, look.cancelled)?.let { lines += it }
             val bar = answerBar(event, organizedBySelf, writable, address)
-            // Two or more of "not told", "not kept" and "declined and hidden" about one answer are said as one
-            // card; alone, each keeps its own place.
+            // "Not told" and "not kept" about one answer are said as one card; alone, each keeps its own place.
             val answerCard = answerCard(event, look, bar != null, input)
             answerCard?.let { lines += it }
             if (event.syncError != null && answerCard == null) {
@@ -474,9 +473,7 @@ data class EventPage(
                         )
                 }
             }
-            if (look.presence == EventLook.Presence.Declined && answerCard == null) {
-                lines += declinedLine(input.showsDeclined)
-            }
+            if (look.presence == EventLook.Presence.Declined) lines += declinedLine(input.showsDeclined)
             // The phone cannot say how one occurrence differs; for a guest that is the organizer's business, so
             // only the person's own series says it.
             if (event.isException && organizedBySelf) {
@@ -696,10 +693,9 @@ data class EventPage(
             )
 
         /**
-         * "You declined, but Ben Fischer has not been told.": the person's answer in one card when two or more of
-         * these are true of it: the reply was not sent, the server did not keep a later change, the answer hides
-         * the event. The worst true thing heads it (not told, then not kept, then declined), every other is one
-         * line after it; null when fewer than two apply or there is no answer bar, and each then has its own line.
+         * "You declined, but Ben Fischer has not been told.": the person's answer in one card when the reply was not
+         * sent and the server did not keep a later change either; null otherwise, and each then has its own line.
+         * Whether declined events are shown is information, not something that waits, so it keeps its own grey line.
          */
         private fun answerCard(
             event: EventInstanceOut,
@@ -709,10 +705,7 @@ data class EventPage(
         ): StatusLine? {
             val partstat = event.partstat
             if (!hasBar || partstat == null || partstat == Partstat.NeedsAction) return null
-            val notTold = look.replyNotSent
-            val notKept = event.syncError != null
-            val declined = look.presence == EventLook.Presence.Declined
-            if (listOf(notTold, notKept, declined).count { it } < 2) return null
+            if (!look.replyNotSent || event.syncError == null) return null
             val offline = input.offlineCopySavedAt != null
             val answered =
                 when (partstat) {
@@ -722,41 +715,18 @@ data class EventPage(
                 }
             val organizer = event.organizer?.let(EventReplyConfirmation::name) ?: "the organizer"
             val sentences = mutableListOf<String>()
-            val lead: String
-            if (notTold) {
-                lead = "$answered, but $organizer has not been told."
-                sentences += "The reply was not sent."
-                if (offline) sentences += "Send it again once you are online."
-                // The phone does not know which field the server did not keep, only that it came after the answer.
-                if (notKept) {
-                    sentences += "The calendar server did not keep a change you made after answering;" +
-                        " this page shows its version."
-                }
-            } else {
-                lead = "Your last change to this event was not kept."
-                sentences += "The calendar server kept its own version, shown here: ${answered.lowercase()}."
-            }
-            if (declined) {
-                sentences +=
-                    if (input.showsDeclined) {
-                        "Declined events are shown in the calendar."
-                    } else {
-                        "Declined events are hidden in the calendar."
-                    }
-            }
-            val showOrHide = if (input.showsDeclined) StatusAction.HideDeclined else StatusAction.ShowDeclined
-            val showOrHideTitle = if (input.showsDeclined) "Hide declined events" else "Show declined events"
-            val sendsAgain = notTold && !offline
+            if (offline) sentences += "Send it again once you are online."
+            // The phone does not know which field the server did not keep, only that it came after the answer.
+            sentences +=
+                "The calendar server did not keep a change you made after answering; this page shows its version."
             return StatusLine(
                 StatusLine.Kind.AnswerNotSent,
-                lead,
+                "$answered, but $organizer has not been told.",
                 // One short line each, under the headline.
                 sentences.joinToString("\n"),
-                if (notTold || notKept) StatusLine.Tone.Warning else StatusLine.Tone.Plain,
-                action = if (sendsAgain) StatusAction.SendAgain else showOrHide.takeIf { declined },
-                actionTitle = if (sendsAgain) "Send again" else showOrHideTitle.takeIf { declined },
-                secondAction = showOrHide.takeIf { sendsAgain && declined },
-                secondActionTitle = showOrHideTitle.takeIf { sendsAgain && declined },
+                StatusLine.Tone.Warning,
+                action = StatusAction.SendAgain.takeIf { !offline },
+                actionTitle = "Send again".takeIf { !offline },
                 isAnswerCard = true,
             )
         }
@@ -1006,8 +976,21 @@ data class EventPage(
             input: EventPageInput,
         ): ObstacleLine? {
             if (event.status == "cancelled" || event.partstat == Partstat.Declined) return null
+            return reminderLine(input.reminderObstacle, input.calendar, count)
+        }
+
+        /**
+         * Why [count] reminders of an event in [calendar] will not ring on this phone, as the line every place that
+         * lists a reminder shows under it (the event's page, the reply confirmation, the form, the quick sheet); null
+         * when nothing keeps them from ringing.
+         */
+        fun reminderLine(
+            obstacle: ReminderObstacle?,
+            calendar: CalendarResponse?,
+            count: Int,
+        ): ObstacleLine? {
             val them = if (count == 1) "the reminder" else "these reminders"
-            return when (input.reminderObstacle) {
+            return when (obstacle) {
                 ReminderObstacle.NotificationsOff ->
                     ObstacleLine(
                         "This phone will not show $them:",
@@ -1030,20 +1013,19 @@ data class EventPage(
                         turnOn = null,
                     )
                 ReminderObstacle.LateWithoutConnection ->
-                    calendarOff(input) ?: ObstacleLine(
+                    calendarOff(calendar) ?: ObstacleLine(
                         "Reminders may be some minutes late without a connection.",
                         null,
                         isWarning = false,
                         turnOn = null,
                     )
-                null -> calendarOff(input)
+                null -> calendarOff(calendar)
             }
         }
 
         /** The calendar's own switch, said where the phone has nothing to say first. */
-        private fun calendarOff(input: EventPageInput): ObstacleLine? {
-            val calendar = input.calendar ?: return null
-            if (calendar.notifyReminders != false) return null
+        private fun calendarOff(calendar: CalendarResponse?): ObstacleLine? {
+            if (calendar == null || calendar.notifyReminders != false) return null
             return ObstacleLine(
                 "Reminders are off for the ${calendar.displayName} calendar.",
                 null,

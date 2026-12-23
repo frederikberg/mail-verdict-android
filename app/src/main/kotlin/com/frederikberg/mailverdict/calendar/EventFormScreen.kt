@@ -86,6 +86,7 @@ import com.frederikberg.mailverdict.kit.calendar.EventFormStore
 import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.ReminderPresets
 import com.frederikberg.mailverdict.kit.calendar.RepeatRule
+import com.frederikberg.mailverdict.ui.KeyboardLeavesTheWindowInPlace
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -149,6 +150,8 @@ data class EventFormView(
     val saveBlockReason: String?,
     val canSave: Boolean,
     val clock24: Boolean,
+    /** Why the event's reminders will not ring on this phone; null when nothing keeps them from ringing. */
+    val reminderLine: EventPage.ObstacleLine? = null,
 ) {
     companion object {
         /** What [store] shows with [state], its words in [clock]'s style on [today]. */
@@ -159,6 +162,8 @@ data class EventFormView(
             clock: com.frederikberg.mailverdict.kit.calendar.CalendarClock,
             today: LocalDate,
             clock24: Boolean,
+            /** What the phone's own reminder check answers; null in pictures and fixture runs. */
+            obstacle: com.frederikberg.mailverdict.kit.calendar.ReminderObstacle? = null,
         ): EventFormView {
             val form = state.form
             val zone = clock.zone
@@ -184,6 +189,10 @@ data class EventFormView(
                 saveBlockReason = store.saveBlockReason,
                 canSave = store.canSave,
                 clock24 = clock24,
+                reminderLine =
+                    form.reminders.takeIf { it.isNotEmpty() }?.let {
+                        EventPage.reminderLine(obstacle, store.calendar(form.calendarId), it.size)
+                    },
             )
         }
     }
@@ -212,7 +221,7 @@ class EventFormCallbacks(
     val onUndoDismissEarlier: () -> Unit = {},
 )
 
-private enum class FormPage { Form, Guests, CustomRepeat }
+private enum class FormPage { Form, Guests, CustomRepeat, CustomReminder }
 
 /**
  * The full event form, a page of its own: a close X and the title at the top, the fields in the design's order,
@@ -226,9 +235,14 @@ fun EventFormScreen(
     view: EventFormView,
     callbacks: EventFormCallbacks,
     guestsPage: @Composable (onBack: () -> Unit) -> Unit = {},
+    /** Opened from the quick sheet with More: the line typed there stays in the sheet, which closing returns to. */
+    fromQuick: Boolean = false,
 ) {
     var page by rememberSaveable { mutableStateOf(FormPage.Form) }
+    // Above the pages, so the form is where it was when a page of its own (Guests, Custom) returns to it.
+    val formScroll = rememberScrollState()
     var asksDiscard by rememberSaveable { mutableStateOf(false) }
+    KeyboardLeavesTheWindowInPlace()
     val close = { if (view.state.isDirty) asksDiscard = true else callbacks.onClose() }
     BackHandler(enabled = page == FormPage.Form) { close() }
     when (page) {
@@ -238,6 +252,18 @@ fun EventFormScreen(
         }
         FormPage.CustomRepeat -> {
             CustomRepeatPage(view, callbacks.onRepeat) { page = FormPage.Form }
+            return
+        }
+        FormPage.CustomReminder -> {
+            CustomReminderPage(
+                allDay = view.state.form.allDay,
+                clock24 = view.clock24,
+                words = view.reminderWords,
+                onAdd = {
+                    callbacks.onAddReminder(it)
+                    page = FormPage.Form
+                },
+            ) { page = FormPage.Form }
             return
         }
         FormPage.Form -> Unit
@@ -261,7 +287,7 @@ fun EventFormScreen(
             Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(formScroll)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -270,7 +296,7 @@ fun EventFormScreen(
             TitleField(view.state, callbacks.onTitle)
             WhenCard(view, callbacks) { page = FormPage.CustomRepeat }
             WhereCard(view, callbacks) { page = FormPage.Guests }
-            RemindersCard(view, callbacks)
+            RemindersCard(view, callbacks) { page = FormPage.CustomReminder }
             NotesField(view.state, callbacks.onNotes)
         }
     }
@@ -279,7 +305,13 @@ fun EventFormScreen(
             onDismissRequest = { asksDiscard = false },
             modifier = Modifier.testTag(EventFormTags.DISCARD_QUESTION),
             title = { Text(stringResource(R.string.calendar_discard_title)) },
-            text = { Text(stringResource(R.string.calendar_discard_body)) },
+            text = {
+                Text(
+                    stringResource(
+                        if (fromQuick) R.string.calendar_discard_body_from_quick else R.string.calendar_discard_body,
+                    ),
+                )
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -756,7 +788,8 @@ private fun WhereCard(
         }
         for (guest in form.guests) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 56.dp, end = 4.dp),
+                // The remove mark in the same place as a reminder's, one column for every line the form takes out.
+                Modifier.fillMaxWidth().padding(start = 56.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(guest.shown, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -811,9 +844,9 @@ private fun PlaceField(
 private fun RemindersCard(
     view: EventFormView,
     callbacks: EventFormCallbacks,
+    onCustom: () -> Unit,
 ) {
     var adding by remember { mutableStateOf(false) }
-    var custom by rememberSaveable { mutableStateOf(false) }
     var showAs by remember { mutableStateOf(false) }
     Card {
         view.reminderLines.forEachIndexed { index, line ->
@@ -833,6 +866,11 @@ private fun RemindersCard(
             }
             HorizontalDivider(Modifier.padding(start = 56.dp))
         }
+        view.reminderLine?.let {
+            Box(Modifier.padding(start = 56.dp, end = 16.dp, top = 8.dp, bottom = 8.dp)) {
+                ReminderObstacleLine(it, rememberCalendarColors())
+            }
+        }
         Box {
             val bell = if (view.reminderLines.isEmpty()) Icons.Default.Notifications else null
             RowLine(bell, EventFormTags.ADD_REMINDER, { adding = true }) {
@@ -851,21 +889,9 @@ private fun RemindersCard(
                 }
                 Option(stringResource(R.string.calendar_custom), false) {
                     adding = false
-                    custom = true
+                    onCustom()
                 }
             }
-        }
-        if (custom) {
-            CustomReminderDialog(
-                allDay = view.state.form.allDay,
-                clock24 = view.clock24,
-                words = view.reminderWords,
-                onAdd = {
-                    custom = false
-                    callbacks.onAddReminder(it)
-                },
-                onDismiss = { custom = false },
-            )
         }
         HorizontalDivider(Modifier.padding(start = 56.dp))
         Box {

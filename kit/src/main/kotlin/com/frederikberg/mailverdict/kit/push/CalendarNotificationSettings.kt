@@ -98,8 +98,14 @@ class InMemoryCalendarNotificationChoices(
 
 /** What only the phone can say about it. */
 interface CalendarNotificationPlatform {
-    /** Notifications are allowed for the app and for its reminders' channel. */
+    /** Notifications are allowed for the app. */
     fun notificationsEnabled(): Boolean
+
+    /** The reminders' own channel is switched off in the phone's settings, while the app's notifications may be on. */
+    fun remindersChannelOff(): Boolean = false
+
+    /** The invitations' own channel is switched off in the phone's settings. */
+    fun invitationsChannelOff(): Boolean = false
 
     /** The runtime permission exists on this phone (Android 13 and later) and is not granted. */
     fun permissionRequestable(): Boolean
@@ -135,6 +141,8 @@ class CalendarNotificationSettings(
         val exactAlarms: Boolean,
         /** Said once by the screen that shows it, then cleared. */
         val notice: String? = null,
+        val remindersChannelOff: Boolean = false,
+        val invitationsChannelOff: Boolean = false,
     ) {
         /** The first-open question is due. */
         val asksQuestion: Boolean get() = !choice.answered
@@ -142,11 +150,24 @@ class CalendarNotificationSettings(
         /** Reminders show only once the person said yes. */
         val remindersOn: Boolean get() = choice.answered && choice.reminders
 
+        /** Reminders' own permission: the app's, or denied when only their channel is off. */
+        private val remindersPermission: NotificationPermission
+            get() = if (remindersChannelOff) NotificationPermission.Denied else permission
+
         val obstacle: ReminderObstacle?
-            get() = ReminderReadiness.obstacle(permission, remindersOn, pushWorks, exactAlarms)
+            get() = ReminderReadiness.obstacle(remindersPermission, remindersOn, pushWorks, exactAlarms)
 
         val section: CalendarNotificationSection
-            get() = CalendarNotificationSection(permission, remindersOn, choice.invitations, pushWorks, exactAlarms)
+            get() =
+                CalendarNotificationSection(
+                    permission,
+                    remindersOn,
+                    choice.invitations,
+                    pushWorks,
+                    exactAlarms,
+                    remindersChannelOff,
+                    invitationsChannelOff,
+                )
     }
 
     private val _state = MutableStateFlow(read(choices.read() ?: CalendarNotificationChoice()))
@@ -165,7 +186,15 @@ class CalendarNotificationSettings(
                 platform.permissionRequestable() && !choice.permissionAsked -> NotificationPermission.NotAsked
                 else -> NotificationPermission.Denied
             }
-        return State(choice, permission, subscription() != null, platform.exactAlarms(), notice)
+        return State(
+            choice,
+            permission,
+            subscription() != null,
+            platform.exactAlarms(),
+            notice,
+            platform.remindersChannelOff(),
+            platform.invitationsChannelOff(),
+        )
     }
 
     /** Reads the system permission and this phone's registration again. */
@@ -282,28 +311,36 @@ data class CalendarNotificationSection(
     }
 }
 
+/**
+ * The section's words. The app's notifications, the reminders' channel and the invitations' channel are three
+ * facts: each row warns of what keeps its own kind from showing, and the card above them names what is blocked.
+ */
 fun CalendarNotificationSection(
     permission: NotificationPermission,
     remindersOn: Boolean,
     invitationsOn: Boolean,
     pushWorks: Boolean,
     exactAlarms: Boolean = true,
+    remindersChannelOff: Boolean = false,
+    invitationsChannelOff: Boolean = false,
 ): CalendarNotificationSection {
     val denied = permission == NotificationPermission.Denied
+    val remindersBlocked = remindersOn && (denied || remindersChannelOff)
     val reminders =
         CalendarNotificationSection.Row(
             title = "Event reminders",
             line =
                 when {
-                    denied && remindersOn -> CalendarNotificationSection.NOTHING_SHOWS
+                    remindersBlocked -> CalendarNotificationSection.NOTHING_SHOWS
                     remindersOn && !exactAlarms -> CalendarNotificationSection.INEXACT_LINE
                     else -> CalendarNotificationSection.REMINDERS_LINE
                 },
-            lineIsWarning = denied && remindersOn,
+            lineIsWarning = remindersBlocked,
             isOn = remindersOn,
         )
     // An invitation reaches the phone only as a push.
-    val invitationsBlocked = invitationsOn && (denied || !pushWorks)
+    val invitationsSilenced = invitationsOn && (denied || invitationsChannelOff)
+    val invitationsBlocked = invitationsSilenced || (invitationsOn && !pushWorks)
     val invitations =
         CalendarNotificationSection.Row(
             title = "Invitations",
@@ -318,9 +355,13 @@ fun CalendarNotificationSection(
         )
     val warning =
         when {
-            denied && (remindersOn || invitationsOn) ->
+            remindersBlocked || invitationsSilenced ->
                 CalendarNotificationSection.Warning(
-                    "This phone will not show reminders or invitations:",
+                    when {
+                        remindersBlocked && invitationsSilenced -> "This phone will not show reminders or invitations:"
+                        remindersBlocked -> "This phone will not show reminders:"
+                        else -> "This phone will not show invitations:"
+                    },
                     "notifications are off for MailVerdict in the phone's settings.",
                     "Turn on",
                     CalendarNotificationSection.Warning.Action.SystemSettings,

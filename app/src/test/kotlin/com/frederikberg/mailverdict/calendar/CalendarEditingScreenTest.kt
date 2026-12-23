@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
@@ -29,7 +31,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
@@ -46,6 +50,7 @@ import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
 import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
+import com.frederikberg.mailverdict.kit.calendar.ReminderObstacle
 import com.frederikberg.mailverdict.kit.fixtures.EventFixtures
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -169,6 +174,8 @@ class CalendarEditingScreenTest {
         dark: Boolean = false,
         fontScale: Float? = null,
         callbacks: QuickSheetCallbacks = callbacks(sheet),
+        /** The height the sheet's content has, as above a keyboard on a phone on its side. */
+        room: Dp? = null,
     ) {
         present(dark, fontScale) {
             Box(Modifier.fillMaxSize()) {
@@ -190,7 +197,7 @@ class CalendarEditingScreenTest {
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
                 ) {
-                    Column {
+                    Column(if (room != null) Modifier.height(room) else Modifier) {
                         SheetHandle()
                         val state by sheet.state.collectAsState()
                         QuickEventContent(
@@ -261,6 +268,25 @@ class CalendarEditingScreenTest {
         capture("c4-1-360")
         showSheet(store, sheet, fontScale = 1.3f)
         capture("c4-1-360-1.3")
+    }
+
+    /**
+     * A phone on its side with the keyboard up leaves the sheet a strip: the line being typed and its add button
+     * stay in it, the chips give way first, and what was read scrolls in what is left.
+     */
+    @Config(qualifiers = "en-rGB-w844dp-h390dp-xxhdpi")
+    @Test
+    fun onAShortWindowTheLineAndItsAddButtonStayInSight() {
+        val store = store()
+        val sheet = quick(store, line = "Lunch with Lena tomorrow 12:30 at Pizzeria Roma")
+        showSheet(store, sheet)
+        compose.onNodeWithTag(QuickSheetTags.chip(QuickEventStore.Chip.More)).assertIsDisplayed()
+        capture("c4-1-landscape")
+        showSheet(store, sheet, room = 150.dp)
+        compose.onNodeWithTag(QuickSheetTags.LINE).assertIsDisplayed()
+        compose.onNodeWithTag(QuickSheetTags.ADD).assertIsDisplayed()
+        compose.onNodeWithTag(QuickSheetTags.chip(QuickEventStore.Chip.Day)).assertIsNotDisplayed()
+        capture("c4-1-landscape-keyboard")
     }
 
     @Test
@@ -403,11 +429,12 @@ class CalendarEditingScreenTest {
         dark: Boolean = false,
         fontScale: Float? = null,
         callbacks: EventFormCallbacks = formCallbacks(form),
+        obstacle: ReminderObstacle? = null,
     ) {
         present(dark, fontScale) {
             val state by form.state.collectAsState()
             val calendar by store.state.collectAsState()
-            EventFormScreen(EventFormView.of(form, state, calendar, clock, today, clock24 = true), callbacks)
+            EventFormScreen(EventFormView.of(form, state, calendar, clock, today, clock24 = true, obstacle), callbacks)
         }
         compose.waitForIdle()
     }
@@ -453,21 +480,30 @@ class CalendarEditingScreenTest {
         capture("c5-1-large")
     }
 
-    /** Custom… under Add reminder: a number and a unit, the reminder in words before Add, then a line of the form like any other. */
+    /**
+     * Custom… under Add reminder: a page of the form's own where the number is typed and a unit picked, the
+     * reminder in words before Add, then a line of the form like any other, with the form where it was.
+     */
     @Test
-    fun aCustomReminderSaysWhatItWillBeBeforeItIsAdded() {
+    fun aCustomReminderIsTypedAndSaysWhatItWillBeBeforeItIsAdded() {
         val store = store()
         val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
         showForm(store, form)
         compose.onNodeWithTag(EventFormTags.ADD_REMINDER).performScrollTo().performClick()
         compose.onNodeWithTag(EventFormTags.option("Custom…")).performClick()
-        compose.onNodeWithTag(CustomReminderTags.MORE).performClick()
-        compose.onNodeWithTag(CustomReminderTags.MORE).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CustomReminderTags.AMOUNT).performTextReplacement("45")
+        compose.onNodeWithTag(CustomReminderTags.unit(1)).performClick()
+        compose.onNodeWithTag(CustomReminderTags.WORDS).assertTextEquals("45 min before")
+        capture("c5-custom-reminder")
+        compose.onNodeWithTag(CustomReminderTags.AMOUNT).performTextReplacement("")
+        compose.onNodeWithTag(CustomReminderTags.ADD).assertIsNotEnabled()
+        compose.onNodeWithTag(CustomReminderTags.AMOUNT).performTextReplacement("3")
         compose.onNodeWithTag(CustomReminderTags.unit(1440)).performClick()
         compose.onNodeWithTag(CustomReminderTags.WORDS).assertTextEquals("3 days before")
-        captureScreenRoboImage("build/outputs/roborazzi/calendar-c5-custom-reminder.png")
         compose.onNodeWithTag(CustomReminderTags.ADD).performClick()
-        compose.onNodeWithTag(CustomReminderTags.DIALOG).assertDoesNotExist()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CustomReminderTags.PAGE).assertDoesNotExist()
         assertTrue(
             form.state.value.form.reminders
                 .contains(EventReminder(offsetMinutes = -3 * 1440)),
@@ -498,6 +534,16 @@ class CalendarEditingScreenTest {
         compose.onNodeWithText("New event").assertIsDisplayed()
         compose.onNodeWithTag(EventFormTags.SAVE).assertIsEnabled()
         capture("c5-2")
+    }
+
+    /** A form whose reminders this phone will not ring says so under them, as the event's page does. */
+    @Test
+    fun remindersThisPhoneWillNotRingSaySoInTheForm() {
+        val store = store()
+        val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
+        showForm(store, form, obstacle = ReminderObstacle.OffOnThisPhone)
+        compose.onNodeWithText("Reminders are off on this phone.").performScrollTo().assertIsDisplayed()
+        capture("c5-1-reminders-off")
     }
 
     @Test

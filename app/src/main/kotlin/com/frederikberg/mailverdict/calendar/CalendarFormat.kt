@@ -94,6 +94,16 @@ class CalendarFormat(
 
     fun monthName(month: YearMonth): String = month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
 
+    /** A day's number in a month grid, "1 Jan" on the first of a month, so a month beginning mid-screen is named. */
+    fun monthDayNumber(day: java.time.LocalDate): String =
+        if (day.dayOfMonth ==
+            1
+        ) {
+            "1 ${day.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)}"
+        } else {
+            "${day.dayOfMonth}"
+        }
+
     fun monthWithYear(
         month: YearMonth,
         alwaysYear: Boolean = false,
@@ -140,7 +150,10 @@ data class CalendarColors(
     val waits: Color,
     val waitsContainer: Color,
     val accepted: Color,
-)
+) {
+    /** The thin outline round everything amber that waits for the person: amber at 40 %. */
+    val waitsOutline: Color get() = waits.copy(alpha = 0.4f)
+}
 
 @Composable
 fun rememberCalendarColors(): CalendarColors {
@@ -169,3 +182,15 @@ fun rememberCalendarColors(): CalendarColors {
         }
     }
 }
+
+/** A time ("15:30", "3:45 PM") or a range of two ("15:00 – 15:45", "3:00 – 3:45 PM"), as one unit of text. */
+private val TIME_RANGE =
+    Regex("""\d{1,2}[:.]\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?(?:\s?[–-]\s?\d{1,2}[:.]\d{2}(?:\s?[AaPp]\.?[Mm]\.?)?)?""")
+
+/**
+ * [text] with every time and time range held together by no-break spaces: a line wraps before the whole range,
+ * never after its dash or between a time and its "PM". Each space is replaced in place, so positions in the text
+ * stay where they were.
+ */
+fun unbreakableTimes(text: String): String =
+    TIME_RANGE.replace(text) { match -> match.value.replace(' ', '\u00A0') }

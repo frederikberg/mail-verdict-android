@@ -254,11 +254,16 @@ class CalendarNotifications(
 
     /**
      * A push of a reminder or an invitation, written in the phone's own words. True when it was one; false
-     * leaves the payload to be shown as any other alert.
+     * leaves the payload to be shown as any other alert. A switch turned off on this phone is off at once, also
+     * while the server has not been told yet and still sends: a reminder then posts nothing, and an invitation
+     * shows as the mail alert it is.
      */
     fun show(payload: PushPayload): Boolean {
         val alertId = payload.tag ?: return false
+        // Null until the session's settings are read; the server only sends what it was told was wanted.
+        val chosen = _settings.value?.state?.value
         payload.reminderFacts?.let { facts ->
+            if (chosen != null && !chosen.remindersOn) return true
             val post = runBlocking { scheduler.pushArrived(facts) }
             if (post) {
                 val now = graph.calendarClock()
@@ -273,6 +278,7 @@ class CalendarNotifications(
             return true
         }
         val invitation = payload.invitationFacts ?: return false
+        if (chosen != null && !chosen.choice.invitations) return false
         notifier.showInvitation(invitation, alertId, invitation.title, invitation.body(graph.calendarClock(), clock()))
         return true
     }
@@ -312,7 +318,13 @@ class CalendarNotifications(
 
     private val platform =
         object : CalendarNotificationPlatform {
-            override fun notificationsEnabled(): Boolean = if (fixture) true else notifier.remindersAllowed()
+            override fun notificationsEnabled(): Boolean = fixture || notifier.notificationsAllowed()
+
+            override fun remindersChannelOff(): Boolean =
+                !fixture && notifier.channelOff(CalendarNotifier.REMINDERS_CHANNEL)
+
+            override fun invitationsChannelOff(): Boolean =
+                !fixture && notifier.channelOff(CalendarNotifier.INVITATIONS_CHANNEL)
 
             override fun permissionRequestable(): Boolean =
                 Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

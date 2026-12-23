@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.calendar
 
 import android.content.res.Resources
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Warning
@@ -277,7 +279,11 @@ fun rememberCalendarRowMetrics(format: CalendarFormat): CalendarRowMetrics {
                 typography.bodySmall.widest(ends),
             ) + 1.dp
         val pillStyle = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
-        val pill = pillStyle.widest(listOf(longestPill)) + PILL_PADDING * 2
+        val pill =
+            maxOf(
+                pillStyle.widest(listOf(longestPill)) + PILL_PADDING * 2,
+                pillStyle.widest(listOf(pillsByKind.last())) + PILL_PADDING * 2 + ANSWER_MARK,
+            )
         val titleWidth =
             screenWidth - CalendarRowMetrics.EDGE * 2 - timeColumn - CalendarRowMetrics.GAP * 2 - CalendarRowMetrics.BAR
         val stacked = timeColumn > screenWidth * 0.28f || pill > titleWidth * 0.5f
@@ -357,7 +363,10 @@ fun rememberCalendarRowMetrics(format: CalendarFormat): CalendarRowMetrics {
         }
         // Beside the time column: the title's one line, the repeat symbol and the widest pill of the row's kind,
         // each with its gap; the kind, not the minutes in it, so a row keeps its height while its pill counts down.
-        val kindPills = pillsByKind.map { pillStyle.widest(listOf(it)) + PILL_PADDING * 2 }
+        val kindPills =
+            pillsByKind.mapIndexed { index, words ->
+                pillStyle.widest(listOf(words)) + PILL_PADDING * 2 + if (index == 2) ANSWER_MARK else 0.dp
+            }
         val repeatWidth = with(density) { (16.dp + 8.dp).roundToPx() }
         val titleNeedsPillWidth = { row: CalendarRow.Event ->
             val kindPill =
@@ -404,6 +413,10 @@ fun rememberCalendarRowMetrics(format: CalendarFormat): CalendarRowMetrics {
 }
 
 private val PILL_PADDING = 10.dp
+
+/** The envelope in front of "No answer", and the room it takes with its gap. */
+private val ANSWER_ICON = 14.dp
+private val ANSWER_MARK = 18.dp
 private val PILL_PADDING_VERTICAL = 4.dp
 private const val TRUNCATED_LINES = 5
 
@@ -610,7 +623,7 @@ private fun DetailLine(
         when (val queued = row.queued) {
             QueueMark.Waiting ->
                 Triple(
-                    ImageVector.vectorResource(R.drawable.ic_calendar_waiting),
+                    ImageVector.vectorResource(R.drawable.ic_calendar_not_sent),
                     stringResource(R.string.calendar_waiting),
                     variant,
                 )
@@ -694,16 +707,35 @@ private fun Pill(
                     colors.waits,
                 )
         }
-    Surface(shape = RoundedCornerShape(50), color = container) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = content,
-            maxLines = 1,
-            softWrap = false,
-            modifier = Modifier.padding(horizontal = PILL_PADDING, vertical = PILL_PADDING_VERTICAL),
-        )
+    // "No answer" waits for the person: amber, with its outline and an envelope, which still tell it when a warm
+    // wallpaper makes the page itself near amber.
+    val answer = pill == EventPill.Answer
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = container,
+        border = if (answer) BorderStroke(1.dp, colors.waitsOutline) else null,
+    ) {
+        Row(
+            Modifier.padding(horizontal = PILL_PADDING, vertical = PILL_PADDING_VERTICAL),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (answer) {
+                Icon(
+                    Icons.Default.MailOutline,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.padding(end = ANSWER_MARK - ANSWER_ICON).size(ANSWER_ICON),
+                )
+            }
+            Text(
+                text,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = content,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 

@@ -58,6 +58,12 @@ sealed interface CalendarLift {
     companion object {
         const val NEEDS_CONNECTION = "Moving needs a connection"
 
+        /** A long press on an all-day pill: those are not dragged, they are moved on the event's page. */
+        const val ALL_DAY = "All-day events are moved from their page"
+
+        /** The event is gone from the calendar: at the lift, or taken away by a live change while it was held. */
+        const val GONE = "This event is no longer here"
+
         fun decide(
             entry: CalendarDayEntry,
             event: EventInstanceOut?,
@@ -67,7 +73,7 @@ sealed interface CalendarLift {
             online: Boolean,
         ): CalendarLift {
             if (isQueued) return Refuse("It can be moved once it is saved")
-            if (event == null) return Refuse("This event is no longer here")
+            if (event == null) return Refuse(GONE)
             if (isSaving) return Refuse("${event.summary} is still being saved")
             if (event.readOnly) return Refuse("This calendar is read-only")
             if (!organizedBySelf) return Refuse("Only the organizer can move this")
@@ -324,8 +330,11 @@ class CalendarMoveStore(
         val base = EventForm.of(event, clock.zone, own)
         val wall = CalendarTimeRules.wallClock(start, clock.zone)
         val form = base.withStart(wall.toLocalDate(), wall.hour * 60 + wall.minute)
+        // The question after a drop names what the hand just moved.
         val asked =
-            EventQuestion.forChange(event, form, base, calendar.organizedBySelf(event), own, clock, now())
+            EventQuestion
+                .forChange(event, form, base, calendar.organizedBySelf(event), own, clock, now())
+                ?.copy(title = "Move ${event.summary}?")
         if (asked != null) place(EventKey.of(event), start, end)
         return asked
     }

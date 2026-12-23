@@ -7,11 +7,10 @@
     <string name="notify_remind_later">Remind in 10 min</string>
     <string name="notify_accept">Accept</string>
     <string name="notify_decline">Decline</string>
-    <string name="notify_open">Open</string>
 
     <string name="notify_question_title">Should this phone remind you of events?</string>
     <string name="notify_question_body">MailVerdict can show each event\'s reminder as a notification here, also when the phone has no reception.</string>
-    <string name="notify_question_twice">If the phone\'s own calendar app has the same calendars, every reminder comes twice. Pick one.</string>
+    <string name="notify_question_twice">If the phone\'s own calendar app has the same calendars, every reminder comes twice. Let only one of them remind you.</string>
     <string name="notify_question_footnote">Invitations notify like the mail they come in. Both are changed any time in Calendar settings.</string>
     <string name="notify_question_yes">Remind me on this phone</string>
     <string name="notify_question_no">Not on this phone</string>

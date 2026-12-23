@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.calendar
 
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,13 +17,16 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.kit.calendar.EventFormStore
 import com.frederikberg.mailverdict.kit.calendar.GuestPicker
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.push.rememberReminderObstacle
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
 /**
  * The event form of the screen [id], wired to the connection's editing: the store outlives a rotation, its
- * draft the process. A save or a confirmed Discard closes the form; a save leaves its sentence for the screen
- * below, and a form opened from the quick sheet empties the line it came from.
+ * draft the process. A save runs on the connection's scope, so it lands whatever happens to this screen, and the
+ * screen that shows the form when it lands closes it ([EventFormStore.State.outcome]); the save leaves its sentence
+ * for the screen below, and a form opened from the quick sheet empties the line it came from. Closed without a
+ * save, a form opened from the quick sheet goes back to the sheet with its line.
  */
 @Composable
 fun EventFormRoute(
@@ -47,8 +51,14 @@ fun EventFormRoute(
         message?.let { editing.say(CalendarEditing.Message(it)) }
         onClose()
     }
+    LaunchedEffect(state.outcome) {
+        val outcome = state.outcome ?: return@LaunchedEffect
+        if (fromQuick) editing.formFromQuickSaved()
+        finish(outcome.message)
+    }
     val form = state.form
-    val view = EventFormView.of(store, state, calendar, clock, today, editing.clock24)
+    val view =
+        EventFormView.of(store, state, calendar, clock, today, editing.clock24, rememberReminderObstacle(graph))
     EventFormScreen(
         view,
         EventFormCallbacks(
@@ -56,16 +66,10 @@ fun EventFormRoute(
                 scope.launch {
                     store.discard()
                     finish(null)
+                    if (fromQuick) editing.backToQuick()
                 }
             },
-            onSave = {
-                scope.launch {
-                    store.save()?.let { outcome ->
-                        if (fromQuick) editing.formFromQuickSaved()
-                        finish(outcome.message)
-                    }
-                }
-            },
+            onSave = { editing.launchWrite { store.save() } },
             onTitle = store::setTitle,
             onPlace = store::setPlace,
             onNotes = { text -> store.update { it.copy(notes = text) } },
@@ -102,20 +106,14 @@ fun EventFormRoute(
                 onBack,
             )
         },
+        fromQuick = fromQuick,
     )
     state.question?.let { question ->
         EventQuestionDialog(
             question,
             busy = state.isSaving,
             failure = null,
-            onAnswer = { mail, wholeSeries ->
-                scope.launch {
-                    store.answer(mail, wholeSeries)?.let { outcome ->
-                        if (fromQuick) editing.formFromQuickSaved()
-                        finish(outcome.message)
-                    }
-                }
-            },
+            onAnswer = { mail, wholeSeries -> editing.launchWrite { store.answer(mail, wholeSeries) } },
             onCancel = store::cancelQuestion,
         )
     }

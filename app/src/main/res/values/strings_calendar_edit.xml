@@ -36,6 +36,7 @@
     <string name="calendar_cannot_save">Cannot save yet: %1$s</string>
     <string name="calendar_discard_title">Discard changes?</string>
     <string name="calendar_discard_body">What you typed here is not saved.</string>
+    <string name="calendar_discard_body_from_quick">What you typed here is not saved. The line you typed stays in the quick sheet.</string>
     <string name="calendar_discard">Discard</string>
     <string name="calendar_keep_editing">Keep editing</string>
     <string name="calendar_cancel">Cancel</string>
@@ -43,8 +44,7 @@
     <string name="calendar_custom_repeat">Custom repeat</string>
     <string name="calendar_custom_reminder">Custom reminder</string>
     <string name="calendar_custom_reminder_add">Add</string>
-    <string name="calendar_custom_reminder_fewer">Fewer</string>
-    <string name="calendar_custom_reminder_more">More</string>
+    <string name="calendar_custom_reminder_number">Type how many, from 0 to 99.</string>
     <string name="calendar_custom_reminder_minutes">minutes before</string>
     <string name="calendar_custom_reminder_hours">hours before</string>
     <string name="calendar_custom_reminder_days">days before</string>

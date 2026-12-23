@@ -288,6 +288,14 @@ class EventEditingTest {
             assertEquals("a refusal empties nothing", "Call plumber fri", reopened.state.value.line)
             assertEquals("Not added: This calendar is read-only. What you typed is kept.", reopened.state.value.notice)
             assertEquals("Call plumber fri", drafts.loadQuick().current?.line)
+
+            // A server that says only its status is put in words: "Not Found" alone is no sentence.
+            backend.createFailure = ApiError.Detail("Not Found", 404)
+            reopened.add()
+            assertEquals(
+                "Not added: the calendar was not found on the server; pick another one. What you typed is kept.",
+                reopened.state.value.notice,
+            )
         }
 
     @Test

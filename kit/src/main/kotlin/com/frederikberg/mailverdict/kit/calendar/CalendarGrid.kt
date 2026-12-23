@@ -88,6 +88,58 @@ object CalendarGridGeometry {
         clock: CalendarClock,
     ): Int = if (showsToday) minuteOfDay(now, clock) else 8 * 60
 
+    /**
+     * Where a page opens: on today with now a third down what is visible; on any other day with the hour before its
+     * first timed event ([firstMinute], the earliest across its columns) at the top, 07:00 when it has none. Either
+     * way it starts at a whole hour, that hour's line [EDGE_PADDING] under the edge so its label is whole, unless at
+     * the end of the day that would take the minute meant a third down out of sight.
+     */
+    fun opening(
+        showsToday: Boolean,
+        nowMinute: Int,
+        firstMinute: Int?,
+        viewportHeight: Float,
+        bottomInset: Float,
+    ): Float {
+        val highest = maxOf(CONTENT_HEIGHT + bottomInset - viewportHeight, 0f)
+        if (!showsToday) {
+            val top = firstMinute?.let { maxOf(it / 60 - 1, 0) * 60 } ?: (7 * 60)
+            return (y(top.toFloat()) - EDGE_PADDING).coerceIn(0f, highest)
+        }
+        val wanted = openingOffset(nowMinute, viewportHeight, 0f, bottomInset).coerceAtLeast(0f)
+        val hour = (minute(wanted + EDGE_PADDING) / 60f).toInt().coerceIn(0, 24)
+        val atHour = (y(hour * 60f) - EDGE_PADDING).coerceIn(0f, highest)
+        val visible = maxOf(viewportHeight - bottomInset, 0f)
+        return if (y(nowMinute.toFloat()) - atHour <= visible) atHour else wanted
+    }
+
+    /**
+     * The block a finger at [x] and [minute] touches, or where it touches none, the nearest block of that column
+     * within [slopMinutes] above or below: a short event is a thin target, and a press that just misses it should
+     * not start a new event instead.
+     */
+    fun blockNear(
+        column: CalendarGridColumn,
+        x: Float,
+        minute: Float,
+        columnWidth: Float,
+        slopMinutes: Float,
+    ): CalendarGridBlock? =
+        block(column, x, minute, columnWidth)
+            ?: column.blocks
+                .filter { block ->
+                    val (left, width) = blockSpan(block, columnWidth)
+                    block.phase != CalendarGridBlock.Phase.Ghost && left <= x && x < left + width
+                }.map { block ->
+                    block to
+                        when {
+                            minute < block.startMinute -> block.startMinute - minute
+                            else -> minute - block.endMinute
+                        }
+                }.filter { (_, distance) -> distance <= slopMinutes }
+                .minByOrNull { it.second }
+                ?.first
+
     internal fun minuteOfDay(
         at: Instant,
         clock: CalendarClock,
@@ -745,7 +797,8 @@ object CalendarBlockTitle {
     /** The fewest letters a line must hold for a title to be shown. */
     const val FEWEST_LETTERS = 3
 
-    private const val BREAK = "\u200B"
+    /** The room above a block's first line, in dp, where the block is tall enough for it. */
+    const val TOP_ROOM = 2f
 
     /** How many letters of an average width fit [width]. */
     fun lettersPerLine(
@@ -753,14 +806,64 @@ object CalendarBlockTitle {
         letterWidth: Float,
     ): Int = if (letterWidth <= 0f || width <= 0f) 0 else (width / letterWidth).toInt()
 
-    /** The title with a zero-width space between the letters of each word longer than a line; null when the block is too narrow to show one. */
-    fun narrow(
+    /**
+     * A Week block's title, line by line, from its words. A line holds as many whole words as fit, separated by
+     * spaces. A word longer than a whole line starts its own line, is cut at that line's end with no mark, and the
+     * title ends there: nothing of that word and nothing after it goes on the next line. A block whose line holds
+     * fewer than [FEWEST_LETTERS] letters shows no title.
+     */
+    fun lines(
         title: String,
         lettersPerLine: Int,
-    ): String? {
-        if (lettersPerLine < FEWEST_LETTERS) return null
-        return title.split(" ").joinToString(" ") { word ->
-            if (word.length > lettersPerLine) word.toList().joinToString(BREAK) else word
+    ): List<String> {
+        if (lettersPerLine < FEWEST_LETTERS) return emptyList()
+        val lines = mutableListOf<String>()
+        var line = ""
+        for (word in title.split(' ').filter(String::isNotEmpty)) {
+            if (word.length > lettersPerLine) {
+                if (line.isNotEmpty()) lines += line
+                lines += word.take(lettersPerLine)
+                return lines
+            }
+            line =
+                when {
+                    line.isEmpty() -> word
+                    line.length + 1 + word.length <= lettersPerLine -> "$line $word"
+                    else -> {
+                        lines += line
+                        word
+                    }
+                }
+        }
+        if (line.isNotEmpty()) lines += line
+        return lines
+    }
+
+    /**
+     * How many lines of [lineHeight] a block [blockHeight] high draws: those whose whole height lies inside it under
+     * its top room; a block too short for one line and its room still draws that one line, centred, when the line
+     * itself fits.
+     */
+    fun linesThatFit(
+        blockHeight: Float,
+        lineHeight: Float,
+    ): Int {
+        if (lineHeight <= 0f) return 0
+        val under = ((blockHeight - TOP_ROOM) / lineHeight + EPSILON).toInt()
+        return if (under > 0) {
+            under
+        } else if (lineHeight <= blockHeight + EPSILON) {
+            1
+        } else {
+            0
         }
     }
+
+    /** The room above the first line: [TOP_ROOM], less in a block too short for a line and its room, which centres it. */
+    fun topPadding(
+        blockHeight: Float,
+        lineHeight: Float,
+    ): Float = if (blockHeight - TOP_ROOM >= lineHeight) TOP_ROOM else maxOf((blockHeight - lineHeight) / 2f, 0f)
+
+    private const val EPSILON = 0.001f
 }

@@ -49,8 +49,11 @@ private class FakePlatform(
     var requestable: Boolean = false,
     var exact: Boolean = true,
     var zone: ZoneId = ZoneId.of("Europe/Berlin"),
+    var remindersChannel: Boolean = false,
 ) : CalendarNotificationPlatform {
     override fun notificationsEnabled() = enabled
+
+    override fun remindersChannelOff() = remindersChannel
 
     override fun permissionRequestable() = requestable
 
@@ -221,6 +224,27 @@ class CalendarNotificationSettingsTest {
         assertEquals(CalendarNotificationSection.INEXACT_LINE, inexact.reminders.line)
         assertFalse(inexact.reminders.lineIsWarning)
         assertNull(inexact.warning)
+    }
+
+    /** One channel off in the phone's settings: only that kind's row warns, and the card names only it. */
+    @Test
+    fun aChannelSwitchedOffWarnsOnlyForItsOwnKind() {
+        val remindersOff =
+            CalendarNotificationSection(NotificationPermission.Allowed, true, true, true, remindersChannelOff = true)
+        assertTrue(remindersOff.reminders.lineIsWarning)
+        assertFalse("invitations still show", remindersOff.invitations.lineIsWarning)
+        assertEquals("This phone will not show reminders:", remindersOff.warning?.lead)
+
+        val invitationsOff =
+            CalendarNotificationSection(NotificationPermission.Allowed, true, true, true, invitationsChannelOff = true)
+        assertFalse("reminders still show", invitationsOff.reminders.lineIsWarning)
+        assertTrue(invitationsOff.invitations.lineIsWarning)
+        assertEquals("This phone will not show invitations:", invitationsOff.warning?.lead)
+
+        val platform = FakePlatform().apply { remindersChannel = true }
+        val settings = make(platform = platform)
+        runBlocking { settings.answer(remind = true) }
+        assertEquals("the event page's line", ReminderObstacle.NotificationsOff, settings.state.value.obstacle)
     }
 }
 

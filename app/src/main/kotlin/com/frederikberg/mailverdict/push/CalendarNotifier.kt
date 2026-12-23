@@ -56,16 +56,15 @@ class CalendarNotifier(
         )
     }
 
-    /** Notifications are allowed for the app, and its reminders' channel is not switched off. */
-    fun remindersAllowed(): Boolean {
-        if (!manager.areNotificationsEnabled()) return false
-        val channel =
-            context
-                .getSystemService(
-                    NotificationManager::class.java,
-                ).getNotificationChannel(REMINDERS_CHANNEL)
-        return channel == null || channel.importance != NotificationManager.IMPORTANCE_NONE
-    }
+    /** Notifications are allowed for the app. */
+    fun notificationsAllowed(): Boolean = manager.areNotificationsEnabled()
+
+    /** The channel [id] exists and the person switched it off in the phone's settings. */
+    fun channelOff(id: String): Boolean =
+        context
+            .getSystemService(NotificationManager::class.java)
+            .getNotificationChannel(id)
+            ?.importance == NotificationManager.IMPORTANCE_NONE
 
     /** A reminder, from its alarm or its push ([alertId] for a push, which the server's clearing then reaches too). */
     fun showReminder(
@@ -156,7 +155,6 @@ class CalendarNotifier(
             builder
                 .addAction(0, context.getString(R.string.notify_accept), openIntent(alertId, extras, answer = true))
                 .addAction(0, context.getString(R.string.notify_decline), openIntent(alertId, extras, answer = false))
-                .addAction(0, context.getString(R.string.notify_open), openIntent(alertId, extras, null, "open"))
         }
         post(alertId, INVITATION_ID, builder)
     }

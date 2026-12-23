@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.calendar
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,9 +27,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MailOutline
 import androidx.compose.material.icons.filled.MoreVert
@@ -39,7 +42,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -90,6 +92,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
 import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.shell.ShellSlot
+import com.frederikberg.mailverdict.ui.CreateButton
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -116,6 +119,8 @@ object CalendarTags {
     const val CREATE = "calendar-create"
 
     fun row(key: String) = "calendar-row:$key"
+
+    fun todayArrow(arrow: TodayArrow) = "calendar-today-arrow:$arrow"
 
     fun day(day: LocalDate) = "calendar-day:$day"
 
@@ -242,6 +247,14 @@ fun CalendarScreen(
     // The title names the month of the rows being read, except while the selected day's month is not known
     // (being read, or not saved offline): the List cannot bring such a day to its top, so the title names the
     // month the strip shows, never the last month listed above it.
+    // The day of the List's top row, read only when it changes: where Today's arrow points.
+    val listTopDay by remember(listState, state.today) {
+        derivedStateOf {
+            listState.layoutInfo.visibleItemsInfo
+                .firstOrNull()
+                ?.let { shownRows.getOrNull(it.index)?.day(state.today) }
+        }
+    }
     val monthInView by remember(listState, state.today) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -274,7 +287,7 @@ fun CalendarScreen(
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         floatingActionButton = {
             callbacks.onCreate?.let { create ->
-                FloatingActionButton(
+                CreateButton(
                     onClick = create,
                     modifier = Modifier.navigationBarsPadding().testTag(CalendarTags.CREATE),
                 ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.calendar_new_event)) }
@@ -453,9 +466,28 @@ fun CalendarScreen(
                     // The slot is as high as the List's bottom inset holds, whatever the text size; at a large one
                     // the capsule is short, so it covers less of the rows under it.
                     CappedFontScale {
+                        // The arrow points where today is: sideways in the paging grids, up or down in the List and Month.
+                        val arrow =
+                            when {
+                                view.gridColumns != null ->
+                                    if (state.today < state.selectedDay) TodayArrow.Earlier else TodayArrow.Later
+                                view == CalendarView.Month ->
+                                    if (YearMonth.from(state.today) < (monthViewTitle ?: YearMonth.from(state.today))) {
+                                        TodayArrow.Above
+                                    } else {
+                                        TodayArrow.Below
+                                    }
+                                else ->
+                                    if (listTopDay?.let { state.today < it } != false) {
+                                        TodayArrow.Above
+                                    } else {
+                                        TodayArrow.Below
+                                    }
+                            }
                         BottomSlot(
                             toastShowing = snackbar.currentSnackbarData != null,
                             showToday = !todayShown,
+                            arrow = arrow,
                             state = state,
                             format = format,
                             rowsFontScale = density.fontScale,
@@ -563,6 +595,7 @@ private fun Banners(
             Surface(
                 shape = RoundedCornerShape(14.dp),
                 color = colors.waitsContainer,
+                border = BorderStroke(1.dp, colors.waitsOutline),
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -676,6 +709,9 @@ private fun Notice(
     }
 }
 
+/** Where today lies from what the view shows. */
+enum class TodayArrow { Earlier, Later, Above, Below }
+
 /**
  * The shell's slot above the bottom edge: the offline capsule and Today while today is off screen. Both at
  * once share it, the capsule cut to the save time and what waits so Today stays reachable.
@@ -684,6 +720,7 @@ private fun Notice(
 private fun BottomSlot(
     toastShowing: Boolean,
     showToday: Boolean,
+    arrow: TodayArrow,
     state: CalendarScreenState,
     format: CalendarFormat,
     rowsFontScale: Float,
@@ -709,9 +746,15 @@ private fun BottomSlot(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    Icons.Default.KeyboardArrowUp,
+                    when (arrow) {
+                        TodayArrow.Earlier -> Icons.AutoMirrored.Filled.KeyboardArrowLeft
+                        TodayArrow.Later -> Icons.AutoMirrored.Filled.KeyboardArrowRight
+                        TodayArrow.Above -> Icons.Default.KeyboardArrowUp
+                        TodayArrow.Below -> Icons.Default.KeyboardArrowDown
+                    },
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag(CalendarTags.todayArrow(arrow)),
                 )
                 Spacer(Modifier.width(4.dp))
                 Text(
