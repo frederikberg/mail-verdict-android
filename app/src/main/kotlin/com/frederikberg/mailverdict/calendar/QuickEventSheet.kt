@@ -5,12 +5,15 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -51,7 +54,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
@@ -71,6 +73,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.CalendarResponse
@@ -115,11 +118,15 @@ data class QuickSheetView(
     /** Each reminder choice for the event as it is now, in words. */
     val reminders: List<Pair<String, List<EventReminder>>>,
     val repeats: List<RepeatRule.Preset>,
+    /** Why the reminder chosen will not ring on this phone; null when nothing keeps it from ringing. */
+    val reminderLine: com.frederikberg.mailverdict.kit.calendar.EventPage.ObstacleLine? = null,
 ) {
     companion object {
         fun of(
             store: QuickEventStore,
             state: QuickEventStore.State,
+            /** What the phone's own reminder check answers; null in pictures and fixture runs. */
+            obstacle: com.frederikberg.mailverdict.kit.calendar.ReminderObstacle? = null,
             words: (EventReminder, Boolean) -> String,
         ): QuickSheetView {
             val form = store.form(state)
@@ -139,6 +146,13 @@ data class QuickSheetView(
                 store.writableCalendars,
                 reminders,
                 RepeatRule.presets(form.startDay),
+                form.reminders.takeIf { it.isNotEmpty() }?.let {
+                    com.frederikberg.mailverdict.kit.calendar.EventPage.reminderLine(
+                        obstacle,
+                        store.writableCalendars.firstOrNull { calendar -> calendar.id == form.calendarId },
+                        it.size,
+                    )
+                },
             )
         }
     }
@@ -174,6 +188,7 @@ val QUICK_LENGTHS = listOf(15, 30, 45, 60, 120)
  * the event that will be saved with an x per reading, and the chips for what the line did not say. Return or
  * the round button adds and the sheet stays; the sheet is left by its handle, a tap outside or Back.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickEventContent(
     view: QuickSheetView,
@@ -186,39 +201,104 @@ fun QuickEventContent(
 ) {
     val state = view.state
     val keyboard = LocalSoftwareKeyboardController.current
-    var focused by remember { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().imePadding().testTag(QuickSheetTags.SHEET)) {
-        Column(
-            Modifier
-                .weight(1f, fill = false)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            TopLine(state, colors, callbacks)
-            LineField(view, callbacks, focusOnOpen) { focused = it }
-            view.preview?.let { Preview(it, callbacks) }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Row(
-                Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                for (chip in view.chips) Chip(chip, view, colors, clock24, callbacks)
+    val more = view.chips.firstOrNull { it.chip == QuickEventStore.Chip.More }
+    QuickSheetLayout(
+        modifier.fillMaxWidth().imePadding().testTag(QuickSheetTags.SHEET),
+        top = {
+            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+                TopLine(state, colors, callbacks)
             }
-            if (focused) {
-                IconButton(onClick = { keyboard?.hide() }, modifier = Modifier.testTag(QuickSheetTags.HIDE_KEYBOARD)) {
-                    Icon(
-                        ImageVector.vectorResource(R.drawable.ic_calendar_keyboard_hide),
-                        contentDescription = stringResource(R.string.calendar_hide_keyboard),
-                    )
+        },
+        line = { Box(Modifier.padding(horizontal = 16.dp)) { LineField(view, callbacks, focusOnOpen) } },
+        preview = {
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                view.preview?.let { Preview(it, callbacks) }
+                view.reminderLine?.let { ReminderObstacleLine(it, colors) }
+            }
+        },
+        chips = {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // The values scroll; the way to the full form stands at the row's end, where it is always seen.
+                Row(
+                    Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    for (chip in view.chips) if (chip != more) Chip(chip, view, colors, clock24, callbacks)
+                }
+                more?.let {
+                    Box(Modifier.padding(start = 8.dp, end = if (WindowInsets.isImeVisible) 0.dp else 16.dp)) {
+                        Chip(it, view, colors, clock24, callbacks)
+                    }
+                }
+                if (WindowInsets.isImeVisible) {
+                    IconButton(
+                        onClick = { keyboard?.hide() },
+                        modifier = Modifier.testTag(QuickSheetTags.HIDE_KEYBOARD),
+                    ) {
+                        Icon(
+                            ImageVector.vectorResource(R.drawable.ic_calendar_keyboard_hide),
+                            contentDescription = stringResource(R.string.calendar_hide_keyboard),
+                        )
+                    }
                 }
             }
+        },
+    )
+}
+
+/**
+ * The sheet's parts top to bottom, on any height: the line being typed and its add button are the last to leave
+ * the screen. The chips row goes first when the line and the chips do not fit together (a phone on its side with
+ * the keyboard up); what happened to the last line and the preview scroll in whatever height is left.
+ */
+@Composable
+private fun QuickSheetLayout(
+    modifier: Modifier,
+    top: @Composable () -> Unit,
+    line: @Composable () -> Unit,
+    preview: @Composable () -> Unit,
+    chips: @Composable () -> Unit,
+) {
+    val navigation = WindowInsets.navigationBars
+    Layout(contents = listOf(top, line, preview, chips), modifier = modifier) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val gap = 10.dp.roundToPx()
+        val bottom = navigation.getBottom(this)
+        val linePlaced = measurables[1][0].measure(loose)
+        val chipsWanted = measurables[3][0].measure(loose)
+        val bounded = constraints.hasBoundedHeight
+        val keepsChips = !bounded || linePlaced.height + chipsWanted.height + bottom <= constraints.maxHeight
+        var room =
+            if (bounded) {
+                (constraints.maxHeight - linePlaced.height - bottom - if (keepsChips) chipsWanted.height else 0)
+                    .coerceAtLeast(0)
+            } else {
+                Constraints.Infinity
+            }
+        val topPlaced = measurables[0][0].measure(loose.copy(maxHeight = room))
+        if (bounded) room = (room - topPlaced.height - if (topPlaced.height > 0) gap else 0).coerceAtLeast(0)
+        val previewPlaced = measurables[2][0].measure(loose.copy(maxHeight = room))
+        val topGap = if (topPlaced.height > 0) gap else 0
+        val previewGap = if (previewPlaced.height > 0) gap else 0
+        val height =
+            topPlaced.height + topGap + linePlaced.height + previewGap + previewPlaced.height +
+                (if (keepsChips) chipsWanted.height else 0) + bottom
+        layout(constraints.maxWidth, height.coerceAtMost(if (bounded) constraints.maxHeight else height)) {
+            var y = 0
+            topPlaced.place(0, y)
+            y += topPlaced.height + topGap
+            linePlaced.place(0, y)
+            y += linePlaced.height + previewGap
+            previewPlaced.place(0, y)
+            y += previewPlaced.height
+            if (keepsChips) chipsWanted.place(0, y)
         }
-        Spacer(Modifier.navigationBarsPadding())
     }
 }
 
@@ -298,7 +378,6 @@ private fun LineField(
     view: QuickSheetView,
     callbacks: QuickSheetCallbacks,
     focusOnOpen: Boolean,
-    onFocus: (Boolean) -> Unit,
 ) {
     val state = view.state
     var field by remember { mutableStateOf(TextFieldValue(state.line, TextRange(state.line.length))) }
@@ -336,7 +415,6 @@ private fun LineField(
                 Modifier
                     .weight(1f)
                     .focusRequester(focus)
-                    .onFocusChanged { onFocus(it.isFocused) }
                     .testTag(QuickSheetTags.LINE),
         )
         FilledIconButton(
@@ -459,7 +537,8 @@ private fun PartsRow(
         Spacer(Modifier.width(6.dp))
         DottedFlow(parts.size) { index ->
             val part = parts[index]
-            if (index > 0) {
+            // A cross already ends the part before; a dot after it would read as one mark with it.
+            if (index > 0 && parts[index - 1].takeBack == null) {
                 Text(
                     "·",
                     style = MaterialTheme.typography.bodyMedium,
@@ -481,14 +560,16 @@ private fun PartsRow(
                         },
                 )
                 part.takeBack?.let { text ->
+                    // A filled mark that reads as a button, in a target a thumb hits.
                     IconButton(
                         onClick = { callbacks.onTakeBack(text) },
-                        modifier = Modifier.size(32.dp).testTag(QuickSheetTags.takeBack(text)),
+                        modifier = Modifier.size(48.dp).testTag(QuickSheetTags.takeBack(text)),
                     ) {
                         Icon(
-                            Icons.Default.Close,
+                            ImageVector.vectorResource(R.drawable.ic_calendar_take_back),
                             contentDescription = stringResource(R.string.calendar_take_back, text),
-                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.outline,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }

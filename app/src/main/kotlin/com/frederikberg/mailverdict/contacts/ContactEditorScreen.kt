@@ -110,6 +110,7 @@ import com.frederikberg.mailverdict.kit.contacts.LabelledValue
 import com.frederikberg.mailverdict.kit.contacts.LineSlot
 import com.frederikberg.mailverdict.kit.contacts.RemovedLines
 import com.frederikberg.mailverdict.ui.Avatar
+import com.frederikberg.mailverdict.ui.KeyboardLeavesTheWindowInPlace
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.serializer
 import java.time.Instant
@@ -245,6 +246,7 @@ fun ContactEditorScreen(
     val change = callbacks.onChange
     val ids = rememberSaveable(saver = LineIds.Saver) { LineIds() }
     val labelsAbove = labelsAbove()
+    KeyboardLeavesTheWindowInPlace()
     CompositionLocalProvider(LocalLabelsAbove provides labelsAbove) {
         Scaffold(
             topBar = {
@@ -839,7 +841,7 @@ private fun RemoveButton(
     }
 }
 
-/** The green plus row that adds an entry. */
+/** The plus row that adds an entry, in the theme's primary like its words, so it follows the phone's palette. */
 @Composable
 private fun AddRow(
     text: String,
@@ -855,13 +857,16 @@ private fun AddRow(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.Outlined.AddCircle, contentDescription = null, tint = ADD_GREEN, modifier = Modifier.size(24.dp))
+        Icon(
+            Icons.Outlined.AddCircle,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(24.dp),
+        )
         Spacer(Modifier.width(16.dp))
         Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary)
     }
 }
-
-private val ADD_GREEN = Color(0xFF2E7D32)
 
 /**
  * The label of an entry and the short menu it is picked from; the check marks the one it has. Custom...

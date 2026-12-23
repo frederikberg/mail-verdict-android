@@ -311,4 +311,35 @@ class CalendarScrollTest {
         compose.waitForIdle()
         assertEquals("new days taken with the List at rest", opened + 1, harness.newDays)
     }
+
+    /**
+     * The first open of the List on a phone whose months come late and one at a time, today's last: from the
+     * moment today's month is there the List shows today's title at its top, and later months landing above or
+     * below do not move it.
+     */
+    @Test
+    fun theFirstOpenWhileMonthsArriveLateShowsTodayAndStaysThere() {
+        val harness = show(state(emptyList()))
+        harness.update(state(listOf(jan)))
+        harness.update(state(listOf(nov, jan)))
+        harness.update(state(listOf(nov, dec, jan)))
+        assertEquals("the top row once today's month arrived", "day:2026-12-23" to 0, harness.visible().first())
+        harness.update(state(listOf(YearMonth.of(2026, 10), nov, dec, jan)))
+        assertEquals("the top row after a month landed above", "day:2026-12-23" to 0, harness.visible().first())
+    }
+
+    /** Today's month and the one above it arriving in the same frame: the jump still lands on today's title. */
+    @Test
+    fun theFirstOpenWhoseMonthsLandInOneFrameStillShowsToday() {
+        val harness = show(state(emptyList()))
+        compose.mainClock.autoAdvance = false
+        harness.screen = CalendarTestData.screenState(state(listOf(dec)), Reachability.Online)
+        compose.mainClock.advanceTimeByFrame()
+        harness.screen = CalendarTestData.screenState(state(listOf(nov, dec)), Reachability.Online)
+        compose.mainClock.advanceTimeByFrame()
+        harness.screen = CalendarTestData.screenState(state(listOf(nov, dec, jan)), Reachability.Online)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals("the top row once the months settled", "day:2026-12-23" to 0, harness.visible().first())
+    }
 }

@@ -437,7 +437,8 @@ whole form with the uid its create goes out under, an edit's only the changed fi
 over the event as it is now when the form opens again. Every write sends `notify`, false unless the question showed the
 mail switch and it was on, and the words after it are read from the answer's `mailed`. A create without guests that
 cannot reach the server is queued; one with guests is kept as a draft. The sheet and the forms live in
-`CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were; the sheet is one host over every
+`CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were, and every write runs on the
+connection's scope, its outcome read from state by whichever screen shows when it lands; the sheet is one host over every
 screen (`QuickEventSheetHost`), the form a destination (`EventEditorDestination`). A fixture run keeps its calendar
 writes and answers in memory over the canned answers (`FixtureCalendarWrites`), so the screen after a write shows it.
 

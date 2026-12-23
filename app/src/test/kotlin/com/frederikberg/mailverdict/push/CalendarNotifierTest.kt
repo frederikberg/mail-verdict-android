@@ -12,6 +12,10 @@ import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.push.NativeAlert
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushTarget
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,8 +49,19 @@ class CalendarNotifierTest {
     private val invitation get() = vector("push_envelope_invitation_v1")
     private val mail get() = vector("push_envelope_v1")
 
+    /** A fixture run whose person said yes to reminders on this phone, as the server's sending assumes. */
     private fun calendarOn(): Pair<AppGraph, PushNotifier> {
         val graph = AppGraph.create(app, fixtureMode = true, calendarContactsSwitch = true)
+        val settings =
+            runBlocking {
+                withTimeout(10_000) {
+                    graph.calendarNotifications!!
+                        .settings
+                        .filterNotNull()
+                        .first()
+                }
+            }
+        runBlocking { settings.answer(remind = true) }
         return graph to PushNotifier(app) { graph.calendarNotifications }
     }
 
@@ -119,7 +134,7 @@ class CalendarNotifierTest {
     }
 
     @Test
-    fun anInvitationStandsInForItsMailWithAcceptDeclineAndOpen() {
+    fun anInvitationStandsInForItsMailWithAcceptAndDecline() {
         val (_, notifier) = calendarOn()
         notifier.show(invitation)
 
@@ -130,8 +145,9 @@ class CalendarNotifierTest {
         assertEquals(CalendarNotifier.INVITATIONS_CHANNEL, posted.channelId)
         assertEquals("Mira Klein invited you", posted.title())
         assertEquals("Quarterly planning Q1 · Mon 21 Dec, 15:30 – 16:30 · overlaps Dentist", posted.text())
-        // Accept and Decline open the page and send nothing; no Mark as read, which would answer nothing.
-        assertEquals(listOf("Accept", "Decline", "Open"), posted.buttons())
+        // Accept and Decline open the page and send nothing; no Mark as read, which would answer nothing, and no
+        // Open, which a tap on the notification already is.
+        assertEquals(listOf("Accept", "Decline"), posted.buttons())
         val accept = PushNotifier.targetOf(shadowOf(posted.actions[0].actionIntent).savedIntent)
         assertEquals(
             PushTarget.CalendarEvent(
@@ -148,6 +164,31 @@ class CalendarNotifierTest {
         assertNull(tap.answer)
         // Read elsewhere, it goes like the mail alert it stands for.
         assertEquals(listOf("8b3d5f7a-2c4e-4a6b-9d8f-0e1a2b3c4d5e"), notifier.shownTags())
+    }
+
+    /**
+     * A switch turned off on this phone is off at once, though the server, not told yet, still sends: a reminder
+     * posts nothing, an invitation shows as the mail alert it stands in for.
+     */
+    @Test
+    fun aSwitchTurnedOffHereIsOffAtOnceWhileTheServerStillSends() {
+        val (graph, notifier) = calendarOn()
+        val settings = graph.calendarNotifications!!.settings.value!!
+        runBlocking {
+            settings.setReminders(false)
+            settings.setInvitations(false)
+        }
+        notifier.show(reminder)
+        assertTrue(
+            "no reminder posted: ${shown.map { it.title() }}",
+            shown.none {
+                it.channelId ==
+                    CalendarNotifier.REMINDERS_CHANNEL
+            },
+        )
+        notifier.show(invitation)
+        assertTrue("no invitation notification", shown.none { it.channelId == CalendarNotifier.INVITATIONS_CHANNEL })
+        assertEquals("the invitation's mail alert", 1, shown.size)
     }
 
     /** With the calendar switched off, a reminder or an invitation that reached the phone shows as any unknown alert did. */

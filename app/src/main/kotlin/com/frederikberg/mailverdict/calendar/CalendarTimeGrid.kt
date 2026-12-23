@@ -1,13 +1,17 @@
 package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
@@ -36,6 +40,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -280,9 +285,15 @@ private fun TimeGridPages(
     val latestDay by rememberUpdatedState(input.selectedDay)
     val turned by rememberUpdatedState(callbacks.onTurnPage)
     LaunchedEffect(selectedPage) { if (pager.currentPage != selectedPage) pager.scrollToPage(selectedPage) }
+    // The page the hours were last opened for, and whether the selection now moving came from the reader's swipe.
+    var opened by remember { mutableIntStateOf(selectedPage) }
+    var swiped by remember { mutableStateOf(false) }
     LaunchedEffect(pager) {
         snapshotFlow { pager.settledPage }.collect { page ->
-            if (page != latestSelected) turned(latestDay.plusDays((page - latestSelected).toLong() * columns))
+            if (page != latestSelected) {
+                swiped = true
+                turned(latestDay.plusDays((page - latestSelected).toLong() * columns))
+            }
         }
     }
     val current = pager.currentPage
@@ -366,13 +377,19 @@ private fun TimeGridPages(
                 with(density) { constraints.maxHeight - (headerHeight + metrics.allDayRow * areaRows).roundToPx() }
             var gridHeight by remember { mutableIntStateOf(firstGridHeight) }
 
-            fun opening(height: Int): Float {
-                val minute = CalendarGridGeometry.openingMinute(today in currentModel.days, input.now, input.clock)
+            // Where [model]'s page opens: today on now, another day an hour above its first timed event.
+            fun opening(
+                height: Int,
+                model: CalendarGridPage,
+                onToday: Boolean = today in model.days,
+            ): Float {
+                val nowMinute = CalendarGridGeometry.openingMinute(true, input.now, input.clock)
+                val first = model.columns.flatMap { it.blocks }.minOfOrNull { it.startMinute }
                 val viewport = with(density) { height.toDp().value }
-                val dp = CalendarGridGeometry.openingOffset(minute, viewport, 0f, bottomInset.value)
-                return with(density) { dp.dp.toPx() }.coerceAtLeast(0f)
+                val dp = CalendarGridGeometry.opening(onToday, nowMinute, first, viewport, bottomInset.value)
+                return with(density) { dp.dp.toPx() }
             }
-            var offset by rememberSaveable(view) { mutableFloatStateOf(opening(firstGridHeight)) }
+            var offset by rememberSaveable(view) { mutableFloatStateOf(opening(firstGridHeight, currentModel)) }
             val maxOffset =
                 with(density) {
                     maxOf(CalendarGridGeometry.CONTENT_HEIGHT.dp.toPx() + bottomInset.toPx() - gridHeight, 0f)
@@ -384,7 +401,20 @@ private fun TimeGridPages(
                     offset = (offset - delta).coerceIn(0f, latestMax)
                     old - offset
                 }
-            LaunchedEffect(toNow) { if (toNow > 0) offset = opening(gridHeight).coerceAtMost(maxOffset) }
+            // Today always lands on today and brings now, read from today itself: the page on show may still be the
+            // one Today was pressed on.
+            LaunchedEffect(toNow) {
+                if (toNow > 0) offset = opening(gridHeight, currentModel, onToday = true).coerceAtMost(maxOffset)
+            }
+            // A day chosen elsewhere (the strip, a day header, the month) opens at its own hours; a swipe keeps the
+            // hours where the reader left them.
+            LaunchedEffect(selectedPage) {
+                if (opened != selectedPage && !swiped) {
+                    offset = opening(gridHeight, pageModel(selectedPage)).coerceAtMost(maxOffset)
+                }
+                opened = selectedPage
+                swiped = false
+            }
 
             // While an event is lifted: the finger, the edge it holds, the shake of a refused one.
             var finger by remember { mutableStateOf(Offset.Zero) }
@@ -425,7 +455,9 @@ private fun TimeGridPages(
                 val column = page.columns.firstOrNull { it.day == day } ?: return null
                 val columnWidth = g.pagerWidth / columns / g.density
                 val x = (position.x - g.gutter) / g.density - columnWidth * page.columns.indexOf(column)
-                return CalendarGridGeometry.block(column, x, minute, columnWidth)
+                // A finger just above or below a short event still takes it, for the tap and the lift alike.
+                val slop = HIT_SLOP.value / CalendarGridGeometry.HOUR_HEIGHT * 60f
+                return CalendarGridGeometry.blockNear(column, x, minute, columnWidth, slop)
             }
 
             fun move(position: Offset) {
@@ -486,17 +518,7 @@ private fun TimeGridPages(
                             latestCallbacks.onRefused(decided.reason)
                             scope.launch {
                                 shaken = block.key
-                                shake.snapTo(0f)
-                                shake.animateTo(
-                                    0f,
-                                    keyframes {
-                                        durationMillis = 360
-                                        8f at 60
-                                        -8f at 140
-                                        6f at 220
-                                        -4f at 300
-                                    },
-                                )
+                                shake.shake()
                                 shaken = null
                             }
                             return false
@@ -610,7 +632,7 @@ private fun TimeGridPages(
                     colors = colors,
                     labels = CalendarGutter.labels(input.clock, input.now, showsToday, built.drag),
                     offset = offset,
-                    scrollModifier = Modifier.scrollable(scrollable, Orientation.Vertical),
+                    scrollable = scrollable,
                     onGridHeight = { gridHeight = it },
                 )
                 Box(Modifier.weight(1f).padding(end = END_MARGIN).onSizeChanged { pagerWidth = it.width }) {
@@ -623,7 +645,7 @@ private fun TimeGridPages(
                         val model = remember(built, page) { pageModel(page) }
                         Column(Modifier.fillMaxSize()) {
                             if (columns > 1) DayHeaders(model, format, colors, metrics, columns, callbacks.onOpenDay)
-                            AllDayLanes(model, areaHeight, metrics, columns, colors, callbacks.onOpenEvent)
+                            AllDayLanes(model, areaHeight, metrics, columns, callbacks.onOpenEvent, callbacks.onRefused)
                             HoursPage(
                                 model = model,
                                 columns = columns,
@@ -649,11 +671,23 @@ private fun TimeGridPages(
                     }
                 }
             }
+            // A hairline under the day headers and the all-day area, from the screen's edge across the hour column:
+            // the cut through the area's last row reads as "more above", not as a fault.
+            if (columns > 1 || areaHeight > 0.dp) {
+                HorizontalDivider(
+                    Modifier.offset(y = headerHeight + areaHeight).fillMaxWidth(),
+                    thickness = Dp.Hairline,
+                    color = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
         }
     }
 }
 
 private const val NEW_BLOCK = "new-block"
+
+/** How far above or below a block a finger still takes it. */
+private val HIT_SLOP = 12.dp
 
 /** What the grid measured at the text size in use. */
 private class GridMetrics(
@@ -689,7 +723,8 @@ private fun Gutter(
     colors: CalendarColors,
     labels: List<CalendarGutterLabel>,
     offset: Float,
-    scrollModifier: Modifier,
+    /** The hours' one vertical offset, which a drag on the hour column moves as well. */
+    scrollable: ScrollableState,
     onGridHeight: (Int) -> Unit,
 ) {
     val density = LocalDensity.current
@@ -722,7 +757,7 @@ private fun Gutter(
                 .fillMaxWidth()
                 .clipToBounds()
                 .onSizeChanged { onGridHeight(it.height) }
-                .then(scrollModifier),
+                .scrollable(scrollable, Orientation.Vertical),
         ) {
             for (label in labels) {
                 val color =
@@ -841,8 +876,8 @@ private fun AllDayLanes(
     height: Dp,
     metrics: GridMetrics,
     columns: Int,
-    colors: CalendarColors,
     onOpenEvent: (EventKey) -> Unit,
+    onRefused: (String) -> Unit,
 ) {
     if (height <= 0.dp) return
     BoxWithConstraints(
@@ -857,38 +892,48 @@ private fun AllDayLanes(
         Box(Modifier.fillMaxWidth().height(metrics.allDayRow * page.allDayLanes)) {
             for (item in page.allDay) {
                 val frame = item.frame(columnWidth, metrics.allDayRow.value, PILL_GAP.value)
-                AllDayPill(item, frame, week = columns > 3, colors) { onOpenEvent(item.key) }
+                AllDayPill(item, frame, week = columns > 3, { onOpenEvent(item.key) }, onRefused)
             }
         }
     }
 }
 
+/**
+ * An all-day pill, drawn like a timed block: the calendar's tint over the page, its colour as a leading edge, the
+ * words in ink; outlined, striped, Free and struck as blocks are. A long press shakes it and says where an all-day
+ * event is moved, since it is not dragged.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun AllDayPill(
     item: CalendarAllDayItem,
     frame: CalendarAllDayItem.Frame,
     week: Boolean,
-    colors: CalendarColors,
     onOpen: () -> Unit,
+    onRefused: (String) -> Unit,
 ) {
     val tint = Color(CalendarColor.argb(item.color))
     val surface = MaterialTheme.colorScheme.surface
     val ink = MaterialTheme.colorScheme.onSurface
-    val start = if (item.continuesBefore) 0.dp else 6.dp
-    val end = if (item.continuesAfter) 0.dp else 6.dp
+    val start = if (item.continuesBefore) 0.dp else 4.dp
+    val end = if (item.continuesAfter) 0.dp else 4.dp
     val shape = RoundedCornerShape(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
-    val solid = item.style == CalendarBlockStyle.Solid && !item.struck
+    val pale = item.style == CalendarBlockStyle.Free || item.struck
     val fill =
         when {
-            solid -> tint
             item.style == CalendarBlockStyle.Outlined -> surface
-            else -> tint.copy(alpha = 0.16f).compositeOver(surface)
+            pale -> tint.copy(alpha = 0.10f).compositeOver(surface)
+            else -> tint.copy(alpha = 0.24f).compositeOver(surface)
         }
-    val words = if (solid) onTint(tint) else ink
+    val strongEdge = item.style != CalendarBlockStyle.Free && item.style != CalendarBlockStyle.Outlined
+    val haptics = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val shake = remember { Animatable(0f) }
     Box(
         Modifier
             .offset(frame.x.dp, frame.y.dp)
             .size(frame.width.dp, frame.height.dp)
+            .graphicsLayer { translationX = shake.value * density }
             .clip(shape)
             .background(fill)
             .then(if (item.style == CalendarBlockStyle.Outlined) Modifier.border(1.5.dp, tint, shape) else Modifier)
@@ -897,20 +942,40 @@ private fun AllDayPill(
             ).semantics(mergeDescendants = true) {
                 contentDescription = item.spoken
                 role = Role.Button
-            }.clickable(onClick = onOpen)
-            .testTag(CalendarGridTags.pill(item.key)),
+            }.combinedClickable(
+                onClick = onOpen,
+                onLongClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.Reject)
+                    onRefused(CalendarLift.ALL_DAY)
+                    scope.launch { shake.shake() }
+                },
+            ).testTag(CalendarGridTags.pill(item.key)),
         contentAlignment = Alignment.CenterStart,
     ) {
+        // A pill continuing from the page before keeps its edge, as the block of a later day does.
+        if (strongEdge) {
+            Box(
+                Modifier
+                    .width(BLOCK_EDGE)
+                    .fillMaxHeight()
+                    .background(if (item.struck) tint.copy(alpha = 0.5f) else tint),
+            )
+        }
         // The pill's ground is the frame it is given; its words never set its width.
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = if (week) 3.dp else 8.dp),
+            Modifier
+                .fillMaxWidth()
+                .padding(
+                    start = (if (strongEdge) BLOCK_EDGE else 0.dp) + if (week) 3.dp else 6.dp,
+                    end = if (week) 3.dp else 8.dp,
+                ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 item.title,
                 style = if (week) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 fontWeight = if (item.style == CalendarBlockStyle.Free) FontWeight.Normal else FontWeight.SemiBold,
-                color = words,
+                color = ink,
                 textDecoration = if (item.struck) TextDecoration.LineThrough else null,
                 maxLines = 1,
                 softWrap = false,
@@ -922,12 +987,27 @@ private fun AllDayPill(
                 Icon(
                     ImageVector.vectorResource(R.drawable.ic_calendar_repeat),
                     contentDescription = null,
-                    tint = words,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 4.dp).size(14.dp),
                 )
             }
         }
     }
+}
+
+/** The short side-to-side shake of something that will not move. */
+private suspend fun Animatable<Float, AnimationVector1D>.shake() {
+    snapTo(0f)
+    animateTo(
+        0f,
+        keyframes {
+            durationMillis = 360
+            8f at 60
+            -8f at 140
+            6f at 220
+            -4f at 300
+        },
+    )
 }
 
 /** Ink that reads on a solid calendar colour. */
@@ -993,7 +1073,8 @@ private fun HoursPage(
                     }
                     val today = model.columns.indexOfFirst { it.isToday }
                     val x = (columnWidth * today).dp.toPx()
-                    drawLine(colors.now, Offset(x, y), Offset(x + columnWidth.dp.toPx(), y), 2.dp.toPx())
+                    // As wide as a block of the column is drawn, so no end of it shows past a block over now.
+                    drawLine(colors.now, Offset(x, y), Offset(x + (columnWidth - 1f).dp.toPx(), y), 2.dp.toPx())
                 }
             }
             for ((index, column) in model.columns.withIndex()) {
@@ -1133,26 +1214,36 @@ private fun GridBlock(
             )
         }
         val words = if (block.dimmed || block.struck) 0.55f else 1f
-        // A second line only where it fits whole, the title on up to two lines in what is left: never a cut line.
-        val showsSecond = second != null && height >= metrics.titleLine + metrics.hourLine + 4.dp
-        val titleLines =
-            ((height - 2.dp - if (showsSecond) metrics.hourLine else 0.dp) / metrics.titleLine).toInt().coerceIn(1, 2)
+        val lineHeight = if (narrow) metrics.hourLine else metrics.titleLine
+        // Only lines whose whole height is inside the block are drawn; a block too short for a line and its room
+        // centres that one line, so a short event keeps its name.
+        val fitting = CalendarBlockTitle.linesThatFit(height.value, lineHeight.value)
+        val top = CalendarBlockTitle.topPadding(height.value, lineHeight.value).dp
+        // Outside Week a second line only where it fits whole, the title on up to two lines in what is left.
+        val showsSecond = second != null && fitting >= 2 && height >= metrics.titleLine + metrics.hourLine + 4.dp
+        val titleLines = (if (showsSecond) fitting - 1 else maxOf(fitting, 1)).coerceIn(1, 2)
         Column(
             Modifier
-                .padding(start = if (strongEdge) BLOCK_EDGE + 3.dp else 4.dp, end = 3.dp, top = 2.dp)
+                .padding(start = if (strongEdge) BLOCK_EDGE + 3.dp else 4.dp, end = 3.dp, top = top)
                 .graphicsLayer { alpha = words },
         ) {
             if (narrow) {
                 val inner = width.value - (if (strongEdge) BLOCK_EDGE.value + 3f else 4f) - 3f
-                val lines = ((height.value - 2f) / metrics.hourLine.value).toInt().coerceAtLeast(1)
-                CalendarBlockTitle.narrow(title, CalendarBlockTitle.lettersPerLine(inner, metrics.letterWidth))?.let {
+                val lines =
+                    CalendarBlockTitle.lines(
+                        title,
+                        CalendarBlockTitle.lettersPerLine(inner, metrics.letterWidth),
+                    )
+                for (line in lines.take(fitting)) {
+                    // One line each, cut at the block's edge, never widening it.
                     Text(
-                        it,
+                        line,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = titleWeight,
                         color = ink,
                         textDecoration = if (block.struck) TextDecoration.LineThrough else null,
-                        maxLines = lines,
+                        maxLines = 1,
+                        softWrap = false,
                         overflow = TextOverflow.Clip,
                     )
                 }

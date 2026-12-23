@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,7 +27,7 @@ import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.GuestPicker
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.kit.session.Connection
-import kotlinx.coroutines.launch
+import com.frederikberg.mailverdict.push.rememberReminderObstacle
 import java.time.ZoneId
 
 /**
@@ -54,8 +55,10 @@ fun QuickEventSheetHost(
         wasOpen = false
         editing.closeQuick()
     }
-    ModalBottomSheet(onDismissRequest = close) {
-        QuickSheet(graph, connection, shown, editing.clock(), editing.clock24) {
+    // Opened whole, never at half the window: on a phone on its side half the window is less than the line needs.
+    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(onDismissRequest = close, sheetState = sheet) {
+        QuickSheet(graph, connection, editing, shown, editing.clock(), editing.clock24) {
             onMore(shown.prefill, shown.state.value.context.sourceMessageId)
             wasOpen = false
             editing.handQuickToForm()
@@ -68,6 +71,7 @@ fun QuickEventSheetHost(
 private fun QuickSheet(
     graph: AppGraph,
     connection: Connection,
+    editing: CalendarEditing,
     store: QuickEventStore,
     clock: CalendarClock,
     clock24: Boolean,
@@ -76,14 +80,15 @@ private fun QuickSheet(
     val state by store.state.collectAsState()
     val calendar by graph.calendarStore(connection).state.collectAsState()
     val today = graph.calendarClock().atZone(ZoneId.systemDefault()).toLocalDate()
+    val obstacle = rememberReminderObstacle(graph)
     val view =
-        remember(state, calendar) {
+        remember(state, calendar, obstacle) {
             QuickSheetView.of(
                 store,
                 state,
+                obstacle,
             ) { reminder, allDay -> EventPage.reminderText(reminder, clock, today, allDay) }
         }
-    val scope = rememberCoroutineScope()
     var guests by rememberSaveable { mutableStateOf(false) }
     if (guests) {
         val picker = remember { GuestPicker(view.form.guests) { store.setGuests(it) } }
@@ -108,7 +113,8 @@ private fun QuickSheet(
         view,
         QuickSheetCallbacks(
             onLine = store::setLine,
-            onAdd = { scope.launch { store.add() } },
+            // Writes run on the connection's scope: an add under way lands whatever happens to the sheet.
+            onAdd = { editing.launchWrite { store.add() } },
             onTakeBack = store::takeBack,
             onChip = { chip ->
                 when (chip) {
@@ -129,7 +135,7 @@ private fun QuickSheet(
             onUseEarlier = store::useEarlierDraft,
             onDismissEarlier = store::dismissEarlierDraft,
             onUndoDismissEarlier = store::undoDismissEarlier,
-            onUndo = { scope.launch { store.undo() } },
+            onUndo = { editing.launchWrite { store.undo() } },
         ),
         rememberCalendarColors(),
         clock24,
@@ -139,7 +145,7 @@ private fun QuickSheet(
             question,
             busy = state.isAdding,
             failure = null,
-            onAnswer = { mail, _ -> scope.launch { store.answer(mail) } },
+            onAnswer = { mail, _ -> editing.launchWrite { store.answer(mail) } },
             onCancel = store::cancelQuestion,
         )
     }

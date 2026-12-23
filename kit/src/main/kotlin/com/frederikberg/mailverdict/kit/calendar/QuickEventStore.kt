@@ -687,7 +687,11 @@ class QuickEventStore(
                     Added(message, key, null, canUndo = invited == 0, draft = sent)
                 } catch (e: ApiError) {
                     if (e !is ApiError.Transport) {
-                        _state.update { it.copy(notice = "Not added: ${e.userMessage}. What you typed is kept.") }
+                        _state.update {
+                            it.copy(
+                                notice = "Not added: ${EventFormStore.reason(e).trimEnd('.')}. What you typed is kept.",
+                            )
+                        }
                         writeDraft()
                         return
                     }

@@ -1,7 +1,9 @@
 package com.frederikberg.mailverdict.calendar
 
 import android.content.Intent
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -137,8 +140,9 @@ class CalendarReachTest {
     }
 
     /**
-     * "Show in calendar" on an event opened from a person's page: the Calendar area opens on its List, the bar
-     * says Calendar, and the Contacts tab still shows the person, where the event was opened from.
+     * "Show in calendar" on an event opened from a person's page: the Calendar area opens on its List with the
+     * event's row on screen, though the List had been left far from that day, the bar says Calendar, and the
+     * Contacts tab still shows the person, where the event was opened from.
      */
     @Test
     fun showInCalendarFromAPersonsEventOpensTheCalendarAreaAndLeavesThePersonWhereTheyWere() {
@@ -147,6 +151,19 @@ class CalendarReachTest {
                 .putExtra(FixtureMode.EXTRA, true)
         ActivityScenario.launch<MainActivity>(intent).use {
             waitFor(MailboxesTags.LIST)
+            // The Calendar area left with its List far from the event's day: the place it opens on again.
+            waitFor(ShellTags.tab(RootArea.Calendar))
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).performClick()
+            waitFor(CalendarTags.LIST)
+            compose.waitUntil(
+                30_000,
+            ) { compose.onAllNodes(hasText("1:1 with Mira")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithTag(CalendarTags.LIST).performScrollToIndex(120)
+            compose.waitForIdle()
+            assertTrue(
+                "the List left away from the event",
+                compose.onAllNodes(hasText("Lunch with Lena")).fetchSemanticsNodes().isEmpty(),
+            )
             waitFor(ShellTags.tab(RootArea.Contacts))
             compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
             waitFor(ContactsTags.LIST)
@@ -163,6 +180,15 @@ class CalendarReachTest {
 
             waitFor(CalendarTags.LIST)
             compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).assertIsSelected()
+            compose.waitUntil(30_000) {
+                compose
+                    .onAllNodes(hasText("Lunch with Lena") and hasAnyAncestor(hasTestTag(CalendarTags.LIST)))
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            compose
+                .onNode(hasText("Lunch with Lena") and hasAnyAncestor(hasTestTag(CalendarTags.LIST)))
+                .assertIsDisplayed()
             compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
             waitFor(PersonTags.PAGE)
             compose.onNodeWithTag(EventPageTags.SCREEN).assertDoesNotExist()

@@ -380,7 +380,7 @@ class EventPageScreenTest {
         show(scene(EventFixtures.PLANNING))
         compose.onNodeWithText("Answer Mira Klein as alex@example.com").assertIsDisplayed()
         compose.onNodeWithText("Whole series").assertDoesNotExist()
-        compose.onNodeWithText("Overlaps Dentist, 15:00 – 15:45 in Personal.").assertIsDisplayed()
+        compose.onNodeWithText(unbreakableTimes("Overlaps Dentist, 15:00 – 15:45 in Personal.")).assertIsDisplayed()
         compose.onNodeWithText("You choose one when you answer").assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.CHANGE_REMINDERS).assertDoesNotExist()
         compose.onNodeWithTag(EventPageTags.action("Directions")).assertDoesNotExist()
@@ -472,8 +472,9 @@ class EventPageScreenTest {
     // C6.5: several status lines
 
     /**
-     * The dinner from the copy saved a quarter of an hour ago, the server out of reach: declined, the reply not
-     * sent and the last change not kept are one card about one answer, under the event's name.
+     * The dinner from the copy saved a quarter of an hour ago, the server out of reach: the reply not sent and the
+     * last change not kept are one card about one answer, under the event's name; that declined events are hidden is
+     * a grey line of its own.
      */
     @Test
     fun severalStatusLinesKeepTheCataloguesOrder() {
@@ -485,7 +486,14 @@ class EventPageScreenTest {
         show(view)
 
         val kinds = ((view as EventPageView.Shown).page.statusLines).map { it.kind }
-        assertEquals(listOf(EventPage.StatusLine.Kind.Offline, EventPage.StatusLine.Kind.AnswerNotSent), kinds)
+        assertEquals(
+            listOf(
+                EventPage.StatusLine.Kind.Offline,
+                EventPage.StatusLine.Kind.AnswerNotSent,
+                EventPage.StatusLine.Kind.Declined,
+            ),
+            kinds,
+        )
         compose.onNodeWithText("Offline · saved 13:47").assertIsDisplayed()
         compose.onNodeWithText("You declined, but Ben Fischer has not been told.", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Show declined events", substring = true).clickOnText("Show declined events")
@@ -629,7 +637,7 @@ class EventPageScreenTest {
         confirm(EventFixtures.PLANNING)
         inSheet("Accept this invitation?").assertIsDisplayed()
         inSheet("Quarterly planning Q1").assertIsDisplayed()
-        inSheet("Overlaps Dentist, 15:00 – 15:45 in Personal.").assertIsDisplayed()
+        inSheet(unbreakableTimes("Overlaps Dentist, 15:00 – 15:45 in Personal.")).assertIsDisplayed()
         inSheet("Mira Klein").assertIsDisplayed()
         inSheet("alex@example.com").assertIsDisplayed()
         inSheet("15 min before").assertIsDisplayed()
@@ -638,6 +646,20 @@ class EventPageScreenTest {
         capture("c7-1")
         compose.onNodeWithTag(EventAnswerTags.SEND).performClick()
         assertEquals("send:Offset(minutes=-15):true:true", events.last())
+    }
+
+    /**
+     * A phone on its side: too little height to pin the buttons under the form, so they end the one scrolling
+     * column and the note can be reached and read; scrolled there, Send reply is in sight.
+     */
+    @Test
+    @Config(qualifiers = "+w844dp-h390dp")
+    fun theReplyConfirmationOnAPhoneOnItsSideScrollsItsButtonsWithTheForm() {
+        confirm(EventFixtures.PLANNING, note = "Running ten minutes late.")
+        capture("c7-1-landscape")
+        compose.onNodeWithTag(EventAnswerTags.NOTE).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.SEND).performScrollTo().assertIsDisplayed()
+        capture("c7-1-landscape-scrolled")
     }
 
     @Test

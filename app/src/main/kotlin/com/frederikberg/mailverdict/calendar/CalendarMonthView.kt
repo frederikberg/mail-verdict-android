@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -293,17 +294,22 @@ private fun DayCell(
             ).semantics(mergeDescendants = true) { contentDescription = words }
             .testTag(CalendarMonthTags.day(day.day)),
     ) {
+        // A circle round a day's number; a capsule round "1 Jan".
         Box(
             Modifier
                 .align(Alignment.TopCenter)
                 .padding(top = 3.dp)
-                .size(metrics.number - 6.dp)
-                .clip(CircleShape)
-                .background(circle),
+                .height(metrics.number - 6.dp)
+                .widthIn(min = metrics.number - 6.dp)
+                .clip(RoundedCornerShape(50))
+                .background(circle)
+                .padding(horizontal = if (day.day.dayOfMonth == 1) 4.dp else 0.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                "${day.day.dayOfMonth}",
+                format.monthDayNumber(day.day),
+                maxLines = 1,
+                softWrap = false,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (day.isToday || day.isSelected) FontWeight.Bold else FontWeight.Normal,
                 color = number,

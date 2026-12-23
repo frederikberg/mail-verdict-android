@@ -261,11 +261,13 @@ fun NavGraphBuilder.calendarDestinations(
             navigation =
                 EventPageNavigation(
                     onBack = { navController.popBackStack() },
-                    onShowInCalendar = { day ->
+                    onShowInCalendar = { day, shown ->
                         val store = graph.calendarStore(connection)
                         // Arrived first, so the List opening on the new day of a calendar left yesterday keeps this one.
                         store.arrive()
                         store.select(day)
+                        // The List keeps the place it was left at; the event itself is brought into view there.
+                        store.reveal(shown, day)
                         if (!navController.popBackStack<CalendarDestination>(inclusive = false)) {
                             // Opened from another area (a person's page): the page leaves that area where it was,
                             // and the Calendar area opens on the day, its List on top.

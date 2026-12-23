@@ -121,9 +121,9 @@ class CalendarMoves(
         _asking.value = null
     }
 
-    /** A sentence the person must read, kept until they close it: a refused lift. */
+    /** Why a lift did not happen: nothing failed and nothing was lost, so the sentence goes by itself. */
     fun refuse(text: String) {
-        editing.say(CalendarEditing.Message(text, refusal = true))
+        editing.say(CalendarEditing.Message(text))
     }
 
     private fun say(outcome: CalendarMoveOutcome) {

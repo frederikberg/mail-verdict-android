@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -158,6 +159,7 @@ fun CalendarNotificationsWarning(
     Surface(
         color = colors.waitsContainer,
         shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, colors.waitsOutline),
         modifier = modifier.fillMaxWidth().testTag(CalendarNotificationTags.WARNING),
     ) {
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -309,13 +311,14 @@ fun ReminderQuestionContent(
     }
 }
 
-/** Asked once per launch until it is answered; a swipe down leaves it for the next launch. */
-private var askedThisLaunch = false
+/** Put away with a swipe in this launch: asked again on the next one. Kept by the process, so a rotation keeps it. */
+private var dismissedThisLaunch by mutableStateOf(false)
 
 /**
- * The first-open question as a sheet over the calendar, while the calendar shows and the person has not
- * answered it. Nothing reminds before the answer. A fixture run never asks: its pictures draw the question
- * itself.
+ * The first-open question as a sheet over the calendar, while the calendar shows and the person has neither
+ * answered it nor put it away in this launch: no flag of the screen's own, so a rotation, a dark-mode switch or a
+ * font change brings it back as it was. Nothing reminds before the answer. A fixture run never asks: its pictures
+ * draw the question itself.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -329,23 +332,20 @@ fun CalendarReminderQuestionHost(
     val current = settings ?: return
     val state by current.state.collectAsState()
     val shell by graph.shell.state.collectAsState()
-    var asking by remember { mutableStateOf(false) }
-    LaunchedEffect(currentArea, shell.reachable, state.asksQuestion) {
-        if (!askedThisLaunch && currentArea == RootArea.Calendar && shell.reachable && state.asksQuestion) {
-            askedThisLaunch = true
-            asking = true
-        }
-    }
-    if (!asking) return
+    // From the answer until the store has taken it, so the sheet does not come back for a frame.
+    var answered by remember { mutableStateOf(false) }
+    val asks =
+        !dismissedThisLaunch && !answered && currentArea == RootArea.Calendar && shell.reachable && state.asksQuestion
+    if (!asks) return
     val ask = rememberPermissionAsk(current)
     val scope = rememberCoroutineScope()
     ModalBottomSheet(
-        onDismissRequest = { asking = false },
+        onDismissRequest = { dismissedThisLaunch = true },
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
         ReminderQuestionContent(
             onAnswer = { remind ->
-                asking = false
+                answered = true
                 scope.launch { current.answer(remind) }
                 if (remind) ask()
             },

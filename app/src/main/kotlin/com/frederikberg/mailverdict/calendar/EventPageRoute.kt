@@ -56,8 +56,8 @@ import java.time.ZoneId
 /** Where the page hands the person on to. */
 class EventPageNavigation(
     val onBack: () -> Unit,
-    /** The List, on [LocalDate]. */
-    val onShowInCalendar: (LocalDate) -> Unit,
+    /** The List on [LocalDate], with the event under [EventKey] brought into view there. */
+    val onShowInCalendar: (LocalDate, EventKey) -> Unit,
     val onOpenPerson: (email: String, name: String?) -> Unit,
     /** A new mail to these addresses, with this subject. */
     val onMail: (to: List<String>, subject: String?) -> Unit,
@@ -130,8 +130,8 @@ fun EventPageRoute(
     var leaving by remember { mutableStateOf(false) }
     CalendarMessages(editingHolder, pageSnackbar, stringResource(R.string.calendar_undo), enabled = !leaving)
     var deleteAsked by rememberSaveable { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
-    var deleteFailure by remember { mutableStateOf<String?>(null) }
+    val deleting by session.deleting.collectAsState()
+    val deleted by session.deleted.collectAsState()
     // The title the page showed, so the words after a deletion can name it.
     var shownTitle by rememberSaveable { mutableStateOf<String?>(null) }
     (phase as? EventPageStore.Phase.Shown)?.let { shown ->
@@ -170,6 +170,13 @@ fun EventPageRoute(
     fun report(refusal: String?) {
         refusal?.let {
             scope.launch { pageSnackbar.showRefusal(it) }
+        }
+    }
+
+    /** A change of the person's own side, on the connection's scope; a refusal is said by the screen on show when it lands. */
+    fun ownSideWrite(write: suspend () -> String?) {
+        editingHolder.launchWrite {
+            write()?.let { editingHolder.say(CalendarEditing.Message(it, refusal = true)) }
         }
     }
     val turnOn = rememberReminderTurnOn(graph, connection) { report(it) }
@@ -238,7 +245,11 @@ fun EventPageRoute(
             onMenu = { kind ->
                 val page = (view as? EventPageView.Shown)?.page
                 when (kind) {
-                    EventPage.MenuEntry.Kind.ShowInCalendar -> page?.let { navigation.onShowInCalendar(it.firstDay) }
+                    EventPage.MenuEntry.Kind.ShowInCalendar ->
+                        page?.let {
+                            val shown = (phase as? EventPageStore.Phase.Shown)?.subject as? EventPageSubject.Event
+                            navigation.onShowInCalendar(it.firstDay, shown?.event?.let(EventKey::of) ?: key)
+                        }
                     EventPage.MenuEntry.Kind.ShareAsText ->
                         page?.let {
                             val send =
@@ -248,8 +259,8 @@ fun EventPageRoute(
                             context.startActivity(Intent.createChooser(send, null))
                         }
                     EventPage.MenuEntry.Kind.MoveToCalendar -> showsMove = true
-                    EventPage.MenuEntry.Kind.ShowAsFree -> scope.launch { report(ownSide.setFree(true)) }
-                    EventPage.MenuEntry.Kind.ShowAsBusy -> scope.launch { report(ownSide.setFree(false)) }
+                    EventPage.MenuEntry.Kind.ShowAsFree -> ownSideWrite { ownSide.setFree(true) }
+                    EventPage.MenuEntry.Kind.ShowAsBusy -> ownSideWrite { ownSide.setFree(false) }
                     EventPage.MenuEntry.Kind.Duplicate ->
                         editing.duplicatePrefill?.let {
                             navigation.onNewEvent(
@@ -258,7 +269,7 @@ fun EventPageRoute(
                             )
                         }
                     EventPage.MenuEntry.Kind.Delete -> {
-                        deleteFailure = null
+                        session.deleted.value = null
                         deleteAsked = true
                     }
                     // Left out of the menu until its action exists.
@@ -273,7 +284,7 @@ fun EventPageRoute(
             onAnswer = { reply ->
                 // Which events the answer is for is the confirmation's to choose; it starts where the page says.
                 val wholeSeries = (view as? EventPageView.Shown)?.page?.answersWholeSeriesFirst ?: true
-                scope.launch { report(ownSide.answer(reply, wholeSeries)) }
+                ownSideWrite { ownSide.answer(reply, wholeSeries) }
             },
             onSendAgain = ownSide::sendAgain,
             onSendOne = ownSide::sendLate,
@@ -284,25 +295,32 @@ fun EventPageRoute(
         deletedTitle = shownTitle,
         snackbar = pageSnackbar,
     )
+    // A deletion lands on the connection's scope; whichever screen shows the page then leaves it and says so.
+    LaunchedEffect(deleted) {
+        val done = deleted as? EventPageEditing.DeleteResult.Deleted ?: return@LaunchedEffect
+        session.deleted.value = null
+        deleteAsked = false
+        leaving = true
+        editingHolder.say(CalendarEditing.Message(done.message))
+        navigation.onBack()
+    }
     val question = if (deleteAsked) editing.deleteQuestion else null
     question?.let {
         EventQuestionDialog(
             it,
             busy = deleting,
-            failure = deleteFailure,
+            failure = (deleted as? EventPageEditing.DeleteResult.Failed)?.message,
             onAnswer = { mail, wholeSeries ->
-                deleting = true
-                scope.launch {
-                    when (val result = editing.delete(mail, wholeSeries)) {
-                        is EventPageEditing.DeleteResult.Deleted -> {
-                            deleteAsked = false
-                            leaving = true
-                            editingHolder.say(CalendarEditing.Message(result.message))
-                            navigation.onBack()
+                if (!session.deleting.value) {
+                    session.deleting.value = true
+                    session.deleted.value = null
+                    editingHolder.launchWrite {
+                        try {
+                            session.deleted.value = editing.delete(mail, wholeSeries)
+                        } finally {
+                            session.deleting.value = false
                         }
-                        is EventPageEditing.DeleteResult.Failed -> deleteFailure = result.message
                     }
-                    deleting = false
                 }
             },
             onCancel = { deleteAsked = false },
@@ -311,7 +329,18 @@ fun EventPageRoute(
 
     own.asking?.let { asking ->
         ReplyConfirmationSheet(
-            ReplySheetState(asking.confirmation, asking.wholeSeries, own.answering, ownSide.isOffline, own.failure),
+            ReplySheetState(
+                asking.confirmation,
+                asking.wholeSeries,
+                own.answering,
+                ownSide.isOffline,
+                own.failure,
+                EventPage.reminderLine(
+                    reminderObstacle,
+                    ownSide.event?.let { calendar.state.value.calendar(it.calendarId) },
+                    1,
+                ),
+            ),
             initialNote = ownSide.note,
             colors = colors,
             callbacks =
@@ -349,7 +378,7 @@ fun EventPageRoute(
             current = event.calendarId,
             onPick = { target ->
                 showsMove = false
-                scope.launch { report(ownSide.move(target.id)) }
+                ownSideWrite { ownSide.move(target.id) }
             },
             onDismiss = { showsMove = false },
         )
@@ -363,10 +392,9 @@ fun EventPageRoute(
             confirmButton = {
                 TextButton(onClick = {
                     discarding = null
-                    scope.launch {
-                        store.discardQueued(uid)
-                        navigation.onBack()
-                    }
+                    // Only the phone's own queue changes, so the page can leave at once.
+                    editingHolder.launchWrite { store.discardQueued(uid) }
+                    navigation.onBack()
                 }) { Text(stringResource(R.string.calendar_event_discard)) }
             },
             dismissButton = {

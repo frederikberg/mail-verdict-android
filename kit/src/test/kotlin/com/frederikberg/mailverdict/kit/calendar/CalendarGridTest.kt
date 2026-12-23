@@ -501,6 +501,63 @@ class CalendarGridTest {
         assertEquals(6, CalendarGridGeometry.column(400f, 350f, 7))
     }
 
+    /**
+     * Another day opens with the hour before its first timed event at the top, 07:00 without one; today with now a
+     * third down, moved up to a whole hour; every opening has its top hour's line under the edge, label whole.
+     */
+    @Test
+    fun anotherDayOpensAnHourAboveItsFirstEventAndTodayOnNowAtAWholeHour() {
+        val h = CalendarGridGeometry.HOUR_HEIGHT
+        // First event at 09:00: 08:00 at the top.
+        assertEquals(8 * h, CalendarGridGeometry.opening(false, 0, 9 * 60, 600f, 90f), 0.001f)
+        // At 09:40 too: the hour before its hour.
+        assertEquals(8 * h, CalendarGridGeometry.opening(false, 0, 9 * 60 + 40, 600f, 90f), 0.001f)
+        assertEquals("no timed event", 7 * h, CalendarGridGeometry.opening(false, 0, null, 600f, 90f), 0.001f)
+        assertEquals("an event at 00:30", 0f, CalendarGridGeometry.opening(false, 0, 30, 600f, 90f), 0.001f)
+        for (viewport in listOf(400f, 510.67f, 600f, 700f)) {
+            for (now in 0 until 1440 step 7) {
+                val offset = CalendarGridGeometry.opening(true, now, null, viewport, 90f)
+                val nowY = CalendarGridGeometry.y(now.toFloat()) - offset
+                assertTrue("now ($now) in sight at $viewport: $nowY", nowY in 0f..(viewport - 90f))
+                val highest = CalendarGridGeometry.CONTENT_HEIGHT + 90f - viewport
+                if (offset < highest - 0.01f) {
+                    // An offset of whole hours puts that hour's line [edge] under the top.
+                    val past = offset % h
+                    assertTrue("a whole hour at the top at $now, $viewport: $offset", past < 0.01f || h - past < 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aPressJustBesideAShortEventStillHitsIt() {
+        val block =
+            CalendarGridBlock(
+                EventKey("standup", null),
+                today,
+                9 * 60,
+                9 * 60 + 20,
+                0,
+                1,
+                true,
+                "Standup",
+                null,
+                null,
+                "1",
+                CalendarBlockStyle.Solid,
+                struck = false,
+                dimmed = false,
+                queued = null,
+                phase = CalendarGridBlock.Phase.Normal,
+                spoken = "Standup",
+            )
+        val column = CalendarGridColumn(today, false, false, CalendarDayKnown.Known, listOf(block), null)
+        assertEquals(block, CalendarGridGeometry.blockNear(column, 10f, 9 * 60 - 10f, 100f, 15f))
+        assertEquals(block, CalendarGridGeometry.blockNear(column, 10f, 9 * 60 + 30f, 100f, 15f))
+        assertNull(CalendarGridGeometry.blockNear(column, 10f, 9 * 60 + 40f, 100f, 15f))
+        assertNull(CalendarGridGeometry.block(column, 10f, 9 * 60 - 10f, 100f))
+    }
+
     @Test
     fun hourLabelsFollowThePhonesClock() {
         assertEquals("08:00", CalendarGutter.hourLabel(clock, 8))
@@ -926,19 +983,41 @@ class CalendarGridTest {
     // Titles in Week's narrow columns
 
     @Test
-    fun aNarrowBlockBreaksAtSpacesAndOnlyInsideWordsLongerThanALine() {
-        val breakable = "\u200B"
-        assertEquals("Team lunch", CalendarBlockTitle.narrow("Team lunch", 6))
-        assertEquals("1:1 with Mira", CalendarBlockTitle.narrow("1:1 with Mira", 6))
-        assertEquals("Bouldering".toList().joinToString(breakable), CalendarBlockTitle.narrow("Bouldering", 6))
-        assertEquals(
-            "only the word longer than a line may break",
-            "Parents'".toList().joinToString(breakable) + " visit",
-            CalendarBlockTitle.narrow("Parents' visit", 6),
-        )
-        assertNull("too narrow: no title", CalendarBlockTitle.narrow("Quarterly planning", 2))
+    fun aWeekTitleIsSetFromWholeWordsAndEndsAtAWordLongerThanALine() {
+        val cases =
+            listOf(
+                Triple("Team lunch", 6, listOf("Team", "lunch")),
+                Triple("1:1 with Mira", 6, listOf("1:1", "with", "Mira")),
+                Triple("Go to the gym", 6, listOf("Go to", "the", "gym")),
+                Triple("Haircut", 6, listOf("Haircu")),
+                Triple("Parents' visit", 6, listOf("Parent")),
+                Triple("Go bouldering", 6, listOf("Go", "boulde")),
+                Triple("Design review: navigation", 6, listOf("Design", "review")),
+                Triple("Haircut", 7, listOf("Haircut")),
+                Triple("Tea", 3, listOf("Tea")),
+                Triple("Quarterly planning", 2, emptyList()),
+            )
+        for ((title, letters, lines) in cases) {
+            assertEquals("\"$title\" at $letters letters", lines, CalendarBlockTitle.lines(title, letters))
+        }
         assertEquals(6, CalendarBlockTitle.lettersPerLine(38f, 6.2f))
         assertEquals(0, CalendarBlockTitle.lettersPerLine(0f, 6.2f))
+    }
+
+    @Test
+    fun onlyWholeTitleLinesAreDrawnInABlock() {
+        assertEquals(2, CalendarBlockTitle.linesThatFit(35f, 13.13f))
+        assertEquals(1, CalendarBlockTitle.linesThatFit(23f, 13.13f))
+        assertEquals(2, CalendarBlockTitle.linesThatFit(47f, 17.9f))
+        assertEquals("a line exactly as tall as the room fits", 1, CalendarBlockTitle.linesThatFit(15f, 13f))
+        assertEquals(
+            "a block too short for a line and its room centres it",
+            1,
+            CalendarBlockTitle.linesThatFit(15f, 14.3f),
+        )
+        assertEquals(0.35f, CalendarBlockTitle.topPadding(15f, 14.3f), 0.001f)
+        assertEquals(0, CalendarBlockTitle.linesThatFit(15f, 17.9f))
+        assertEquals(CalendarBlockTitle.TOP_ROOM, CalendarBlockTitle.topPadding(35f, 13.13f), 0.001f)
     }
 
     // Month

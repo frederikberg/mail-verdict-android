@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,7 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.AlertDialog
@@ -40,10 +41,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -54,12 +58,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -156,12 +159,19 @@ fun EventQuestionDialog(
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 if (question.kind == EventQuestion.Kind.SendInvitations) {
-                    TextButton(
+                    // The button that mails people is the filled one, as in every other question.
+                    Button(
                         onClick = { onAnswer(true, false) },
                         enabled = !busy,
                         modifier = Modifier.testTag(EventEditTags.QUESTION_CONFIRM),
-                    ) { Text(question.confirmTitle(mail = true, wholeSeries = false)) }
-                    TextButton(
+                    ) {
+                        if (busy) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(question.confirmTitle(mail = true, wholeSeries = false))
+                    }
+                    OutlinedButton(
                         onClick = { onAnswer(false, false) },
                         enabled = !busy,
                         modifier = Modifier.testTag(EventEditTags.QUESTION_SECOND),
@@ -248,7 +258,8 @@ fun DayPickerDialog(
 
 /**
  * The platform's time picker on [minute], in the phone's clock style. [onAllDay] adds "All day" (the quick
- * sheet's way back from a time), [lengths] the lengths to pick beside it.
+ * sheet's way back from a time), [lengths] the lengths to pick beside it. A length picked here is handed over with
+ * OK, as the time is: Cancel leaves both as they were.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -263,11 +274,15 @@ fun TimePickerDialog(
     onLength: (Int) -> Unit = {},
 ) {
     val state = rememberTimePickerState(minute / 60 % 24, minute % 60, clock24)
+    var picked by rememberSaveable { mutableStateOf(length) }
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
-                onClick = { onPick(state.hour * 60 + state.minute) },
+                onClick = {
+                    onPick(state.hour * 60 + state.minute)
+                    picked?.takeIf { it != length }?.let(onLength)
+                },
             ) { Text(stringResource(R.string.calendar_ok)) }
         },
         dismissButton = {
@@ -283,8 +298,8 @@ fun TimePickerDialog(
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         for ((minutes, label) in lengths) {
                             FilterChip(
-                                selected = length == minutes,
-                                onClick = { onLength(minutes) },
+                                selected = picked == minutes,
+                                onClick = { picked = minutes },
                                 label = { Text(label) },
                             )
                         }
@@ -296,10 +311,8 @@ fun TimePickerDialog(
 }
 
 object CustomReminderTags {
-    const val DIALOG = "custom-reminder"
+    const val PAGE = "custom-reminder"
     const val AMOUNT = "custom-reminder-amount"
-    const val MORE = "custom-reminder-more"
-    const val FEWER = "custom-reminder-fewer"
     const val TIME = "custom-reminder-time"
     const val WORDS = "custom-reminder-words"
     const val ADD = "custom-reminder-add"
@@ -308,108 +321,125 @@ object CustomReminderTags {
 }
 
 /**
- * A reminder the presets do not have: a number and a unit before the start, or for an all-day event a number
- * of days before and a time on that day. The reminder it makes is written under the choice, as the form will
- * list it, before Add.
+ * A reminder the presets do not have, on a page of the form's own: a number typed with the number keys and a unit
+ * before the start, or for an all-day event a number of days before and a time on that day. The reminder it makes
+ * is written under the choice, as the form will list it, and Add, filled at the bottom above the keyboard, takes it.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CustomReminderDialog(
+fun CustomReminderPage(
     allDay: Boolean,
     clock24: Boolean,
     words: (EventReminder) -> String,
     onAdd: (EventReminder) -> Unit,
-    onDismiss: () -> Unit,
+    onBack: () -> Unit,
 ) {
-    var amount by rememberSaveable { mutableIntStateOf(1) }
+    BackHandler(onBack = onBack)
+    var typed by rememberSaveable { mutableStateOf("1") }
     var unit by rememberSaveable { mutableIntStateOf(60) }
     var minute by rememberSaveable { mutableIntStateOf(9 * 60) }
     var picksTime by rememberSaveable { mutableStateOf(false) }
+    val amount = typed.toIntOrNull()?.takeIf { it in 0..MAX_CUSTOM_AMOUNT }
     val reminder =
-        if (allDay) ReminderPresets.customAllDay(amount, minute) else ReminderPresets.custom(amount, unit)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.testTag(CustomReminderTags.DIALOG),
-        title = { Text(stringResource(R.string.calendar_custom_reminder)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = { amount -= 1 },
-                        enabled = amount > 0,
-                        modifier = Modifier.testTag(CustomReminderTags.FEWER),
-                    ) {
+        amount?.let { if (allDay) ReminderPresets.customAllDay(it, minute) else ReminderPresets.custom(it, unit) }
+    val add = { reminder?.let(onAdd) }
+    Scaffold(
+        modifier = Modifier.testTag(CustomReminderTags.PAGE),
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
                         Icon(
-                            ImageVector.vectorResource(R.drawable.ic_calendar_minus),
-                            contentDescription = stringResource(R.string.calendar_custom_reminder_fewer),
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.calendar_event_back),
                         )
                     }
-                    Text(
-                        "$amount",
-                        style = MaterialTheme.typography.headlineSmall,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(min = 40.dp).testTag(CustomReminderTags.AMOUNT),
-                    )
-                    IconButton(
-                        onClick = { amount += 1 },
-                        enabled = amount < MAX_CUSTOM_AMOUNT,
-                        modifier = Modifier.testTag(CustomReminderTags.MORE),
-                    ) {
-                        Icon(
-                            Icons.Default.Add,
-                            contentDescription = stringResource(R.string.calendar_custom_reminder_more),
-                        )
-                    }
-                    if (allDay) {
-                        Text(
-                            stringResource(R.string.calendar_custom_reminder_days),
-                            style = MaterialTheme.typography.bodyLarge,
-                        )
-                    }
-                }
-                if (allDay) {
-                    OutlinedButton(
-                        onClick = { picksTime = true },
-                        modifier = Modifier.testTag(CustomReminderTags.TIME),
-                    ) {
-                        val time =
-                            java.time.LocalTime
-                                .of(minute / 60, minute % 60)
-                                .format(
-                                    java.time.format.DateTimeFormatter
-                                        .ofPattern(if (clock24) "HH:mm" else "h:mm a", java.util.Locale.ENGLISH),
-                                )
-                        Text(stringResource(R.string.calendar_custom_reminder_at, time))
-                    }
-                } else {
-                    for ((minutes, label) in customUnitLabels()) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .selectable(selected = unit == minutes, role = Role.RadioButton) { unit = minutes }
-                                .testTag(CustomReminderTags.unit(minutes)),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            RadioButton(selected = unit == minutes, onClick = null)
-                            Spacer(Modifier.width(12.dp))
-                            Text(label, style = MaterialTheme.typography.bodyLarge)
-                        }
-                    }
-                }
-                Text(
-                    words(reminder),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.testTag(CustomReminderTags.WORDS),
+                },
+                title = { Text(stringResource(R.string.calendar_custom_reminder)) },
+            )
+        },
+        bottomBar = {
+            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 3.dp) {
+                Button(
+                    onClick = { add() },
+                    enabled = reminder != null,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .imePadding()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .heightIn(min = 48.dp)
+                            .testTag(CustomReminderTags.ADD),
+                ) { Text(stringResource(R.string.calendar_custom_reminder_add)) }
+            }
+        },
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = typed,
+                    // Digits only, at most two: as far as a custom reminder counts.
+                    onValueChange = { text -> typed = text.filter(Char::isDigit).take(2) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { add() }),
+                    textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
+                    modifier = Modifier.width(96.dp).testTag(CustomReminderTags.AMOUNT),
                 )
+                if (allDay) {
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        stringResource(R.string.calendar_custom_reminder_days),
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAdd(reminder) }, modifier = Modifier.testTag(CustomReminderTags.ADD)) {
-                Text(stringResource(R.string.calendar_custom_reminder_add))
+            if (allDay) {
+                OutlinedButton(
+                    onClick = { picksTime = true },
+                    modifier = Modifier.testTag(CustomReminderTags.TIME),
+                ) {
+                    val time =
+                        java.time.LocalTime
+                            .of(minute / 60, minute % 60)
+                            .format(
+                                java.time.format.DateTimeFormatter
+                                    .ofPattern(if (clock24) "HH:mm" else "h:mm a", java.util.Locale.ENGLISH),
+                            )
+                    Text(stringResource(R.string.calendar_custom_reminder_at, time))
+                }
+            } else {
+                for ((minutes, label) in customUnitLabels()) {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .selectable(selected = unit == minutes, role = Role.RadioButton) { unit = minutes }
+                            .testTag(CustomReminderTags.unit(minutes)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = unit == minutes, onClick = null)
+                        Spacer(Modifier.width(12.dp))
+                        Text(label, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
             }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.calendar_cancel)) } },
-    )
+            Text(
+                reminder?.let(words) ?: stringResource(R.string.calendar_custom_reminder_number),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(CustomReminderTags.WORDS),
+            )
+        }
+    }
     if (picksTime) {
         TimePickerDialog(minute, clock24, onPick = {
             minute = it

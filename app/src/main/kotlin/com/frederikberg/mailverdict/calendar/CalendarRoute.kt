@@ -7,10 +7,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -106,6 +108,8 @@ private fun AppGraph.followPhoneChoices(
 ) {
     if (fixtureMode) return
     val root = File(calendarRoot, serverDirectory(connection.serverUrl))
+    // Hidden until the choice is read, so Birthdays put away on this phone never show for a moment at a cold start.
+    store.showBirthdays(false)
     scope.launch {
         val saved = CalendarPhoneChoices.read(root)
         store.showDeclined(saved.showsDeclined)
@@ -165,12 +169,24 @@ fun CalendarRoute(
 ) {
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
+    // The day chosen, with the day it was chosen on: brought back after the process ended, on that same day only.
+    var keptDay by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(store) {
+        val kept =
+            keptDay?.split('|')?.takeIf { it.size == 2 }?.let { (chosen, on) ->
+                runCatching { LocalDate.parse(chosen) to LocalDate.parse(on) }.getOrNull()
+            }
         store.arrive()
-        day?.let(store::select)
+        val selected = store.state.value
+        when {
+            day != null -> store.select(day)
+            kept != null && kept.second == selected.openedOn && kept.first != selected.selectedDay ->
+                store.select(kept.first)
+        }
         store.open()
     }
     val state by store.state.collectAsState()
+    LaunchedEffect(state.selectedDay, state.openedOn) { keptDay = "${state.selectedDay}|${state.openedOn}" }
     val reachability by connection.reachability.collectAsState()
     val zone = remember { ZoneId.systemDefault() }
     val now = rememberNow(graph.calendarClock)
@@ -283,7 +299,7 @@ private fun rememberCalendarViews(
                     val entry = current?.days?.get(day)?.firstOrNull { it.occurrence.key == key }
                     val event = current?.events?.get(key)
                     if (entry == null) {
-                        CalendarLift.Refuse("This event is no longer here")
+                        CalendarLift.Refuse(CalendarLift.GONE)
                     } else {
                         CalendarLift.decide(
                             entry,
@@ -295,7 +311,11 @@ private fun rememberCalendarViews(
                         )
                     }
                 },
-                onDrop = { key, start, end -> latest?.events?.get(key)?.let { moves.drop(it, start, end) } },
+                // An event a live change took away while it was held goes back without a move, and says so.
+                onDrop = { key, start, end ->
+                    val dropped = latest?.events?.get(key)
+                    if (dropped != null) moves.drop(dropped, start, end) else moves.refuse(CalendarLift.GONE)
+                },
                 onCreateAt = onCreateAt?.let { create -> { day, minute -> create(day, minute) } },
                 onRefused = moves::refuse,
                 onTodayShown = {},

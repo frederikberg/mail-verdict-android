@@ -167,7 +167,9 @@ private class KeysHolder {
 
 /**
  * Where to put the list so the first visible row that survives into [keys] stays at the pixel it is
- * at, or null when the row at the top survives and the list holds it by itself.
+ * at, or null when the row at the top keeps its index. The list's own hold by key looks for the row only
+ * near its old index, so a range of months landing above (hundreds of rows) would leave the List on
+ * whatever row now has that index: the row at the top is found here by its key, wherever it went.
  */
 internal fun heldPosition(
     listState: LazyListState,
@@ -178,7 +180,8 @@ internal fun heldPosition(
     val visible = listState.layoutInfo.visibleItemsInfo
     if (visible.isEmpty()) return null
     val indexOf = keys.withIndex().associate { (index, key) -> key to index }
-    if (visible.first().key in indexOf) return null
+    val first = visible.first()
+    indexOf[first.key]?.let { index -> return if (index == first.index) null else index to -first.offset }
     val anchor = visible.firstOrNull { it.key in indexOf } ?: return null
     var index = indexOf.getValue(anchor.key as String)
     var top = anchor.offset

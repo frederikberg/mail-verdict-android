@@ -1,11 +1,16 @@
 package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -495,6 +500,83 @@ class CalendarGridScreenTest {
         val dropped = events.single { it.startsWith("drop:") }.split(":", limit = 3)[2]
         // The Dentist starts at 15:00 in the fixtures; an hour later is 16:00 Berlin, 15:00 UTC.
         assertTrue(dropped, dropped.startsWith("2026-12-23T15:00:00Z"))
+    }
+
+    /**
+     * Today pressed two weeks ahead in Week lands on today's page with now in sight, not on the morning: the hours
+     * are worked out for today, whatever page was on show when it was pressed.
+     */
+    @Test
+    fun todayFromAnotherWeekBringsNow() {
+        val store = store()
+        store.select(today.plusDays(14))
+        var screen by mutableStateOf(CalendarTestData.screenState(store.state.value))
+        var shownViews by mutableStateOf(views(store, CalendarView.Week))
+        val selecting =
+            CalendarCallbacks(
+                onSelectDay = { day ->
+                    store.select(day)
+                    screen = CalendarTestData.screenState(store.state.value)
+                    shownViews = views(store, CalendarView.Week)
+                },
+                onScrolledToDay = {},
+                onNeedMonth = {},
+                onRetryMonth = {},
+                onReloadMonth = {},
+                onRetry = {},
+                onRefresh = {},
+                onViewport = {},
+            )
+        compose.setContent { MailVerdictTheme { CalendarScreen(screen, selecting, views = shownViews) } }
+        compose.waitForIdle()
+        compose.onNodeWithTag(CalendarTags.todayArrow(TodayArrow.Earlier), useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(CalendarTags.TODAY).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(CalendarGridTags.gutter(CalendarGutterLabel.Kind.Now)).assertIsDisplayed()
+    }
+
+    /** A day that is not today opens with the hour before its first timed event at the top, its label whole. */
+    @Test
+    fun anotherDayOpensAnHourAboveItsFirstEvent() {
+        show(store(allDayStack = true), CalendarView.ThreeDays, selected = stackDay)
+        compose.onNodeWithText("08:00").assertIsDisplayed()
+        compose.onNodeWithText("07:00").assertIsNotDisplayed()
+    }
+
+    /** A long press on an all-day pill moves nothing and says where an all-day event is moved. */
+    @Test
+    fun aLongPressOnAnAllDayPillSaysWhereItIsMoved() {
+        show(store(allDayStack = true), CalendarView.Day, selected = stackDay)
+        val width =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .size.width
+        val pill =
+            compose
+                .onAllNodesWithTag(CalendarGridTags.pill(EventKey(EventFixtures.VACATION.lowercase(), null)))
+                .fetchSemanticsNodes()
+                .single { it.positionInRoot.x >= 0f && it.positionInRoot.x + it.size.width <= width }
+        compose.onRoot().performTouchInput { longClick(pill.boundsInRoot.center) }
+        compose.waitForIdle()
+        assertTrue(events.toString(), events.contains("refused:${CalendarLift.ALL_DAY}"))
+        assertTrue(events.none { it.startsWith("open:") || it.startsWith("lift:") })
+    }
+
+    /** A day opened from Week on a narrow phone at a larger text, in a long month of another year: the bar fits. */
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aDayOpenedFromWeekOnANarrowPhoneInALongMonthOfAnotherYear() {
+        show(
+            store(),
+            CalendarView.Day,
+            selected = LocalDate.of(2027, 9, 14),
+            fontScale = 1.3f,
+            drillFrom = CalendarView.Week,
+        )
+        compose.onNodeWithTag(CalendarViewTags.BACK).assertIsDisplayed()
+        compose.onNodeWithTag(CalendarTags.TITLE).assertIsDisplayed()
+        capture("c3-drilled-360-130")
     }
 
     @Test

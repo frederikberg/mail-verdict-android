@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -393,6 +394,7 @@ private fun StatusLine(
         emphasized = line.emphasized,
         // The answer's one card: its headline on a line of its own, then one short line for each fact.
         leadAlone = line.isAnswerCard,
+        outlined = line.tone == EventPage.StatusLine.Tone.Warning,
     )
 }
 
@@ -401,7 +403,7 @@ private fun statusIcon(kind: EventPage.StatusLine.Kind): ImageVector =
     when (kind) {
         EventPage.StatusLine.Kind.Offline -> ImageVector.vectorResource(R.drawable.ic_calendar_offline)
         EventPage.StatusLine.Kind.Cancelled -> ImageVector.vectorResource(R.drawable.ic_calendar_cancelled)
-        EventPage.StatusLine.Kind.OnThisPhoneOnly -> ImageVector.vectorResource(R.drawable.ic_calendar_waiting)
+        EventPage.StatusLine.Kind.OnThisPhoneOnly -> ImageVector.vectorResource(R.drawable.ic_calendar_not_sent)
         EventPage.StatusLine.Kind.CouldNotBeSaved,
         EventPage.StatusLine.Kind.ChangeNotKept,
         EventPage.StatusLine.Kind.HeldByMail,
@@ -430,9 +432,17 @@ private fun Line(
     tag: String,
     emphasized: List<String> = emptyList(),
     leadAlone: Boolean = false,
+    /** Something that waits for the person: amber with its thin outline, which still tells it on a warm wallpaper. */
+    outlined: Boolean = false,
 ) {
     val link = MaterialTheme.colorScheme.primary
-    Surface(shape = RoundedCornerShape(14.dp), color = container, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+    val colors = rememberCalendarColors()
+    Surface(
+        shape = RoundedCornerShape(14.dp),
+        color = container,
+        border = if (outlined) BorderStroke(1.dp, colors.waitsOutline) else null,
+        modifier = Modifier.fillMaxWidth().testTag(tag),
+    ) {
         Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.padding(top = 1.dp).size(20.dp))
             Spacer(Modifier.width(12.dp))
@@ -464,9 +474,10 @@ private fun Line(
 
 /** [text] with each of [words] set in bold: the names of the events an invitation overlaps, which read faster than the sentence around them. */
 internal fun AnnotatedString.Builder.appendEmphasized(
-    text: String,
+    sentence: String,
     words: List<String>,
 ) {
+    val text = unbreakableTimes(sentence)
     var at = 0
     val spans =
         words
@@ -510,7 +521,11 @@ private fun Header(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(page.time, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(
+                unbreakableTimes(page.time),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
             page.pill?.let { Pill(it, colors) }
         }
         page.otherZone?.let { SubLine(ImageVector.vectorResource(R.drawable.ic_calendar_globe), it) }
@@ -721,24 +736,35 @@ private fun DetailsCard(
                 }
             }
         }
-        reminders?.obstacle?.let { obstacle ->
-            Line(
-                icon = ImageVector.vectorResource(R.drawable.ic_calendar_notifications_off),
-                tint = if (obstacle.isWarning) colors.waits else MaterialTheme.colorScheme.onSurfaceVariant,
-                container = if (obstacle.isWarning) colors.waitsContainer else MaterialTheme.colorScheme.surfaceVariant,
-                lead = obstacle.lead,
-                text = obstacle.text,
-                actions =
-                    listOfNotNull(
-                        obstacle.turnOn?.let { target ->
-                            val turnOn = { callbacks.onTurnOnNotifications(target) }
-                            stringResource(R.string.calendar_event_turn_on) to turnOn
-                        },
-                    ),
-                tag = EventPageTags.OBSTACLE,
-            )
-        }
+        reminders?.obstacle?.let { ReminderObstacleLine(it, colors, callbacks.onTurnOnNotifications) }
     }
+}
+
+/**
+ * Why a reminder will not ring on this phone, under wherever reminders are listed: amber where something is wrong,
+ * grey where it was chosen; with Turn on where [onTurnOn] is given and the line has one.
+ */
+@Composable
+fun ReminderObstacleLine(
+    obstacle: EventPage.ObstacleLine,
+    colors: CalendarColors,
+    onTurnOn: ((EventPage.TurnOn) -> Unit)? = null,
+) {
+    Line(
+        icon = ImageVector.vectorResource(R.drawable.ic_calendar_notifications_off),
+        tint = if (obstacle.isWarning) colors.waits else MaterialTheme.colorScheme.onSurfaceVariant,
+        container = if (obstacle.isWarning) colors.waitsContainer else MaterialTheme.colorScheme.surfaceVariant,
+        lead = obstacle.lead,
+        text = obstacle.text,
+        actions =
+            listOfNotNull(
+                obstacle.turnOn?.takeIf { onTurnOn != null }?.let { target ->
+                    stringResource(R.string.calendar_event_turn_on) to { onTurnOn?.invoke(target) ?: Unit }
+                },
+            ),
+        tag = EventPageTags.OBSTACLE,
+        outlined = obstacle.isWarning,
+    )
 }
 
 /** The organizer under "Invited by" or, on the person's own meeting, "Organized by"; then the guests under their count. */
