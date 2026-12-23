@@ -195,6 +195,14 @@ class ContactsPicturesTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$name.png")
     }
 
+    /** The page's latest mail at the largest text: subjects on two lines, the date under them. */
+    @Test fun personMailLarge() {
+        compose.setContent { ContactsLook(large = true, photos = photos) { Page(lena, withMail = true) } }
+        compose.onNodeWithTag(PersonTags.mail("m3")).performScrollTo()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/connections-k2-2-large-mail.png")
+    }
+
     @Test fun personEndDark() = personEnd("connections-k2-2-dark", dark = true)
 
     @Test fun personEndLarge() = personEnd("connections-k2-2-large", large = true)

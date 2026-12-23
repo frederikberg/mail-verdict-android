@@ -172,7 +172,13 @@ class PersonScreenTest {
         }
         compose.onNodeWithText("All mail with Tom").performScrollTo()
         // The row merges its words for TalkBack; each line is measured on its own.
-        val words = compose.onNodeWithText("All mail with Tom", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val words =
+            compose
+                .onNodeWithText(
+                    "All mail with Tom",
+                    useUnmergedTree = true,
+                ).fetchSemanticsNode()
+                .boundsInRoot
         val count = compose.onNodeWithText("6 messages", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("$words / $count", count.top >= words.bottom)
     }

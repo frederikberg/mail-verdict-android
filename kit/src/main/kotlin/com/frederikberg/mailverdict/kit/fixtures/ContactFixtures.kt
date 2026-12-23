@@ -322,7 +322,7 @@ object ContactFixtures {
 
         private fun at(today: LocalDate) = today.minusDays(daysAgo).atTime(8, 7).toString() + ":00+00:00"
 
-        private val snippet get() = text.substringBefore(". ") + "."
+        private val snippet get() = if (". " in text) text.substringBefore(". ") + "." else text
 
         fun summary(today: LocalDate) =
             """{"id":"$id","account_id":"$account","folder_id":"$folder","thread_id":"$thread",""" +
