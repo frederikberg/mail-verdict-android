@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="reader_add_to_contacts">Add to contacts with the assistant</string>
-    <string name="connection_new_message_to">New message to %1$s</string>
+    <string name="connection_new_message_to">New mail to %1$s</string>
     <string name="connection_copy_address">Copy address</string>
     <string name="connection_copy_all">Copy all To and Cc</string>
     <string name="connection_copied">Copied</string>
@@ -10,5 +10,6 @@
     <string name="connection_show">Show %1$s</string>
     <string name="connection_add_to_a_contact">Add to a contact…</string>
     <string name="person_events_failed">Events with %1$s could not be loaded.</string>
+    <string name="person_mail_failed">Mail with %1$s could not be loaded.</string>
     <string name="launch_new_contact">New contact</string>
 </resources>

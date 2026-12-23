@@ -20,7 +20,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -65,8 +67,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -74,6 +78,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -265,6 +270,8 @@ fun ContactsScreen(
     scrollToTop: Int = 0,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // The chips' place outlives the row, which leaves while a search shows its results.
+    val chipsState = rememberLazyListState()
     val selecting = selected != null && callbacks.selection != null
     // Counts climb while the first read runs; none is shown until it is the book's.
     val counted = state.reading == null
@@ -294,7 +301,10 @@ fun ContactsScreen(
                 val ids = shown.mapTo(HashSet()) { it.id }
                 SelectionTopBar(selected.size, selected.count { it !in ids }, callbacks.selection)
             } else {
+                // The count is what the list holds: a chosen chip's "10 of 318", so the title never claims the
+                // whole book over a filtered list.
                 val size = if (group != null) shown.size else state.book.size
+                val filtered = group == null && state.filter != ContactFilter.All
                 TopAppBar(
                     title = {
                         Row(verticalAlignment = Alignment.Bottom) {
@@ -307,7 +317,11 @@ fun ContactsScreen(
                             if (size > 0 && counted) {
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    count(size),
+                                    if (filtered) {
+                                        stringResource(R.string.contacts_count_of, count(shown.size), count(size))
+                                    } else {
+                                        count(size)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -404,7 +418,7 @@ fun ContactsScreen(
             Column(Modifier.fillMaxSize()) {
                 if (!selecting && group == null) {
                     SearchField(query, callbacks.onQuery)
-                    StatusLine(state, query, callbacks)
+                    StatusLine(state, query, offline != null, callbacks)
                 }
                 when {
                     query.isNotBlank() && !selecting && group == null ->
@@ -423,6 +437,7 @@ fun ContactsScreen(
                             chips = group == null,
                             counted = counted,
                             scrollToTop = scrollToTop,
+                            chipsState = chipsState,
                         )
                 }
             }
@@ -447,6 +462,7 @@ private fun SearchField(
     query: String,
     onQuery: (String) -> Unit,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
     TextField(
         value = query,
         onValueChange = onQuery,
@@ -471,6 +487,8 @@ private fun SearchField(
                 unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
             ),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        // The results are already there: the search key puts the keyboard away, which frees the rest of them.
+        keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -481,12 +499,13 @@ private fun SearchField(
 
 /**
  * "Fetching contacts, 400 of 1,180" while the book is read; a refresh that failed says which copy is shown
- * and offers Retry.
+ * and offers Retry, unless the offline capsule already says the list is a saved one ([offline]).
  */
 @Composable
 private fun StatusLine(
     state: ContactsState,
     query: String,
+    offline: Boolean,
     callbacks: ContactsCallbacks,
 ) {
     val reading = state.reading
@@ -499,7 +518,7 @@ private fun StatusLine(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag(ContactsTags.READING),
             )
-        error != null && reading == null ->
+        error != null && reading == null && !offline ->
             Row(
                 Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp).testTag(ContactsTags.REFRESH_FAILED),
                 verticalAlignment = Alignment.CenterVertically,
@@ -625,12 +644,30 @@ private fun Chips(
     chips: List<ContactChip>,
     selected: ContactFilter,
     counted: Boolean,
+    listState: LazyListState,
     onFilter: (ContactFilter) -> Unit,
 ) {
     val all = stringResource(R.string.contacts_chip_all)
+    // What filters the list is always in sight: a chosen chip outside the row's view (set elsewhere, or far to
+    // the right when the row comes back) is scrolled to once the row is laid out.
+    val chosen = chips.indexOfFirst { it.filter == selected }
+    LaunchedEffect(chosen, chips.size) {
+        if (chosen < 0) return@LaunchedEffect
+        // The row as it was laid out in the frame just drawn.
+        withFrameNanos {}
+        val layout = listState.layoutInfo
+        if (layout.visibleItemsInfo.isEmpty()) return@LaunchedEffect
+        val item = layout.visibleItemsInfo.firstOrNull { it.index == chosen }
+        val inView =
+            item != null &&
+                item.offset >= layout.viewportStartOffset &&
+                item.offset + item.size <= layout.viewportEndOffset - layout.afterContentPadding
+        if (!inView) listState.scrollToItem(chosen)
+    }
     // The chip's name is already in the grey of an unselected chip: its count is lighter and thinner still.
     val countStyle = SpanStyle(color = MaterialTheme.colorScheme.outline, fontWeight = FontWeight.Normal)
     LazyRow(
+        state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth(),
@@ -695,6 +732,7 @@ private fun BookList(
     chips: Boolean,
     counted: Boolean,
     scrollToTop: Int,
+    chipsState: LazyListState,
 ) {
     val metrics = rememberContactRowMetrics()
     val rows =
@@ -720,7 +758,9 @@ private fun BookList(
             .collect { (index, offset) -> currentKeys.getOrNull(index)?.let { onPlace(state.filter, it, offset) } }
     }
     if (chips && chipList.size > 1) {
-        Box(Modifier.padding(vertical = 4.dp)) { Chips(chipList, state.filter, counted, callbacks.onFilter) }
+        Box(
+            Modifier.padding(vertical = 4.dp),
+        ) { Chips(chipList, state.filter, counted, chipsState, callbacks.onFilter) }
     }
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = callbacks.onRefresh, modifier = Modifier.fillMaxSize()) {
         LazyColumn(
@@ -867,7 +907,8 @@ private fun SelectionBar(
     val chosen = state.book.contacts.filter { it.id in selected }
     val recipients = ContactSelection.recipients(chosen)
     var groups by remember { mutableStateOf(false) }
-    var asking by remember { mutableStateOf(false) }
+    // The question stays through a rotation, as the selection it asks about does.
+    var asking by rememberSaveable { mutableStateOf(false) }
     val any = chosen.isNotEmpty()
     BottomAppBar(modifier = Modifier.testTag(ContactsTags.SELECTION_BAR)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -929,7 +970,8 @@ internal fun GroupMenu(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    var naming by remember { mutableStateOf<String?>(null) }
+    // The name typed so far, kept through a rotation.
+    var naming by rememberSaveable { mutableStateOf<String?>(null) }
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         groups.forEach { name ->
             DropdownMenuItem(

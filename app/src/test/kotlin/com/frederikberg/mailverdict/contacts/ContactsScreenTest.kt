@@ -73,7 +73,7 @@ class ContactsScreenTest {
         recent: List<com.frederikberg.mailverdict.contract.ContactResponse> = emptyList(),
     ) {
         compose.setContent {
-            MailVerdictTheme(darkTheme = dark, dynamicColor = false) {
+            MailVerdictTheme(darkTheme = dark) {
                 ContactsScreen(
                     state,
                     query,
@@ -126,12 +126,30 @@ class ContactsScreenTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k1-2-dark.png")
     }
 
+    /**
+     * What filters the list is in sight: the chosen chip, far to the right of the row, is scrolled into view, and
+     * the title counts what the list holds, not the whole book.
+     */
     @Test
-    fun aFilteredListShowsOnlyItsGroup() {
-        show(ContactsTestData.loaded.copy(filter = ContactFilter.Category("Climbing")))
+    fun aFilteredListShowsOnlyItsGroupAndWhatFiltersIt() {
+        val climbing = ContactFilter.Category("Climbing")
+        show(ContactsTestData.loaded.copy(filter = climbing))
 
         compose.onNodeWithTag(ContactsTags.row("lena")).assertIsDisplayed()
         compose.onNodeWithTag(ContactsTags.row("ada")).assertDoesNotExist()
+        val members =
+            ContactsTestData.book
+                .chips()
+                .first { it.filter == climbing }
+                .count
+        compose.onNodeWithText("$members of 318").assertIsDisplayed()
+        val chip = compose.onNodeWithTag(ContactsTags.chip("Climbing")).fetchSemanticsNode().boundsInRoot
+        val width =
+            compose
+                .onRoot()
+                .fetchSemanticsNode()
+                .boundsInRoot.width
+        assertTrue("$chip in $width", chip.left >= 0f && chip.right <= width)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k1-2-climbing.png")
     }
 

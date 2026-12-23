@@ -7,6 +7,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -69,6 +70,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -76,17 +78,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
+import com.frederikberg.mailverdict.kit.calendar.EventNotes
 import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
 import com.frederikberg.mailverdict.kit.contacts.ContactGroupCard
@@ -111,6 +122,9 @@ object PersonTags {
     const val READ_ONLY = "person-read-only"
     const val NOT_A_CONTACT = "person-not-a-contact"
     const val DELETED = "person-deleted"
+    const val LOAD_FAILED = "person-load-failed"
+    const val LOAD_RETRY = "person-load-retry"
+    const val MAIL_FAILED = "person-mail-failed"
     const val ADD_TO_CONTACTS = "person-add-to-contacts"
     const val ADD_TO_A_CONTACT = "person-add-to-a-contact"
     const val COPY_TO_MY_BOOK = "person-copy-to-my-book"
@@ -166,7 +180,8 @@ class PersonCallbacks(
     val onWebsite: (String) -> Unit,
     val onCopy: (String) -> Unit,
     val onShare: (String) -> Unit,
-    val onGroup: (ContactFilter) -> Unit,
+    /** A group's list; null over the composer, where a group's "Mail all" would start a second message. */
+    val onGroup: ((ContactFilter) -> Unit)?,
     val onEdit: (() -> Unit)? = null,
     val onAddToContacts: (() -> Unit)? = null,
     val onAddToAContact: (() -> Unit)? = null,
@@ -203,6 +218,8 @@ fun PersonScreen(
     snackbar: SnackbarHostState,
     callbacks: PersonCallbacks,
     events: PersonEvents? = null,
+    /** The person's mail could not be read: the section says so, as the events' does. */
+    mailFailed: Boolean = false,
 ) {
     val contact = (person as? Person.Contact)?.contact
     val readOnly = contact?.readOnly == true
@@ -364,6 +381,22 @@ fun PersonScreen(
             }
             val called = calledName(person)
             mail?.takeIf { it.latest.isNotEmpty() }?.let { MailSection(called, it, callbacks) }
+            if (mailFailed) {
+                SectionTitle(stringResource(R.string.person_mail_with, called))
+                Card {
+                    Text(
+                        stringResource(R.string.person_mail_failed, called),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier =
+                            Modifier
+                                .padding(
+                                    horizontal = 16.dp,
+                                    vertical = 14.dp,
+                                ).testTag(PersonTags.MAIL_FAILED),
+                    )
+                }
+            }
             EventsSection(called, events, callbacks)
             if (person is Person.Contact) {
                 val book = person.addressbook
@@ -550,17 +583,35 @@ private fun ActionButtons(
         )
     }
     // Over the composer the message being written is the one to this person: Mail is left out rather than
-    // greyed, which would read as "no address". In a row; two to a row at the largest text, so every word fits.
+    // greyed, which would read as "no address". In a row; two to a row where a label would not fit its tile
+    // whole, measured at this width and text size.
     val buttons = listOfNotNull(mail.takeIf { callbacks.canMail }, call, message, directions)
-    val rows = if (largeText()) buttons.chunked(2) else listOf(buttons)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        rows.forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { button -> button(Modifier.weight(1f)) }
+    val labels =
+        listOfNotNull(
+            stringResource(R.string.person_mail).takeIf { callbacks.canMail },
+            stringResource(R.string.person_call),
+            stringResource(R.string.person_message),
+            stringResource(R.string.person_directions),
+        )
+    BoxWithConstraints {
+        val tile = (maxWidth - ACTION_GAP * (buttons.size - 1)) / buttons.size - ACTION_LABEL_INSET * 2
+        val inOneRow = fitsOnOneLine(actionLabelStyle(), labels.map { it to tile })
+        val rows = if (inOneRow) listOf(buttons) else buttons.chunked(2)
+        Column(verticalArrangement = Arrangement.spacedBy(ACTION_GAP)) {
+            rows.forEach { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ACTION_GAP)) {
+                    row.forEach { button -> button(Modifier.weight(1f)) }
+                }
             }
         }
     }
 }
+
+private val ACTION_GAP = 8.dp
+private val ACTION_LABEL_INSET = 4.dp
+
+@Composable
+private fun actionLabelStyle() = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
 
 /** One of the four: the first value on a tap, every value on a long press, greyed and inert without any. */
 @OptIn(ExperimentalFoundationApi::class)
@@ -601,11 +652,10 @@ private fun ActionButton(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     label,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
+                    style = actionLabelStyle(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 4.dp),
+                    modifier = Modifier.padding(horizontal = ACTION_LABEL_INSET),
                 )
             }
         }
@@ -634,7 +684,7 @@ private fun AddButtons(callbacks: PersonCallbacks) {
         callbacks.onAddToContacts?.let {
             Button(
                 onClick = it,
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = ADD_PADDING),
                 modifier = modifier.heightIn(min = 52.dp).testTag(PersonTags.ADD_TO_CONTACTS),
             ) {
                 Icon(painterResource(R.drawable.ic_contact_add), contentDescription = null, Modifier.size(20.dp))
@@ -647,26 +697,44 @@ private fun AddButtons(callbacks: PersonCallbacks) {
         callbacks.onAddToAContact?.let {
             FilledTonalButton(
                 onClick = it,
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = ADD_PADDING),
                 modifier = modifier.heightIn(min = 52.dp).testTag(PersonTags.ADD_TO_A_CONTACT),
             ) {
                 Text(stringResource(R.string.person_add_to_a_contact), textAlign = TextAlign.Center)
             }
         }
     }
-    // Side by side; one above the other at the largest text, where two would not fit their words.
-    if (largeText()) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            add(Modifier.fillMaxWidth())
-            addTo(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            add(Modifier.weight(1f))
-            addTo(Modifier.weight(1f))
+    // Side by side; one above the other where either's words would not fit its half on one line.
+    BoxWithConstraints {
+        val half = (maxWidth - ACTION_GAP) / 2 - ADD_PADDING * 2
+        val sideBySide =
+            fitsOnOneLine(
+                MaterialTheme.typography.labelLarge,
+                listOfNotNull(
+                    callbacks.onAddToContacts?.let {
+                        stringResource(R.string.person_add_to_contacts) to half - ADD_ICON
+                    },
+                    callbacks.onAddToAContact?.let { stringResource(R.string.person_add_to_a_contact) to half },
+                ),
+            )
+        if (sideBySide) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(ACTION_GAP)) {
+                add(Modifier.weight(1f))
+                addTo(Modifier.weight(1f))
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(ACTION_GAP)) {
+                add(Modifier.fillMaxWidth())
+                addTo(Modifier.fillMaxWidth())
+            }
         }
     }
 }
+
+private val ADD_PADDING = 12.dp
+
+/** The person-plus icon of Add to contacts and the gap after it. */
+private val ADD_ICON = 28.dp
 
 /** One labelled value: what a tap does with it, and a long press copies it. [trailing] is a second action on the right. */
 private class Line(
@@ -827,7 +895,7 @@ private fun ContactLines(
                     .tapOrCopy(null) { callbacks.onCopy(notes) }
                     .padding(16.dp)
                     .testTag(PersonTags.NOTES),
-            ) { Text(notes, style = MaterialTheme.typography.bodyLarge) }
+            ) { Text(linkedNotes(notes, callbacks), style = MaterialTheme.typography.bodyLarge) }
         }
     }
     val groups =
@@ -837,24 +905,106 @@ private fun ContactLines(
         SectionTitle(stringResource(R.string.person_groups))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             groups.forEach { (name, filter) ->
-                AssistChip(
-                    onClick = { callbacks.onGroup(filter) },
-                    label = { Text(name) },
-                    leadingIcon = {
-                        Icon(
-                            if (filter is ContactFilter.GroupCard) {
-                                rememberVectorPainter(
-                                    Icons.Default.Lock,
-                                )
-                            } else {
-                                painterResource(R.drawable.ic_contact_group)
-                            },
-                            contentDescription = null,
-                            Modifier.size(18.dp),
-                        )
-                    },
-                    modifier = Modifier.testTag(PersonTags.group(name)),
-                )
+                val icon: @Composable () -> Unit = {
+                    Icon(
+                        if (filter is ContactFilter.GroupCard) {
+                            rememberVectorPainter(Icons.Default.Lock)
+                        } else {
+                            painterResource(R.drawable.ic_contact_group)
+                        },
+                        contentDescription = null,
+                        Modifier.size(18.dp),
+                    )
+                }
+                val open = callbacks.onGroup
+                if (open != null) {
+                    AssistChip(
+                        onClick = { open(filter) },
+                        label = { Text(name) },
+                        leadingIcon = icon,
+                        modifier = Modifier.testTag(PersonTags.group(name)),
+                    )
+                } else {
+                    GroupTag(name, icon, Modifier.testTag(PersonTags.group(name)))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * A group the contact is in, named and not opened: a filled label without the outline that makes a chip look
+ * pressable.
+ */
+@Composable
+private fun GroupTag(
+    name: String,
+    icon: @Composable () -> Unit,
+    modifier: Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier.padding(vertical = 8.dp),
+    ) {
+        Row(
+            Modifier.heightIn(min = 32.dp).padding(horizontal = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            icon()
+            Text(name, style = MaterialTheme.typography.labelLarge)
+        }
+    }
+}
+
+/**
+ * A note with its web links, mail addresses and numbers tappable, found by the same rule as an event's notes: a
+ * link opens the browser, an address a new mail (only where a mail may be started), a number the dialer. A long
+ * press on the note still copies all of it.
+ */
+@Composable
+private fun linkedNotes(
+    notes: String,
+    callbacks: PersonCallbacks,
+): AnnotatedString {
+    val color = MaterialTheme.colorScheme.primary
+    val style = TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))
+    return remember(notes, color, callbacks) {
+        buildAnnotatedString {
+            EventNotes.parts(notes).forEachIndexed { index, part ->
+                val open: (() -> Unit)? =
+                    when (part) {
+                        is EventNotes.Part.Text -> null
+                        is EventNotes.Part.Link ->
+                            when {
+                                part.url.startsWith("mailto:") ->
+                                    if (callbacks.canMail) {
+                                        (
+                                            {
+                                                callbacks.onMail(
+                                                    part.url.removePrefix("mailto:"),
+                                                )
+                                            }
+                                        )
+                                    } else {
+                                        null
+                                    }
+                                part.url.startsWith("tel:") -> ({ callbacks.onCall(part.url.removePrefix("tel:")) })
+                                else -> ({ callbacks.onWebsite(part.url) })
+                            }
+                    }
+                val text =
+                    when (part) {
+                        is EventNotes.Part.Text -> part.text
+                        is EventNotes.Part.Link -> part.text
+                    }
+                if (open == null) {
+                    append(text)
+                } else {
+                    withLink(LinkAnnotation.Clickable("note:$index", style) { open() }) { append(text) }
+                }
             }
         }
     }
@@ -939,9 +1089,9 @@ private fun MailSection(
         mail.latest.forEach { message -> MailRow(message, large, callbacks.onOpenMail) }
         mail.allMail.forEach { line ->
             AllMailRow(
-                if (mail.allMailNamesThePerson) called else line.address,
+                // One line names the person; several are each their address, under the section's own name.
+                if (mail.allMailNamesThePerson) AllMailTitle.Person(called) else AllMailTitle.Address(line.address),
                 line.count,
-                large,
                 callbacks.onAllMail?.let { all -> { all(line.address) } },
                 Modifier.testTag(PersonTags.allMail(line.address)),
             )
@@ -997,59 +1147,121 @@ private fun MailRow(
     }
 }
 
+/** What an "All mail" line is titled by: the person, or one of their addresses. */
+private sealed interface AllMailTitle {
+    data class Person(
+        val called: String,
+    ) : AllMailTitle
+
+    data class Address(
+        val address: String,
+    ) : AllMailTitle
+}
+
 /**
- * "All mail with Lena  47 messages": the search for one address and its count beside it, or under it at the
- * largest text, where the two side by side would squeeze the words into a column.
+ * The search for one address and its count. "All mail with Lena  47 mails" on one line where both fit, the
+ * count under the words where they do not. An address is the line's title alone, its count always under it, and
+ * an address too long for the line breaks after its "@", never inside a name.
  */
 @Composable
 private fun AllMailRow(
-    whom: String,
+    title: AllMailTitle,
     count: Int,
-    large: Boolean,
     open: (() -> Unit)?,
     modifier: Modifier,
 ) {
-    val title: @Composable (Modifier) -> Unit = {
-        Text(
-            stringResource(R.string.person_all_mail_with, whom),
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (open != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = it,
-        )
-    }
-    val messages: @Composable () -> Unit = {
-        Text(
-            pluralStringResource(R.plurals.person_messages, count, count),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
-    Row(
+    val style = MaterialTheme.typography.bodyLarge
+    val words =
+        when (title) {
+            is AllMailTitle.Person -> stringResource(R.string.person_all_mail_with, title.called)
+            is AllMailTitle.Address -> title.address
+        }
+    val counted = pluralStringResource(R.plurals.person_mails, count, count)
+    BoxWithConstraints(
         Modifier
             .fillMaxWidth()
             .then(if (open != null) Modifier.clickable(onClick = open) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
             .then(modifier),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (large) {
-            Column(Modifier.weight(1f)) {
-                title(Modifier)
-                messages()
+        val room = maxWidth - ALL_MAIL_INSET * 2 - if (open != null) CHEVRON else 0.dp
+        val besideFits =
+            title is AllMailTitle.Person &&
+                oneLineWidth(words, style) + ALL_MAIL_GAP + oneLineWidth(counted, style) <= room
+        val shown = if (title is AllMailTitle.Address) addressLines(words, style, room) else words
+        Row(
+            Modifier.padding(horizontal = ALL_MAIL_INSET, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            val color =
+                if (open !=
+                    null
+                ) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            if (besideFits) {
+                Text(shown, style = style, color = color, modifier = Modifier.weight(1f).padding(end = ALL_MAIL_GAP))
+                Text(counted, style = style, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text(shown, style = style, color = color)
+                    Text(
+                        counted,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-        } else {
-            title(Modifier.weight(1f).padding(end = 12.dp))
-            messages()
-        }
-        if (open != null) {
-            Icon(
-                Icons.Default.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (open != null) {
+                Icon(
+                    Icons.Default.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
+
+private val ALL_MAIL_INSET = 16.dp
+private val CHEVRON = 24.dp
+
+private val ALL_MAIL_GAP = 12.dp
+
+/**
+ * [address] in lines that fit [room]: whole where it fits, else broken after its "@" and, where the domain is
+ * longer still, before one of its dots ("lena@" / "studio-kaltwasser.example" / ".org"), never inside a name.
+ */
+@Composable
+private fun addressLines(
+    address: String,
+    style: TextStyle,
+    room: Dp,
+): String {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(address, style, room, measurer, density) {
+        fun fits(text: String) =
+            measurer.measure(text, style, softWrap = false, maxLines = 1, density = density).size.width <=
+                with(density) { room.toPx() }
+        if (fits(address)) return@remember address
+        val at = address.lastIndexOf('@')
+        // The domain's parts, each with the dot in front of it, packed into as few lines as fit.
+        val parts = DOMAIN_PARTS.findAll(address.substring(at + 1)).map { it.value }
+        val lines = mutableListOf(address.substring(0, at + 1), "")
+        for (part in parts) {
+            if (lines.last().isEmpty() || fits(lines.last() + part)) {
+                lines[lines.lastIndex] = lines.last() + part
+            } else {
+                lines += part
+            }
+        }
+        lines.joinToString("\n")
+    }
+}
+
+private val DOMAIN_PARTS = Regex("[.][^.]*|[^.]+")
 
 /**
  * The person's next events, each opening its page, then "New event with ..." where events can be made. Left out

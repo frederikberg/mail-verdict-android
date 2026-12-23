@@ -43,7 +43,10 @@ object ReaderLinkMenuTags {
     const val OWNER = "reader-link-owner"
 }
 
-/** One line of the menu: its words, its icon, and what it does; [leads] marks the line that opens a page. */
+/**
+ * One line of the menu: its words, its icon, and what it does; [leads] marks the line that opens the person's
+ * page, the one line in the accent colour.
+ */
 class LinkMenuLine(
     val label: String,
     val tag: String,

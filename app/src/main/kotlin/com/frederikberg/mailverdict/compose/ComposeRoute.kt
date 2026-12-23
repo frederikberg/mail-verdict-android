@@ -14,7 +14,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
-import com.frederikberg.mailverdict.contacts.connections
+import com.frederikberg.mailverdict.contacts.rememberConnections
 import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
@@ -70,7 +70,7 @@ fun ComposeRoute(
             area.close(intent)
             onClose()
         },
-        connections = graph.connections,
+        connections = graph.rememberConnections(),
         onOpenPage = onOpenPage,
     )
 }

@@ -6,6 +6,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -33,6 +35,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -59,7 +62,9 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
 import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -78,7 +83,8 @@ fun PersonRoute(
     onBack: () -> Unit,
     /** A new mail to an address, from the account of the newest mail with the person where there is one. */
     onMail: (address: String, accountId: String?) -> Unit,
-    onGroup: (ContactFilter) -> Unit,
+    /** A group's list; null where a group's list is not offered (over the composer). */
+    onGroup: ((ContactFilter) -> Unit)?,
     onEdit: (contactId: String) -> Unit,
     onAddToContacts: (email: String, name: String?) -> Unit,
     onAddToAContact: (email: String, name: String?) -> Unit,
@@ -106,7 +112,7 @@ fun PersonRoute(
 
     // Asked of the server only when the phone's copy, once opened, does not hold the person.
     var asked by remember { mutableStateOf<Lookup>(Lookup.NotYet) }
-    LaunchedEffect(state.opened, onPhone == null) {
+    LaunchedEffect(state.opened, onPhone == null, asked == Lookup.NotYet) {
         if (!state.opened || onPhone != null || asked != Lookup.NotYet) return@LaunchedEffect
         asked =
             try {
@@ -146,17 +152,18 @@ fun PersonRoute(
             is Person.Address -> listOf(person.email)
             null -> emptyList()
         }
-    val mail by produceState<PersonMail?>(null, addresses) {
+    val mailLookup by produceState<MailLookup>(MailLookup.Loading, addresses) {
         if (addresses.isEmpty()) return@produceState
         value =
             try {
-                PersonMailLookup.of(connection.api, addresses)
+                MailLookup.Done(PersonMailLookup.of(connection.api, addresses))
             } catch (e: CancellationException) {
                 throw e
             } catch (_: ApiError) {
-                null
+                MailLookup.Failed
             }
     }
+    val mail = (mailLookup as? MailLookup.Done)?.mail
 
     // The next events with the person, only where events can be opened.
     val context = LocalContext.current
@@ -184,13 +191,19 @@ fun PersonRoute(
     val scope = rememberCoroutineScope()
     val copied = stringResource(R.string.person_copied)
     val readOnlyReason = stringResource(R.string.contacts_group_read_only)
-    var deleting by remember { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
     var addedSaid by rememberSaveable { mutableStateOf(false) }
     val addedText = stringResource(R.string.person_added_address)
     val hadNumber = stringResource(R.string.person_already_has_number)
     val hadAddress = stringResource(R.string.person_already_has_address)
     val undo = stringResource(R.string.contact_form_undo)
     val undoFailed = stringResource(R.string.person_undo_failed)
+    val noApp = stringResource(R.string.person_no_app)
+
+    // A tablet without a dialer, a phone without maps: said, rather than a button that highlights and does nothing.
+    fun handOff(intent: Intent) {
+        if (!hand(context, intent)) scope.launch { snackbar.showSnackbar(noApp) }
+    }
     // Said once, where the address went: a row tapped one too high gave it to the wrong person.
     val addedTo = (person as? Person.Contact)?.contact
     LaunchedEffect(added, addedTo != null) {
@@ -218,11 +231,16 @@ fun PersonRoute(
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
-            snackbar.showSnackbar(undoFailed.format(e.userMessage))
+            snackbar.showRefusal(undoFailed.format(e.userMessage))
         }
     }
     if (person == null) {
-        Unknown(missing = contactId != null && asked is Lookup.Answered, onBack = onBack)
+        Unknown(
+            missing = contactId != null && asked is Lookup.Answered,
+            failed = asked == Lookup.Failed,
+            onRetry = { asked = Lookup.NotYet },
+            onBack = onBack,
+        )
         return
     }
     CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
@@ -230,13 +248,24 @@ fun PersonRoute(
             person = person,
             deleted = deleted,
             mail = mail,
+            mailFailed = mailLookup == MailLookup.Failed,
             events = events,
             today = LocalDate.now(),
             snackbar = snackbar,
             callbacks =
                 PersonCallbacks(
                     onBack = onBack,
-                    onMail = { onMail(it, mail?.lastAccountId) },
+                    onMail = { address ->
+                        // The newest mail with the person names the account to write from; a tap before it is
+                        // read waits a moment for it rather than writing from the default account.
+                        scope.launch {
+                            val known =
+                                withTimeoutOrNull(MAIL_WAIT_MS) {
+                                    snapshotFlow { mailLookup }.first { it != MailLookup.Loading }
+                                }
+                            onMail(address, (known as? MailLookup.Done)?.mail?.lastAccountId)
+                        }
+                    },
                     canMail = canMail,
                     onOpenMail =
                         onOpenMail?.let { open ->
@@ -256,24 +285,22 @@ fun PersonRoute(
                                 start(name, addresses.firstOrNull())
                             }
                         },
-                    onCall = { hand(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it, null))) },
-                    onMessage = { hand(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", it, null))) },
-                    onDirections = {
-                        hand(
-                            context,
-                            Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(it))),
-                        )
-                    },
-                    onWebsite = { hand(context, Intent(Intent.ACTION_VIEW, Uri.parse(webAddress(it)))) },
+                    onCall = { handOff(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it, null))) },
+                    onMessage = { handOff(Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", it, null))) },
+                    onDirections = { handOff(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(it)))) },
+                    onWebsite = { handOff(Intent(Intent.ACTION_VIEW, Uri.parse(webAddress(it)))) },
                     onCopy = { text ->
                         context
                             .getSystemService(ClipboardManager::class.java)
                             ?.setPrimaryClip(ClipData.newPlainText(text, text))
-                        scope.launch { snackbar.showSnackbar(copied) }
+                        // From Android 13 the system confirms a copy itself; a second line would say it twice.
+                        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                            scope.launch { snackbar.showSnackbar(copied) }
+                        }
                     },
                     onShare = { text ->
                         val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-                        hand(context, Intent.createChooser(send, null))
+                        handOff(Intent.createChooser(send, null))
                     },
                     onGroup = onGroup,
                     onEdit = (person as? Person.Contact)?.let { { onEdit(it.contact.id) } },
@@ -298,12 +325,12 @@ fun PersonRoute(
                                                 duration = SnackbarDuration.Long,
                                             )
                                         } else {
-                                            snackbar.showSnackbar(ContactSelection.groupOutcome(group, outcome))
+                                            snackbar.showRefusal(ContactSelection.groupOutcome(group, outcome))
                                         }
                                     if (answer == SnackbarResult.ActionPerformed) {
                                         val back = ContactSelection.removeFromGroup(store, outcome.changed, group)
                                         if (back.failed.isNotEmpty()) {
-                                            snackbar.showSnackbar(ContactSelection.ungroupOutcome(group, back))
+                                            snackbar.showRefusal(ContactSelection.ungroupOutcome(group, back))
                                         }
                                     }
                                 }
@@ -336,7 +363,7 @@ fun PersonRoute(
                             } catch (e: CancellationException) {
                                 throw e
                             } catch (e: ApiError) {
-                                snackbar.showSnackbar(resources.getString(R.string.person_delete_failed, e.userMessage))
+                                snackbar.showRefusal(resources.getString(R.string.person_delete_failed, e.userMessage))
                             }
                         }
                     },
@@ -360,13 +387,29 @@ private sealed interface Lookup {
     ) : Lookup
 }
 
+/** The person's latest mail: asked, answered, or not answered. */
+private sealed interface MailLookup {
+    data object Loading : MailLookup
+
+    data object Failed : MailLookup
+
+    data class Done(
+        val mail: PersonMail,
+    ) : MailLookup
+}
+
 private const val NOT_FOUND = 404
 
-/** Nothing to show yet, or a contact that no longer exists. */
+/** How long Mail waits for the person's newest mail, which names the account to write from. */
+private const val MAIL_WAIT_MS = 1_500L
+
+/** Nothing to show yet, a contact that no longer exists, or one the server could not be asked about. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun Unknown(
     missing: Boolean,
+    failed: Boolean,
+    onRetry: () -> Unit,
     onBack: () -> Unit,
 ) {
     Scaffold(
@@ -392,6 +435,19 @@ private fun Unknown(
                         .padding(24.dp)
                         .testTag(PersonTags.DELETED),
             )
+        } else if (failed) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .padding(24.dp)
+                    .testTag(PersonTags.LOAD_FAILED),
+            ) {
+                Text(stringResource(R.string.person_load_failed), style = MaterialTheme.typography.bodyLarge)
+                TextButton(onClick = onRetry, modifier = Modifier.testTag(PersonTags.LOAD_RETRY)) {
+                    Text(stringResource(R.string.person_load_retry))
+                }
+            }
         }
     }
 }
@@ -399,14 +455,14 @@ private fun Unknown(
 /** "lena-hofmann.example.com" as an address a browser opens. */
 private fun webAddress(url: String): String = if (url.contains("://")) url else "https://$url"
 
-/** The person's own apps do the rest: the dialer, messages, maps, a browser, a share target. */
+/** The person's own apps do the rest: the dialer, messages, maps, a browser, a share target. False when none can. */
 private fun hand(
     context: Context,
     intent: Intent,
-) {
+): Boolean =
     try {
         context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        true
     } catch (_: ActivityNotFoundException) {
-        // No app on the phone handles this; nothing to do.
+        false
     }
-}

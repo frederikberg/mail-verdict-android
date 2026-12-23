@@ -11,9 +11,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -22,7 +26,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
@@ -32,6 +38,16 @@ import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
 import com.frederikberg.mailverdict.kit.avatars.AvatarStyle
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.ui.Avatar
+
+/**
+ * A line that says something was not done ("Not deleted: <the server's reason>"): it stays until the person closes
+ * it, since a server's sentence is not read in the few seconds a snackbar otherwise shows. [action] is an Undo of
+ * what did go through, where there is one.
+ */
+suspend fun SnackbarHostState.showRefusal(
+    text: String,
+    action: String? = null,
+): SnackbarResult = showSnackbar(text, action, withDismissAction = true, duration = SnackbarDuration.Indefinite)
 
 /** A pill's tone: red for today, blue for soon, grey for plain information. */
 enum class PillTone { Today, Soon, Plain }
@@ -138,6 +154,31 @@ fun ContactAvatar(
 
 private const val AVATAR_WASH = 0.2f
 private const val FIGURE_SHARE = 0.6f
+
+/**
+ * Whether each text fits on one line in the width given with it, measured at [style] and the phone's own text
+ * size. What puts things side by side or one under the other: a font scale alone says nothing about whether a
+ * word fits on a 360 dp screen.
+ */
+@Composable
+internal fun fitsOnOneLine(
+    style: TextStyle,
+    texts: List<Pair<String, Dp>>,
+): Boolean = texts.all { (text, width) -> oneLineWidth(text, style) <= width }
+
+/** How wide [text] is on one line at [style] and the phone's text size. */
+@Composable
+internal fun oneLineWidth(
+    text: String,
+    style: TextStyle,
+): Dp {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(measurer, density, style, text) {
+        val px = measurer.measure(text, style, softWrap = false, maxLines = 1, density = density).size.width
+        with(density) { px.toDp() }
+    }
+}
 
 /** At the largest text sizes, things laid side by side go one under the other so their words still fit. */
 @Composable

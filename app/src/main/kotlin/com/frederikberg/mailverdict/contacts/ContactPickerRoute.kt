@@ -7,13 +7,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,8 +42,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
@@ -58,6 +64,7 @@ import kotlinx.coroutines.withContext
 
 object ContactPickerTags {
     const val SEARCH = "contact-picker-search"
+    const val WRITING = "contact-picker-writing"
 
     fun row(id: String) = "contact-picker:$id"
 }
@@ -81,6 +88,8 @@ fun ContactPickerRoute(
     var query by rememberSaveable { mutableStateOf("") }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    // One write at a time: a second tap while the first is out would add the value twice, or to a second person.
+    var writing by remember { mutableStateOf<String?>(null) }
     val resources = LocalResources.current
     val writable =
         remember(state.book, query) {
@@ -88,17 +97,24 @@ fun ContactPickerRoute(
             all.filterNot { it.readOnly }
         }
     CompositionLocalProvider(LocalAvatarPhotos provides remember(connection) { graph.avatarPhotos(connection) }) {
-        ContactPickerScreen(addition.value, query, { query = it }, writable, snackbar, onBack) { contact ->
+        ContactPickerScreen(addition.value, query, { query = it }, writable, snackbar, onBack, writing) { contact ->
+            if (writing != null) return@ContactPickerScreen
+            writing = contact.id
             scope.launch {
                 try {
-                    val request = addition.request(contact)
-                    val saved = request?.let { store.update(contact.id, it) }
+                    // Asked of the contact as the book holds it now, not of the row's copy.
+                    val now =
+                        store.state.value.book
+                            .contact(contact.id) ?: contact
+                    val request = addition.request(now)
+                    val saved = request?.let { store.update(now.id, it) }
                     // The page opens from the main thread whichever thread the write came back on.
-                    withContext(Dispatchers.Main.immediate) { onAdded(saved ?: contact, saved != null) }
+                    withContext(Dispatchers.Main.immediate) { onAdded(saved ?: now, saved != null) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiError) {
-                    snackbar.showSnackbar(resources.getString(R.string.person_add_address_failed, e.userMessage))
+                    writing = null
+                    snackbar.showRefusal(resources.getString(R.string.person_add_address_failed, e.userMessage))
                 }
             }
         }
@@ -114,8 +130,11 @@ fun ContactPickerScreen(
     contacts: List<ContactResponse>,
     snackbar: SnackbarHostState,
     onBack: () -> Unit,
+    /** The contact being written to: its row shows the write under way, and no row takes a tap meanwhile. */
+    writing: String?,
     onPick: (ContactResponse) -> Unit,
 ) {
+    val keyboard = LocalSoftwareKeyboardController.current
     Scaffold(
         topBar = {
             TopAppBar(
@@ -142,6 +161,8 @@ fun ContactPickerScreen(
                 placeholder = { Text(stringResource(R.string.contacts_search)) },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 shape = RoundedCornerShape(50),
                 colors =
                     TextFieldDefaults.colors(
@@ -164,7 +185,7 @@ fun ContactPickerScreen(
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .clickable { onPick(contact) }
+                            .clickable(enabled = writing == null) { onPick(contact) }
                             .padding(horizontal = 16.dp, vertical = 10.dp)
                             .testTag(ContactPickerTags.row(contact.id)),
                         verticalAlignment = Alignment.CenterVertically,
@@ -187,6 +208,12 @@ fun ContactPickerScreen(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
+                        }
+                        if (contact.id == writing) {
+                            CircularProgressIndicator(
+                                Modifier.size(24.dp).testTag(ContactPickerTags.WRITING),
+                                strokeWidth = 2.dp,
+                            )
                         }
                     }
                 }
