@@ -85,4 +85,20 @@ class EventTextTest {
         assertEquals(0xFF112233.toInt(), CalendarColor.argb("#123"))
         assertEquals(0xFFFF0000.toInt(), CalendarColor.argb("#ff000080"))
     }
+
+    /** A custom reminder is written as the person picked it: amount and unit before a timed start, days and a time for an all-day event. */
+    @Test
+    fun aCustomReminderReadsAsItWasPicked() {
+        val clock = CalendarClock(ZoneId.of("Europe/Berlin"), clock24 = true)
+        val today = java.time.LocalDate.of(2026, 12, 23)
+
+        fun text(
+            reminder: com.frederikberg.mailverdict.contract.EventReminder,
+            allDay: Boolean,
+        ) = ReminderPresets.text(reminder, allDay, clock, today)
+        assertEquals("3 h before", text(ReminderPresets.custom(3, 60), allDay = false))
+        assertEquals("3 weeks before", text(ReminderPresets.custom(3, 10080), allDay = false))
+        assertEquals("2 days before at 18:00", text(ReminderPresets.customAllDay(2, 18 * 60), allDay = true))
+        assertEquals("On the day at 07:30", text(ReminderPresets.customAllDay(0, 7 * 60 + 30), allDay = true))
+    }
 }

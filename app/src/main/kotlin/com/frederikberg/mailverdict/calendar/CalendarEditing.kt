@@ -7,6 +7,8 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
 import com.frederikberg.mailverdict.kit.calendar.EventDraftStorage
 import com.frederikberg.mailverdict.kit.calendar.EventFormStore
+import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
+import com.frederikberg.mailverdict.kit.calendar.EventPageStore
 import com.frederikberg.mailverdict.kit.calendar.FileEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
@@ -23,8 +25,10 @@ import java.time.ZoneId
 
 /**
  * Creating and changing events for one sign-in: the quick sheet that is open, the event forms that are open,
- * their drafts, and the sentence a closed sheet or form leaves behind. Kept with the connection, so what the
- * person typed outlives a rotation and the screen that showed it; the drafts on disk outlive the process.
+ * their drafts, the event pages on the back stack with what the person is answering or changing there, and the
+ * sentence a closed sheet or form leaves behind. Kept with the connection, so what the person typed or set
+ * outlives a rotation and the screen that showed it, and an answer on its way still lands; the drafts on disk
+ * outlive the process.
  */
 class CalendarEditing(
     val calendar: CalendarStore,
@@ -32,6 +36,12 @@ class CalendarEditing(
     private val scope: CoroutineScope,
     private val now: () -> Instant,
 ) {
+    /** One event page on the back stack: what it shows, and the answer or own-side change the person is making there. */
+    class PageSession(
+        val page: EventPageStore,
+        val ownSide: EventOwnSideStore,
+    )
+
     /** The phone's clock style, as the screen on show last read it from the system. */
     @Volatile
     var clock24: Boolean = true
@@ -60,6 +70,21 @@ class CalendarEditing(
     }
 
     private val forms = HashMap<String, EventFormStore>()
+
+    private val pages = HashMap<String, PageSession>()
+
+    /** The page of the screen [id], built by [build] on first use and kept until [releasePage]. */
+    @Synchronized
+    fun page(
+        id: String,
+        build: (CoroutineScope) -> PageSession,
+    ): PageSession = pages.getOrPut(id) { build(scope) }
+
+    /** The page's screen left the back stack. */
+    @Synchronized
+    fun releasePage(id: String) {
+        pages.remove(id)
+    }
 
     /** Opens the quick sheet for [context]; a sheet already open stays as it is. */
     fun openQuick(context: QuickEventStore.Context) {
@@ -110,6 +135,11 @@ class CalendarEditing(
     @Synchronized
     fun releaseForm(id: String) {
         forms.remove(id)?.let { form -> scope.launch { form.flushDraft() } }
+    }
+
+    /** Runs [write] on the connection's scope: a write started on a screen lands whatever happens to that screen. */
+    fun launchWrite(write: suspend () -> Unit) {
+        scope.launch { write() }
     }
 
     fun say(message: Message) {

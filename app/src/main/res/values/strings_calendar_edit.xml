@@ -41,6 +41,15 @@
     <string name="calendar_cancel">Cancel</string>
     <string name="calendar_ok">OK</string>
     <string name="calendar_custom_repeat">Custom repeat</string>
+    <string name="calendar_custom_reminder">Custom reminder</string>
+    <string name="calendar_custom_reminder_add">Add</string>
+    <string name="calendar_custom_reminder_fewer">Fewer</string>
+    <string name="calendar_custom_reminder_more">More</string>
+    <string name="calendar_custom_reminder_minutes">minutes before</string>
+    <string name="calendar_custom_reminder_hours">hours before</string>
+    <string name="calendar_custom_reminder_days">days before</string>
+    <string name="calendar_custom_reminder_weeks">weeks before</string>
+    <string name="calendar_custom_reminder_at">at %1$s</string>
     <string name="calendar_repeat_every">Every</string>
     <string name="calendar_repeat_daily">day</string>
     <string name="calendar_repeat_weekly">week</string>

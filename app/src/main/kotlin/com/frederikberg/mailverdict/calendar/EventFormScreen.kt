@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -62,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
@@ -140,6 +142,8 @@ data class EventFormView(
     val reminderLines: List<String>,
     /** The reminders to add, in words. */
     val reminderChoices: List<Pair<String, EventReminder>>,
+    /** Any reminder of this event in words, as the form lists it: what a custom one will read. */
+    val reminderWords: (EventReminder) -> String,
     val guestsBlockReason: String?,
     val otherZone: String?,
     val saveBlockReason: String?,
@@ -174,6 +178,7 @@ data class EventFormView(
                         .reminders(form.allDay)
                         .filter { it !in form.reminders }
                         .map { EventPage.reminderText(it, clock, today, form.allDay) to it },
+                reminderWords = { EventPage.reminderText(it, clock, today, form.allDay) },
                 guestsBlockReason = store.guestsBlockReason,
                 otherZone = store.otherZoneName,
                 saveBlockReason = store.saveBlockReason,
@@ -630,6 +635,8 @@ private fun RepeatRow(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalArrangement = Arrangement.Center,
+                // The rule beside the word sits on its line, as the other rows' values do.
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(stringResource(R.string.calendar_repeat), style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -772,17 +779,31 @@ private fun PlaceField(
 ) {
     var field by rememberField(state.form.place, state.revision)
     val focus = LocalFocusManager.current
-    TextField(
+    val style = MaterialTheme.typography.bodyLarge
+    // A bare field, so its words start where the other rows' labels do rather than behind a text field's own padding.
+    BasicTextField(
         value = field,
         onValueChange = {
             val confirmed = onPlace(it.text)
             field = if (confirmed) it.copy(text = it.text.replace("\n", "")) else it
             if (confirmed) focus.clearFocus()
         },
-        placeholder = { Text(stringResource(R.string.calendar_place)) },
+        textStyle = style.copy(color = MaterialTheme.colorScheme.onSurface),
+        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
-        colors = transparentField(),
-        modifier = Modifier.fillMaxWidth().testTag(EventFormTags.PLACE),
+        decorationBox = { inner ->
+            Box {
+                if (field.text.isEmpty()) {
+                    Text(
+                        stringResource(R.string.calendar_place),
+                        style = style,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                inner()
+            }
+        },
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag(EventFormTags.PLACE),
     )
 }
 
@@ -792,6 +813,7 @@ private fun RemindersCard(
     callbacks: EventFormCallbacks,
 ) {
     var adding by remember { mutableStateOf(false) }
+    var custom by rememberSaveable { mutableStateOf(false) }
     var showAs by remember { mutableStateOf(false) }
     Card {
         view.reminderLines.forEachIndexed { index, line ->
@@ -827,7 +849,23 @@ private fun RemindersCard(
                         callbacks.onAddReminder(reminder)
                     }
                 }
+                Option(stringResource(R.string.calendar_custom), false) {
+                    adding = false
+                    custom = true
+                }
             }
+        }
+        if (custom) {
+            CustomReminderDialog(
+                allDay = view.state.form.allDay,
+                clock24 = view.clock24,
+                words = view.reminderWords,
+                onAdd = {
+                    custom = false
+                    callbacks.onAddReminder(it)
+                },
+                onDismiss = { custom = false },
+            )
         }
         HorizontalDivider(Modifier.padding(start = 56.dp))
         Box {

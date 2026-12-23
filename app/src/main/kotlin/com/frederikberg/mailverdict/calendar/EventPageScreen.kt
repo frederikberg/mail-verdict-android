@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
@@ -56,12 +57,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -115,9 +116,9 @@ object EventPageTags {
     const val ANSWER_MENU = "event-page-answer-menu"
     const val ANSWER_STATUS = "event-page-answer-status"
     const val ANSWER_STATUS_ACTION = "event-page-answer-status-action"
-    const val SERIES_SWITCH = "event-page-series-switch"
     const val EDIT = "event-page-edit"
     const val CHANGE_REMINDERS = "event-page-change-reminders"
+    const val CALENDAR_CHIP = "event-page-calendar-chip"
 }
 
 /** What the page draws: the page itself, or the state that stands in for it. */
@@ -148,8 +149,8 @@ class EventPageCallbacks(
     val onMenu: (EventPage.MenuEntry.Kind) -> Unit,
     val onTurnOnNotifications: () -> Unit,
     val onRetry: () -> Unit,
-    /** Accept, Tentative or Decline, for the whole series or only this occurrence. */
-    val onAnswer: (Reply, wholeSeries: Boolean) -> Unit = { _, _ -> },
+    /** Accept, Tentative or Decline on the bar: the reply confirmation, which asks which events it is for. */
+    val onAnswer: (Reply) -> Unit = {},
     /** "Send again" under the bar: the answer on record, through its confirmation once more. */
     val onSendAgain: () -> Unit = {},
     /** "Send one" under the bar: the answer on record, mailed now, where none was. */
@@ -211,16 +212,7 @@ fun EventPageScreen(
         },
         bottomBar = {
             page?.answerBar?.let { bar ->
-                key(page.answersWholeSeriesFirst) {
-                    EventAnswerBar(
-                        bar,
-                        page.answersWholeSeriesFirst,
-                        page.barStatus(answer.status),
-                        answer.busy,
-                        colors,
-                        callbacks,
-                    )
-                }
+                EventAnswerBar(bar, page.barStatus(answer.status), answer.busy, colors, callbacks)
             }
         },
     ) { padding ->
@@ -334,7 +326,7 @@ private fun PageBody(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // The event's name and time first; what is special about it after, so the title never sinks under its cards.
-        Header(page, colors)
+        Header(page, colors, callbacks.onMenu)
         if (page.statusLines.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (line in page.statusLines) StatusLine(line, colors, callbacks.onStatusAction)
@@ -494,9 +486,17 @@ internal fun AnnotatedString.Builder.appendEmphasized(
 private fun Header(
     page: EventPage,
     colors: CalendarColors,
+    onMenu: (EventPage.MenuEntry.Kind) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        page.calendar?.let { CalendarChip(it) }
+        // Where the event can move to another of the person's calendars, the chip that names its calendar opens that.
+        val moves = page.menu.any { it.kind == EventPage.MenuEntry.Kind.MoveToCalendar && it.isEnabled }
+        page.calendar?.let {
+            CalendarChip(
+                it,
+                if (moves) ({ onMenu(EventPage.MenuEntry.Kind.MoveToCalendar) }) else null,
+            )
+        }
         Text(
             page.title,
             style = MaterialTheme.typography.headlineSmall,
@@ -517,10 +517,24 @@ private fun Header(
     }
 }
 
+/** The event's calendar; with [onClick], a chip that opens "Move to another calendar", with the arrow that says so. */
 @Composable
-private fun CalendarChip(chip: EventPage.CalendarChip) {
+private fun CalendarChip(
+    chip: EventPage.CalendarChip,
+    onClick: (() -> Unit)?,
+) {
     val color = Color(CalendarColor.argb(chip.color))
-    Surface(shape = RoundedCornerShape(50), color = color.copy(alpha = 0.16f)) {
+    val move = stringResource(R.string.calendar_move_to_another)
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = color.copy(alpha = 0.16f),
+        modifier =
+            if (onClick != null) {
+                Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = move, onClick = onClick)
+            } else {
+                Modifier
+            }.testTag(EventPageTags.CALENDAR_CHIP),
+    ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(10.dp).background(color, CircleShape))
             Spacer(Modifier.width(6.dp))
@@ -532,6 +546,9 @@ private fun CalendarChip(chip: EventPage.CalendarChip) {
                     contentDescription = stringResource(R.string.calendar_event_read_only),
                     modifier = Modifier.size(14.dp),
                 )
+            }
+            if (onClick != null) {
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -724,7 +741,7 @@ private fun DetailsCard(
     }
 }
 
-/** "Invited by" with the organizer of someone else's event, then the guests under their count. */
+/** The organizer under "Invited by" or, on the person's own meeting, "Organized by"; then the guests under their count. */
 @Composable
 private fun People(
     page: EventPage,
@@ -738,6 +755,9 @@ private fun People(
             colors,
             onOpen,
         )
+    }
+    page.organizedBy?.let {
+        PeopleSection(stringResource(R.string.calendar_event_organized_by), listOf(it), colors, onOpen)
     }
     if (page.guests.isNotEmpty()) PeopleSection(page.guestsLine, page.guests, colors, onOpen)
 }

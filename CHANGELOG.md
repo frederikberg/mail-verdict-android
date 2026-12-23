@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- A custom reminder in the event form: a number of minutes, hours, days or weeks before, or for an all-day event a
+  number of days before at a time, written out before it is added.
 - Creating and changing events, not reachable yet outside a fixture run: the calendar's create button, "New event
   with …" on a person's page, "New event from this mail" in the reader's menu and a New event launcher shortcut open
   a sheet that reads one typed line ("Lunch with Lena tomorrow 12:30 at Pizzeria Roma", in English or German), shows
@@ -64,6 +66,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   its action at the end; says several things about one answer as one card; gives the organizer no answer and leaves
   them out of the guest count, the person's own row first; offers Directions, and a tappable place, only where
   there is somewhere to go; and fills Join only until the meeting is over.
+- Answering an invitation asks which events the answer is for only in the reply confirmation, where it is sent, so
+  the answer bar never claims what an answer covered; the bar shows the three answers side by side where their words
+  fit the width and text size, else one button. The reply confirmation and the reminders' list close with an X and
+  confirm with the filled button at their bottom, keep what was set in them through a rotation, and close once the
+  server took the change, saying a refusal in themselves; anything else refused on the page is said there until
+  closed. The organizer of the person's own meeting stands under "Organized by", apart from the guests the count
+  heads; a guest's calendar chip opens Move to another calendar; "Show in calendar" on an event opened from a
+  person's page opens the Calendar area.
+- Calendar List: while the selected day's month is not on the phone the title names that month, as the strip does;
+  an event whose name needs the room takes its pill under it; the offline note keeps "Offline" when it is short and
+  counts events not sent yet as "unsent". The quick sheet's preview breaks between day and time without a leading
+  "·", and the form's place starts where the other rows' words do.
+- Mailboxes' create button reads Compose, as a mail list's does, and the bar's labels stop growing at the size the
+  calendar's header does.
 
 ### Fixed
 

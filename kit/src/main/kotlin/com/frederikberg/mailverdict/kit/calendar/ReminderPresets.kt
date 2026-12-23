@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.LocalDate
 import java.time.LocalTime
+import kotlin.math.abs
 
 /**
  * The reminders a person picks from, and the words for one. A timed event offers the web's ten offsets
@@ -23,6 +24,21 @@ object ReminderPresets {
     fun offsets(allDay: Boolean): List<Int> = if (allDay) allDayOffsets else timedMinutesBefore.map { -it }
 
     fun reminders(allDay: Boolean): List<EventReminder> = offsets(allDay).map { EventReminder(offsetMinutes = it) }
+
+    /** The units a custom reminder counts in, as minutes: minutes, hours, days, weeks before. */
+    val customUnits = listOf(1, 60, 1440, 10080)
+
+    /** A custom reminder of a timed event: [amount] [unitMinutes] before the start. */
+    fun custom(
+        amount: Int,
+        unitMinutes: Int,
+    ): EventReminder = EventReminder(offsetMinutes = -abs(amount) * unitMinutes)
+
+    /** A custom reminder of an all-day event: [daysBefore] days before, at [minute] of that day. */
+    fun customAllDay(
+        daysBefore: Int,
+        minute: Int,
+    ): EventReminder = EventReminder(offsetMinutes = -abs(daysBefore) * 1440 + minute)
 
     /**
      * "15 min before", "1 day before", "At the start", "10 min after the start"; for an all-day event "On the

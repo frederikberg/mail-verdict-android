@@ -211,8 +211,9 @@ fun CalendarScreen(
     LaunchedEffect(toToday) { if (toToday > 0) jump(state.today) }
     val rows = state.model.rows
     val shownRows by rememberUpdatedState(rows)
-    // The title names the month of the rows being read, also where the List cannot bring the selected day to
-    // its top (a day inside months not saved, at the end of what is known).
+    // The title names the month of the rows being read, except while the selected day's month is not known
+    // (being read, or not saved offline): the List cannot bring such a day to its top, so the title names the
+    // month the strip shows, never the last month listed above it.
     val monthInView by remember(listState, state.today) {
         derivedStateOf {
             val info = listState.layoutInfo
@@ -221,7 +222,8 @@ fun CalendarScreen(
                 .firstNotNullOfOrNull { shownRows.getOrNull(it.index)?.month(state.today) }
         }
     }
-    val month = monthInView ?: YearMonth.from(state.selectedDay)
+    val month =
+        monthInView?.takeIf { state.model.isKnown(state.selectedDay) } ?: YearMonth.from(state.selectedDay)
     // A day turning while the reader's finger moves the List leaves them where they are; the next opening
     // starts on the new day.
     LaunchedEffect(state.today) { if (!listState.isScrollInProgress) callbacks.onNewDay() }
@@ -597,7 +599,7 @@ private fun BottomSlot(
     }
 }
 
-/** The offline capsule; [short] keeps only the save time and what waits. */
+/** The offline capsule; [short] drops the words around the save time. */
 @Composable
 private fun Capsule(
     state: CalendarScreenState,
@@ -616,9 +618,10 @@ private fun Capsule(
         state.model.waiting
             .takeIf { it > 0 }
             ?.let { waitingText(it) }
+    // Short, the word that says what the time is stays: "Offline · 13:47", and what waits only when anything does.
     val parts =
         if (short) {
-            listOfNotNull(saved ?: why, waiting)
+            listOfNotNull(why, saved, waiting)
         } else {
             listOfNotNull(why, saved?.let { stringResource(R.string.calendar_saved_at, it) }, waiting)
         }

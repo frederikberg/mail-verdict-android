@@ -709,4 +709,29 @@ class EventAnsweringTest {
             assertNull(s.ownSide.setReminders(listOf(EventReminder(offsetMinutes = -15))))
             assertTrue(s.writes.updates.isEmpty())
         }
+
+    /** Done on the reminders' list: a refusal keeps the list as the person made it, with the server's words in it; once taken, it closes. */
+    @Test
+    fun theRemindersListStaysOpenWithARefusalAndClosesOnceTaken() =
+        runTest {
+            val s =
+                stores(invitation(reminders = listOf(EventReminder(offsetMinutes = -15)), partstat = Partstat.Accepted))
+            s.ownSide.editReminders()
+            s.ownSide.changeReminders(listOf(EventReminder(offsetMinutes = -60)))
+            s.writes.failure = ApiError.Detail("This calendar is read-only", 400)
+            assertFalse(s.ownSide.saveReminders())
+            val open = s.ownSide.state.value.reminders
+            assertEquals("the edit is still there", listOf(EventReminder(offsetMinutes = -60)), open?.reminders)
+            assertEquals("Not saved. This calendar is read-only. Your reminders are still here.", open?.failure)
+
+            s.writes.failure = null
+            assertTrue(s.ownSide.saveReminders())
+            assertNull(s.ownSide.state.value.reminders)
+            assertEquals(
+                listOf(EventReminder(offsetMinutes = -60)),
+                s.writes.updates
+                    .last()
+                    .reminders,
+            )
+        }
 }

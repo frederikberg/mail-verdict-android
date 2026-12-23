@@ -391,8 +391,10 @@ Answering and the person's own side (`EventOwnSideStore`, `EventReplyConfirmatio
 `POST /calendar/events/{id}/respond` and `PATCH /calendar/events/{id}`: an answer is mailed only from the reply
 confirmation's Send reply, carries the reminder chosen there, and goes to the occurrence or the series; reminders,
 Busy or Free and the calendar are sent alone, as the whole series for a series, which the server mails nobody about.
-The confirmation stays open until the server took the answer, and its note is kept per event for as long as the app
-runs.
+Which events an answer is for is chosen in the confirmation alone. The confirmation and the reminders' list stay open
+until the server took the change and say a refusal in themselves; both, and an answer on its way, belong to the page's
+stores in `CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were. The note is kept per
+event for as long as the app runs.
 
 Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
 `EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in

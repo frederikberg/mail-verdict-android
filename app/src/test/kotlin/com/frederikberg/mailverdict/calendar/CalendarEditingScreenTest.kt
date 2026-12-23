@@ -21,6 +21,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
@@ -63,7 +66,6 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -81,8 +83,8 @@ class CalendarEditingScreenTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val today = LocalDate.of(2026, 12, 23)
-    private val now = Instant.parse("2026-12-23T13:02:00Z")
+    private val today = CalendarTestData.today
+    private val now = CalendarTestData.now
     private val zone = CalendarTestData.zone
     private val clock = CalendarClock(zone, clock24 = true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -230,7 +232,8 @@ class CalendarEditingScreenTest {
         showSheet(store, sheet)
         compose.onNodeWithText("Lunch with Lena").assertIsDisplayed()
         compose.onNodeWithText("Tomorrow, Thu 24 Dec").assertIsDisplayed()
-        compose.onNodeWithText(" · 12:30 – 13:00").assertIsDisplayed()
+        compose.onNodeWithText("12:30 – 13:00").assertIsDisplayed()
+        assertNoLineStartsWithASeparator("Tomorrow, Thu 24 Dec")
         compose.onNodeWithTag(QuickSheetTags.takeBack("tomorrow")).assertIsDisplayed()
         compose.onNodeWithTag(QuickSheetTags.ADD).assertIsEnabled()
         capture("c4-1")
@@ -282,11 +285,24 @@ class CalendarEditingScreenTest {
         capture("c4-2-dark")
     }
 
+    /** A "·" between the preview's parts stands only between two parts on one line, never at the start of one. */
+    private fun assertNoLineStartsWithASeparator(first: String) {
+        val start =
+            compose
+                .onNodeWithText(first)
+                .fetchSemanticsNode()
+                .boundsInRoot.left
+        val separators = compose.onAllNodes(hasText("·")).fetchSemanticsNodes().filter { it.layoutInfo.isPlaced }
+        for (separator in separators) {
+            assertTrue("a \"·\" starts a line at ${separator.boundsInRoot}", separator.boundsInRoot.left > start + 1f)
+        }
+    }
+
     @Test
     fun germanWordsAreReadOnEveryPhone() {
         val store = store()
         showSheet(store, quick(store, line = "Zahnarzt Mi 15 Uhr 45min"))
-        compose.onNodeWithText(" · 15:00 – 15:45").assertIsDisplayed()
+        compose.onNodeWithText("15:00 – 15:45").assertIsDisplayed()
         capture("c4-3")
     }
 
@@ -403,6 +419,7 @@ class CalendarEditingScreenTest {
             onTitle = form::setTitle,
             onAllDay = form::setAllDay,
             onRemoveReminder = form::removeReminder,
+            onAddReminder = { reminder -> form.update { it.copy(reminders = it.reminders + reminder) } },
             onUndoRemoval = form::undoRemoval,
             onDiscardRestored = form::discardRestored,
         )
@@ -434,6 +451,28 @@ class CalendarEditingScreenTest {
         capture("c5-1-larger")
         showForm(store, form, fontScale = 2f)
         capture("c5-1-large")
+    }
+
+    /** Custom… under Add reminder: a number and a unit, the reminder in words before Add, then a line of the form like any other. */
+    @Test
+    fun aCustomReminderSaysWhatItWillBeBeforeItIsAdded() {
+        val store = store()
+        val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
+        showForm(store, form)
+        compose.onNodeWithTag(EventFormTags.ADD_REMINDER).performScrollTo().performClick()
+        compose.onNodeWithTag(EventFormTags.option("Custom…")).performClick()
+        compose.onNodeWithTag(CustomReminderTags.MORE).performClick()
+        compose.onNodeWithTag(CustomReminderTags.MORE).performClick()
+        compose.onNodeWithTag(CustomReminderTags.unit(1440)).performClick()
+        compose.onNodeWithTag(CustomReminderTags.WORDS).assertTextEquals("3 days before")
+        captureScreenRoboImage("build/outputs/roborazzi/calendar-c5-custom-reminder.png")
+        compose.onNodeWithTag(CustomReminderTags.ADD).performClick()
+        compose.onNodeWithTag(CustomReminderTags.DIALOG).assertDoesNotExist()
+        assertTrue(
+            form.state.value.form.reminders
+                .contains(EventReminder(offsetMinutes = -3 * 1440)),
+        )
+        compose.onNodeWithText("3 days before").assertExists()
     }
 
     @Config(qualifiers = "en-rGB-w360dp-h780dp-xxhdpi")

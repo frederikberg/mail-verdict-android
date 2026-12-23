@@ -253,10 +253,10 @@ class CalendarScrollTest {
     fun theSelectedDayFollowsTheFingerButNotAJump() {
         val harness = show(state(listOf(nov, dec, jan)))
 
-        compose.onNodeWithTag(CalendarTags.day(LocalDate.of(2026, 12, 23))).performClick()
-        harness.update(state(listOf(nov, dec, jan), selected = LocalDate.of(2026, 12, 23)))
-        assertEquals(listOf(LocalDate.of(2026, 12, 23)), harness.selected)
-        assertEquals("the jump lands its day at the top", "day:2026-12-23" to 0, harness.visible().first())
+        compose.onNodeWithTag(CalendarTags.day(LocalDate.of(2026, 12, 24))).performClick()
+        harness.update(state(listOf(nov, dec, jan), selected = LocalDate.of(2026, 12, 24)))
+        assertEquals(listOf(LocalDate.of(2026, 12, 24)), harness.selected)
+        assertEquals("the jump lands its day at the top", "day:2026-12-24" to 0, harness.visible().first())
         assertEquals("days reported as scrolled to by the jump", emptyList<LocalDate>(), harness.scrolledTo)
 
         compose.onNodeWithTag(CalendarTags.LIST).performTouchInput { swipeUp() }
@@ -265,7 +265,7 @@ class CalendarScrollTest {
             "days reported while the finger moved the List: ${harness.scrolledTo}",
             harness.scrolledTo.isNotEmpty(),
         )
-        assertTrue(harness.scrolledTo.last() > LocalDate.of(2026, 12, 23))
+        assertTrue(harness.scrolledTo.last() > LocalDate.of(2026, 12, 24))
     }
 
     @Test
