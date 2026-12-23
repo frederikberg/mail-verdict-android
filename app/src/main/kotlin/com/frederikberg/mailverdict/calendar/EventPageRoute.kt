@@ -10,7 +10,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,6 +31,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contacts.showRefusal
 import com.frederikberg.mailverdict.kit.actions.IntentRequest
 import com.frederikberg.mailverdict.kit.actions.TriageAction
 import com.frederikberg.mailverdict.kit.api.getMessage
@@ -163,13 +163,7 @@ fun EventPageRoute(
      */
     fun report(refusal: String?) {
         refusal?.let {
-            scope.launch {
-                pageSnackbar.showSnackbar(
-                    it,
-                    withDismissAction = true,
-                    duration = SnackbarDuration.Indefinite,
-                )
-            }
+            scope.launch { pageSnackbar.showRefusal(it) }
         }
     }
     val clipboard = LocalClipboardManager.current
