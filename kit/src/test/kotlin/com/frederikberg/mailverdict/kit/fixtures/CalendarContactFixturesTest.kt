@@ -219,4 +219,53 @@ class CalendarContactFixturesTest {
             assertNull("only an undecided answer has overlaps", api.getEvent(EventFixtures.DESIGN_REVIEW).overlaps)
             assertTrue(api.getEvent(EventFixtures.FAMILY_DINNER).let { it.isException && it.ownReply != null })
         }
+
+    /**
+     * The grids' all-day pictures need three days of one week holding two, four and six all-day events (one of the
+     * iPhone's six is a birthday, which this phone does not draw yet), and only where they are asked for.
+     */
+    @Test
+    fun theAllDayStackHoldsTwoFourAndFiveInOneWeekAndOnlyWhereAsked() =
+        runBlocking {
+            for (weekStart in listOf(java.time.DayOfWeek.MONDAY, java.time.DayOfWeek.SUNDAY)) {
+                val first = today.plusDays(EventFixtures.allDayStackDay(today, weekStart))
+                assertEquals(
+                    "$weekStart: the three days share a week",
+                    first.plusDays(2).with(
+                        java.time.temporal.WeekFields
+                            .of(weekStart, 1)
+                            .dayOfWeek(),
+                        1,
+                    ),
+                    first.with(
+                        java.time.temporal.WeekFields
+                            .of(weekStart, 1)
+                            .dayOfWeek(),
+                        1,
+                    ),
+                )
+                val api = api(EventFixtures.routes(now, berlin, allDayStack = weekStart))
+                val events = api.listEvents(first.withDayOfMonth(1), first.plusMonths(1), berlin).events
+                val counts =
+                    (0L..2L).map { offset ->
+                        val day = first.plusDays(offset)
+                        events.count { event ->
+                            val (from, through) =
+                                com.frederikberg.mailverdict.kit.calendar.CalendarTimeRules.allDayDays(
+                                    com.frederikberg.mailverdict.kit.format.MailFormat
+                                        .parseInstant(event.dtstart)!!,
+                                    com.frederikberg.mailverdict.kit.format.MailFormat
+                                        .parseInstant(event.dtend)!!,
+                                )
+                            event.allDay && day in from..through
+                        }
+                    }
+                assertEquals("$weekStart", listOf(2, 4, 5), counts)
+                val plain =
+                    api(
+                        EventFixtures.routes(now, berlin),
+                    ).listEvents(first.withDayOfMonth(1), first.plusMonths(1), berlin)
+                assertTrue(plain.events.none { it.objectId == EventFixtures.VACATION })
+            }
+        }
 }

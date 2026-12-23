@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The view menu and the way back from a day opened in another view -->
+    <string name="calendar_view_menu">View: %1$s</string>
+    <string name="calendar_view_list">List</string>
+    <string name="calendar_view_day">Day</string>
+    <string name="calendar_view_three_days">3 Days</string>
+    <string name="calendar_view_week">Week</string>
+    <string name="calendar_view_month">Month</string>
+    <string name="calendar_view_back">Back to %1$s</string>
+
+    <!-- The time grids -->
+    <string name="calendar_grid_new_event">New event</string>
+    <string name="calendar_grid_not_saved">%1$s is not saved on this phone. It loads when there is a connection.</string>
+    <string name="calendar_grid_failed">%1$s could not be loaded.</string>
+    <string name="calendar_grid_moving">Moving %1$s</string>
+    <string name="calendar_grid_open_day">Open %1$s in Day</string>
+
+    <!-- The month view -->
+    <plurals name="calendar_month_events">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+    <string name="calendar_month_nothing">nothing planned</string>
+    <string name="calendar_month_not_known">not loaded yet</string>
+    <string name="calendar_month_more">+%1$d</string>
+</resources>

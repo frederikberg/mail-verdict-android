@@ -349,6 +349,21 @@ object EventWriteMessage {
         return if (mailChosen) "$verb. $NOT_MAILED" else verb
     }
 
+    /**
+     * "Dentist moved to 16:45", "… 16:45, 3 guests told"; with mail chosen and none sent, "Dentist moved to 16:45. The
+     * guests were not mailed.": the drop's words, by the same rule as [changed].
+     */
+    fun moved(
+        title: String,
+        to: String,
+        answer: EventInstanceOut,
+        mailChosen: Boolean,
+    ): String {
+        val told = answer.mailed?.count() ?: 0
+        if (told > 0) return "$title moved to $to, ${EventQuestion.guests(told)} told"
+        return if (mailChosen) "$title moved to $to. $NOT_MAILED" else "$title moved to $to"
+    }
+
     /** "Event deleted, 3 guests told", read from who the server says it sent a cancellation to; with no answer to read, from what the person chose. */
     fun deleted(
         mailed: EventMailOut?,

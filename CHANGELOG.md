@@ -15,6 +15,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   in 10 min; an invitation notifies in place of its mail, dated, with Accept, Decline and Open where it is in a
   calendar. Event reminders and Invitations are two switches for this phone, reached from Notifications in
   Settings, and an event's page says when this phone will not show its reminders.
+- Day, 3 Days, Week and Month views of the calendar, not reachable yet outside a fixture run, chosen from a view
+  menu that names the view on screen and remembered on the phone; switching keeps the selected day, and a day opened
+  from Week or Month keeps the chosen view with one way back. The grids show now, overlapping events side by side and
+  an event over midnight cut per day; their all-day area lists every all-day event (several days first, longest
+  first, then by calendar and title), three rows and a half before it scrolls, its height changing only when the
+  page turns. A long press on an event lifts it to drag it to another time or day in quarter-hour steps with a tick
+  each, the new times in the hour column, the page turning when held at an edge; a series or an event with guests
+  asks the one question first, and a move that mailed nobody can be undone. A long press on empty time, or on a day
+  of the month, opens the quick sheet there. The month view shows four titles a day and how many more.
 - A custom reminder in the event form: a number of minutes, hours, days or weeks before, or for an all-day event a
   number of days before at a time, written out before it is added.
 - Creating and changing events, not reachable yet outside a fixture run: the calendar's create button, "New event

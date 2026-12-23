@@ -8,6 +8,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
 import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
+import com.frederikberg.mailverdict.kit.fixtures.EventFixtures
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -38,10 +40,20 @@ object CalendarTestData {
     /** The copy on the phone was read a quarter of an hour ago. */
     val savedAt: Instant = now.minusSeconds(15 * 60)
 
-    /** [pageEvents] adds the events the event page's pictures are drawn from. */
+    /**
+     * [pageEvents] adds the events the event page's pictures are drawn from; [allDayStack] the three days full of
+     * all-day events the grids' pictures are drawn from, in a week starting on that day.
+     */
     fun routes(
         pageEvents: Boolean = false,
-    ): Map<String, String> = Fixtures.calendarAndContactRoutes(now, zone, pageEvents)
+        allDayStack: DayOfWeek? = null,
+    ): Map<String, String> =
+        if (allDayStack == null) {
+            Fixtures.calendarAndContactRoutes(now, zone, pageEvents)
+        } else {
+            Fixtures.calendarAndContactRoutes(now, zone, pageEvents) +
+                EventFixtures.routes(now, zone, pageEvents, allDayStack)
+        }
 
     fun api(routes: Map<String, String> = routes()) =
         ApiClient(

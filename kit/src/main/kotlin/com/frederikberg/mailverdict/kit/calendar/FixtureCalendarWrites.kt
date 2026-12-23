@@ -23,7 +23,8 @@ import java.time.ZoneId
 class FixtureCalendarWrites(
     private val fixtures: CalendarBackend,
 ) : CalendarBackend by fixtures,
-    CalendarWriteBackend {
+    CalendarWriteBackend,
+    CalendarMoveBackend {
     private val written = LinkedHashMap<EventKey, EventInstanceOut>()
     private val removed = mutableSetOf<EventKey>()
     private val removedObjects = mutableSetOf<String>()
@@ -136,6 +137,17 @@ class FixtureCalendarWrites(
             if (request?.scope == RecurrenceScope.This) removed += key else removedObjects += objectId.lowercase()
         }
         return EventMailOut(cancelled = if (request?.notify == true) guests.map { it.email } else emptyList())
+    }
+
+    /** The occurrence as the canned series has it, its own change dropped. */
+    override suspend fun revert(
+        objectId: String,
+        recurrenceId: String,
+        notify: Boolean,
+    ): EventInstanceOut {
+        val key = EventKey(objectId.lowercase(), recurrenceId)
+        synchronized(this) { written.remove(key) }
+        return fixtures.event(key, ZoneId.systemDefault()).copy(isException = false, mailed = EventMailOut())
     }
 
     override suspend fun respond(

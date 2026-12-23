@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.calendar
 
+import android.text.format.DateFormat
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -9,7 +10,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -18,11 +21,16 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarWriteBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarBackend
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
+import com.frederikberg.mailverdict.kit.calendar.CalendarGridInput
+import com.frederikberg.mailverdict.kit.calendar.CalendarLift
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
 import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarStore
+import com.frederikberg.mailverdict.kit.calendar.CalendarView
 import com.frederikberg.mailverdict.kit.calendar.CalendarWriteBackend
+import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.FileCalendarCopy
 import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarWrites
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
@@ -91,6 +99,10 @@ fun CalendarRoute(
     toToday: Flow<Unit>? = null,
     /** The create button: a new event on the day given. Null leaves the button out. */
     onCreate: ((LocalDate) -> Unit)? = null,
+    /** An event opened from a grid or the month view; null: the List alone, without the view menu. */
+    onOpenEventKey: ((EventKey) -> Unit)? = null,
+    /** A new event at a day and, from a grid, a minute: the quick sheet there. */
+    onCreateAt: ((LocalDate, Int?) -> Unit)? = null,
 ) {
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
@@ -108,6 +120,10 @@ fun CalendarRoute(
     var jumps by remember { mutableIntStateOf(0) }
     LaunchedEffect(toToday) { toToday?.collect { jumps++ } }
     val snackbar = remember { SnackbarHostState() }
+    val views =
+        onOpenEventKey?.let { open ->
+            rememberCalendarViews(graph, connection, store, state, now, reachability, open, onCreateAt)
+        }
     CalendarMessages(
         remember(connection) {
             graph.calendarEditing(connection)
@@ -136,6 +152,101 @@ fun CalendarRoute(
         ),
         toToday = jumps,
         snackbar = snackbar,
+        views = views,
+    )
+    if (onOpenEventKey != null) MoveQuestion(remember(connection) { graph.calendarMoves(connection) })
+}
+
+/** The one question a drop asks, as long as it waits for an answer; it outlives a rotation with the connection. */
+@Composable
+private fun MoveQuestion(moves: CalendarMoves) {
+    val asking by moves.asking.collectAsState()
+    val shown = asking ?: return
+    EventQuestionDialog(
+        question = shown.question,
+        busy = shown.busy,
+        failure = shown.failure,
+        onAnswer = moves::answer,
+        onCancel = moves::cancel,
+    )
+}
+
+/**
+ * The views beside the List for [store]'s calendar: the view chosen and the way back, the grids' and the month
+ * view's model from the store and the moves under way, and what they ask for.
+ */
+@Composable
+private fun rememberCalendarViews(
+    graph: AppGraph,
+    connection: Connection,
+    store: CalendarStore,
+    state: CalendarState,
+    now: Instant,
+    reachability: Reachability,
+    onOpenEvent: (EventKey) -> Unit,
+    onCreateAt: ((LocalDate, Int?) -> Unit)?,
+): CalendarViewsUi {
+    val context = LocalContext.current
+    val choice = remember(connection) { graph.calendarViews(connection, context) }
+    val moves = remember(connection) { graph.calendarMoves(connection) }
+    val editing = remember(connection) { graph.calendarEditing(connection) }
+    val viewState by choice.state.collectAsState()
+    val placed by moves.store.placed.collectAsState()
+    val clock24 = DateFormat.is24HourFormat(context)
+    editing.clock24 = clock24
+    val clock = remember(clock24) { CalendarClock(ZoneId.systemDefault(), clock24) }
+    val input =
+        remember(state, now, placed, clock, viewState.current) {
+            if (viewState.current == CalendarView.List) null else CalendarGridInput.of(state, now, clock, placed)
+        }
+    val latest by rememberUpdatedState(input)
+    val online = reachability == Reachability.Online
+    val openDay = { day: LocalDate, view: CalendarView? ->
+        store.select(day)
+        choice.open(view)
+    }
+    return CalendarViewsUi(
+        state = viewState,
+        input = input,
+        newEventMinutes = state.newEventDefaults.lengthMinutes,
+        onChoose = { choice.select(it) },
+        onBack = { choice.back() },
+        grid =
+            CalendarGridCallbacks(
+                onOpenEvent = onOpenEvent,
+                onOpenDay = { openDay(it, CalendarView.Day) },
+                onTurnPage = store::select,
+                onNeedMonths = store::show,
+                onLift = { key, day ->
+                    val current = latest
+                    val entry = current?.days?.get(day)?.firstOrNull { it.occurrence.key == key }
+                    val event = current?.events?.get(key)
+                    if (entry == null) {
+                        CalendarLift.Refuse("This event is no longer here")
+                    } else {
+                        CalendarLift.decide(
+                            entry,
+                            event,
+                            isQueued = key in current.queued,
+                            isSaving = moves.store.isSaving(key),
+                            organizedBySelf = event?.let(store::organizedBySelf) ?: true,
+                            online = online,
+                        )
+                    }
+                },
+                onDrop = { key, start, end -> latest?.events?.get(key)?.let { moves.drop(it, start, end) } },
+                onCreateAt = onCreateAt?.let { create -> { day, minute -> create(day, minute) } },
+                onRefused = moves::refuse,
+                onTodayShown = {},
+            ),
+        month =
+            CalendarMonthCallbacks(
+                onOpenDay = { openDay(it, null) },
+                onCreateDay = onCreateAt?.let { create -> { day -> create(day, null) } },
+                onNeedMonths = store::show,
+                onMonthInView = {},
+                onTodayShown = {},
+            ),
     )
 }
 
