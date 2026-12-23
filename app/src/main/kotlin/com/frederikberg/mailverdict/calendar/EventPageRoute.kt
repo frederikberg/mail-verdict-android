@@ -34,12 +34,12 @@ import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.actions.IntentRequest
 import com.frederikberg.mailverdict.kit.actions.TriageAction
 import com.frederikberg.mailverdict.kit.api.getMessage
-import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
-import com.frederikberg.mailverdict.kit.calendar.ApiCalendarWriteBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
+import com.frederikberg.mailverdict.kit.calendar.EventForm
 import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
 import com.frederikberg.mailverdict.kit.calendar.EventPage
+import com.frederikberg.mailverdict.kit.calendar.EventPageEditing
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
 import com.frederikberg.mailverdict.kit.calendar.EventPageSubject
 import com.frederikberg.mailverdict.kit.calendar.InvitationMail
@@ -60,6 +60,10 @@ class EventPageNavigation(
     /** A new mail to these addresses, with this subject. */
     val onMail: (to: List<String>, subject: String?) -> Unit,
     val onOpenMessage: (messageId: String) -> Unit,
+    /** The form over this event. */
+    val onEdit: (EventKey) -> Unit = {},
+    /** The form for a new event filled with [EventForm]; [replacesQueued] names a refused event made on this phone it replaces. */
+    val onNewEvent: (form: EventForm, replacesQueued: String?) -> Unit = { _, _ -> },
 )
 
 /**
@@ -80,7 +84,7 @@ fun EventPageRoute(
     val zone = remember { ZoneId.systemDefault() }
     val store =
         remember(key) {
-            EventPageStore(key, calendar, ApiCalendarBackend(connection.api), scope, { zone }) {
+            EventPageStore(key, calendar, graph.calendarBackend(connection), scope, { zone }) {
                 graph.calendarClock().toEpochMilli()
             }
         }
@@ -101,13 +105,31 @@ fun EventPageRoute(
             EventOwnSideStore(
                 store,
                 calendar,
-                ApiCalendarWriteBackend(connection.api),
+                graph.calendarWrites(connection),
                 invitationMail(graph, connection),
                 now = graph.calendarClock,
                 clock = { clock },
             )
         }
     val own by ownSide.state.collectAsState()
+    val editing = remember(store) { EventPageEditing(store, calendar, graph.calendarClock) { clock } }
+    val editingHolder = remember(connection) { graph.calendarEditing(connection) }
+    val pageSnackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    var leaving by remember { mutableStateOf(false) }
+    CalendarMessages(editingHolder, pageSnackbar, stringResource(R.string.calendar_undo), enabled = !leaving)
+    var deleteAsked by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf(false) }
+    var deleteFailure by remember { mutableStateOf<String?>(null) }
+    // The title the page showed, so the words after a deletion can name it.
+    var shownTitle by rememberSaveable { mutableStateOf<String?>(null) }
+    (phase as? EventPageStore.Phase.Shown)?.let { shown ->
+        val title =
+            when (val subject = shown.subject) {
+                is EventPageSubject.Event -> EventPage.title(subject.event.summary)
+                is EventPageSubject.Queued -> EventPage.title(subject.entry.request.summary)
+            }
+        if (title != shownTitle) shownTitle = title
+    }
     // The invitation's mail, once the event is on the page: whether it is still unread, which the confirmation asks about.
     val sourceMessage =
         (phase as? EventPageStore.Phase.Shown)?.subject?.let {
@@ -177,6 +199,8 @@ fun EventPageRoute(
             onStatusAction = { action ->
                 when (action) {
                     is EventPage.StatusAction.DiscardQueued -> discarding = action.uid
+                    is EventPage.StatusAction.EditQueued ->
+                        editing.refusedQueuedPrefill(action.uid)?.let { navigation.onNewEvent(it, action.uid) }
                     EventPage.StatusAction.ShowDeclined -> store.showDeclined(true)
                     EventPage.StatusAction.HideDeclined -> store.showDeclined(false)
                     EventPage.StatusAction.SendAgain -> ownSide.sendAgain()
@@ -197,8 +221,19 @@ fun EventPageRoute(
                     EventPage.MenuEntry.Kind.MoveToCalendar -> showsMove = true
                     EventPage.MenuEntry.Kind.ShowAsFree -> scope.launch { report(ownSide.setFree(true)) }
                     EventPage.MenuEntry.Kind.ShowAsBusy -> scope.launch { report(ownSide.setFree(false)) }
-                    // Listed disabled until their actions exist.
-                    else -> Unit
+                    EventPage.MenuEntry.Kind.Duplicate ->
+                        editing.duplicatePrefill?.let {
+                            navigation.onNewEvent(
+                                it,
+                                null,
+                            )
+                        }
+                    EventPage.MenuEntry.Kind.Delete -> {
+                        deleteFailure = null
+                        deleteAsked = true
+                    }
+                    // Left out of the menu until its action exists.
+                    EventPage.MenuEntry.Kind.RemoveFromCalendar -> Unit
                 }
             },
             onTurnOnNotifications = {
@@ -217,9 +252,36 @@ fun EventPageRoute(
             onSendAgain = ownSide::sendAgain,
             onSendOne = ownSide::sendLate,
             onChangeReminders = { showsReminders = true },
+            onEdit = { navigation.onEdit(key) },
         ),
         EventAnswerState(status, own.answering),
+        deletedTitle = shownTitle,
+        snackbar = pageSnackbar,
     )
+    val question = if (deleteAsked) editing.deleteQuestion else null
+    question?.let {
+        EventQuestionDialog(
+            it,
+            busy = deleting,
+            failure = deleteFailure,
+            onAnswer = { mail, wholeSeries ->
+                deleting = true
+                scope.launch {
+                    when (val result = editing.delete(mail, wholeSeries)) {
+                        is EventPageEditing.DeleteResult.Deleted -> {
+                            deleteAsked = false
+                            leaving = true
+                            editingHolder.say(CalendarEditing.Message(result.message))
+                            navigation.onBack()
+                        }
+                        is EventPageEditing.DeleteResult.Failed -> deleteFailure = result.message
+                    }
+                    deleting = false
+                }
+            },
+            onCancel = { deleteAsked = false },
+        )
+    }
 
     own.asking?.let { asking ->
         ReplyConfirmationSheet(

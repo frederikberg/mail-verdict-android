@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.kit.calendar
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventReminder
+import com.frederikberg.mailverdict.contract.HeldChange
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.net.URI
@@ -128,6 +129,8 @@ data class EventPage(
      * when the page shows an occurrence that differs from it.
      */
     val answersWholeSeriesFirst: Boolean = true,
+    /** Edit in the top bar: an event the person owns or organizes, in a calendar they can write. */
+    val canEdit: Boolean = false,
 ) {
     /** The line under the answer bar: nothing once a status card says what became of the reply, except while an answer is on its way. */
     fun barStatus(status: AnswerStatus?): AnswerStatus? {
@@ -173,6 +176,9 @@ data class EventPage(
         enum class Kind {
             Offline,
             Cancelled,
+
+            /** The organizer changed or cancelled this by mail, and the person has not confirmed it yet. */
+            HeldByMail,
             OnThisPhoneOnly,
             CouldNotBeSaved,
             ChangeNotKept,
@@ -192,6 +198,11 @@ data class EventPage(
     sealed interface StatusAction {
         /** Let a refused event made on this phone go. */
         data class DiscardQueued(
+            val uid: String,
+        ) : StatusAction
+
+        /** Open a refused event made on this phone in the form, as it was entered, to pick another calendar. */
+        data class EditQueued(
             val uid: String,
         ) : StatusAction
 
@@ -390,6 +401,7 @@ data class EventPage(
                     }
                 lines += StatusLine(StatusLine.Kind.Cancelled, by, rest, StatusLine.Tone.Failure)
             }
+            heldLine(event, look.cancelled)?.let { lines += it }
             val bar = answerBar(event, organizedBySelf, writable, address)
             // Two or more of "not told", "not kept" and "declined and hidden" about one answer are said as one
             // card; alone, each keeps its own place.
@@ -513,6 +525,7 @@ data class EventPage(
                 firstDay = firstDay(start, event.allDay, clock.zone),
                 joinIsProminent = end > input.now,
                 answersWholeSeriesFirst = !event.isException,
+                canEdit = organizedBySelf && writable,
             )
         }
 
@@ -534,15 +547,16 @@ data class EventPage(
                     )
                 } else {
                     // The server's reason as its own sentence: it may start with a calendar's name, which must keep
-                    // its capital. The form that would let the person pick another calendar is not on this phone
-                    // yet, so Discard is the one action.
+                    // its capital.
                     StatusLine(
                         StatusLine.Kind.CouldNotBeSaved,
                         "Could not be saved.",
                         "${sentence(
                             entry.refusal.orEmpty(),
-                        )} It stays on this phone, as you entered it, until you discard it.",
+                        )} It stays on this phone, as you entered it. Edit it to pick another calendar, or discard it.",
                         StatusLine.Tone.Failure,
+                        StatusAction.EditQueued(entry.uid),
+                        "Edit",
                         StatusAction.DiscardQueued(entry.uid),
                         "Discard",
                     )
@@ -618,6 +632,26 @@ data class EventPage(
             saved: Instant,
             input: EventPageInput,
         ) = StatusLine(StatusLine.Kind.Offline, "Could not refresh · copy from ${savedAt(saved, input)}")
+
+        /**
+         * The organizer's change or cancellation that waits in a mail for the person to confirm: the event shows as
+         * it was, and a held cancellation does not remind. Said until the event is cancelled itself.
+         */
+        private fun heldLine(
+            event: EventInstanceOut,
+            cancelled: Boolean,
+        ): StatusLine? {
+            if (cancelled) return null
+            val who = event.organizer?.let { name(it.cn, it.email) } ?: "The organizer"
+            val text =
+                when (event.heldChange) {
+                    HeldChange.Change -> "The change is not applied yet; this is the event as it was."
+                    HeldChange.Cancellation -> "The cancellation is not applied yet, and the event does not remind."
+                    else -> return null
+                }
+            val verb = if (event.heldChange == HeldChange.Change) "changed" else "cancelled"
+            return StatusLine(StatusLine.Kind.HeldByMail, "$who $verb this by mail.", text, StatusLine.Tone.Warning)
+        }
 
         /** "You declined." with where declined events are drawn, and the way to change that. */
         private fun declinedLine(showsDeclined: Boolean) =
@@ -1063,9 +1097,11 @@ data class EventPage(
             return "$noun · ${parts.joinToString(", ")}"
         }
 
-        /** What the menu can do on this phone; Duplicate, Delete and Remove wait for the event form and the delete question. */
+        /** What the menu can do on this phone; Remove waits for its own write. */
         private val available =
             setOf(
+                MenuEntry.Kind.Duplicate,
+                MenuEntry.Kind.Delete,
                 MenuEntry.Kind.ShowInCalendar,
                 MenuEntry.Kind.ShareAsText,
                 MenuEntry.Kind.MoveToCalendar,
@@ -1116,7 +1152,8 @@ data class EventPage(
                 entries +=
                     entry(MenuEntry.Kind.RemoveFromCalendar, "Remove from calendar", destructive = true)
             }
-            return entries
+            // An action not on the phone yet is left out rather than shown greyed without a word.
+            return entries.filter { it.isEnabled }
         }
 
         private fun answerBar(

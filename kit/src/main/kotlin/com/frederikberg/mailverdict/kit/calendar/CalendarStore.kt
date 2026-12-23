@@ -2,7 +2,11 @@ package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.contract.EventMailOut
+import com.frederikberg.mailverdict.contract.EventUpdateRequest
+import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
@@ -80,7 +84,21 @@ data class CalendarState(
     val showDeclined: Boolean = false,
     /** Events (by object id, lower-cased) the person declined here: drawn struck through until they leave the calendar. */
     val keptDeclined: Set<String> = emptySet(),
+    /** The address of the identity each calendar is linked to, by calendar id, lower-cased. */
+    val calendarAddresses: Map<String, String> = emptyMap(),
+    /** What a new event starts from; null until read once. */
+    val settings: NewEventSettings? = null,
+    val lastCalendar: LastCalendar? = null,
+    /** An event just added, to bring into view in the List without changing the selected day. */
+    val reveal: Reveal? = null,
 ) {
+    /** An event to show in the List: its key, the day it starts on, and a number so the same event asked twice moves twice. */
+    data class Reveal(
+        val key: EventKey,
+        val day: LocalDate,
+        val sequence: Long,
+    )
+
     val loadedMonths: Set<YearMonth> get() = months.filterValues { it is MonthStatus.Loaded }.keys
 
     fun status(month: YearMonth): MonthStatus? = months[month]
@@ -91,8 +109,18 @@ data class CalendarState(
 
     fun calendar(id: String): CalendarResponse? = calendars?.firstOrNull { it.id == id }
 
-    /** The address [calendarId] answers invitations as: its identity's; null when none is linked. */
-    fun answerAddress(calendarId: String): String? = calendar(calendarId)?.identityId?.let(identityAddresses::get)
+    /** The address [calendarId] answers invitations as: its identity's, else the identity it is linked to; null when none is. */
+    fun answerAddress(calendarId: String): String? =
+        calendar(calendarId)?.identityId?.let(identityAddresses::get) ?: calendarAddresses[calendarId]
+
+    /** The calendars a new event can go to. */
+    val writableCalendars: List<CalendarResponse>
+        get() = calendars.orEmpty().filter { !it.readOnly && it.isEnabled && it.holdsEvents }
+
+    val newEventDefaults: NewEventDefaults get() = NewEventDefaults(writableCalendars, lastCalendar, settings)
+
+    /** A queued event by its uid. */
+    fun queued(uid: String): QueuedCreate? = queue.firstOrNull { it.uid.equals(uid, ignoreCase = true) }
 }
 
 /**
@@ -290,6 +318,100 @@ class CalendarStore(
         return entry
     }
 
+    /** The directory as the state holds it, written to the copy; null before the calendars were known. */
+    private suspend fun saveDirectory(): SavedDirectory? {
+        val state = _state.value
+        val directory =
+            SavedDirectory(
+                state.calendars ?: return null,
+                state.ownAddresses,
+                state.identityAddresses,
+                state.calendarAddresses,
+                state.settings,
+                state.lastCalendar,
+            )
+        copy.saveDirectory(directory)
+        return directory
+    }
+
+    /** A new event went to [calendarId]: the next one starts there, while the default calendar setting stays as it is now. */
+    suspend fun calendarPicked(calendarId: String) {
+        _state.update { it.copy(lastCalendar = LastCalendar(calendarId, it.settings?.defaultCalendarId)) }
+        saveDirectory()
+    }
+
+    /** Brings the event under [key], starting on [day], into view in the List; the selected day stays. */
+    fun reveal(
+        key: EventKey,
+        day: LocalDate,
+    ) {
+        _state.update { it.copy(reveal = CalendarState.Reveal(key, day, reveals.incrementAndGet())) }
+    }
+
+    /** The List showed [reveal]. */
+    fun revealed(reveal: CalendarState.Reveal) {
+        _state.update { if (it.reveal == reveal) it.copy(reveal = null) else it }
+    }
+
+    private val reveals = AtomicLong()
+
+    /** One event, or one occurrence, as the server holds it now; [EventKey.recurrenceId] null reads a series' own times. */
+    suspend fun fetch(key: EventKey): EventInstanceOut = backend.event(key, zone())
+
+    /** No organizer at all, or the organizer is the address the event's calendar answers as: the person's own event. */
+    fun organizedBySelf(event: EventInstanceOut): Boolean {
+        val organizer = event.organizer ?: return true
+        val address = _state.value.answerAddress(event.calendarId) ?: return false
+        return organizer.email.lowercase() == address
+    }
+
+    /** Creates an event with a connection; its answer goes into the List at once. A failure is the caller's to show. */
+    suspend fun create(request: EventCreateRequest): EventInstanceOut {
+        val created = backend.create(request)
+        _state.update { state -> state.copy(events = state.events + merged(state, listOf(created), emptySet())) }
+        saveMonths(monthsOf(created))
+        return created
+    }
+
+    /**
+     * Changes an event: the answer goes into the List at once; a change of a whole series reads every month
+     * holding it again, since the answer is the series and not each of its occurrences.
+     */
+    suspend fun update(
+        objectId: String,
+        request: EventUpdateRequest,
+    ): EventInstanceOut {
+        val answer = backend.update(objectId, request)
+        if (answer.isRecurring && request.recurrenceId == null) reread(objectId) else take(answer)
+        return answer
+    }
+
+    /**
+     * Deletes [key] as [request] says: one occurrence leaves the List, else every occurrence of the object. An
+     * older read can no longer bring it back, since the months it touched are read again. Answers whom the
+     * server mailed a cancellation to.
+     */
+    suspend fun delete(
+        key: EventKey,
+        request: EventDeleteRequest?,
+    ): EventMailOut? {
+        val mailed = backend.delete(key.objectId, request)
+        val months = monthsHolding(key.objectId)
+        if (request?.scope == RecurrenceScope.This) {
+            forget(key)
+        } else {
+            val id = key.objectId.lowercase()
+            _state.update { state ->
+                state.copy(
+                    events =
+                        state.events.mapValues { (_, events) -> events.filterNot { it.objectId.lowercase() == id } },
+                )
+            }
+            saveMonths(months)
+        }
+        return mailed
+    }
+
     /** Drops a queued event; the person discarded it. */
     suspend fun discard(uid: String) {
         updateQueue { queue -> queue.filterNot { it.uid == uid } }
@@ -356,6 +478,12 @@ class CalendarStore(
                                 ?.identityAddresses
                                 .orEmpty()
                         },
+                    calendarAddresses =
+                        state.calendarAddresses.ifEmpty {
+                            saved.directory?.calendarAddresses.orEmpty()
+                        },
+                    settings = state.settings ?: saved.directory?.settings,
+                    lastCalendar = state.lastCalendar ?: saved.directory?.lastCalendar,
                     queue = saved.queue + state.queue.filter { entry -> saved.queue.none { it.uid == entry.uid } },
                 )
             }
@@ -363,22 +491,37 @@ class CalendarStore(
     }
 
     private suspend fun readDirectory() {
-        val directory =
+        val read =
             try {
-                val identities = backend.identityAddresses()
-                SavedDirectory(backend.calendars(), identities.values.toSet(), identities)
+                val links = backend.links()
+                val identities = links.associate { it.identityId to it.identityAddress.lowercase() }
+                val calendars = backend.calendars()
+                val linked =
+                    buildMap {
+                        for (row in links) for (id in row.calendarIds) putIfAbsent(id, row.identityAddress.lowercase())
+                    }
+                SavedDirectory(calendars, identities.values.toSet(), identities, linked)
             } catch (e: ApiError) {
                 return
             }
+        // The settings are read on their own: without them the calendars still show, and the last ones read stay.
+        val settings =
+            try {
+                backend.newEventSettings()
+            } catch (e: ApiError) {
+                null
+            } ?: _state.value.settings
         val before = _state.value.calendars
         _state.update {
             it.copy(
-                calendars = directory.calendars,
-                ownAddresses = directory.ownAddresses,
-                identityAddresses = directory.identityAddresses,
+                calendars = read.calendars,
+                ownAddresses = read.ownAddresses,
+                identityAddresses = read.identityAddresses,
+                calendarAddresses = read.calendarAddresses,
+                settings = settings,
             )
         }
-        copy.saveDirectory(directory)
+        val directory = saveDirectory() ?: return
         // The months the server lists depend on which calendars are enabled.
         val enabled = { calendars: List<CalendarResponse>? ->
             calendars?.filter { it.isEnabled }?.map { it.id }?.toSet()

@@ -90,7 +90,6 @@
     <string name="calendar_reminders_own">Only your reminders change. Nobody is mailed.</string>
     <string name="calendar_move_title">Move to</string>
     <string name="calendar_move_current">current</string>
-    <string name="calendar_event_deleted">This event was deleted</string>
     <string name="calendar_event_deleted_body">It was removed from the calendar, here or on another device.</string>
     <string name="calendar_event_back">Back</string>
     <string name="calendar_event_not_on_phone">This event is not on this phone</string>

@@ -8,6 +8,7 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventOrganizerOut
 import com.frederikberg.mailverdict.contract.EventOverlapOut
 import com.frederikberg.mailverdict.contract.EventReminder
+import com.frederikberg.mailverdict.contract.HeldChange
 import com.frederikberg.mailverdict.contract.OwnReplyOut
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.kit.live.LiveEvent
@@ -169,11 +170,17 @@ class EventPageTest {
         assertEquals(4, mine.guests.size)
         assertNull(mine.guests.first().answer)
         assertEquals("3 guests · 1 accepted, 1 tentative, 1 no answer", mine.guestsLine)
-        assertTrue(mine.menu.any { it.kind == EventPage.MenuEntry.Kind.Delete && !it.isEnabled })
+        assertTrue("the person's own event can be edited", mine.canEdit)
         assertEquals(
-            listOf(EventPage.MenuEntry.Kind.ShowInCalendar, EventPage.MenuEntry.Kind.ShareAsText),
+            listOf(
+                EventPage.MenuEntry.Kind.Duplicate,
+                EventPage.MenuEntry.Kind.ShowInCalendar,
+                EventPage.MenuEntry.Kind.ShareAsText,
+                EventPage.MenuEntry.Kind.Delete,
+            ),
             enabledMenu(mine),
         )
+        assertTrue("nothing is listed that does not act", mine.menu.all { it.isEnabled })
     }
 
     @Test
@@ -287,10 +294,33 @@ class EventPageTest {
             )
         assertEquals("It stays in your calendar, crossed out, until you remove it.", cancelled.statusLines.first().text)
         assertNull("nothing to answer on a cancelled event", cancelled.answerBar)
-        assertTrue(cancelled.menu.any { it.kind == EventPage.MenuEntry.Kind.RemoveFromCalendar })
+        // Remove from calendar has no write of its own yet: left out, not greyed.
+        assertTrue(cancelled.menu.none { it.kind == EventPage.MenuEntry.Kind.RemoveFromCalendar })
+        assertFalse("someone else's event is not the person's to edit", cancelled.canEdit)
     }
 
     // Status lines
+
+    @Test
+    fun aChangeOrCancellationByMailWaitingToBeAppliedSaysSoUntilTheEventIsCancelled() {
+        val ada = EventOrganizerOut("ada@example.org", "Ada Lovelace")
+
+        fun held(
+            kind: HeldChange?,
+            status: String = "confirmed",
+        ) = page(event(organizer = ada, partstat = Partstat.Accepted, status = status).copy(heldChange = kind))
+            .statusLines
+            .firstOrNull { it.kind == EventPage.StatusLine.Kind.HeldByMail }
+
+        val change = held(HeldChange.Change)
+        assertEquals("Ada Lovelace changed this by mail.", change?.lead)
+        assertEquals("The change is not applied yet; this is the event as it was.", change?.text)
+        val cancellation = held(HeldChange.Cancellation)
+        assertEquals("Ada Lovelace cancelled this by mail.", cancellation?.lead)
+        assertEquals("The cancellation is not applied yet, and the event does not remind.", cancellation?.text)
+        assertNull("nothing held, nothing said", held(null))
+        assertNull("once cancelled, the event says so itself", held(HeldChange.Cancellation, status = "cancelled"))
+    }
 
     @Test
     fun statusLinesKeepTheCatalogueOrderWhateverCombinationApplies() {
@@ -384,7 +414,8 @@ class EventPageTest {
         assertNull(queued(null).statusLines.first().action)
         val refused = queued("Work (shared) is read-only")
         assertEquals(listOf(EventPage.StatusLine.Kind.CouldNotBeSaved), refused.statusLines.map { it.kind })
-        assertEquals(EventPage.StatusAction.DiscardQueued("u1"), refused.statusLines.first().action)
+        assertEquals(EventPage.StatusAction.EditQueued("u1"), refused.statusLines.first().action)
+        assertEquals(EventPage.StatusAction.DiscardQueued("u1"), refused.statusLines.first().secondAction)
         // The reason stands as its own sentence, so a calendar's name keeps its capital.
         assertEquals("Could not be saved.", refused.statusLines.first().lead)
         assertTrue(

@@ -1,15 +1,22 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.CalendarLinkRowOut
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
+import com.frederikberg.mailverdict.contract.EventMailOut
+import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.kit.api.createEvent
+import com.frederikberg.mailverdict.kit.api.deleteEvent
 import com.frederikberg.mailverdict.kit.api.getCalendarLinks
 import com.frederikberg.mailverdict.kit.api.getEvent
 import com.frederikberg.mailverdict.kit.api.getInvitationCount
+import com.frederikberg.mailverdict.kit.api.getSettings
 import com.frederikberg.mailverdict.kit.api.listCalendars
 import com.frederikberg.mailverdict.kit.api.listEvents
+import com.frederikberg.mailverdict.kit.api.updateEvent
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.async
@@ -32,10 +39,14 @@ interface CalendarBackend {
     suspend fun calendars(): List<CalendarResponse>
 
     /**
-     * Each of the person's mail identities by id, with its address lower-cased: an event organized from one
-     * of them is theirs, and a calendar answers invitations as the address of its identity.
+     * The person's mail identities, each with its address and the calendars linked to it: an event organized
+     * from one of them is theirs, and a calendar answers invitations as the address of its identity, else of
+     * the identity it is linked to.
      */
-    suspend fun identityAddresses(): Map<String, String>
+    suspend fun links(): List<CalendarLinkRowOut>
+
+    /** What a new event starts from: the person's default length and calendar. */
+    suspend fun newEventSettings(): NewEventSettings?
 
     /** One event, or one occurrence of a series, as the server holds it now; 404 when it is gone. */
     suspend fun event(
@@ -48,6 +59,18 @@ interface CalendarBackend {
 
     /** Creates an event; the server answers a [EventCreateRequest.uid] it already holds with that event. */
     suspend fun create(request: EventCreateRequest): EventInstanceOut
+
+    /** Changes an event, or one occurrence of a series; the answer says whom it mailed. */
+    suspend fun update(
+        objectId: String,
+        request: EventUpdateRequest,
+    ): EventInstanceOut
+
+    /** Deletes an event, a series or one occurrence; answers whom it mailed a cancellation to, null when the server does not say. */
+    suspend fun delete(
+        objectId: String,
+        request: EventDeleteRequest?,
+    ): EventMailOut?
 
     /**
      * What changed since [token] (null: since nothing), or null when the server cannot say, and every
@@ -92,8 +115,9 @@ class ApiCalendarBackend(
 
     override suspend fun calendars(): List<CalendarResponse> = api.listCalendars()
 
-    override suspend fun identityAddresses(): Map<String, String> =
-        api.getCalendarLinks().rows.associate { it.identityId to it.identityAddress.lowercase() }
+    override suspend fun links(): List<CalendarLinkRowOut> = api.getCalendarLinks().rows
+
+    override suspend fun newEventSettings(): NewEventSettings? = NewEventSettings.of(api.getSettings("calendar"))
 
     override suspend fun event(
         key: EventKey,
@@ -103,6 +127,16 @@ class ApiCalendarBackend(
     override suspend fun invitationCount(): Int = api.getInvitationCount()
 
     override suspend fun create(request: EventCreateRequest): EventInstanceOut = api.createEvent(request)
+
+    override suspend fun update(
+        objectId: String,
+        request: EventUpdateRequest,
+    ): EventInstanceOut = api.updateEvent(objectId, request)
+
+    override suspend fun delete(
+        objectId: String,
+        request: EventDeleteRequest?,
+    ): EventMailOut? = api.deleteEvent(objectId, request)
 
     override suspend fun changesSince(token: String?): CalendarChanges? = null
 }

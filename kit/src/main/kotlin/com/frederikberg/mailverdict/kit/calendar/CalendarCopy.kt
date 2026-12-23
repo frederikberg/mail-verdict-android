@@ -24,13 +24,19 @@ data class SavedMonth(
     @SerialName("saved_at_ms") val savedAtMs: Long,
 )
 
-/** The calendars and the person's own addresses as they were last read. */
+/** The calendars, the person's own addresses and what a new event starts from, as they were last read. */
 @Serializable
 data class SavedDirectory(
     val calendars: List<CalendarResponse>,
     @SerialName("own_addresses") val ownAddresses: Set<String>,
     /** Each mail identity's address by its id; empty in a copy saved before it was kept. */
     @SerialName("identity_addresses") val identityAddresses: Map<String, String> = emptyMap(),
+    /** The address of the identity each calendar is linked to, by calendar id, lower-cased. */
+    @SerialName("calendar_addresses") val calendarAddresses: Map<String, String> = emptyMap(),
+    /** The person's new-event settings; null until read once, so a sheet opened offline knows the length. */
+    val settings: NewEventSettings? = null,
+    /** The calendar a new event went to last on this phone. */
+    @SerialName("last_calendar") val lastCalendar: LastCalendar? = null,
 )
 
 /** Everything the phone kept of the calendar. */

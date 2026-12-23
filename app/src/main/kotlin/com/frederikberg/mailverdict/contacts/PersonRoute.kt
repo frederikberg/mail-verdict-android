@@ -96,6 +96,8 @@ fun PersonRoute(
     onOpenEvent: ((PersonEventRow) -> Unit)? = null,
     /** False over the composer: a second message is not started from under the first. */
     canMail: Boolean = true,
+    /** "New event with …": the quick sheet with the person's name and first address; null leaves it out. */
+    onNewEvent: ((name: String?, email: String?) -> Unit)? = null,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -242,6 +244,18 @@ fun PersonRoute(
                         },
                     onAllMail = onAllMail,
                     onOpenEvent = onOpenEvent,
+                    onNewEvent =
+                        onNewEvent?.let { start ->
+                            {
+                                val name =
+                                    when (person) {
+                                        is Person.Contact -> person.contact.summary
+                                        is Person.Address -> person.name
+                                        null -> null
+                                    }
+                                start(name, addresses.firstOrNull())
+                            }
+                        },
                     onCall = { hand(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", it, null))) },
                     onMessage = { hand(context, Intent(Intent.ACTION_SENDTO, Uri.fromParts("smsto", it, null))) },
                     onDirections = {

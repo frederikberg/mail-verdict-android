@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Creating and changing events, not reachable yet outside a fixture run: the calendar's create button, "New event
+  with …" on a person's page, "New event from this mail" in the reader's menu and a New event launcher shortcut open
+  a sheet that reads one typed line ("Lunch with Lena tomorrow 12:30 at Pizzeria Roma", in English or German), shows
+  the event that will be saved with each reading taken back by its ×, and adds it with Return while staying open
+  for the next one, with Undo; chips set the day, time, length, calendar, reminder, repeat and guests. More opens the
+  full form (repeat with a custom rule, reminders, guests, place, Busy or Free, notes); an own event's page has Edit,
+  Duplicate and Delete. What was typed is kept as a draft through closing the sheet, the app ending, a refusal or no
+  connection; an event without guests made offline waits on the phone. Nothing is mailed unasked: one question
+  before invitations, updates or cancellations go out, or before a change reaches every event of a series, says to
+  whom and from which address, and what the server reports it mailed is what the message after says.
 - Contacts, not reachable yet outside a fixture run: the address book refreshes by what changed since the last
   read, shows the people last mailed with, and contacts are added and edited with first and last name, labelled
   numbers and addresses in five fields, birthday, groups and photo, keeping a draft of what was typed; several

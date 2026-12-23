@@ -13,6 +13,7 @@ import com.frederikberg.mailverdict.R
  */
 object AreaShortcuts {
     const val NEW_CONTACT = "new_contact"
+    const val NEW_EVENT = "new_event"
 
     fun publish(
         context: Context,
@@ -27,8 +28,18 @@ object AreaShortcuts {
                     .setIntent(ExternalLaunch.intentFor(context, ExternalLaunch.ACTION_NEW_CONTACT))
                     .build()
             ShortcutManagerCompat.pushDynamicShortcut(context, newContact)
-        } else if (ShortcutManagerCompat.getDynamicShortcuts(context).any { it.id == NEW_CONTACT }) {
-            ShortcutManagerCompat.removeDynamicShortcuts(context, listOf(NEW_CONTACT))
+            val newEvent =
+                ShortcutInfoCompat
+                    .Builder(context, NEW_EVENT)
+                    .setShortLabel(context.getString(R.string.launch_new_event))
+                    .setIcon(IconCompat.createWithResource(context, R.drawable.ic_launch_new_event))
+                    .setIntent(ExternalLaunch.intentFor(context, ExternalLaunch.ACTION_NEW_EVENT))
+                    .build()
+            ShortcutManagerCompat.pushDynamicShortcut(context, newEvent)
+        } else {
+            val published = ShortcutManagerCompat.getDynamicShortcuts(context).map { it.id }
+            val ours = listOf(NEW_CONTACT, NEW_EVENT).filter { it in published }
+            if (ours.isNotEmpty()) ShortcutManagerCompat.removeDynamicShortcuts(context, ours)
         }
     }
 }
