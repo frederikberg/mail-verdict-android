@@ -17,7 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   year, upcoming before past, offline over the months saved on the phone. Calendar settings: what new events start
   with, this phone's notification switches, declined events, the calendars and the calendar servers. The calendars,
   shown or hidden on every device, each with a page for its name, colour, reminders and invitations, New calendar
-  and the calendars not shown; and Birthdays from the contacts on the phone, shown or hidden on this phone.
+  and the calendars not shown; and Birthdays from the contacts on the phone, shown or hidden on this phone, in the List, the grids and Month
+  after every calendar's events of the day.
 - Reminders and invitations as notifications, not reachable yet outside a fixture run: a phone that said yes to
   "Should this phone remind you of events?" gets each event's reminder at its time, also without reception and
   after a restart, once whether its own alarm or the server's push came first, with Join or Directions and Remind
