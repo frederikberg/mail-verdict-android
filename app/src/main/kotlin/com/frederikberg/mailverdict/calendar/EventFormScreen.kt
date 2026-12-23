@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.TextRange
@@ -726,7 +727,12 @@ private fun WhereCard(
                     Text(
                         when (form.guests.size) {
                             0 -> stringResource(R.string.calendar_guests_none)
-                            else -> stringResource(R.string.calendar_guests_count, form.guests.size)
+                            else ->
+                                pluralStringResource(
+                                    R.plurals.calendar_guests_count,
+                                    form.guests.size,
+                                    form.guests.size,
+                                )
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1094,7 +1100,10 @@ private fun CustomRepeatPage(
             val count = (end as? RepeatRule.End.Count)?.n ?: 10
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    Choice(stringResource(R.string.calendar_repeat_ends_after, count), end is RepeatRule.End.Count) {
+                    Choice(
+                        pluralStringResource(R.plurals.calendar_repeat_ends_after, count, count),
+                        end is RepeatRule.End.Count,
+                    ) {
                         set(rule.copy(end = RepeatRule.End.Count(count)))
                     }
                 }

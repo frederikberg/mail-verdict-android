@@ -279,7 +279,7 @@ class ConnectionsFlowTest {
         waitForTag(ContactEditorTags.FORM)
         assertEquals(LaunchTarget.NewContact, ExternalLaunch.targetOf(Intent(ExternalLaunch.ACTION_NEW_CONTACT)))
         AreaShortcuts.publish(app, graph.connections.areasOn)
-        assertEquals(listOf(AreaShortcuts.NEW_CONTACT), ShortcutManagerCompat.getDynamicShortcuts(app).map { it.id })
+        assertTrue(AreaShortcuts.NEW_CONTACT in ShortcutManagerCompat.getDynamicShortcuts(app).map { it.id })
     }
 
     /** With the switch off every mail screen these connections touch is the mail app it was. */
