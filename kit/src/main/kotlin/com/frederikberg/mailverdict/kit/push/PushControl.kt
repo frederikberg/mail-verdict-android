@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.push
 
 import com.frederikberg.mailverdict.contract.PushChannel
+import com.frederikberg.mailverdict.contract.PushSubscriptionResponse
 import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
 import com.frederikberg.mailverdict.kit.api.deletePushSubscription
 import com.frederikberg.mailverdict.kit.api.listAccounts
@@ -80,6 +81,12 @@ interface PushControl {
     suspend fun sendTest()
 
     fun clearNotice()
+
+    /**
+     * Writes [change] to this phone's subscription and keeps the answer as the current row. Null while the
+     * phone has none registered; throws the server's [ApiError].
+     */
+    suspend fun update(change: PushSubscriptionUpdate): PushSubscriptionResponse?
 }
 
 /** What both backends share: the state they publish, and the two things done to a subscription that has an id. */
@@ -187,6 +194,14 @@ abstract class SubscriptionPushControl(
 
     override fun clearNotice() {
         mutableNotice.value = null
+    }
+
+    override suspend fun update(change: PushSubscriptionUpdate): PushSubscriptionResponse? {
+        val current = session() ?: return null
+        val subscription = (mutableStatus.value as? PushStatus.Registered)?.subscription ?: return null
+        return current.api.updatePushSubscription(subscription.id, change).also {
+            mutableStatus.value = PushStatus.Registered(it)
+        }
     }
 
     private companion object {

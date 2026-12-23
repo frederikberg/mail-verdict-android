@@ -67,6 +67,9 @@ data class PushSubscriptionUpdate(
     @SerialName("muted_channels") val mutedChannels: List<PushChannel>? = null,
     @SerialName("reminders_enabled") val remindersEnabled: Boolean? = null,
     @SerialName("alert_folder_ids") val alertFolderIds: JsonElement? = null,
+    @SerialName("invitations_enabled") val invitationsEnabled: Boolean? = null,
+    /** The phone's zone as an IANA region id; the server refuses a fixed offset. */
+    @SerialName("time_zone") val timeZone: String? = null,
 ) {
     companion object {
         /** The folders that notify, or `null` for the default: every folder mail arrives in. */
@@ -86,6 +89,8 @@ data class PushSubscriptionResponse(
     @SerialName("created_at") val createdAt: String,
     @SerialName("last_seen_at") val lastSeenAt: String? = null,
     @SerialName("failed_at") val failedAt: String? = null,
+    @SerialName("invitations_enabled") val invitationsEnabled: Boolean = false,
+    @SerialName("time_zone") val timeZone: String? = null,
 )
 
 /**
