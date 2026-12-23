@@ -37,6 +37,8 @@ object CalendarColor {
 
     /** djb2 over the id as the API serves it, wrapped to 32 bits as the web does, so every client agrees. */
     internal fun paletteColor(calendarId: String): String {
+        // The phone's own Birthdays is no server calendar, and has a colour of its own.
+        if (calendarId == BirthdayCalendar.ID) return BirthdayCalendar.COLOR
         var hash = 5381
         for (unit in calendarId.lowercase()) hash = hash * 33 + unit.code
         return palette[(abs(hash.toLong()) % palette.size).toInt()]

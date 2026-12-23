@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contacts.showRefusal
@@ -97,7 +98,7 @@ private class PreferencesEventSearchRecents(
             .orEmpty()
 
     override fun save(queries: List<String>) {
-        preferences.edit().putString(KEY, queries.joinToString("\n")).apply()
+        preferences.edit { putString(KEY, queries.joinToString("\n")) }
     }
 
     private companion object {

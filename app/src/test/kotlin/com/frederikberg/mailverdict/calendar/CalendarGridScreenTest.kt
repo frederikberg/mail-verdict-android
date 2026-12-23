@@ -15,6 +15,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import com.frederikberg.mailverdict.contract.ContactResponse
+import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarDragPreview
@@ -83,6 +85,19 @@ class CalendarGridScreenTest {
     private fun store(allDayStack: Boolean = false): CalendarStore {
         val routes = CalendarTestData.routes(allDayStack = DayOfWeek.MONDAY.takeIf { allDayStack })
         val store = CalendarTestData.store(ApiCalendarBackend(CalendarTestData.api(routes)))
+        if (allDayStack) {
+            // The iPhone's sixth all-day item of the day: a birthday from the contacts, last of the day.
+            val birthday = stackDay.plusDays(2).withYear(1992)
+            store.setBirthdays(
+                listOf(
+                    ContractJson.decodeFromString(
+                        ContactResponse.serializer(),
+                        """{"id":"stack-birthday","addressbook_id":"ab","addressbook_name":"Personal",""" +
+                            """"read_only":false,"summary":"Clara Neumann","birthday":"$birthday"}""",
+                    ),
+                ),
+            )
+        }
         return CalendarTestData.opened(store, listOf(YearMonth.from(stackDay)))
     }
 
@@ -285,7 +300,7 @@ class CalendarGridScreenTest {
 
     // The all-day area
 
-    /** Six all-day items on the iPhone (five here: no birthdays yet) take three rows and a half, the rest scroll. */
+    /** Six all-day items, a birthday last, take three rows and a half, the rest scroll. */
     @Test
     fun aDayFullOfAllDayEventsShowsThreeRowsAndAHalfAndScrollsTheRest() {
         show(store(allDayStack = true), CalendarView.Day, selected = stackDay.plusDays(2))
@@ -310,6 +325,15 @@ class CalendarGridScreenTest {
                 .single { it.positionInRoot.x >= 0f && it.positionInRoot.x + it.size.width <= width }
                 .size.height
         assertTrue("area $area for rows of $pitch", area > 3.2f * pitch && area < 3.8f * pitch)
+        // The birthday is the sixth row, under every calendar's items.
+        val birthday =
+            compose
+                .onAllNodesWithTag(
+                    CalendarGridTags.pill(EventKey("birthday:stack-birthday", "${stackDay.plusDays(2).year}")),
+                ).fetchSemanticsNodes()
+                .single { it.positionInRoot.x >= 0f && it.positionInRoot.x + it.size.width <= width }
+        val row = (birthday.positionInRoot.y - pills[0].positionInRoot.y) / pitch
+        assertTrue("the birthday sits on row $row", row > 4.5f && row < 5.5f)
         capture("c3-allday-day")
     }
 

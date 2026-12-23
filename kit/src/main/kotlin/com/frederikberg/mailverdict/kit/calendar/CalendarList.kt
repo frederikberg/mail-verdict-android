@@ -221,12 +221,7 @@ data class CalendarListModel(
             val known = state.loadedMonths
             val queued = state.queue.associateBy { it.key }
             // The phone's own Birthdays, on the days of known months only: an unknown month is never drawn as known.
-            val birthdays =
-                if (state.showsBirthdays) {
-                    state.birthdays.filter { java.time.YearMonth.from(it.day) in known }.associateBy { it.key }
-                } else {
-                    emptyMap()
-                }
+            val birthdays = state.drawnBirthdays.associateBy { it.key }
             val drawn =
                 known.sorted().flatMap { state.events[it].orEmpty() }.filter {
                     EventDrawRules.drawn(it, calendars, state.ownAddresses, showDeclined, keepDeclined)
@@ -234,12 +229,7 @@ data class CalendarListModel(
             val events = drawn.associateBy { EventKey.of(it) }
             val days = CalendarDays.bucket(drawn.mapNotNull { CalendarOccurrence.of(it) }, zone)
             val color = { event: EventInstanceOut ->
-                when {
-                    event.calendarId == BirthdayCalendar.ID -> BirthdayCalendar.COLOR
-                    else ->
-                        calendars[event.calendarId]?.let(CalendarColor::resolve)
-                            ?: CalendarColor.paletteColor(event.calendarId)
-                }
+                calendars[event.calendarId]?.let(CalendarColor::resolve) ?: CalendarColor.paletteColor(event.calendarId)
             }
             val firstSync =
                 state.calendars.orEmpty().any { it.isEnabled && it.holdsEvents && !it.initialSyncDone }

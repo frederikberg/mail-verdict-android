@@ -333,7 +333,7 @@ data class CalendarGridInput(
             val listed =
                 known.sorted().flatMap { state.events[it].orEmpty() }.filter {
                     EventDrawRules.drawn(it, calendars, state.ownAddresses, state.showDeclined, state.keptDeclined)
-                }
+                } + state.drawnBirthdays.map { it.event }
             val drawn = listed + state.queue.map { it.instance() }
             return CalendarGridInput(
                 days = CalendarDays.bucket(drawn.mapNotNull { CalendarOccurrence.of(it) }, clock.zone),
@@ -647,8 +647,8 @@ object CalendarGridBuilder {
     /**
      * The order of all-day items that start on one day and cover as much of the page: longer ones before shorter (so
      * in Day, too, a vacation stands above the day's own events), then by their calendar's place in the calendars
-     * sheet and by title. A day's plans and holidays come first; the phone's own Birthdays calendar, once it exists,
-     * sorts after every calendar's events.
+     * sheet and by title. A day's plans and holidays come first; the phone's own Birthdays calendar, in no place of
+     * the sheet, sorts after every calendar's events.
      */
     internal fun allDayRank(
         spans: List<CalendarGridLayout.SpanItem>,

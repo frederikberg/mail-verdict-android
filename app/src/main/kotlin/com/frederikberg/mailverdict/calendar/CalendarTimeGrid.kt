@@ -1198,6 +1198,7 @@ private fun detailWords(
                 EventDetail.VideoCall -> stringResource(R.string.calendar_video_call)
                 is EventDetail.Place -> detail.text
                 EventDetail.Free -> stringResource(R.string.calendar_free)
+                is EventDetail.Birthday -> detail.age ?: stringResource(R.string.calendar_birthday)
                 EventDetail.None -> null
             }
     }

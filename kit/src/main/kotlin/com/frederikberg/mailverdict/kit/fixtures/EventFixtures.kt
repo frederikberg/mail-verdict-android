@@ -325,8 +325,8 @@ object EventFixtures {
      * How many days after [today] the first of the three days full of all-day events is: the third day of the week
      * after next in a week starting on [weekStart], so the three share one week, as on the iPhone. The days hold 2, 4
      * and 6 all-day events there: a vacation over all three, a stand-in over the last two, an invitation not
-     * answered, a monthly payday, a holiday of a read-only calendar, a to-do, and the iPhone's birthday, which this
-     * phone has no calendar for yet.
+     * answered, a monthly payday, a holiday of a read-only calendar, a to-do, and a birthday, which the phone draws
+     * from its contacts (a test adds it with `CalendarStore.setBirthdays`).
      */
     fun allDayStackDay(
         today: LocalDate,
