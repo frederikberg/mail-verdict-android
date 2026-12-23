@@ -1,17 +1,25 @@
 package com.frederikberg.mailverdict.calendar
 
 import android.content.Intent
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToKey
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.FixtureMode
 import com.frederikberg.mailverdict.MailVerdictApp
 import com.frederikberg.mailverdict.MainActivity
+import com.frederikberg.mailverdict.contacts.ContactsTags
+import com.frederikberg.mailverdict.contacts.PersonTags
+import com.frederikberg.mailverdict.kit.calendar.EventPage
+import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
 import com.frederikberg.mailverdict.shell.ShellTags
@@ -114,13 +122,46 @@ class CalendarReachTest {
             waitFor(EventPageTags.SCREEN)
             compose.waitUntil(
                 30_000,
-            ) { compose.onAllNodes(hasText("Organizer · you")).fetchSemanticsNodes().isNotEmpty() }
+            ) { compose.onAllNodes(hasText("Organized by")).fetchSemanticsNodes().isNotEmpty() }
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-event-fixture-run.png")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitFor(CalendarTags.LIST)
 
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitFor(MailboxesTags.LIST)
+        }
+    }
+
+    /**
+     * "Show in calendar" on an event opened from a person's page: the Calendar area opens on its List, the bar
+     * says Calendar, and the Contacts tab still shows the person, where the event was opened from.
+     */
+    @Test
+    fun showInCalendarFromAPersonsEventOpensTheCalendarAreaAndLeavesThePersonWhereTheyWere() {
+        val intent =
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(FixtureMode.EXTRA, true)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            waitFor(MailboxesTags.LIST)
+            waitFor(ShellTags.tab(RootArea.Contacts))
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
+            waitFor(ContactsTags.LIST)
+            compose.onNodeWithTag(ContactsTags.LIST).performScrollToKey(ContactFixtures.LENA)
+            compose.onNodeWithTag(ContactsTags.row(ContactFixtures.LENA)).performClick()
+            waitFor(PersonTags.PAGE)
+            compose.waitUntil(
+                30_000,
+            ) { compose.onAllNodes(hasText("Lunch with Lena")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onNodeWithText("Lunch with Lena").performScrollTo().performClick()
+            waitFor(EventPageTags.MENU)
+            compose.onNodeWithTag(EventPageTags.MENU).performClick()
+            compose.onNodeWithTag(EventPageTags.menu(EventPage.MenuEntry.Kind.ShowInCalendar)).performClick()
+
+            waitFor(CalendarTags.LIST)
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).assertIsSelected()
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
+            waitFor(PersonTags.PAGE)
+            compose.onNodeWithTag(EventPageTags.SCREEN).assertDoesNotExist()
         }
     }
 

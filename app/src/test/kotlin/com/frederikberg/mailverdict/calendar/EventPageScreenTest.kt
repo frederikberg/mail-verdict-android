@@ -100,7 +100,7 @@ class EventPageScreenTest {
             onMenu = { events += "menu:$it" },
             onTurnOnNotifications = { events += "turn-on" },
             onRetry = { events += "retry" },
-            onAnswer = { reply, wholeSeries -> events += "answer:${reply.name}:$wholeSeries" },
+            onAnswer = { reply -> events += "answer:${reply.name}" },
             onSendAgain = { events += "send-again" },
             onSendOne = { events += "send-one" },
             onChangeReminders = { events += "change-reminders" },
@@ -340,7 +340,7 @@ class EventPageScreenTest {
     fun anOwnMeetingHandsOnToTheMeetingThePlaceAndTheGuests() {
         show(scene(EventFixtures.DESIGN_REVIEW))
 
-        compose.onNodeWithText("Organizer · you").assertIsDisplayed()
+        compose.onNodeWithText("Organized by").assertIsDisplayed()
         compose.onNodeWithText("3 guests · 1 accepted, 1 tentative, 1 no answer").assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.action("Join Zoom meeting")).performClick()
         compose.onNodeWithTag(EventPageTags.action("Mail guests")).performClick()
@@ -371,19 +371,44 @@ class EventPageScreenTest {
 
     // C6.2: an invitation to answer
 
-    /** Quarterly planning, one occurrence of a series every three months, overlapping the Dentist: the bar is live, a tap answers. */
+    /**
+     * Quarterly planning, one occurrence of a series every three months, overlapping the Dentist: the bar is live,
+     * a tap answers; which events the answer is for is asked only in the confirmation.
+     */
     @Test
     fun anInvitationSaysWhatItOverlapsAndWhomAnAnswerTells() {
         show(scene(EventFixtures.PLANNING))
-        compose.onNodeWithText("Answer Mira Klein as alex@example.com, for").assertIsDisplayed()
-        compose.onNodeWithText("Whole series").assertIsDisplayed()
+        compose.onNodeWithText("Answer Mira Klein as alex@example.com").assertIsDisplayed()
+        compose.onNodeWithText("Whole series").assertDoesNotExist()
         compose.onNodeWithText("Overlaps Dentist, 15:00 – 15:45 in Personal.").assertIsDisplayed()
         compose.onNodeWithText("You choose one when you answer").assertIsDisplayed()
         compose.onNodeWithTag(EventPageTags.CHANGE_REMINDERS).assertDoesNotExist()
         compose.onNodeWithTag(EventPageTags.action("Directions")).assertDoesNotExist()
         compose.onNodeWithTag(EventPageTags.answer(Partstat.Tentative)).performClick()
-        assertEquals("answer:Tentative:true", events.last())
+        assertEquals("answer:Tentative", events.last())
         capture("c6-2")
+    }
+
+    /** On a phone of the commonest width the three answers stand side by side while each one's words fit a third of the bar. */
+    @Test
+    @Config(qualifiers = "+w360dp-h780dp")
+    fun anInvitationOnANarrowPhone() {
+        show(scene(EventFixtures.PLANNING))
+        compose.onNodeWithTag(EventPageTags.answer(Partstat.Tentative)).assertIsDisplayed()
+        capture("c6-2-360")
+    }
+
+    /**
+     * One step up the text sizes on the same phone: the three answers no longer fit beside their icons, and stand
+     * side by side without them rather than hide behind one more tap.
+     */
+    @Test
+    @Config(qualifiers = "+w360dp-h780dp")
+    fun anInvitationOnANarrowPhoneAtALargerTextSize() {
+        show(scene(EventFixtures.PLANNING), fontScale = 1.3f)
+        compose.onNodeWithTag(EventPageTags.answer(Partstat.Tentative)).assertIsDisplayed()
+        compose.onNodeWithTag(EventPageTags.ANSWER_MENU).assertDoesNotExist()
+        capture("c6-2-360-1.3")
     }
 
     @Test
@@ -528,8 +553,8 @@ class EventPageScreenTest {
                         EventCreateRequest(
                             EventFixtures.SHARED,
                             "Collect the parcel",
-                            "2026-12-22T21:30:00",
-                            "2026-12-22T21:45:00",
+                            "2026-12-23T21:30:00",
+                            "2026-12-23T21:45:00",
                             uid = "u-parcel",
                             tz = CalendarTestData.zone.id,
                         ),
@@ -604,6 +629,21 @@ class EventPageScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "+w360dp-h780dp")
+    fun theReplyConfirmationOnANarrowPhone() {
+        confirm(EventFixtures.PLANNING)
+        compose.onNodeWithTag(EventAnswerTags.SEND).assertIsDisplayed()
+        capture("c7-1-360")
+    }
+
+    @Test
+    @Config(qualifiers = "+w360dp-h780dp")
+    fun theReplyConfirmationOnANarrowPhoneAtALargerTextSize() {
+        confirm(EventFixtures.PLANNING, fontScale = 1.3f)
+        capture("c7-1-360-1.3")
+    }
+
+    @Test
     fun theReplyConfirmationInTheDark() {
         confirm(EventFixtures.PLANNING, dark = true)
         capture("c7-1-dark")
@@ -674,7 +714,7 @@ class EventPageScreenTest {
                             "o1",
                             "dead",
                             "Connection refused",
-                            "2026-12-22T13:01:00Z",
+                            "2026-12-23T13:01:00Z",
                         ),
                 )
             }
@@ -720,7 +760,7 @@ class EventPageScreenTest {
                         },
                     ownReply =
                         outbox?.let { o ->
-                            OwnReplyOut(Partstat.Accepted, "o1", o, null, "2026-12-22T13:01:00Z")
+                            OwnReplyOut(Partstat.Accepted, "o1", o, null, "2026-12-23T13:01:00Z")
                         },
                 )
             }
@@ -734,7 +774,7 @@ class EventPageScreenTest {
     fun aSentReplyNamesWhomItReached() {
         sent("sent", "c7-sent")
         compose.onNodeWithText("Reply sent to Mira Klein 14:01").assertIsDisplayed()
-        compose.onNodeWithText("Change your answer to Mira Klein, for").assertIsDisplayed()
+        compose.onNodeWithText("Change your answer to Mira Klein").assertIsDisplayed()
     }
 
     @Test
@@ -762,20 +802,25 @@ class EventPageScreenTest {
 
     // C6.6: the reminders' Change list
 
-    @Test
-    fun theRemindersChangeListOffersEveryReminderAndTheTimesThatFit() {
+    /** The list the person works on: [failure] is a refusal of their last Done. */
+    private fun reminders(failure: String? = null): MutableList<List<EventReminder>> {
         val (view, event) = answered(EventFixtures.TRAIN) { it }
-        var done: List<EventReminder>? = null
+        val changes = mutableListOf<List<EventReminder>>()
         show(view) {
             RemindersContent(
-                event.reminders,
-                event.allDay,
-                event.isRecurring,
+                RemindersSheetState(event.reminders, event.allDay, event.isRecurring, busy = false, failure = failure),
                 { EventPage.reminderText(it, clock, CalendarTestData.today, event.allDay) },
-                { done = it },
-                {},
+                { changes += it },
+                { events += "reminders-done" },
+                { events += "reminders-close" },
             )
         }
+        return changes
+    }
+
+    @Test
+    fun theRemindersChangeListOffersEveryReminderAndTheTimesThatFit() {
+        val changes = reminders()
         compose
             .onNode(
                 hasText("1 h before") and hasAnyAncestor(hasTestTag(EventAnswerTags.REMINDERS)),
@@ -783,7 +828,17 @@ class EventPageScreenTest {
         compose.onNodeWithText("Only your reminders change. Nobody is mailed.").assertIsDisplayed()
         capture("c6-6-change")
         compose.onNodeWithTag(EventAnswerTags.reminderRemove(0)).performClick()
+        assertEquals(1, changes.last().size)
         compose.onNodeWithTag(EventAnswerTags.REMINDERS_DONE).performClick()
-        assertEquals(1, done?.size)
+        assertEquals("reminders-done", events.last())
+    }
+
+    /** A refused Done: the server's words in the list, over Done, and the list as the person made it. */
+    @Test
+    fun aRefusedReminderChangeIsSaidInTheList() {
+        reminders(failure = "Not saved. This calendar is read-only. Your reminders are still here.")
+        compose.onNodeWithTag(EventAnswerTags.REMINDERS_FAILURE).assertIsDisplayed()
+        compose.onNodeWithTag(EventAnswerTags.REMINDERS_DONE).assertIsEnabled()
+        capture("c6-6-change-failed")
     }
 }

@@ -111,6 +111,8 @@ data class EventPage(
     val reminders: Reminders?,
     /** The organizer of someone else's event, under "Invited by". */
     val invitedBy: Person?,
+    /** The person themself as the organizer of their own meeting, under "Organized by", apart from the guests the count line counts. */
+    val organizedBy: Person? = null,
     /** "4 guests · 2 accepted, 1 tentative, 1 no answer". */
     val guestsLine: String?,
     val guests: List<Person>,
@@ -125,8 +127,8 @@ data class EventPage(
     /** Join is the filled button while the meeting is ahead or running, a plain one once it is over. */
     val joinIsProminent: Boolean = true,
     /**
-     * This event or the whole series, before the person picks: the series an invitation came for, this one
-     * when the page shows an occurrence that differs from it.
+     * This event or the whole series, where the reply confirmation's "Applies to" starts: the series an
+     * invitation came for, this one when the page shows an occurrence that differs from it.
      */
     val answersWholeSeriesFirst: Boolean = true,
     /** Edit in the top bar: an event the person owns or organizes, in a calendar they can write. */
@@ -345,15 +347,13 @@ data class EventPage(
         val address: String,
         /** The answer given so far; null while none is. */
         val current: Partstat?,
-        /** An occurrence of a series: answer this event or the whole series. */
-        val offersSeriesChoice: Boolean,
         /** Who the answer tells: the organizer's name, else their address. */
         val organizer: String? = null,
     ) {
         /**
          * "Answer Mira Klein as sam@example.com": whom a tap tells, and as whom. Once an answer is on record,
-         * "Change your answer to Mira Klein": the switch beside it is then plainly about the next tap, never a
-         * record of what the answer given covered.
+         * "Change your answer to Mira Klein". Which events an answer is for is chosen in the confirmation, so the
+         * bar never claims what an answer given covered.
          */
         val header: String
             get() =
@@ -489,7 +489,7 @@ data class EventPage(
             }
             openLink(event.url)?.let { actions += it }
 
-            val (invitedBy, guests) = people(event, address, organizedBySelf)
+            val (organizer, guests) = people(event, address, organizedBySelf)
             // Waiting for the person's answer, which the bar can give.
             val isInvitation = bar != null && event.partstat == Partstat.NeedsAction
             val time = time(start, end, event.allDay, input.now, clock)
@@ -514,7 +514,8 @@ data class EventPage(
                 actions = actions,
                 place = place,
                 reminders = reminders(event, isInvitation, writable, input),
-                invitedBy = invitedBy,
+                invitedBy = organizer.takeIf { !organizedBySelf },
+                organizedBy = organizer.takeIf { organizedBySelf },
                 guestsLine = guestsLine(guests),
                 guests = guests,
                 notes = EventNotes.parts(event.description),
@@ -1035,7 +1036,10 @@ data class EventPage(
             email: String,
         ): String = cn?.trim()?.takeIf { it.isNotEmpty() } ?: email
 
-        /** The organizer of someone else's event under "Invited by"; everyone else as guests. On the person's own event the organizer heads the guests. */
+        /**
+         * The organizer, apart from everyone else as guests: under "Invited by" on someone else's event, under
+         * "Organized by" on the person's own meeting, so the count over the guests counts every row it heads.
+         */
         private fun people(
             event: EventInstanceOut,
             address: String?,
@@ -1053,10 +1057,10 @@ data class EventPage(
             ): Person {
                 val isSelf = email.lowercase() == address
                 val shown = name(cn, email)
+                // The organizer stands under a heading of their own ("Invited by", "Organized by"), which says the role.
                 val subtitle = mutableListOf<String>()
-                if (isOrganizer) subtitle += "Organizer"
                 if (isSelf) {
-                    subtitle += if (isOrganizer) "you" else "You"
+                    subtitle += "You"
                     if (!isOrganizer) subtitle += email
                 } else if (shown != email) {
                     subtitle += email
@@ -1080,7 +1084,6 @@ data class EventPage(
                     } + invited.filter { it.email.lowercase() != address }
                 ).map { person(it.email, it.cn, isOrganizer = false) }
             if (event.attendees.isEmpty() && organizedBySelf) return null to emptyList()
-            if (organizedBySelf) return null to (listOfNotNull(organizer) + others)
             return organizer to others
         }
 
@@ -1167,7 +1170,6 @@ data class EventPage(
             return AnswerBar(
                 address,
                 partstat.takeIf { it != Partstat.NeedsAction },
-                event.isRecurring && event.recurrenceId != null,
                 event.organizer?.let { name(it.cn, it.email) },
             )
         }

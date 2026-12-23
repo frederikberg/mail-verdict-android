@@ -165,10 +165,13 @@ class EventPageTest {
                 ),
             ),
         )
-        assertEquals("Organizer · you", mine.guests.first().subtitle)
-        // The organizer heads the rows without an answer; the count line counts the invited.
-        assertEquals(4, mine.guests.size)
-        assertNull(mine.guests.first().answer)
+        assertEquals("You", mine.organizedBy?.subtitle)
+        assertNull(mine.organizedBy?.answer)
+        // The count line heads exactly the rows under it: the invited, the organizer apart.
+        assertEquals(
+            listOf("mira@example.com", "ben@example.com", "ada@example.org"),
+            mine.guests.map { it.email },
+        )
         assertEquals("3 guests · 1 accepted, 1 tentative, 1 no answer", mine.guestsLine)
         assertTrue("the person's own event can be edited", mine.canEdit)
         assertEquals(
@@ -206,7 +209,6 @@ class EventPageTest {
         val bar = invitation.answerBar!!
         assertEquals(sam, bar.address)
         assertNull(bar.current)
-        assertTrue(bar.offersSeriesChoice)
         assertEquals("Mira Klein", invitation.invitedBy?.name)
         assertEquals("the organizer is not listed twice", listOf(sam), invitation.guests.map { it.email })
         assertEquals("1 guest · 1 no answer", invitation.guestsLine)

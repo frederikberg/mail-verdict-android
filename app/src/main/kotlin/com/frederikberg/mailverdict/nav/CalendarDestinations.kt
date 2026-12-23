@@ -1,9 +1,7 @@
 package com.frederikberg.mailverdict.nav
 
-import android.widget.Toast
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -32,7 +30,6 @@ import com.frederikberg.mailverdict.maillist.mailArea
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import java.time.LocalDate
@@ -129,21 +126,33 @@ fun NavGraphBuilder.calendarDestinations(
     }
     composable<EventDestination> { entry ->
         val route = entry.toRoute<EventDestination>()
-        val scope = rememberCoroutineScope()
-        val context = LocalContext.current
+        // What the page holds is kept through a rotation and let go once its screen has left the back stack.
+        DisposableEffect(entry.id) {
+            onDispose {
+                if (navController.currentBackStack.value.none { it.id == entry.id }) {
+                    graph.calendarEditing(connection).releasePage(entry.id)
+                }
+            }
+        }
         EventPageRoute(
             graph = graph,
             connection = connection,
+            id = entry.id,
             key = EventKey(route.objectId.lowercase(), route.recurrenceId),
             navigation =
                 EventPageNavigation(
                     onBack = { navController.popBackStack() },
                     onShowInCalendar = { day ->
-                        graph.calendarStore(connection).select(day)
+                        val store = graph.calendarStore(connection)
+                        // Arrived first, so the List opening on the new day of a calendar left yesterday keeps this one.
+                        store.arrive()
+                        store.select(day)
                         if (!navController.popBackStack<CalendarDestination>(inclusive = false)) {
-                            navController.navigate(CalendarDestination(day.toString())) {
-                                popUpTo<EventDestination> { inclusive = true }
-                            }
+                            // Opened from another area (a person's page): the page leaves that area where it was,
+                            // and the Calendar area opens on the day, its List on top.
+                            navController.popBackStack()
+                            navController.openArea(RootArea.Calendar)
+                            navController.backToAreaRoot(RootArea.Calendar)
                         }
                     },
                     onOpenPerson = {
@@ -161,22 +170,16 @@ fun NavGraphBuilder.calendarDestinations(
                     },
                     // The reader alone, paging through the list the message lives in, so Back returns to the event.
                     onOpenMessage = { messageId ->
-                        scope.launch {
-                            val resolver = graph.mailArea(connection).resolver
-                            when (val found = resolver.resolve(messageId)) {
-                                is PlaceResolution.NotFound ->
-                                    Toast
-                                        .makeText(
-                                            context,
-                                            found.message,
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                is PlaceResolution.Found ->
-                                    resolver.place(connection.api, messageId)?.let { place ->
-                                        navController.navigate(
-                                            place.listRoute().readerRoute(place.messageId, place.folderIds),
-                                        )
-                                    }
+                        val resolver = graph.mailArea(connection).resolver
+                        when (val found = resolver.resolve(messageId)) {
+                            is PlaceResolution.NotFound -> found.message
+                            is PlaceResolution.Found -> {
+                                resolver.place(connection.api, messageId)?.let { place ->
+                                    navController.navigate(
+                                        place.listRoute().readerRoute(place.messageId, place.folderIds),
+                                    )
+                                }
+                                null
                             }
                         }
                     },

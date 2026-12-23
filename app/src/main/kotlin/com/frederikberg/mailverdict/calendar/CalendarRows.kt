@@ -83,7 +83,8 @@ import java.time.YearMonth
  * cut or shrunk. Where that column, or a pill beside the title, would take too much of the width (large
  * text, a 12-hour clock), the rows are [stacked]: the times go on a line of their own above the title,
  * the title may take two lines, and a row's pill goes on a line of its own under it, which only a row
- * with a pill has.
+ * with a pill has. Beside the time column too, a row whose title would not fit one line beside the widest
+ * pill takes its pill under it ([pillBelow]), so the event's name is never what gives way.
  *
  * A row whose words can wrap (a day's title, a stacked event's title, a free day, a month's missing
  * events) gets as many lines as its words take at this width, counted by [lines] with the same text
@@ -106,14 +107,19 @@ class CalendarRowMetrics(
     private val bodyMediumLines: (Int) -> Dp,
     /** How many lines a row's wrapping words take; 1 for a row that has none. */
     val lines: (CalendarRow) -> Int,
+    /** A row beside the time column whose title needs the width a pill would take: its pill goes under it. */
+    private val titleNeedsPillWidth: (CalendarRow.Event) -> Boolean = { false },
 ) {
+    /** Whether [row] draws its pill on a line of its own under the title. */
+    fun pillBelow(row: CalendarRow.Event): Boolean = row.showsPill && (stacked || titleNeedsPillWidth(row))
+
     fun heightOf(row: CalendarRow): Dp =
         when (row) {
             is CalendarRow.Event ->
                 if (stacked) {
                     event + titleMediumLines(lines(row)) - titleMediumLines(1) + (if (row.showsPill) pillLine else 0.dp)
                 } else {
-                    event
+                    event + (if (pillBelow(row)) pillLine else 0.dp)
                 }
             is CalendarRow.DayTitle -> titleSmallLines(lines(row)) + 22.dp
             is CalendarRow.MonthTitle -> monthTitle
@@ -228,14 +234,15 @@ fun rememberCalendarRowMetrics(format: CalendarFormat): CalendarRowMetrics {
     val allDay = stringResource(R.string.calendar_all_day)
     val until = stringResource(R.string.calendar_until)
     val dayOf = stringResource(R.string.calendar_day_of, 3, 3)
-    // The widest pill a row can carry, as the kit words it.
-    val longestPill =
+    // The widest pill of each kind a row can carry, as the kit words it.
+    val pillsByKind =
         listOfNotNull(
             CalendarRelativeText.pill(TodayMarks.Mark.Running(59)),
             CalendarRelativeText.pill(TodayMarks.Mark.Next(59)),
             stringResource(R.string.calendar_pill_answer),
-        ).maxBy { it.length }
-    return remember(typography, density, format, screenWidth, words, allDay, until, dayOf, longestPill) {
+        )
+    val longestPill = pillsByKind.maxBy { it.length }
+    return remember(typography, density, format, screenWidth, words, allDay, until, dayOf, pillsByKind) {
         // Measured as a Text lays the lines out, which at large sizes is not the line height scaled linearly.
         fun TextStyle.lines(): (Int) -> Dp {
             val heights =
@@ -348,6 +355,26 @@ fun rememberCalendarRowMetrics(format: CalendarFormat): CalendarRowMetrics {
                 else -> 1
             }
         }
+        // Beside the time column: the title's one line, the repeat symbol and the widest pill of the row's kind,
+        // each with its gap; the kind, not the minutes in it, so a row keeps its height while its pill counts down.
+        val kindPills = pillsByKind.map { pillStyle.widest(listOf(it)) + PILL_PADDING * 2 }
+        val repeatWidth = with(density) { (16.dp + 8.dp).roundToPx() }
+        val titleNeedsPillWidth = { row: CalendarRow.Event ->
+            val kindPill =
+                when (row.pill) {
+                    is EventPill.Running -> kindPills[0]
+                    is EventPill.Next -> kindPills[1]
+                    else -> kindPills[2]
+                }
+            val besideTitleWidth = (titleWidth - kindPill - 8.dp).px()
+            val style = typography.titleMedium.copy(fontWeight = titleWeight(row))
+            val text = row.event.summary
+            val width =
+                counted.getOrPut("w:${style.fontWeight?.weight}:$text") {
+                    measurer.measure(AnnotatedString(text), style, maxLines = 1, softWrap = false).size.width
+                }
+            width + (if (row.look.recurring) repeatWidth else 0) > besideTitleWidth
+        }
         CalendarRowMetrics(
             event =
                 if (stacked) {
@@ -371,6 +398,7 @@ fun rememberCalendarRowMetrics(format: CalendarFormat): CalendarRowMetrics {
             titleMediumLines = typography.titleMedium.lines(),
             bodyMediumLines = typography.bodyMedium.lines(),
             lines = lines,
+            titleNeedsPillWidth = titleNeedsPillWidth,
         )
     }
 }
@@ -483,12 +511,12 @@ private fun EventRow(
                 Spacer(Modifier.height(2.dp))
                 Title(row, maxLines = context.metrics.lines(row))
             } else {
-                Marks(row, context, pill = true) { Title(row, it) }
+                Marks(row, context, pill = !metrics.pillBelow(row)) { Title(row, it) }
             }
             Spacer(Modifier.height(2.dp))
             DetailLine(row, context)
             val pill = row.pill
-            if (metrics.stacked && pill != null && row.queued == null) {
+            if (metrics.pillBelow(row) && pill != null) {
                 Spacer(Modifier.height(4.dp))
                 Pill(pill, context.colors)
             }

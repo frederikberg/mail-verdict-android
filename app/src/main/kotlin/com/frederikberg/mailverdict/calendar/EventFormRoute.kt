@@ -75,7 +75,10 @@ fun EventFormRoute(
             onRepeat = { rule -> store.update { it.copy(rrule = rule) } },
             onCalendar = store::setCalendar,
             onFree = { free -> store.update { it.copy(free = free) } },
-            onAddReminder = { reminder -> store.update { it.copy(reminders = it.reminders + reminder) } },
+            // A reminder the event has already is not listed twice, however it was picked.
+            onAddReminder = { reminder ->
+                store.update { if (reminder in it.reminders) it else it.copy(reminders = it.reminders + reminder) }
+            },
             onRemoveReminder = store::removeReminder,
             onRemoveGuest = store::removeGuest,
             onUndoRemoval = store::undoRemoval,

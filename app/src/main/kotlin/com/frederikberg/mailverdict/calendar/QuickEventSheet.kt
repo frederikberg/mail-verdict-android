@@ -5,8 +5,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,6 +54,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -175,7 +174,6 @@ val QUICK_LENGTHS = listOf(15, 30, 45, 60, 120)
  * the event that will be saved with an x per reading, and the chips for what the line did not say. Return or
  * the round button adds and the sheet stays; the sheet is left by its handle, a tap outside or Back.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickEventContent(
     view: QuickSheetView,
@@ -373,7 +371,6 @@ private class ReadingsTint(
 }
 
 /** The event that will be saved: the calendar's colour, the title, when, and what else was read, each reading with its x. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Preview(
     preview: QuickEventStore.Preview,
@@ -444,7 +441,6 @@ private fun Line(
 }
 
 /** One line of parts that wrap where the width ends, each reading with its x right after it. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PartsRow(
     icon: ImageVector?,
@@ -461,32 +457,91 @@ private fun PartsRow(
             }
         }
         Spacer(Modifier.width(6.dp))
-        FlowRow(verticalArrangement = Arrangement.Center) {
-            parts.forEachIndexed { index, part ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        (if (index > 0) " · " else "") + part.text,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (part.isQuiet) {
-                                MaterialTheme.colorScheme.outline
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                    )
-                    part.takeBack?.let { text ->
-                        IconButton(
-                            onClick = { callbacks.onTakeBack(text) },
-                            modifier = Modifier.size(32.dp).testTag(QuickSheetTags.takeBack(text)),
-                        ) {
-                            Icon(
-                                Icons.Default.Close,
-                                contentDescription = stringResource(R.string.calendar_take_back, text),
-                                modifier = Modifier.size(14.dp),
-                            )
-                        }
+        DottedFlow(parts.size) { index ->
+            val part = parts[index]
+            if (index > 0) {
+                Text(
+                    "·",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp),
+                )
+            } else {
+                Spacer(Modifier)
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    part.text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color =
+                        if (part.isQuiet) {
+                            MaterialTheme.colorScheme.outline
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                )
+                part.takeBack?.let { text ->
+                    IconButton(
+                        onClick = { callbacks.onTakeBack(text) },
+                        modifier = Modifier.size(32.dp).testTag(QuickSheetTags.takeBack(text)),
+                    ) {
+                        Icon(
+                            Icons.Default.Close,
+                            contentDescription = stringResource(R.string.calendar_take_back, text),
+                            modifier = Modifier.size(14.dp),
+                        )
                     }
                 }
+            }
+        }
+    }
+}
+
+/**
+ * [count] parts side by side, each [content] call drawing a part's separator and then the part: a part that
+ * does not fit the line starts the next one, without its separator, so a line never begins with a "·".
+ */
+@Composable
+private fun DottedFlow(
+    count: Int,
+    content: @Composable (index: Int) -> Unit,
+) {
+    Layout(content = { repeat(count) { content(it) } }) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val separators = placeables.filterIndexed { at, _ -> at % 2 == 0 }
+        val parts = placeables.filterIndexed { at, _ -> at % 2 == 1 }
+        // Each line as the indices of its parts.
+        val lines = mutableListOf(mutableListOf<Int>())
+        var x = 0
+        for (index in parts.indices) {
+            val withSeparator = if (lines.last().isEmpty()) 0 else separators[index].width
+            if (lines.last().isNotEmpty() && x + withSeparator + parts[index].width > constraints.maxWidth) {
+                lines += mutableListOf<Int>()
+                x = 0
+            }
+            x += (if (lines.last().isEmpty()) 0 else separators[index].width) + parts[index].width
+            lines.last() += index
+        }
+        val heights = lines.map { line -> line.maxOfOrNull { parts[it].height } ?: 0 }
+        val width =
+            lines.maxOf { line ->
+                line.mapIndexed { at, index -> parts[index].width + if (at > 0) separators[index].width else 0 }.sum()
+            }
+        layout(width.coerceIn(constraints.minWidth, constraints.maxWidth), heights.sum()) {
+            var y = 0
+            lines.forEachIndexed { row, line ->
+                var at = 0
+                line.forEachIndexed { position, index ->
+                    if (position > 0) {
+                        val separator = separators[index]
+                        separator.place(at, y + (heights[row] - separator.height) / 2)
+                        at += separator.width
+                    }
+                    parts[index].place(at, y + (heights[row] - parts[index].height) / 2)
+                    at += parts[index].width
+                }
+                y += heights[row]
             }
         }
     }

@@ -86,8 +86,14 @@ class EventOwnSideStore(
     /** A confirmation on screen, while the person decides. */
     data class Asking(
         val confirmation: EventReplyConfirmation,
-        /** "Applies to": the whole series, or only the occurrence on the page; starts from the bar's. */
+        /** "Applies to": the whole series, or only the occurrence on the page; the one place this is chosen. */
         val wholeSeries: Boolean,
+    )
+
+    /** The reminders' Change list while it is open: the reminders as the person left them, and why the last Done was not taken. */
+    data class RemindersEdit(
+        val reminders: List<EventReminder>,
+        val failure: String? = null,
     )
 
     data class State(
@@ -103,6 +109,8 @@ class EventOwnSideStore(
         val answeredSilently: Boolean = false,
         /** The invitation's mail, once read: whether it is still unread. */
         val mail: InvitationMail.MailState? = null,
+        /** The reminders' Change list on screen. It stays until the server took the list, so a refusal is read where the change was made. */
+        val reminders: RemindersEdit? = null,
     )
 
     private val _state = MutableStateFlow(State())
@@ -335,6 +343,45 @@ class EventOwnSideStore(
         )
     }
 
+    /** Opens the reminders' Change list on the event's reminders. */
+    fun editReminders() {
+        val event = event ?: return
+        _state.update { it.copy(reminders = RemindersEdit(event.reminders)) }
+    }
+
+    /** A reminder removed, replaced or added in the open list. */
+    fun changeReminders(reminders: List<EventReminder>) {
+        _state.update { state -> state.copy(reminders = state.reminders?.copy(reminders = reminders)) }
+    }
+
+    /** The list closed without Done: nothing is sent. Held back while the list is on its way. */
+    fun closeReminders() {
+        if (_state.value.saving) return
+        _state.update { it.copy(reminders = null) }
+    }
+
+    /**
+     * Done on the open list: it closes once the server took the reminders; a refusal leaves it open with the
+     * person's list as it was and the server's words in it. Returns whether it was taken.
+     */
+    suspend fun saveReminders(): Boolean {
+        val edit = _state.value.reminders ?: return false
+        if (_state.value.saving) return false
+        _state.update { it.copy(reminders = edit.copy(failure = null)) }
+        val refusal = setReminders(edit.reminders)
+        _state.update { state ->
+            val open = state.reminders ?: return@update state
+            state.copy(reminders = if (refusal == null) null else open.copy(failure = remindersNotSaved(refusal)))
+        }
+        return refusal == null
+    }
+
+    /** "Not saved. This calendar is read-only. Your reminders are still here.": the server's reason as its own sentence. */
+    private fun remindersNotSaved(reason: String): String {
+        val sentence = reason.trim().let { if (it.endsWith(".")) it else "$it." }
+        return "Not saved. $sentence Your reminders are still here."
+    }
+
     /** The reminders' Change list as it stands when the person is done; an empty list removes every reminder. An unchanged list sends nothing. */
     suspend fun setReminders(reminders: List<EventReminder>): String? {
         val event = event ?: return null
@@ -370,7 +417,8 @@ class EventOwnSideStore(
             follow(event, saved, onlyThisOne = request.scope == null)
             null
         } catch (e: ApiError) {
-            e.userMessage
+            // A transport's own words name a socket, not what happened.
+            if (e is ApiError.Transport) "The server cannot be reached." else e.userMessage
         } finally {
             _state.update { it.copy(saving = false) }
         }

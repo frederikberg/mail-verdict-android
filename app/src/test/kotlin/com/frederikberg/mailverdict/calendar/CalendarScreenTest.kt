@@ -187,7 +187,7 @@ class CalendarScreenTest {
         val store = CalendarTestData.opened()
         show(CalendarTestData.screenState(store.state.value))
 
-        compose.onNodeWithText("Today · Tuesday 22 December").assertIsDisplayed()
+        compose.onNodeWithText("Today · Wednesday 23 December").assertIsDisplayed()
         compose.onNodeWithText("1:1 with Mira").assertIsDisplayed()
         compose.onNodeWithText("Praxis Dr. Weber, Theaterstr. 12").assertIsDisplayed()
         compose.onNodeWithTag(CalendarTags.row("now")).assertIsDisplayed()
@@ -244,7 +244,7 @@ class CalendarScreenTest {
     @Config(qualifiers = "de-rDE-w390dp-h844dp-xxhdpi")
     fun theNamesOfDaysAndMonthsStayEnglishOnAGermanPhone() {
         show(CalendarTestData.screenState(CalendarTestData.opened().state.value))
-        compose.onNodeWithText("Today · Tuesday 22 December").assertIsDisplayed()
+        compose.onNodeWithText("Today · Wednesday 23 December").assertIsDisplayed()
         compose.onNodeWithText("December").assertIsDisplayed()
     }
 
@@ -302,7 +302,7 @@ class CalendarScreenTest {
         compose.onNodeWithTag(CalendarTags.MONTH_STRIP).performTouchInput { swipeLeft() }
         compose.onNodeWithTag(CalendarTags.MONTH_STRIP).performTouchInput { swipeLeft() }
         compose.waitForIdle()
-        assertEquals(listOf("select:2027-01-22", "select:2027-02-22"), events.filter { it.startsWith("select:") })
+        assertEquals(listOf("select:2027-01-23", "select:2027-02-23"), events.filter { it.startsWith("select:") })
         assertEquals(
             "the open month's height in December and in February",
             december,
@@ -333,8 +333,8 @@ class CalendarScreenTest {
         compose.onNodeWithTag(CalendarTags.TITLE).performClick()
         compose.onNodeWithTag(CalendarTags.MONTH_STRIP).assertIsDisplayed()
         capture("c2-1")
-        compose.onNodeWithTag(CalendarTags.day(LocalDate.of(2026, 12, 23))).performClick()
-        assertEquals("select:2026-12-23", events.last())
+        compose.onNodeWithTag(CalendarTags.day(LocalDate.of(2026, 12, 24))).performClick()
+        assertEquals("select:2026-12-24", events.last())
     }
 
     @Test
@@ -344,7 +344,7 @@ class CalendarScreenTest {
         compose.onNodeWithTag(CalendarTags.TITLE).performClick()
         compose.onNodeWithTag(CalendarTags.MONTH_STRIP).performTouchInput { swipeLeft() }
         compose.waitForIdle()
-        assertEquals("select:2027-01-22", events.last())
+        assertEquals("select:2027-01-23", events.last())
     }
 
     @Test
@@ -381,11 +381,11 @@ class CalendarScreenTest {
         backend.createFailures += ApiError.Transport("offline")
         runBlocking {
             store.enqueue(
-                request("Collect the parcel", "2026-12-22T21:30:00", "2026-12-22T21:45:00", "u-parcel")
+                request("Collect the parcel", "2026-12-23T21:30:00", "2026-12-23T21:45:00", "u-parcel")
                     .copy(calendarId = EventFixtures.SHARED),
             )
             store.drain()
-            store.enqueue(request("Call the landlord", "2026-12-22T20:30:00", "2026-12-22T21:00:00", "u-landlord"))
+            store.enqueue(request("Call the landlord", "2026-12-23T20:30:00", "2026-12-23T21:00:00", "u-landlord"))
             store.drain()
         }
         return CalendarTestData.screenState(store.state.value, Reachability.Offline)
@@ -395,7 +395,7 @@ class CalendarScreenTest {
     fun offlineTheCopyShowsWithAWaitingAndARefusedEvent() {
         show(offlineWithAWaitingAndARefusedEvent())
 
-        compose.onNodeWithText("Offline · saved 13:47 · 1 waiting").assertIsDisplayed()
+        compose.onNodeWithText("Offline · saved 13:47 · 1 unsent").assertIsDisplayed()
         compose.onNodeWithText("Not sent yet · on this phone only").assertExists()
         compose.onNodeWithText("Not saved: This calendar is read-only").assertExists()
         capture("c9-3")
@@ -405,8 +405,9 @@ class CalendarScreenTest {
     fun offlineAtTheLargestText() {
         show(offlineWithAWaitingAndARefusedEvent(), fontScale = 2f)
         assertNoRowCutsItsWords()
-        // Short, so it covers less of the rows being read; the List's own text is what grows.
-        compose.onNodeWithText("13:47 · 1 waiting").assertIsDisplayed()
+        // Short, so it covers less of the rows being read; the List's own text is what grows. The word that
+        // says what the time is stays.
+        compose.onNodeWithText("Offline · 13:47 · 1 unsent").assertIsDisplayed()
         capture("c9-3-large")
     }
 
@@ -484,8 +485,10 @@ class CalendarScreenTest {
         store.select(LocalDate.of(2027, 3, 10))
         show(CalendarTestData.screenState(store.state.value, Reachability.Offline))
         compose.onNodeWithText("March 2027 to December 2028 are not saved on this phone.").assertIsDisplayed()
-        // The List cannot bring the not-saved run to its top: the title names the rows on screen.
-        compose.onNode(hasTestTag(CalendarTags.TITLE) and hasText("February", substring = true)).assertExists()
+        // The List cannot bring the not-saved run to its top: the title names the month the strip shows, the
+        // selected day's, not that of the last rows listed above it.
+        compose.onNode(hasTestTag(CalendarTags.TITLE) and hasText("March", substring = true)).assertExists()
+        compose.onNode(hasTestTag(CalendarTags.TITLE) and hasText("February", substring = true)).assertDoesNotExist()
         capture("c9-8")
     }
 

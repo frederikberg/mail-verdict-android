@@ -4,12 +4,14 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -30,11 +32,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
-import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.actions.IntentRequest
 import com.frederikberg.mailverdict.kit.actions.TriageAction
 import com.frederikberg.mailverdict.kit.api.getMessage
-import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.EventForm
 import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
@@ -59,7 +59,8 @@ class EventPageNavigation(
     val onOpenPerson: (email: String, name: String?) -> Unit,
     /** A new mail to these addresses, with this subject. */
     val onMail: (to: List<String>, subject: String?) -> Unit,
-    val onOpenMessage: (messageId: String) -> Unit,
+    /** The mail an event came from, in the reader; answers why it cannot be opened, or null once it is. */
+    val onOpenMessage: suspend (messageId: String) -> String?,
     /** The form over this event. */
     val onEdit: (EventKey) -> Unit = {},
     /** The form for a new event filled with [EventForm]; [replacesQueued] names a refused event made on this phone it replaces. */
@@ -67,14 +68,16 @@ class EventPageNavigation(
 )
 
 /**
- * The event page for [key], wired to the calendar kept for [connection]. [reminderObstacle] is what the
- * phone's own reminder check answers; the check comes with reminder notifications, so until then
- * nothing is said.
+ * The event page for [key] on the screen [id], wired to the calendar kept for [connection]. What the page shows
+ * and what the person answers or changes there are the connection's ([CalendarEditing.page]), so a sheet the
+ * person is working in, and an answer on its way, outlive a rotation. [reminderObstacle] is what the phone's
+ * own reminder check answers; the check comes with reminder notifications, so until then nothing is said.
  */
 @Composable
 fun EventPageRoute(
     graph: AppGraph,
     connection: Connection,
+    id: String,
     key: EventKey,
     navigation: EventPageNavigation,
     reminderObstacle: ReminderObstacle? = null,
@@ -82,12 +85,31 @@ fun EventPageRoute(
     val calendar = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
-    val store =
-        remember(key) {
-            EventPageStore(key, calendar, graph.calendarBackend(connection), scope, { zone }) {
-                graph.calendarClock().toEpochMilli()
+    val context = LocalContext.current
+    val editingHolder = remember(connection) { graph.calendarEditing(connection) }
+    editingHolder.clock24 = DateFormat.is24HourFormat(context)
+    val session =
+        remember(id) {
+            editingHolder.page(id) { pageScope ->
+                val page =
+                    EventPageStore(key, calendar, graph.calendarBackend(connection), pageScope, ZoneId::systemDefault) {
+                        graph.calendarClock().toEpochMilli()
+                    }
+                CalendarEditing.PageSession(
+                    page,
+                    EventOwnSideStore(
+                        page,
+                        calendar,
+                        graph.calendarWrites(connection),
+                        invitationMail(graph, connection),
+                        now = graph.calendarClock,
+                        clock = editingHolder.clock,
+                    ),
+                )
             }
         }
+    val store = session.page
+    val ownSide = session.ownSide
     LaunchedEffect(store) {
         // Opened without the List before it (the back stack restored after the process ended): the copy first.
         if (calendar.state.value.calendars == null) calendar.open()
@@ -95,26 +117,10 @@ fun EventPageRoute(
     }
     val phase by store.phase.collectAsState(EventPageStore.Phase.Loading)
     val now = rememberNow(graph.calendarClock)
-    val context = LocalContext.current
-    val clock24 =
-        android.text.format.DateFormat
-            .is24HourFormat(context)
-    val clock = remember(zone, clock24) { CalendarClock(zone, clock24) }
-    val ownSide =
-        remember(store) {
-            EventOwnSideStore(
-                store,
-                calendar,
-                graph.calendarWrites(connection),
-                invitationMail(graph, connection),
-                now = graph.calendarClock,
-                clock = { clock },
-            )
-        }
+    val clock = remember(zone, editingHolder.clock24) { editingHolder.clock() }
     val own by ownSide.state.collectAsState()
-    val editing = remember(store) { EventPageEditing(store, calendar, graph.calendarClock) { clock } }
-    val editingHolder = remember(connection) { graph.calendarEditing(connection) }
-    val pageSnackbar = remember { androidx.compose.material3.SnackbarHostState() }
+    val editing = remember(store) { EventPageEditing(store, calendar, graph.calendarClock, editingHolder.clock) }
+    val pageSnackbar = remember { SnackbarHostState() }
     var leaving by remember { mutableStateOf(false) }
     CalendarMessages(editingHolder, pageSnackbar, stringResource(R.string.calendar_undo), enabled = !leaving)
     var deleteAsked by rememberSaveable { mutableStateOf(false) }
@@ -149,12 +155,22 @@ fun EventPageRoute(
                 )
         }
     val colors = rememberCalendarColors()
-    var showsReminders by rememberSaveable { mutableStateOf(false) }
     var showsMove by rememberSaveable { mutableStateOf(false) }
 
-    /** A refusal of a change the person made here, in the server's words. */
+    /**
+     * What could not be done here, said on the page in its whole sentence (the server's words for a refused
+     * change) and kept until the person closes it.
+     */
     fun report(refusal: String?) {
-        refusal?.let { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+        refusal?.let {
+            scope.launch {
+                pageSnackbar.showSnackbar(
+                    it,
+                    withDismissAction = true,
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+        }
     }
     val clipboard = LocalClipboardManager.current
     val noApp = stringResource(R.string.calendar_event_no_app)
@@ -164,7 +180,7 @@ fun EventPageRoute(
         try {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)))
         } catch (e: ActivityNotFoundException) {
-            Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show()
+            report(noApp)
         }
     }
 
@@ -178,7 +194,12 @@ fun EventPageRoute(
                     is EventPage.Action.OpenLink -> open(action.url)
                     is EventPage.Action.Directions -> open(action.mapsUri)
                     is EventPage.Action.MailGuests -> navigation.onMail(action.addresses, action.subject)
-                    is EventPage.Action.SourceMail -> navigation.onOpenMessage(action.messageId)
+                    is EventPage.Action.SourceMail ->
+                        scope.launch {
+                            report(
+                                navigation.onOpenMessage(action.messageId),
+                            )
+                        }
                 }
             },
             onOpenPlace = { open(it.mapsUri) },
@@ -244,14 +265,18 @@ fun EventPageRoute(
                 try {
                     context.startActivity(settings)
                 } catch (e: ActivityNotFoundException) {
-                    Toast.makeText(context, noApp, Toast.LENGTH_SHORT).show()
+                    report(noApp)
                 }
             },
             onRetry = { scope.launch { store.refresh() } },
-            onAnswer = { reply, wholeSeries -> scope.launch { report(ownSide.answer(reply, wholeSeries)) } },
+            onAnswer = { reply ->
+                // Which events the answer is for is the confirmation's to choose; it starts where the page says.
+                val wholeSeries = (view as? EventPageView.Shown)?.page?.answersWholeSeriesFirst ?: true
+                scope.launch { report(ownSide.answer(reply, wholeSeries)) }
+            },
             onSendAgain = ownSide::sendAgain,
             onSendOne = ownSide::sendLate,
-            onChangeReminders = { showsReminders = true },
+            onChangeReminders = ownSide::editReminders,
             onEdit = { navigation.onEdit(key) },
         ),
         EventAnswerState(status, own.answering),
@@ -292,25 +317,29 @@ fun EventPageRoute(
                 ReplySheetCallbacks(
                     onWholeSeries = ownSide::setWholeSeries,
                     onNote = { ownSide.note = it },
+                    // On the connection's scope: an answer on its way lands whatever happens to this screen.
                     onSend = { reminder, sendReply, markRead ->
-                        scope.launch { ownSide.confirm(reminder, sendReply, markRead) }
+                        editingHolder.launchWrite { ownSide.confirm(reminder, sendReply, markRead) }
                     },
                     onCancel = ownSide::cancel,
                 ),
         )
     }
     val event = ownSide.event
-    if (showsReminders && event != null) {
+    val remindersEdit = own.reminders
+    if (remindersEdit != null && event != null) {
         RemindersSheet(
-            initial = event.reminders,
-            allDay = event.allDay,
-            wholeSeries = event.isRecurring,
+            RemindersSheetState(
+                remindersEdit.reminders,
+                event.allDay,
+                event.isRecurring,
+                own.saving,
+                remindersEdit.failure,
+            ),
             words = { EventPage.reminderText(it, clock, now.atZone(zone).toLocalDate(), event.allDay) },
-            onDone = { reminders ->
-                showsReminders = false
-                scope.launch { report(ownSide.setReminders(reminders)) }
-            },
-            onCancel = { showsReminders = false },
+            onChange = ownSide::changeReminders,
+            onDone = { editingHolder.launchWrite { ownSide.saveReminders() } },
+            onClose = ownSide::closeReminders,
         )
     }
     if (showsMove && event != null) {
@@ -365,18 +394,19 @@ private fun ReplyConfirmationSheet(
     }
 }
 
+/** The reminders' Change list over the page: it closes once the server took the list, and is held while it is on its way. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RemindersSheet(
-    initial: List<EventReminder>,
-    allDay: Boolean,
-    wholeSeries: Boolean,
-    words: (EventReminder) -> String,
-    onDone: (List<EventReminder>) -> Unit,
-    onCancel: () -> Unit,
+    state: RemindersSheetState,
+    words: (com.frederikberg.mailverdict.contract.EventReminder) -> String,
+    onChange: (List<com.frederikberg.mailverdict.contract.EventReminder>) -> Unit,
+    onDone: () -> Unit,
+    onClose: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onCancel) {
-        RemindersContent(initial, allDay, wholeSeries, words, onDone, onCancel, Modifier.padding(bottom = 24.dp))
+    val sheet = rememberModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden || !state.busy })
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
+        RemindersContent(state, words, onChange, onDone, onClose, Modifier.padding(bottom = 8.dp))
     }
 }
 

@@ -4,7 +4,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,13 +20,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
@@ -39,6 +43,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -67,7 +72,9 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.CalendarResponse
@@ -84,7 +91,7 @@ object EventAnswerTags {
     const val SHEET = "reply-confirmation"
     const val SEND = "reply-confirmation-send"
     const val SILENT = "reply-confirmation-silent"
-    const val CANCEL = "reply-confirmation-cancel"
+    const val CLOSE = "reply-confirmation-close"
     const val NOTE = "reply-confirmation-note"
     const val REMINDER = "reply-confirmation-reminder"
     const val SCOPE = "reply-confirmation-scope"
@@ -93,6 +100,8 @@ object EventAnswerTags {
     const val REMINDERS = "reminders-list"
     const val REMINDERS_ADD = "reminders-add"
     const val REMINDERS_DONE = "reminders-done"
+    const val REMINDERS_CLOSE = "reminders-close"
+    const val REMINDERS_FAILURE = "reminders-failure"
     const val MOVE = "move-picker"
 
     fun reminderOption(index: Int) = "reply-confirmation-reminder:$index"
@@ -104,55 +113,73 @@ object EventAnswerTags {
     fun moveTarget(id: String) = "move-target:$id"
 }
 
-/** Above this text size the three answers no longer fit side by side whole: one button opens them, in the colour of the answer it shows. */
-private const val ONE_BUTTON_FONT_SCALE = 1.3f
+/** The gap between the three answers. */
+private val ANSWER_GAP = 8.dp
+
+/** An answer button's room beside its words: the padding at both ends and the outline. */
+private val ANSWER_CHROME = 6.dp * 2 + 2.dp
+
+/** An answer's icon and its gap, which the button leaves out before it gives up standing beside the others. */
+private val ANSWER_ICON = 18.dp + 4.dp
+
+/** A segment's room beside its words: the check of the chosen one and its gap, the padding at both ends, the outline. */
+private val SEGMENT_CHROME = 18.dp + 8.dp + 12.dp * 2 + 2.dp
+
+/** Whether each of [labels] fits one of [count] places side by side in [width], [chrome] beside its words, at the text size in use. */
+@Composable
+private fun fitsSideBySide(
+    labels: List<String>,
+    count: Int,
+    width: Dp,
+    chrome: Dp,
+    gap: Dp = 0.dp,
+): Boolean {
+    val measurer = rememberTextMeasurer()
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val widest = labels.maxOf { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width }
+    return with(density) { widest.toDp() } + chrome <= (width - gap * (count - 1)) / count
+}
 
 /**
- * The answer bar at the bottom of an invitation: whom a tap tells and as whom, for this event or the whole
- * series on an occurrence, the three answers with the current one filled, and under them what became of the
- * reply. A tap opens the reply confirmation; nothing is mailed from here.
+ * The answer bar at the bottom of an invitation: whom a tap tells and as whom, the three answers with the
+ * current one filled, and under them what became of the reply. A tap opens the reply confirmation, where the
+ * person also picks which events the answer is for; nothing is mailed from here. The three answers stand side
+ * by side where each one's words fit a third of the bar, at the width and text size in use, with their icons where
+ * those fit too; else one button opens them.
  */
 @Composable
 internal fun EventAnswerBar(
     bar: EventPage.AnswerBar,
-    wholeSeriesFirst: Boolean,
     status: AnswerStatus?,
     busy: Boolean,
     colors: CalendarColors,
     callbacks: EventPageCallbacks,
 ) {
-    var wholeSeries by rememberSaveable { mutableStateOf(wholeSeriesFirst) }
-    val large = LocalDensity.current.fontScale > ONE_BUTTON_FONT_SCALE
     Surface(tonalElevation = 3.dp, shadowElevation = 3.dp, modifier = Modifier.testTag(EventPageTags.ANSWER_BAR)) {
         Column(
             Modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // "Answer Mira Klein as sam@example.com, for [This event | Whole series]": the words, then the switch
-            // across the bar, never without its "for".
             Text(
-                if (bar.offersSeriesChoice) {
-                    stringResource(R.string.calendar_event_answer_for, bar.header)
-                } else {
-                    bar.header
-                },
+                bar.header,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            if (bar.offersSeriesChoice) {
-                SeriesSwitch(wholeSeries, large, Modifier.fillMaxWidth().testTag(EventPageTags.SERIES_SWITCH)) {
-                    wholeSeries = it
-                }
-            }
-            if (large) {
-                AnswerMenu(bar.current, busy, colors) { callbacks.onAnswer(it, wholeSeries) }
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (reply in Reply.entries) {
-                        AnswerButton(reply, bar.current, busy, colors, Modifier.weight(1f)) {
-                            callbacks.onAnswer(reply, wholeSeries)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val labels = Reply.entries.map { it.label }
+                val count = Reply.entries.size
+                val withIcons = fitsSideBySide(labels, count, maxWidth, ANSWER_CHROME + ANSWER_ICON, ANSWER_GAP)
+                if (withIcons || fitsSideBySide(labels, count, maxWidth, ANSWER_CHROME, ANSWER_GAP)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(ANSWER_GAP)) {
+                        for (reply in Reply.entries) {
+                            AnswerButton(reply, bar.current, busy, colors, withIcons, Modifier.weight(1f)) {
+                                callbacks.onAnswer(reply)
+                            }
                         }
                     }
+                } else {
+                    AnswerMenu(bar.current, busy, colors, callbacks.onAnswer)
                 }
             }
             status?.let { AnswerStatusLine(it, colors, callbacks) }
@@ -160,51 +187,44 @@ internal fun EventAnswerBar(
     }
 }
 
-/** This event or the whole series: segments while the text is small enough for them, a menu that grows with the text above that. */
+/**
+ * The confirmation's "Applies to": this event or the whole series, the chosen one ticked. Two segments where
+ * each one's words fit half the width at the text size in use; else the two one under the other.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SeriesSwitch(
     wholeSeries: Boolean,
-    large: Boolean,
     modifier: Modifier,
     onChange: (Boolean) -> Unit,
-) {
+) = BoxWithConstraints(modifier) {
     val choices = listOf(false to R.string.calendar_event_this_event, true to R.string.calendar_event_whole_series)
-    if (large) {
-        var open by remember { mutableStateOf(false) }
-        Box(modifier) {
-            OutlinedButton(onClick = { open = true }) {
-                Text(stringResource(choices.first { it.first == wholeSeries }.second))
-                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
-            }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                for ((series, label) in choices) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(label)) },
-                        leadingIcon = {
-                            if (series ==
-                                wholeSeries
-                            ) {
-                                Icon(Icons.Default.Check, contentDescription = null)
-                            }
-                        },
-                        onClick = {
-                            open = false
-                            onChange(series)
-                        },
-                    )
+    val labels = choices.map { stringResource(it.second) }
+    if (!fitsSideBySide(labels, choices.size, maxWidth, SEGMENT_CHROME)) {
+        // One under the other, both in sight, rather than behind a menu.
+        Column(Modifier.selectableGroup()) {
+            choices.forEachIndexed { index, (series, _) ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .selectable(selected = wholeSeries == series, role = Role.RadioButton) { onChange(series) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = wholeSeries == series, onClick = null)
+                    Spacer(Modifier.width(12.dp))
+                    Text(labels[index], style = MaterialTheme.typography.bodyLarge)
                 }
             }
         }
-        return
+        return@BoxWithConstraints
     }
-    SingleChoiceSegmentedButtonRow(modifier) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
         choices.forEachIndexed { index, (series, label) ->
             SegmentedButton(
                 selected = wholeSeries == series,
                 onClick = { onChange(series) },
                 shape = SegmentedButtonDefaults.itemShape(index, choices.size),
-                icon = {},
             ) { Text(stringResource(label), maxLines = 1) }
         }
     }
@@ -225,21 +245,24 @@ private fun Reply.icon(): ImageVector =
         Reply.Declined -> Icons.Default.Close
     }
 
-/** One answer, outlined in its colour; the current one filled. */
+/** One answer, outlined in its colour; the current one filled. [icon] where there is room for it beside the words. */
 @Composable
 private fun AnswerButton(
     reply: Reply,
     current: Partstat?,
     busy: Boolean,
     colors: CalendarColors,
+    icon: Boolean,
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
     val color = reply.color(colors, MaterialTheme.colorScheme.error)
     val padding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)
     val content: @Composable () -> Unit = {
-        Icon(reply.icon(), contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(4.dp))
+        if (icon) {
+            Icon(reply.icon(), contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(4.dp))
+        }
         Text(reply.label, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
     }
     val tagged =
@@ -402,20 +425,12 @@ fun ReplyConfirmationContent(
     }
     var markRead by rememberSaveable { mutableStateOf(true) }
     Column(modifier.fillMaxSize().imePadding().testTag(EventAnswerTags.SHEET)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            TextButton(
-                onClick = callbacks.onCancel,
-                enabled = !state.busy,
-                modifier = Modifier.testTag(EventAnswerTags.CANCEL),
-            ) {
-                Text(stringResource(R.string.calendar_reply_cancel))
-            }
-            Spacer(Modifier.width(4.dp))
-            Text(confirmation.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        }
+        SheetHeader(
+            confirmation.title,
+            enabled = !state.busy,
+            closeTag = EventAnswerTags.CLOSE,
+            onClose = callbacks.onCancel,
+        )
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -435,7 +450,6 @@ fun ReplyConfirmationContent(
                             )
                             SeriesSwitch(
                                 state.wholeSeries,
-                                LocalDensity.current.fontScale > ONE_BUTTON_FONT_SCALE,
                                 Modifier.fillMaxWidth().testTag(EventAnswerTags.SCOPE),
                                 callbacks.onWholeSeries,
                             )
@@ -621,6 +635,7 @@ private fun Fact(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReminderChoiceRow(
     confirmation: EventReplyConfirmation,
@@ -629,30 +644,28 @@ private fun ReminderChoiceRow(
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
-        Row(
+        // The choice at the row's end, under the other rows' values; under the words where the two do not fit one line.
+        FlowRow(
             Modifier
                 .fillMaxWidth()
                 .clickable(role = Role.DropdownList) { open = true }
                 .padding(vertical = 12.dp)
                 .testTag(EventAnswerTags.REMINDER),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.calendar_reply_reminder),
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                confirmation.reminderOptions
-                    .getOrNull(index)
-                    ?.title
-                    .orEmpty(),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.primary,
-                textAlign = TextAlign.End,
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.calendar_reply_reminder), style = MaterialTheme.typography.bodyLarge)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    confirmation.reminderOptions
+                        .getOrNull(index)
+                        ?.title
+                        .orEmpty(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             confirmation.reminderOptions.forEachIndexed { at, option ->
@@ -670,43 +683,66 @@ private fun ReminderChoiceRow(
     }
 }
 
+/** A sheet's top: the close X, then its title at the start, as a Material sheet has it; its confirming button is at its bottom. */
+@Composable
+private fun SheetHeader(
+    title: String,
+    enabled: Boolean,
+    closeTag: String,
+    onClose: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.dp, end = 20.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onClose, enabled = enabled, modifier = Modifier.testTag(closeTag)) {
+            Icon(Icons.Default.Close, contentDescription = stringResource(R.string.calendar_close))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** The reminders' Change list as the person left it, and what keeps it from being taken. */
+data class RemindersSheetState(
+    val reminders: List<EventReminder>,
+    val allDay: Boolean,
+    val wholeSeries: Boolean,
+    /** The list is on its way to the server. */
+    val busy: Boolean,
+    /** Why the last Done was not taken, in the server's words. */
+    val failure: String?,
+)
+
 /**
  * The reminders' Change list: this event's reminders, each with a remove button and opening the times to
- * replace it in one step, and Add reminder with the presets that fit the event. Done saves at once, without
- * the form and without mailing anyone.
+ * replace it in one step, and Add reminder with the presets that fit the event. Done, filled at the bottom,
+ * saves at once without the form and without mailing anyone; a refusal is said over it with the list as it was.
  */
 @Composable
 fun RemindersContent(
-    initial: List<EventReminder>,
-    allDay: Boolean,
-    wholeSeries: Boolean,
+    state: RemindersSheetState,
     words: (EventReminder) -> String,
-    onDone: (List<EventReminder>) -> Unit,
-    onCancel: () -> Unit,
+    onChange: (List<EventReminder>) -> Unit,
+    onDone: () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var reminders by remember { mutableStateOf(initial) }
+    val reminders = state.reminders
 
     // In the order the page lists them: the nearest reminder first.
     fun sorted(list: List<EventReminder>) = list.sortedByDescending { it.offsetMinutes ?: Int.MIN_VALUE }
     val available =
-        ReminderPresets.reminders(allDay).filter { preset ->
+        ReminderPresets.reminders(state.allDay).filter { preset ->
             reminders.none { it.offsetMinutes == preset.offsetMinutes && it.at == null }
         }
     Column(modifier.fillMaxWidth().testTag(EventAnswerTags.REMINDERS)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = onCancel) { Text(stringResource(R.string.calendar_reply_cancel)) }
-            Text(
-                stringResource(R.string.calendar_reminders_title),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { onDone(reminders) }, modifier = Modifier.testTag(EventAnswerTags.REMINDERS_DONE)) {
-                Text(stringResource(R.string.calendar_reminders_done))
-            }
-        }
+        SheetHeader(
+            stringResource(R.string.calendar_reminders_title),
+            enabled = !state.busy,
+            closeTag = EventAnswerTags.REMINDERS_CLOSE,
+            onClose = onClose,
+        )
         Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -715,23 +751,49 @@ fun RemindersContent(
             Column {
                 reminders.forEachIndexed { index, reminder ->
                     ReminderRow(index, words(reminder), available.map { it to words(it) }, onRemove = {
-                        reminders = reminders.filterIndexed { at, _ -> at != index }
+                        onChange(reminders.filterIndexed { at, _ -> at != index })
                     }) { preset ->
-                        reminders = sorted(reminders.filterIndexed { at, _ -> at != index } + preset)
+                        onChange(sorted(reminders.filterIndexed { at, _ -> at != index } + preset))
                     }
                     HorizontalDivider(Modifier.padding(start = 56.dp))
                 }
                 PresetMenu(available.map { it to words(it) }, enabled = available.isNotEmpty()) { preset ->
-                    reminders = sorted(reminders + preset)
+                    onChange(sorted(reminders + preset))
                 }
             }
         }
         Text(
-            stringResource(if (wholeSeries) R.string.calendar_reminders_series else R.string.calendar_reminders_own),
+            stringResource(
+                if (state.wholeSeries) R.string.calendar_reminders_series else R.string.calendar_reminders_own,
+            ),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 30.dp, vertical = 4.dp),
         )
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(top = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            state.failure?.let {
+                Row(Modifier.testTag(EventAnswerTags.REMINDERS_FAILURE)) {
+                    val tint = MaterialTheme.colorScheme.error
+                    Icon(Icons.Default.Warning, contentDescription = null, tint = tint, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = tint)
+                }
+            }
+            Button(
+                onClick = onDone,
+                enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(EventAnswerTags.REMINDERS_DONE),
+            ) {
+                if (state.busy) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(stringResource(R.string.calendar_reminders_done))
+            }
+        }
     }
 }
 
@@ -757,7 +819,12 @@ private fun ReminderRow(
                         EventAnswerTags.reminderRemove(index),
                     ).semantics { contentDescription = remove },
         ) {
-            Icon(Icons.Default.Clear, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+            // The form's mark for taking a line out, not a cross: the sheet's own X closes it.
+            Icon(
+                ImageVector.vectorResource(R.drawable.ic_contact_remove),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
         // The rest of the row opens the times, and the one picked takes its place: "1 h before" becomes "30 min before" in one step.
         Box(Modifier.weight(1f)) {

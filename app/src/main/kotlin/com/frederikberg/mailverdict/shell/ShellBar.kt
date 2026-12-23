@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.calendar.CappedFontScale
 import com.frederikberg.mailverdict.calendar.rememberCalendarColors
 import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.kit.shell.ShellBadge
@@ -79,7 +80,8 @@ fun ShellBar(
                             Icon(painterResource(R.drawable.ic_contact_people), contentDescription = null)
                     }
                 },
-                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                // The bar is chrome of a fixed height: its words stop growing where the calendar's header does.
+                label = { CappedFontScale { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
                 modifier = Modifier.testTag(ShellTags.tab(area)),
             )
         }
