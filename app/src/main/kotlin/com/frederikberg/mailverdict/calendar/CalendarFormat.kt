@@ -94,6 +94,8 @@ class CalendarFormat(
 
     fun monthName(month: YearMonth): String = month.month.getDisplayName(TextStyle.FULL_STANDALONE, locale)
 
+    fun shortMonthName(month: YearMonth): String = month.month.getDisplayName(TextStyle.SHORT_STANDALONE, locale)
+
     /** A day's number in a month grid, "1 Jan" on the first of a month, so a month beginning mid-screen is named. */
     fun monthDayNumber(day: java.time.LocalDate): String =
         if (day.dayOfMonth ==

@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +12,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContractJson
@@ -104,6 +107,7 @@ class CalendarRootPicturesTest {
         view: CalendarView,
         selected: LocalDate,
         drillFrom: CalendarView? = null,
+        fontScale: Float? = null,
     ) {
         val store = store()
         store.select(selected)
@@ -137,7 +141,12 @@ class CalendarRootPicturesTest {
                     ),
             )
         compose.setContent {
-            MailVerdictTheme { CalendarScreen(state, callbacks, views = views.takeIf { view != CalendarView.List }) }
+            MailVerdictTheme {
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, fontScale ?: density.fontScale),
+                ) { CalendarScreen(state, callbacks, views = views.takeIf { view != CalendarView.List }) }
+            }
         }
         compose.waitForIdle()
     }
@@ -185,6 +194,38 @@ class CalendarRootPicturesTest {
         compose.onNodeWithTag(CalendarTags.SEARCH).assertIsDisplayed()
         capture("root-360")
     }
+
+    /**
+     * A 360 dp phone at text 1.3 in a long month of another year: the bar holds the title on one line beside Search,
+     * the view menu and "...", the month giving way first.
+     */
+    private fun aNarrowBarHoldsALongMonth(view: CalendarView) {
+        show(view, LocalDate.of(2027, 9, 14), fontScale = 1.3f)
+        compose.onNodeWithTag(CalendarTags.SEARCH).assertIsDisplayed()
+        compose.onNodeWithText("2027").assertIsDisplayed()
+        compose.assertBarTitleIsOneLine()
+        capture("root-360-130-${view.name.lowercase()}")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aNarrowBarHoldsALongMonthInTheList() = aNarrowBarHoldsALongMonth(CalendarView.List)
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aNarrowBarHoldsALongMonthInDay() = aNarrowBarHoldsALongMonth(CalendarView.Day)
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aNarrowBarHoldsALongMonthInThreeDays() = aNarrowBarHoldsALongMonth(CalendarView.ThreeDays)
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aNarrowBarHoldsALongMonthInWeek() = aNarrowBarHoldsALongMonth(CalendarView.Week)
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aNarrowBarHoldsALongMonthInMonth() = aNarrowBarHoldsALongMonth(CalendarView.Month)
 
     /** A day opened from Week has its way back in the bar: Search waits in the menu there, first. */
     @Test

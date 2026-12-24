@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
@@ -77,6 +78,7 @@ import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -320,13 +322,17 @@ fun CalendarScreen(
                                 .testTag(CalendarTags.TITLE),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(format.monthName(month), style = MaterialTheme.typography.headlineSmall)
+                            // The title never wraps: the year and the arrow keep their width, and the month takes
+                            // what is left, its short name when the full one does not fit there.
+                            BarMonthName(format, month, Modifier.weight(1f, fill = false))
                             if (month.year != state.today.year) {
                                 Spacer(Modifier.width(6.dp))
                                 Text(
                                     "${month.year}",
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
                                 )
                             }
                             if (opensStrip) {
@@ -853,6 +859,28 @@ private fun ErrorPage(
         Button(onClick = onRetry, modifier = Modifier.fillMaxWidth().testTag(CalendarTags.ERROR_RETRY)) {
             Text(stringResource(R.string.calendar_try_again))
         }
+    }
+}
+
+/** The month in the bar on one line: its full name where that fits the width given, else its short name. */
+@Composable
+private fun BarMonthName(
+    format: CalendarFormat,
+    month: YearMonth,
+    modifier: Modifier,
+) {
+    val style = MaterialTheme.typography.headlineSmall
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(modifier) {
+        val full = format.monthName(month)
+        val fits = measurer.measure(full, style, maxLines = 1, softWrap = false).size.width <= constraints.maxWidth
+        Text(
+            if (fits) full else format.shortMonthName(month),
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
