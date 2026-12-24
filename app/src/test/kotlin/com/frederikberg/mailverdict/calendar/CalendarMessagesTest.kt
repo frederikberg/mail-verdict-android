@@ -246,11 +246,13 @@ class CalendarMessagesTest {
         sheet.setLine("Call the plumber tomorrow 9:30")
         editing.launchWrite { sheet.add() }
         compose.waitUntil(30_000) { sheet.state.value.added != null }
+        // The sheet stays open over the mail a while after the add; its Undo counts from the add, not from the close.
+        val added = clock
+        clock = clock.plusSeconds(11)
         editing.closeQuick()
         compose.waitUntil(10_000) { editing.message.value != null }
-        assertEquals(clock, editing.message.value?.at)
+        assertEquals(added, editing.message.value?.at)
 
-        clock = clock.plusSeconds(60)
         screen(editing)
         compose.waitUntil(10_000) { editing.message.value == null }
         compose.waitForIdle()

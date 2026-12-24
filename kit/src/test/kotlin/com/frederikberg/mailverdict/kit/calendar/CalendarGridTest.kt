@@ -556,6 +556,15 @@ class CalendarGridTest {
         assertEquals(block, CalendarGridGeometry.blockNear(column, 10f, 9 * 60 + 30f, 100f, 15f))
         assertNull(CalendarGridGeometry.blockNear(column, 10f, 9 * 60 + 40f, 100f, 15f))
         assertNull(CalendarGridGeometry.block(column, 10f, 9 * 60 - 10f, 100f))
+
+        // Between two short events, the nearer takes the press.
+        val next = block.copy(key = EventKey("review", null), startMinute = 9 * 60 + 35, endMinute = 9 * 60 + 50)
+        val two = column.copy(blocks = listOf(block, next))
+        assertEquals(block, CalendarGridGeometry.blockNear(two, 10f, 9 * 60 + 24f, 100f, 15f))
+        assertEquals(next, CalendarGridGeometry.blockNear(two, 10f, 9 * 60 + 31f, 100f, 15f))
+        // An event's ghost, left where it was while it is dragged, takes no press.
+        val ghost = column.copy(blocks = listOf(block.copy(phase = CalendarGridBlock.Phase.Ghost)))
+        assertNull(CalendarGridGeometry.blockNear(ghost, 10f, 9 * 60 - 5f, 100f, 15f))
     }
 
     @Test
@@ -1009,6 +1018,7 @@ class CalendarGridTest {
         assertEquals(2, CalendarBlockTitle.linesThatFit(35f, 13.13f))
         assertEquals(1, CalendarBlockTitle.linesThatFit(23f, 13.13f))
         assertEquals(2, CalendarBlockTitle.linesThatFit(47f, 17.9f))
+        assertEquals("the room above the first line is no line's", 1, CalendarBlockTitle.linesThatFit(27f, 13.13f))
         assertEquals("a line exactly as tall as the room fits", 1, CalendarBlockTitle.linesThatFit(15f, 13f))
         assertEquals(
             "a block too short for a line and its room centres it",
