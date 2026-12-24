@@ -846,15 +846,3 @@ private fun <T> Options(
         }
     }
 }
-
-/** The sheet's handle, which a picture draws where the platform's sheet would. */
-@Composable
-fun SheetHandle() {
-    Box(Modifier.fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier
-                .size(32.dp, 4.dp)
-                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), RoundedCornerShape(2.dp)),
-        )
-    }
-}
