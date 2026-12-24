@@ -336,7 +336,8 @@ object CalendarRelativeText {
 
     /**
      * "Today", "Tomorrow", "Yesterday", "in 3 days", "3 days ago"; from 14 days away whole weeks
-     * ("in 2 weeks"), beyond 8 weeks whole 30-day months ("in 2 months"), rounded down.
+     * ("in 2 weeks", rounded down) up to 69 days, from 70 days 30-day months rounded to the nearest
+     * ("in 2 months"), so a distance of nearly two months never reads "1 month".
      */
     fun dayHeader(fromToday: Int): String =
         when (fromToday) {
@@ -348,8 +349,8 @@ object CalendarRelativeText {
                 val distance =
                     when {
                         away < 14 -> "$away days"
-                        away <= 56 -> "${away / 7} weeks"
-                        else -> (away / 30).let { "$it ${if (it == 1) "month" else "months"}" }
+                        away < 70 -> "${away / 7} weeks"
+                        else -> "${(away + 15) / 30} months"
                     }
                 if (fromToday > 0) "in $distance" else "$distance ago"
             }

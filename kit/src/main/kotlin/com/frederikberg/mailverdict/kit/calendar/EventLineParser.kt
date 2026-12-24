@@ -385,6 +385,8 @@ private sealed interface Value {
     data class Day(
         val first: LocalDate,
         val last: LocalDate,
+        /** A weekday alone naming today's weekday: today instead of [first] when a typed time is still ahead. */
+        val todayIfLater: Boolean = false,
     ) : Value {
         override val kind get() = EventLineReading.Kind.DAY
     }
@@ -693,8 +695,11 @@ private class Scanner(
             count: Int,
             first: LocalDate,
             last: LocalDate = first,
+            todayIfLater: Boolean = false,
         ) {
-            if (count > (best?.count ?: 0) && allowed(i, count)) best = Match(i, count, Value.Day(first, last))
+            if (count > (best?.count ?: 0) && allowed(i, count)) {
+                best = Match(i, count, Value.Day(first, last, todayIfLater))
+            }
         }
         val (w, _) = bareWord(i) ?: return null
 
@@ -722,7 +727,7 @@ private class Scanner(
             ) {
                 offer(k + 1 + dated.second - i, dated.first)
             } else {
-                offer(k + 1 - i, next(today, weekday, false))
+                offer(k + 1 - i, next(today, weekday, false), todayIfLater = weekday == today.dayOfWeek)
             }
         }
         date(k)?.let { (date, count) -> offer(k + count - i, date) }
@@ -972,9 +977,12 @@ private class Scanner(
         var last = contextDay
         var dayFromContext = true
         val typedDay = kept[EventLineReading.Kind.DAY]?.value as? Value.Day
+        val typedTime = kept[EventLineReading.Kind.TIME]?.value as? Value.Time
         if (typedDay != null) {
-            first = typedDay.first
-            last = typedDay.last
+            // A weekday alone is its next start still ahead of now: today for a time later than now.
+            val ahead = typedDay.todayIfLater && typedTime != null && typedTime.start > nowMinute
+            first = if (ahead) today else typedDay.first
+            last = if (ahead) today else typedDay.last
             dayFromContext = false
         } else if (repeatRule != null && repeatRule.weekdays.size == 1) {
             first = next(today, repeatRule.weekdays[0], true)
@@ -983,7 +991,6 @@ private class Scanner(
         }
 
         val durationMinutes = (kept[EventLineReading.Kind.DURATION]?.value as? Value.Duration)?.minutes
-        val typedTime = kept[EventLineReading.Kind.TIME]?.value as? Value.Time
         var earlierToday = false
         val time =
             if (typedTime != null) {
