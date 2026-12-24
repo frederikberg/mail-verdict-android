@@ -435,9 +435,7 @@ fun CalendarScreen(
                     todayShown = otherTodayShown
                 } else {
                     val heightPx = { row: CalendarRow -> with(density) { metrics.heightOf(row).roundToPx() } }
-                    // An event waiting for its month to be read leaves the place held; once listed, the List goes to it.
-                    val revealing = state.reveal?.let { reveal -> rows.any { reveal.isRow(it) } } == true
-                    HoldPlace(listState, rows, heightPx, jumpTo, revealing) { jumpTo = null }
+                    HoldPlace(listState, rows, heightPx, jumpTo) { jumpTo = null }
                     FollowFinger(listState, rows, state.today, callbacks.onScrolledToDay)
                     ReadAhead(listState, rows, callbacks.onNeedMonth)
                     ReportPlace(listState, callbacks.onViewport)
@@ -522,7 +520,8 @@ private fun CalendarState.Reveal.isRow(row: CalendarRow): Boolean =
 /**
  * Brings an event just added to the List's top, the one strip of the List a sheet over it leaves in sight, from
  * above or from below alike; the selected day stays. Waits while the event's month is read, and stays pending
- * until a layout has drawn the List there: rows landing in between restart it with the event's new index.
+ * until a layout has drawn the List there: rows landing in between restart it with the event's new index, after
+ * [HoldPlace] has asked to keep the old place, so the event wins.
  */
 
 @Composable
