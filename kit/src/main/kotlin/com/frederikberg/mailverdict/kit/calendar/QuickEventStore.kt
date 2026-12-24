@@ -758,8 +758,8 @@ class QuickEventStore(
         }
     }
 
-    /** The full form saved what "More" carried over: the line's work is done. */
-    suspend fun formSaved() {
+    /** The full form saved or discarded what "More" carried over: the line's work is done. */
+    suspend fun formFinished() {
         clearLine()
         writeDraft()
     }

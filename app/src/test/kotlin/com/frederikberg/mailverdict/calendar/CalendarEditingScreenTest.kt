@@ -609,6 +609,7 @@ class CalendarEditingScreenTest {
     private fun formCallbacks(form: EventFormStore) =
         EventFormCallbacks(
             onClose = { events += "close" },
+            onDiscard = { events += "discard" },
             onSave = { events += "save" },
             onTitle = form::setTitle,
             onAllDay = form::setAllDay,
@@ -786,6 +787,48 @@ class CalendarEditingScreenTest {
     }
 
     @Test
+    fun aFormBroughtBackAfterTheProcessEndedShowsWhatWasTypedUnderTheBar() {
+        val store = store()
+        val drafts = MemoryEventDrafts()
+        val prefill = EventForm(title = "Pottery class", startDay = today.plusDays(1))
+        val first = form(store, EventFormStore.Mode.New(prefill), drafts)
+        first.update { it.withAllDay(false).copy(startMinute = 9 * 60, place = "Old mill") }
+        runBlocking { first.flushDraft() }
+        val resumed =
+            EventFormStore(
+                EventFormStore.Mode.New(prefill),
+                store,
+                drafts,
+                scope,
+                { now },
+                { clock },
+                1,
+                resumed = true,
+            )
+        runBlocking { resumed.open() }
+        showForm(store, resumed)
+        statusBar(24.dp)
+        compose.onNodeWithTag(EventFormTags.RESTORED).assertIsDisplayed()
+        compose.onNodeWithTag(EventFormTags.EARLIER).assertDoesNotExist()
+        compose.onNodeWithText("Old mill").assertIsDisplayed()
+        // The notice sits under the bar, whatever place the scrolling form kept.
+        val bar = compose.onNodeWithTag(EventFormTags.CLOSE).getBoundsInRoot()
+        val note = compose.onNodeWithTag(EventFormTags.RESTORED).getBoundsInRoot()
+        assertTrue("${note.top} below ${bar.bottom}", note.top >= bar.bottom)
+        capture("c5-restored-after-process-death")
+    }
+
+    @Test
+    fun theWordsAllDayToggleItAsTheSwitchDoes() {
+        val store = store()
+        val form = form(store, EventFormStore.Mode.New(EventForm(title = "Gym", startDay = today, allDay = false)))
+        showForm(store, form)
+        compose.onNodeWithText("All day", useUnmergedTree = true).performClick()
+        compose.waitForIdle()
+        assertTrue(form.state.value.form.allDay)
+    }
+
+    @Test
     fun closingWithChangesAsksFirst() {
         val store = store()
         val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
@@ -798,7 +841,8 @@ class CalendarEditingScreenTest {
         captureScreen("c5-discard-question")
         compose.onNodeWithTag(EventFormTags.DISCARD).performClick()
         compose.waitForIdle()
-        assertEquals("close", events.last())
+        // Discard is its own way out: a form from the quick sheet throws the sheet's line away with it.
+        assertEquals("discard", events.last())
     }
 
     // C7: the one question
@@ -817,6 +861,23 @@ class CalendarEditingScreenTest {
             }
         }
         compose.waitForIdle()
+    }
+
+    /** On its side the dialog shows both choices of a series change above its buttons, never one alone. */
+    @Test
+    @Config(qualifiers = "en-rGB-w914dp-h411dp-land-xxhdpi")
+    fun onItsSideASeriesQuestionShowsBothChoices() {
+        val store = store()
+        val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
+        form.update { it.withStart(it.startDay, 12 * 60) }
+        runBlocking { form.save() }
+        showQuestion(form.state.value.question!!)
+        val confirm = compose.onNodeWithTag(EventEditTags.QUESTION_CONFIRM).getBoundsInRoot()
+        for (tag in listOf(EventEditTags.QUESTION_THIS, EventEditTags.QUESTION_ALL)) {
+            val bounds = compose.onNodeWithTag(tag).getBoundsInRoot()
+            assertTrue("$tag at $bounds, the buttons from ${confirm.top}", bounds.bottom <= confirm.top)
+        }
+        captureScreen("c7-series-landscape")
     }
 
     @Test

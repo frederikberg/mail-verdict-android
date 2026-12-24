@@ -27,6 +27,7 @@ import com.frederikberg.mailverdict.kit.calendar.EventPageStore
 import com.frederikberg.mailverdict.kit.calendar.FileEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
+import com.frederikberg.mailverdict.kit.calendar.dropQuickLine
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
 import kotlinx.coroutines.CancellationException
@@ -155,21 +156,35 @@ class CalendarEditing(
         if (_quick.value == null) _quick.value = store
     }
 
-    /** The form opened from the sheet saved: the line it came from empties. */
-    fun formFromQuickSaved() {
-        val store = handedToForm ?: return
+    /**
+     * The form opened from the sheet was saved, or discarded with its question: the line it came from empties, so
+     * the next sheet opens empty. After the app's process ended no sheet holds the line, and its kept draft goes.
+     */
+    fun formFromQuickFinished() {
+        val store = handedToForm
         handedToForm = null
-        scope.launch { store.formSaved() }
+        scope.launch {
+            when {
+                store != null -> store.formFinished()
+                _quick.value == null -> drafts.dropQuickLine()
+            }
+        }
     }
 
-    /** The form for the screen [id], built on first use and kept until [releaseForm]. */
+    /**
+     * The form for the screen [id], built on first use and kept until [releaseForm]; [resumed] when the screen came
+     * back after the process ended, so the form's own draft is what it shows.
+     */
     @Synchronized
     fun form(
         id: String,
         mode: EventFormStore.Mode,
+        resumed: Boolean = false,
     ): EventFormStore =
         forms.getOrPut(id) {
-            EventFormStore(mode, calendar, drafts, scope, now, clock).also { scope.launch { it.open() } }
+            EventFormStore(mode, calendar, drafts, scope, now, clock, resumed = resumed).also {
+                scope.launch { it.open() }
+            }
         }
 
     /** The form left the screen for good: saved, discarded, or the screen gone from the back stack. */
