@@ -77,6 +77,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -96,6 +97,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.CalendarAllDayArea
 import com.frederikberg.mailverdict.kit.calendar.CalendarAllDayItem
+import com.frederikberg.mailverdict.kit.calendar.CalendarAutoScroll
 import com.frederikberg.mailverdict.kit.calendar.CalendarBlockStyle
 import com.frederikberg.mailverdict.kit.calendar.CalendarBlockTitle
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
@@ -186,6 +188,9 @@ private val AUTO_SCROLL_MOST = 6.dp
 
 /** How long a lifted event rests near the top or bottom before the hours scroll. */
 private const val AUTO_SCROLL_DWELL_MS = 300L
+
+/** The room a sentence with Undo takes above the create button, which a dropped event is kept clear of. */
+private val SENTENCE_ROOM = 64.dp
 private val END_MARGIN = 6.dp
 private val DAY_CIRCLE = 34.dp
 private val PILL_PADDING = 4.dp
@@ -274,6 +279,7 @@ private fun TimeGridPages(
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
+    val viewConfiguration = LocalViewConfiguration.current
     val scope = rememberCoroutineScope()
     val firstDayOfWeek = format.firstDayOfWeek
 
@@ -525,11 +531,12 @@ private fun TimeGridPages(
                 } else if (!proposal.unchanged) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     latestCallbacks.onDrop(held.key, proposal.start, proposal.end)
-                    // The dropped block clear of the slot under the hours.
+                    // The dropped block in view, clear of the slot under the hours and of the sentence with its Undo,
+                    // which stands above the create button.
                     val end = CalendarTimeRules.wallClock(proposal.end, input.clock.zone)
                     val endMinute = end.hour * 60 + end.minute
                     val bottom = with(density) { CalendarGridGeometry.y(endMinute.toFloat()).dp.toPx() } - offset
-                    val visible = gridHeight - with(density) { bottomInset.toPx() }
+                    val visible = gridHeight - with(density) { (bottomInset + SENTENCE_ROOM).toPx() }
                     if (bottom > visible) offset = (offset + bottom - visible).coerceIn(0f, latestMax)
                 }
             }
@@ -586,35 +593,36 @@ private fun TimeGridPages(
                 ticker?.cancel()
                 ticker =
                     scope.launch {
-                        // Faster the deeper the finger is in the zone, so a drop near the edge is not carried off.
-                        fun step(): Float {
-                            val g = latestGeometry
-                            val y = finger.y - g.top
-                            val zone = AUTO_SCROLL_ZONE.value * g.density
-                            val most = AUTO_SCROLL_MOST.value * g.density
-                            return when {
-                                y < zone -> -most * ((zone - y) / zone).coerceIn(0.25f, 1f)
-                                y > gridHeight - zone -> most * ((y - gridHeight + zone) / zone).coerceIn(0.25f, 1f)
-                                else -> 0f
-                            }
+                        val g = latestGeometry
+                        val auto =
+                            CalendarAutoScroll(
+                                zone = AUTO_SCROLL_ZONE.value * g.density,
+                                most = AUTO_SCROLL_MOST.value * g.density,
+                                slop = viewConfiguration.touchSlop,
+                                dwellMs = AUTO_SCROLL_DWELL_MS,
+                            )
+
+                        fun inZone(): Boolean {
+                            val y = finger.y - latestGeometry.top
+                            val zone = AUTO_SCROLL_ZONE.value * latestGeometry.density
+                            return y < zone || y > gridHeight.toFloat() - zone
                         }
                         while (isActive && lift != null) {
                             // Frames run only while the finger holds an edge: a lifted event held still costs nothing.
-                            snapshotFlow { lift == null || edge != 0 || step() != 0f }.first { it }
+                            snapshotFlow { lift == null || edge != 0 || inZone() }.first { it }
                             var heldSince = withFrameNanos { it }
                             val heldEdge = edge
-                            // The hours scroll only once the finger has rested in the zone: one passing through it
-                            // on the way to a drop moves nothing.
-                            var zoneSince = 0L
-                            while (isActive && lift != null && (edge != 0 || step() != 0f)) {
+                            auto.reset()
+                            while (isActive && lift != null && (edge != 0 || inZone())) {
                                 val nanos = withFrameNanos { it }
-                                val scroll = step()
-                                if (scroll == 0f) {
-                                    zoneSince = 0L
-                                } else if (zoneSince == 0L) {
-                                    zoneSince = nanos
-                                }
-                                if (scroll != 0f && nanos - zoneSince >= AUTO_SCROLL_DWELL_MS * 1_000_000) {
+                                // The rule in the kit: the hours scroll only under a finger resting in the zone.
+                                val scroll =
+                                    auto.step(
+                                        finger.y - latestGeometry.top,
+                                        gridHeight.toFloat(),
+                                        nanos / 1_000_000,
+                                    )
+                                if (scroll != 0f) {
                                     offset = (offset + scroll).coerceIn(0f, latestMax)
                                     move(finger)
                                 }
