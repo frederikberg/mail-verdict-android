@@ -20,7 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   ering"), no hyphen, and an ellipsis only in a block wide enough for one. A quarter-hour event in Week shows its
   title, and an all-day event in Week ends on a whole letter.
 - Deleting an event that is not part of a series and mails nobody asks nothing and offers Undo; the delete reaches the
-  server once the Undo's time is over. Series and events with guests still ask.
+  server once the Undo's time is over, or as soon as you leave the app, and a delete the app could not send because it
+  was closed goes out the next time it opens, so a deleted event never comes back by itself. Series and events with
+  guests still ask.
+- "Deleted" and "Saved on this phone, waiting for a connection" name the event and when it is, as "Added" does.
 - An event added while offline says "Added" in the quick sheet once it reached the server, and Undo then takes it back
   there; after an add, the next line starts on the day just used.
 - A person's page lists their mail as "from Dana" or "to Dana" with its first words, and today's times on the phone's
@@ -62,6 +65,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the switch applies on this phone at once.
 - The selected group chip in Contacts shows its count legibly.
 - The first-open reminder question centres its buttons' words at large text.
+- After the system ended the app, the calendar draws its saved events and the invitations line at once instead of
+  loading rows that pushed down under a line arriving seconds later, and Today no longer flashes meanwhile.
+- A calendar that was empty and fills again (a server that let MailVerdict back in) opens on the chosen day instead
+  of two years back.
+- A synced calendar server that lists nothing has a neutral mark instead of the green tick.
+- Undo of an event added offline, pressed just as the phone sends it, takes back what the server made.
 
 ## [0.12.4] - 2026-12-24
 
