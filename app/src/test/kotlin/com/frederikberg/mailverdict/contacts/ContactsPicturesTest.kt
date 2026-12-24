@@ -3,10 +3,15 @@ package com.frederikberg.mailverdict.contacts
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.kit.avatars.AvatarPhotoSource
@@ -17,6 +22,7 @@ import com.frederikberg.mailverdict.kit.contacts.ContactsState
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -209,7 +215,30 @@ class ContactsPicturesTest {
 
     @Test fun personDark() = picture("contacts-k2-3-dark", dark = true) { Page(lena, withMail = true) }
 
-    @Test fun personLarge() = picture("contacts-k2-3-large", large = true) { Page(lena, withMail = true) }
+    @Test fun personLarge() {
+        picture("contacts-k2-3-large", large = true) { Page(lena, withMail = true) }
+        assertBreaksOnlyBetweenGroups("+49 171 555 0142")
+        assertBreaksOnlyBetweenGroups("+49 241 555 0100")
+    }
+
+    /**
+     * A phone number too wide for its line breaks between its groups of digits, never inside one: the number on
+     * screen, with its spaces or no-break spaces, ends every line but its last at a space.
+     */
+    private fun assertBreaksOnlyBetweenGroups(number: String) {
+        val node =
+            compose
+                .onAllNodes(hasText(number) or hasText(number.replace(' ', '\u00A0')))
+                .onFirst()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        val text = layout.layoutInput.text.text
+        for (line in 0 until layout.lineCount - 1) {
+            val end = layout.getLineEnd(line)
+            assertTrue("$number breaks after \"${text.substring(0, end)}\"", text[end - 1].isWhitespace())
+        }
+    }
 
     @Test fun notAContactLarge() =
         picture("contacts-k2-4-large", large = true) {
@@ -252,8 +281,10 @@ class ContactsPicturesTest {
     @Test fun noNameDark() =
         picture("contacts-person-no-name-dark", dark = true) { Page(Person.Contact(ContactsTestData.phoneOnly)) }
 
-    @Test fun noNameLarge() =
+    @Test fun noNameLarge() {
         picture("contacts-person-no-name-large", large = true) { Page(Person.Contact(ContactsTestData.phoneOnly)) }
+        assertBreaksOnlyBetweenGroups("+49 241 555 0199")
+    }
 
     private fun form(): ContactEditorView {
         val form =

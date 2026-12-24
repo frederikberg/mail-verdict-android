@@ -745,6 +745,8 @@ private class Line(
     val trailingLabel: String? = null,
     /** The value as drawn, where it differs from what is copied and acted on. */
     val shown: String = value,
+    /** One unit (a phone number): drawn unbroken where it fits its line, else broken only between its words. */
+    val whole: Boolean = false,
 )
 
 @Composable
@@ -820,7 +822,15 @@ private fun LineRow(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(line.shown, style = MaterialTheme.typography.bodyLarge)
+            val style = MaterialTheme.typography.bodyLarge
+            if (line.whole) {
+                BoxWithConstraints {
+                    val fits = oneLineWidth(line.shown, style) <= maxWidth
+                    Text(if (fits) line.shown.replace(' ', '\u00A0') else line.shown, style = style)
+                }
+            } else {
+                Text(line.shown, style = style)
+            }
         }
         line.trailing?.let { (trailingIcon, act) ->
             IconButton(onClick = act, modifier = Modifier.testTag(PersonTags.message(line.value))) {
@@ -850,8 +860,7 @@ private fun ContactLines(
                 trailing =
                     if (ContactLabels.takesMessages(it.type)) message to { callbacks.onMessage(it.number) } else null,
                 trailingLabel = stringResource(R.string.person_message_number, it.number),
-                // A number is one unit: it wraps as a whole, never inside its groups of digits.
-                shown = it.number.replace(' ', '\u00A0'),
+                whole = true,
             )
         },
         callbacks,
