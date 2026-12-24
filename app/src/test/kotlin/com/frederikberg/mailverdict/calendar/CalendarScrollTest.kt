@@ -1,13 +1,16 @@
 package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -107,6 +110,9 @@ class CalendarScrollTest {
         val selected = mutableListOf<LocalDate>()
         var newDays = 0
         var onRevealed: (CalendarState.Reveal) -> Unit = {}
+
+        /** The List's top row in every layout drawn, in order. */
+        val tops = mutableListOf<String>()
     }
 
     private fun show(state: CalendarState): Harness {
@@ -138,6 +144,13 @@ class CalendarScrollTest {
                     ),
                     listState,
                 )
+                LaunchedEffect(listState) {
+                    snapshotFlow {
+                        listState.layoutInfo.visibleItemsInfo
+                            .firstOrNull()
+                            ?.key as String?
+                    }.collect { top -> top?.let { harness.tops += it } }
+                }
             }
         }
         compose.waitForIdle()
@@ -218,6 +231,35 @@ class CalendarScrollTest {
                 measured.getValue(it.key)
             },
         )
+    }
+
+    /**
+     * A day selected from anywhere but the List's own scrolling (Show in calendar, a process brought back on its
+     * chosen day, another view) moves the List to it, so the strip, the title and the List name the same day.
+     */
+    @Test
+    fun aDaySelectedElsewhereMovesTheListToIt() {
+        val harness = show(state(listOf(nov, dec, jan), selected = LocalDate.of(2026, 12, 10)))
+        assertEquals("day:2026-12-10", harness.visible().first().first)
+        harness.update(state(listOf(nov, dec, jan), selected = LocalDate.of(2027, 1, 20)))
+        assertEquals("day:2027-01-20", harness.visible().first().first)
+        compose.onNodeWithTag(CalendarTags.TITLE).assertTextContains("January", substring = true)
+    }
+
+    /**
+     * A cold start: the first month arrives while the List waits on its Loading row, and the List is drawn at the
+     * selected day in the frame those rows are first drawn, never at another day's rows in between.
+     */
+    @Test
+    fun theFirstMonthToArriveIsDrawnAtTheSelectedDayStraightAway() {
+        val selected = LocalDate.of(2026, 12, 23)
+        val harness = show(state(emptyList(), selected = selected))
+        assertEquals("unknown:2026-12", harness.visible().first().first)
+        harness.tops.clear()
+        harness.update(state(listOf(dec), selected = selected))
+        assertEquals("day:2026-12-23", harness.visible().first().first)
+        val days = harness.tops.filter { it.startsWith("day:") || it.startsWith("event:") }
+        assertTrue("tops drawn on the way: ${harness.tops}", days.all { it == "day:2026-12-23" })
     }
 
     @Test
@@ -355,12 +397,16 @@ class CalendarScrollTest {
         val harness = show(state(listOf(dec, jan), selected = LocalDate.of(2027, 1, 20)))
         harness.scrollTo(harness.rows().indexOfFirst { it.key == "day:2027-01-20" })
         val event = EventKey("e-2026-12-10-9", null)
+        // A reveal selects its event's day, as the store's does.
+        val day = LocalDate.of(2026, 12, 10)
         harness.onRevealed =
-            { harness.screen = CalendarTestData.screenState(state(listOf(nov, dec, jan)), Reachability.Online) }
+            {
+                harness.screen =
+                    CalendarTestData.screenState(state(listOf(nov, dec, jan), selected = day), Reachability.Online)
+            }
 
         harness.update(
-            state(listOf(dec, jan), selected = LocalDate.of(2027, 1, 20))
-                .copy(reveal = CalendarState.Reveal(event, LocalDate.of(2026, 12, 10), 1)),
+            state(listOf(dec, jan), selected = day).copy(reveal = CalendarState.Reveal(event, day, 1)),
         )
 
         assertEquals("the top row after the reveal and the month", "day:2026-12-10" to 0, harness.visible().first())
