@@ -64,6 +64,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
@@ -80,8 +81,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -165,6 +168,12 @@ object ContactEditorTags {
 
     fun add(kind: String) = "contact-form-$kind-add"
 
+    /** Why Save refuses a line, under it. */
+    fun refused(
+        kind: String,
+        index: Int,
+    ) = "contact-form-$kind-refused:$index"
+
     /** A line removed from a list, shown struck through with its Undo until the form closes. */
     fun removed(kind: String) = "contact-form-$kind-removed"
 
@@ -227,7 +236,7 @@ class ContactEditorCallbacks(
  * phones, mail addresses, postal addresses (five fields each) and websites, birthday, groups as chips,
  * notes, the address book of a new contact, and Delete contact at the end of an edit. Every field carries
  * its label above its value. Save stays off until the form can be saved ([ContactForm.canSave]); the
- * reason, and what became of a save that did not go through, sit under the bar, where they are seen however
+ * reason, a refused line's own reason under it, and what became of a save that did not go through, sit under the bar, where they are seen however
  * far down the person is. A removed line stays in its place, struck through, with Undo, until the form
  * closes. Closing with changes asks first; Back does the same.
  */
@@ -281,6 +290,8 @@ fun ContactEditorScreen(
                         addText = stringResource(R.string.contact_form_add_phone),
                         keyboard = KeyboardType.Phone,
                         ids = ids,
+                        refused = form.phonesWithoutDigit,
+                        refusal = stringResource(R.string.contact_form_phone_without_digit),
                         onChange = { change(form.copy(phones = it)) },
                     )
                     LabelledList(
@@ -412,12 +423,17 @@ private fun TopBar(
     )
 }
 
-/** Why Save is off, and what became of a save that did not go through: under the bar, outside the scrolling form. */
+/**
+ * Why Save is off, and what became of a save that did not go through: under the bar, outside the scrolling form.
+ * Once the reason has shown, its place is kept while the form is open: the first letter typed takes the reason
+ * away, and the fields under it stay where the person is typing.
+ */
 @Composable
 private fun PinnedNotes(view: ContactEditorView) {
-    val blocked = !view.form.canSave
+    val blocked = !view.form.knownBy
     val problem = view.problem
-    if (!blocked && problem == null) return
+    var reasonHeight by rememberSaveable { mutableIntStateOf(0) }
+    if (!blocked && problem == null && reasonHeight == 0) return
     Column(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -427,7 +443,10 @@ private fun PinnedNotes(view: ContactEditorView) {
                 stringResource(R.string.contact_form_save_reason),
                 ContactEditorTags.SAVE_REASON,
                 error = false,
+                modifier = Modifier.onSizeChanged { reasonHeight = maxOf(reasonHeight, it.height) },
             )
+        } else if (reasonHeight > 0) {
+            Spacer(Modifier.height(with(LocalDensity.current) { reasonHeight.toDp() }))
         }
         problem?.let { Note(it, ContactEditorTags.PROBLEM, error = true) }
     }
@@ -438,13 +457,14 @@ private fun Note(
     text: String,
     tag: String,
     error: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = if (error) colors.errorContainer else colors.surfaceContainerHigh,
         contentColor = if (error) colors.onErrorContainer else colors.onSurfaceVariant,
-        modifier = Modifier.fillMaxWidth().testTag(tag),
+        modifier = modifier.fillMaxWidth().testTag(tag),
     ) {
         Text(text, Modifier.padding(horizontal = 16.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
     }
@@ -1071,6 +1091,9 @@ private fun LabelledList(
     keyboard: KeyboardType,
     ids: LineIds,
     onChange: (List<LabelledValue>) -> Unit,
+    /** The places of lines Save refuses, each with [refusal] under it. */
+    refused: Set<Int> = emptySet(),
+    refusal: String = "",
 ) {
     val remove = stringResource(R.string.contact_form_remove)
     var removed by rememberSaveable(stateSaver = removedLinesSaver(LabelledValue.serializer())) {
@@ -1122,6 +1145,18 @@ private fun LabelledList(
                                     maxLines = VALUE_LINES,
                                 )
                             },
+                        )
+                    }
+                    // Under the line, so nothing above what is being typed moves when it shows or goes.
+                    if (index in refused) {
+                        Text(
+                            refusal,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier =
+                                Modifier
+                                    .padding(start = REMOVE_SLOT + VALUE_INSET, end = VALUE_END, bottom = 8.dp)
+                                    .testTag(ContactEditorTags.refused(kind, index)),
                         )
                     }
                 }

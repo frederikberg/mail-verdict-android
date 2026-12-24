@@ -123,6 +123,22 @@ class ContactFormTest {
         assertTrue(ContactForm(family = "Hofmann").canSave)
     }
 
+    /** Words typed into a phone line are refused at that line; a number with letters beside it is a number. */
+    @Test
+    fun aPhoneLineWithoutADigitKeepsTheContactFromBeingSaved() {
+        val form =
+            ContactForm(
+                given = "Lena",
+                phones = listOf(LabelledValue("+49 171 555 0142"), LabelledValue("Lead designer")),
+            )
+        assertFalse(form.canSave)
+        assertEquals(setOf(1), form.phonesWithoutDigit)
+        assertTrue(form.knownBy)
+        assertTrue(
+            form.copy(phones = listOf(LabelledValue("1-800-FLOWERS"), LabelledValue("0241 555 ext. 12"))).canSave,
+        )
+    }
+
     @Test
     fun aNewContactsDraftIsTheWholeForm() {
         val typed = ContactForm.forNew("tom@example.co.uk", "Tom Webster", "book").copy(notes = "Hosting")

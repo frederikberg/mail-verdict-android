@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.kit.contacts.ContactForm
@@ -330,6 +332,36 @@ class ContactEditorScreenTest {
         show(view(ContactForm(notes = "Met at the fair"), isNew = true))
         compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsNotEnabled()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-save-off.png")
+    }
+
+    /** The first letter takes the reason away, and the fields stay where they were: nothing above them moves. */
+    @Test
+    fun theFirstLetterTypedMovesNoField() {
+        show(view(ContactForm(), isNew = true))
+        compose.onNodeWithTag(ContactEditorTags.SAVE_REASON).assertIsDisplayed()
+        val before = compose.onNodeWithTag(ContactEditorTags.FAMILY).getBoundsInRoot()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-new-before-typing.png")
+        compose.onNodeWithTag(ContactEditorTags.GIVEN).performTextInput("N")
+        compose.onNodeWithTag(ContactEditorTags.SAVE_REASON).assertDoesNotExist()
+        compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled()
+        assertEquals(before, compose.onNodeWithTag(ContactEditorTags.FAMILY).getBoundsInRoot())
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-new-after-typing.png")
+    }
+
+    /** Words in a phone line ("Lead designer" typed into the wrong field) keep Save off, said under that line. */
+    @Test
+    fun aPhoneLineWithoutADigitIsRefusedAtTheLine() {
+        val form = show(view())
+        compose.onNodeWithTag(ContactEditorTags.value("phone", 0)).performTextReplacement("Lead designer")
+        compose.onNodeWithTag(ContactEditorTags.refused("phone", 0)).assertIsDisplayed()
+        compose.onNodeWithText("A phone number needs at least one digit.").assertIsDisplayed()
+        compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsNotEnabled()
+        compose.onNodeWithTag(ContactEditorTags.SAVE_REASON).assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-phone-without-digit.png")
+        compose.onNodeWithTag(ContactEditorTags.value("phone", 0)).performTextReplacement("0171 555 FLOWERS")
+        compose.onNodeWithTag(ContactEditorTags.refused("phone", 0)).assertDoesNotExist()
+        compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled()
+        assertEquals("0171 555 FLOWERS", form().phones[0].value)
     }
 
     /** Someone who called from an unknown number is saved by the number alone. */
