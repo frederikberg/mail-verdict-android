@@ -159,7 +159,8 @@ class CalendarListsScreensTest {
             .onNodeWithTag(CalendarSettingsTags.WEEK_NUMBERS)
             .performScrollTo()
             .assertIsOn()
-            .performClick()
+        // The row's words toggle it, not only the switch beside them.
+        compose.onNodeWithText("Week numbers").performClick()
         compose
             .onNodeWithTag(CalendarSettingsTags.DECLINED)
             .performScrollTo()

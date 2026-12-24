@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -152,6 +154,8 @@ data class EventFormView(
     val clock24: Boolean,
     /** Why the event's reminders will not ring on this phone; null when nothing keeps them from ringing. */
     val reminderLine: EventPage.ObstacleLine? = null,
+    /** A day as the form writes it ("Wed 24 Mar 2027"): Starts, Ends and a repeat's last day alike. */
+    val dayText: (LocalDate) -> String = { it.toString() },
 ) {
     companion object {
         /** What [store] shows with [state], its words in [clock]'s style on [today]. */
@@ -193,6 +197,7 @@ data class EventFormView(
                     form.reminders.takeIf { it.isNotEmpty() }?.let {
                         EventPage.reminderLine(obstacle, store.calendar(form.calendarId), it.size)
                     },
+                dayText = { clock.shortDay(it, today) },
             )
         }
     }
@@ -247,7 +252,13 @@ fun EventFormScreen(
     BackHandler(enabled = page == FormPage.Form) { close() }
     when (page) {
         FormPage.Guests -> {
-            guestsPage { page = FormPage.Form }
+            // A page of the form's own, drawn like the form: on its surface, below the status bar and above the
+            // keyboard, its suggestions scrolling. Inside the quick sheet the sheet supplies all of that itself.
+            Surface(Modifier.fillMaxSize()) {
+                Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing).verticalScroll(rememberScrollState())) {
+                    guestsPage { page = FormPage.Form }
+                }
+            }
             return
         }
         FormPage.CustomRepeat -> {
@@ -1048,6 +1059,9 @@ private fun CustomRepeatPage(
         form.rrule?.let { RepeatRule.parse(it, zone) }
             ?: RepeatRule(RepeatRule.Frequency.WEEKLY, weekdays = listOf(form.startDay.dayOfWeek))
     val set = { next: RepeatRule -> onRepeat(next.rrule(form.allDay, zone)) }
+    // Custom chosen on an event that does not repeat: the rule the page shows is the event's at once, so the heading,
+    // the form's Repeat row and what Save writes all say what the page shows.
+    LaunchedEffect(Unit) { if (form.rrule == null) set(rule) }
     var picksEnd by remember { mutableStateOf(false) }
     Scaffold(
         modifier = Modifier.testTag(EventFormTags.CUSTOM_REPEAT),
@@ -1157,7 +1171,7 @@ private fun CustomRepeatPage(
                 set(rule.copy(end = RepeatRule.End.Never))
             }
             val until = (end as? RepeatRule.End.Until)?.day ?: form.startDay.plusMonths(3)
-            Choice(stringResource(R.string.calendar_repeat_ends_on, until.toString()), end is RepeatRule.End.Until) {
+            Choice(stringResource(R.string.calendar_repeat_ends_on, view.dayText(until)), end is RepeatRule.End.Until) {
                 picksEnd =
                     true
             }
