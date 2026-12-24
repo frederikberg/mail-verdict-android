@@ -487,6 +487,36 @@ class ReminderSchedulerTest {
             assertTrue(center.shownList.isEmpty())
         }
 
+    /** Deleted on the web after its reminder showed here: the next read of the window takes the notification back. */
+    @Test
+    fun aShownReminderOfAnEventDeletedElsewhereGoesAtTheNextRead() =
+        runBlocking {
+            val center = InMemoryReminderCenter()
+            val at = instant("2026-12-21T13:50:00Z")
+            center.onScreen += ShownNotification(name, emptyMap())
+            make(center, at).rebuild(input())
+            assertEquals("still in the calendar: it stays", listOf(name), center.onScreen.map { it.tag })
+
+            // Moved later on the web: the same reminder at another time, still the event's.
+            make(center, at).rebuild(
+                input(
+                    events =
+                        listOf(
+                            dentist().copy(
+                                reminders = listOf(reminder(rid("a", "2026-12-21T14:45:00Z"), "2026-12-21T14:45:00Z")),
+                            ),
+                        ),
+                ),
+            )
+            assertEquals("a moved event's reminder stays", listOf(name), center.onScreen.map { it.tag })
+
+            make(center, at).rebuild(input(events = emptyList(), windowIsKnown = false))
+            assertEquals("a read that does not hold the window decides nothing", 1, center.onScreen.size)
+
+            make(center, at).rebuild(input(events = emptyList()))
+            assertTrue("gone from the calendar: taken back", center.onScreen.isEmpty())
+        }
+
     @Test
     fun aPhoneThatNeverSaidYesOrMayNotNotifySchedulesNothing() =
         runBlocking {
