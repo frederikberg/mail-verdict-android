@@ -78,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.contacts.addressLines
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.contract.Partstat
@@ -690,13 +691,17 @@ private fun Fact(
     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp)) {
         Text(label, style = MaterialTheme.typography.bodyLarge)
         Spacer(Modifier.width(12.dp))
-        Text(
-            value,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.End,
-            modifier = Modifier.weight(1f),
-        )
+        // An address too long for its room breaks after its "@", never inside a name.
+        BoxWithConstraints(Modifier.weight(1f)) {
+            val style = MaterialTheme.typography.bodyLarge
+            Text(
+                if ('@' in value) addressLines(value, style, maxWidth) else value,
+                style = style,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
 

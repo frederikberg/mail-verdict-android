@@ -16,6 +16,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
 import java.time.ZoneOffset
 
 /** Fixtures shared by the calendar tests. */
@@ -106,7 +107,8 @@ internal object CalendarFixtures {
 }
 
 class InvitationCardTest {
-    private fun card(model: InvitationCardModel) = InvitationCard.from(model, ZoneOffset.UTC)
+    private fun card(model: InvitationCardModel) =
+        InvitationCard.from(model, ZoneOffset.UTC, clock24 = true, now = Instant.parse("2024-01-03T12:00:00Z"))
 
     private inline fun <reified T : Section> InvitationCard.section(): T? = sections.filterIsInstance<T>().firstOrNull()
 
@@ -262,13 +264,27 @@ class InvitationCardTest {
                         ),
                 ),
             )
-        assertEquals("Mon, Jan 1 · 09:00–10:30", card.time)
+        assertEquals("Mon 1 Jan · 09:00 – 10:30", card.time)
+        val twelve =
+            InvitationCard.from(
+                InvitationCardModel(CalendarFixtures.invitation(InvitationStatus.Updated)),
+                ZoneOffset.UTC,
+                clock24 = false,
+                now = Instant.parse("2024-01-03T12:00:00Z"),
+            )
+        assertEquals("the phone's own clock, as on the event's page", "Mon 1 Jan · 9:00 AM – 10:30 AM", twelve.time)
         assertEquals("Invitation from org@example.org", card.organizer)
         assertEquals(Section.InCalendar("Updated in", "Personal", " (version 2)"), card.section<Section.InCalendar>())
         assertEquals("#22c55e", card.barColor)
         assertEquals(
-            "Mon, Jan 1 · All day",
-            InvitationCard.eventTime("2024-01-01T00:00:00Z", "2024-01-02T00:00:00Z", allDay = true, ZoneOffset.UTC),
+            "Mon 1 Jan · all-day",
+            InvitationCard.eventTime(
+                "2024-01-01T00:00:00Z",
+                "2024-01-02T00:00:00Z",
+                allDay = true,
+                CalendarClock(ZoneOffset.UTC, clock24 = true),
+                Instant.parse("2024-01-03T12:00:00Z"),
+            ),
         )
     }
 

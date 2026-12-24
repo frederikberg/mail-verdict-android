@@ -1,6 +1,8 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.auth.AuthMode
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -10,6 +12,8 @@ import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * "Mail with Lena" through the real client, on the canned answers fixture mode and the pictures show: the
@@ -57,4 +61,55 @@ class PersonMailTest {
             assertTrue(mail.latest.isEmpty())
             assertTrue(mail.allMail.isEmpty())
         }
+
+    private fun result(
+        id: String,
+        from: String,
+        snippet: String,
+        receivedAt: String = "2026-12-23T18:24:00Z",
+    ) = SearchResult(
+        id = id,
+        accountId = "a",
+        folderId = "f",
+        threadId = id,
+        subject = "s",
+        fromAddr = from,
+        receivedAt = receivedAt,
+        snippet = snippet,
+        mirroredAt = receivedAt,
+        hasAttachments = false,
+    )
+
+    /**
+     * A mail row says which way the mail went, by the person's name: a sender in its header form is still the
+     * person, and a snippet that is only the matched address header is left out rather than printed raw.
+     */
+    @Test
+    fun aMailRowSaysWhichWayItWentByNameNeverInTheHeadersForm() {
+        val invitation =
+            result(
+                "m1",
+                "\"Dana Whitfield\" <Dana.Whitfield@example.org>",
+                "\"Dana Whitfield\" <dana.whitfield@example.org>",
+            )
+        val accepted = result("m2", "alice@test.local", "alice@test.local dana.whitfield@example.org")
+        val hello = result("m3", "dana.whitfield@example.org", "Hi **Alice**, see you")
+        val mail = PersonMail(listOf(invitation, accepted, hello), emptyList())
+        assertEquals(
+            listOf("from Dana", "to Dana", "from Dana · Hi Alice, see you"),
+            mail.latest.map { mail.line(it, "Dana", listOf("dana.whitfield@example.org")) },
+        )
+    }
+
+    /** Today's mail says its time on the phone's own clock, as the page's events do; older mail its day. */
+    @Test
+    fun aMailRowsTimeFollowsThePhonesClock() {
+        val mail = PersonMail(emptyList(), emptyList())
+        val now = Instant.parse("2026-12-23T20:00:00Z")
+        val today = result("m1", "a@example.org", "")
+        assertEquals("6:24 PM", mail.date(today, now, CalendarClock(ZoneOffset.UTC, clock24 = false)))
+        assertEquals("18:24", mail.date(today, now, CalendarClock(ZoneOffset.UTC, clock24 = true)))
+        val before = result("m2", "a@example.org", "", receivedAt = "2026-12-22T18:24:00Z")
+        assertEquals("Yesterday", mail.date(before, now, CalendarClock(ZoneOffset.UTC, clock24 = false)))
+    }
 }

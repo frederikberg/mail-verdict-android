@@ -31,18 +31,20 @@ object MailFormat {
      * A list row's timestamp: the time for today, "Yesterday", the weekday for the six days before,
      * then a day-first date, with the year only when it is not the current one. Never a relative
      * duration, which drifts while the row stays as it is. A date in the future is always the plain
-     * date, never a bare weekday that would pass for one in the past week.
+     * date, never a bare weekday that would pass for one in the past week. [time] names today's time in another
+     * convention: the calendar and contacts screens follow the phone's 12- or 24-hour clock, as their own times do.
      */
     fun listDate(
         iso: String?,
         now: Instant = Instant.now(),
         zone: ZoneId = ZoneId.systemDefault(),
+        time: ((Instant) -> String)? = null,
     ): String {
         val instant = parseInstant(iso) ?: return ""
         val date = instant.atZone(zone)
         val daysAgo = ChronoUnit.DAYS.between(date.toLocalDate(), now.atZone(zone).toLocalDate())
         return when {
-            daysAgo == 0L -> time.format(date)
+            daysAgo == 0L -> time?.invoke(instant) ?: this.time.format(date)
             daysAgo == 1L -> "Yesterday"
             daysAgo in 2..6 -> weekday.format(date)
             else ->
@@ -79,6 +81,29 @@ object MailFormat {
         val open = from.indexOf('<')
         val close = from.indexOf('>')
         return if (open in 0 until close) from.substring(open + 1, close) else from
+    }
+
+    /**
+     * How a mail participant is named in a sentence: the display name of `"Name" <address>`, else the bare address,
+     * never the header's raw form with quotes and angle brackets.
+     */
+    fun participantShown(address: String?): String {
+        val trimmed = address?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        val bare = email(trimmed).trim()
+        val open = trimmed.indexOf('<')
+        if (bare == trimmed || open < 0) return trimmed
+        val name = trimmed.substring(0, open).trim { it == '"' || it == '\'' || it.isWhitespace() }
+        return if (name.isEmpty() || '@' in name) bare else name
+    }
+
+    /** Whether two mail participants are the same address, whatever names and case they carry. */
+    fun sameAddress(
+        first: String?,
+        second: String?,
+    ): Boolean {
+        if (first == null || second == null) return false
+        return email(first).trim().equals(email(second).trim(), ignoreCase = true)
     }
 
     /**

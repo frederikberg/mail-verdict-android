@@ -392,4 +392,13 @@ class ReaderStoreTest {
             store.sendVerdictFeedback("m2", confirming = false)
             assertEquals(listOf(true, false), backend.feedback.map { it.third })
         }
+
+    /** An invitation's calendar part comes without a file name: its row says what it is. */
+    @Test
+    fun aNamelessCalendarPartIsNamedAnInvitation() {
+        assertEquals("Invitation.ics", ReaderMessages.unnamed("text/calendar; method=REQUEST"))
+        assertEquals("Invitation.ics", ReaderMessages.unnamed("application/ics"))
+        assertEquals("attachment", ReaderMessages.unnamed("application/octet-stream"))
+        assertEquals("attachment", ReaderMessages.unnamed(null))
+    }
 }

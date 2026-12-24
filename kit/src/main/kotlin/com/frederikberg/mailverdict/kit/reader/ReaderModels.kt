@@ -136,7 +136,7 @@ object ReaderMessages {
                 message.attachments.map {
                     ReaderAttachment(
                         id = it.id,
-                        filename = it.filename?.takeIf(String::isNotBlank) ?: "attachment",
+                        filename = it.filename?.takeIf(String::isNotBlank) ?: unnamed(it.contentType),
                         contentType = it.contentType ?: "application/octet-stream",
                         size = MailFormat.size(it.sizeBytes),
                     )
@@ -151,5 +151,17 @@ object ReaderMessages {
             hasBlockedImages = message.hasBlockedImages && !imagesLoaded,
             imagesLoaded = imagesLoaded || message.imagesAllowed,
         )
+    }
+
+    /** A part without a file name: an invitation's calendar part says what it is (its card stands above it). */
+    internal fun unnamed(contentType: String?): String {
+        val type = contentType.orEmpty().lowercase()
+        return if (type.startsWith("text/calendar") ||
+            type.startsWith("application/ics")
+        ) {
+            "Invitation.ics"
+        } else {
+            "attachment"
+        }
     }
 }
