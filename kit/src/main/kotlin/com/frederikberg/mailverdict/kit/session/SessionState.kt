@@ -20,6 +20,9 @@ data class Rejection(
     val deviceRevoked: Boolean get() =
         detail == ApiError.DEVICE_REVOKED_DETAIL ||
             detail == ApiError.DEVICE_UNRECOGNISED_DETAIL
+
+    /** The server turned this person's account off, which signing in again does not change. */
+    val accountDisabled: Boolean get() = detail == ApiError.DISABLED_DETAIL
 }
 
 /** Whether the app has a credential to work with. */
