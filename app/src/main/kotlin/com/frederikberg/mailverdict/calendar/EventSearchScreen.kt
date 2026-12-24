@@ -153,9 +153,10 @@ fun EventSearchScreen(
     listState: LazyListState = rememberLazyListState(),
     focusOnOpen: Boolean = true,
 ) {
-    // The field is the one place the text lives while it is typed; the store is told every change.
+    // The field is the one place the text lives while it is typed; the store is told every change. Opened again on
+    // the last words, they are selected, so typing replaces them rather than adding to them.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
-        mutableStateOf(TextFieldValue(initialQuery, TextRange(initialQuery.length)))
+        mutableStateOf(TextFieldValue(initialQuery, TextRange(0, initialQuery.length)))
     }
     val focus = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current

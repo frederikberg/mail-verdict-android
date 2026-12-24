@@ -93,6 +93,19 @@ class ContactEditorTest {
             assertEquals("Engines", opened.form.notes)
         }
 
+    /** A contact gone from the server is said as a sentence, never as the server's bare "Not Found". */
+    @Test
+    fun aContactNoLongerOnTheServerIsSaidInWords() =
+        runBlocking {
+            val edit = editor(ContactFormTarget.Edit("a"))
+            val opened = edit.open()
+            source.refusals["a"] = ApiError.Detail("Not Found", 404)
+            assertEquals(
+                SaveOutcome.Refused("the contact is no longer on the server"),
+                edit.save(opened.form.copy(company = "Analytical Engines")),
+            )
+        }
+
     @Test
     fun whatWasTypedForANewContactSurvivesARefusalAndIsGoneOnlyOnceSaved() =
         runBlocking {

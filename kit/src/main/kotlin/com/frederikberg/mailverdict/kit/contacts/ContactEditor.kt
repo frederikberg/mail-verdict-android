@@ -189,12 +189,26 @@ class ContactEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                return if (e.isUnreachable()) SaveOutcome.Offline else SaveOutcome.Refused(e.userMessage)
+                return if (e.isUnreachable()) SaveOutcome.Offline else SaveOutcome.Refused(refusal(e))
             }
         close()
         if (target is ContactFormTarget.New) form.addressbookId?.let { drafts.setLastAddressbook(it) }
         return SaveOutcome.Saved(saved)
     }
+
+    /**
+     * The refusal as part of a sentence: the server's own words, except a 404, whose words name nothing the person
+     * knows ("Not Found"): it is what is no longer on the server.
+     */
+    private fun refusal(e: ApiError): String =
+        if (e.statusCode == 404) {
+            when (target) {
+                is ContactFormTarget.Edit -> "the contact is no longer on the server"
+                is ContactFormTarget.New -> "the address book is no longer on the server"
+            }
+        } else {
+            e.userMessage
+        }
 
     /** The person discarded the form: its draft goes. */
     suspend fun discard() = close()

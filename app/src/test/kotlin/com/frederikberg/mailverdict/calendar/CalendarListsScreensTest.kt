@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -154,7 +155,9 @@ class CalendarListsScreensTest {
         everyLook("c8-4")
         compose.onNodeWithTag(CalendarSettingsTags.LENGTH).performClick()
         compose.onNodeWithTag(CalendarSettingsTags.choice(CalendarSettingsTags.LENGTH, "60")).performClick()
-        compose.onNodeWithTag(CalendarNotificationTags.REMINDERS).performClick()
+        // Each switch row toggles from its words as from its switch.
+        compose.onNodeWithText("Event reminders").performClick()
+        compose.onNodeWithText("Invitations").performClick()
         compose
             .onNodeWithTag(CalendarSettingsTags.WEEK_NUMBERS)
             .performScrollTo()
@@ -167,7 +170,17 @@ class CalendarListsScreensTest {
             .assertIsOff()
             .performClick()
         compose.onNodeWithTag(CalendarSettingsTags.CALENDARS).performScrollTo().performClick()
-        assertEquals(listOf("length:60", "reminders:false", "week-numbers:false", "declined:true", "calendars"), done)
+        assertEquals(
+            listOf(
+                "length:60",
+                "reminders:false",
+                "invitations:false",
+                "week-numbers:false",
+                "declined:true",
+                "calendars",
+            ),
+            done,
+        )
     }
 
     /** With the system's notifications off, the card on top says so and both switches say nothing can show. */
@@ -341,6 +354,15 @@ class CalendarListsScreensTest {
             onLoadMore = { done += "more" },
             onClearRecent = { done += "clear recent" },
         )
+
+    /** Opened again on the last words, search takes new typing in their place ("lunch", never "dentistlunch"). */
+    @Test
+    fun searchOpenedAgainReplacesItsOldWordsWithWhatIsTyped() {
+        show { EventSearchScreen(searchState(), searchCallbacks, initialQuery = "dentist") }
+        compose.onNodeWithTag(EventSearchTags.FIELD).performTextInput("lunch")
+        compose.onNodeWithTag(EventSearchTags.FIELD).assertTextContains("lunch")
+        assertEquals("query:lunch", done.last())
+    }
 
     @Test
     fun searchShowsUpcomingBeforePastWithWhereEachMatched() {
