@@ -89,7 +89,7 @@ data class CalendarState(
     /** What a new event starts from; null until read once. */
     val settings: NewEventSettings? = null,
     val lastCalendar: LastCalendar? = null,
-    /** An event just added, to bring into view in the List without changing the selected day. */
+    /** An event to bring into view in the List, on the selected day: one just added, or shown from elsewhere. */
     val reveal: Reveal? = null,
     /** The phone's own Birthdays, from the contacts on the phone, for the years around the List. */
     val birthdays: List<BirthdayEntry> = emptyList(),
@@ -253,8 +253,17 @@ class CalendarStore(
         }
     }
 
+    /**
+     * Whether a day was chosen in this process (by the person, Today, a reveal or another screen): a day kept from a
+     * process that ended comes back only into a store without a choice of its own.
+     */
+    @Volatile
+    var hasChosenDay: Boolean = false
+        private set
+
     /** The person chose [day]. A day beyond the List's edge re-centres the List on it. */
     fun select(day: LocalDate) {
+        hasChosenDay = true
         _state.update { state ->
             if (day in state.window) {
                 state.copy(selectedDay = day)
@@ -375,12 +384,24 @@ class CalendarStore(
         saveDirectory()
     }
 
-    /** Brings the event under [key], starting on [day], into view in the List; the selected day stays. */
+    /**
+     * Brings the event under [key], starting on [day], into view in the List and selects its day, so the strip, the
+     * title and the List name the same day; a day beyond the List's edge re-centres the List on it.
+     */
     fun reveal(
         key: EventKey,
         day: LocalDate,
     ) {
-        _state.update { it.copy(reveal = CalendarState.Reveal(key, day, reveals.incrementAndGet())) }
+        hasChosenDay = true
+        _state.update { state ->
+            val selected =
+                if (day in state.window) {
+                    state.copy(selectedDay = day)
+                } else {
+                    state.copy(selectedDay = day, window = CalendarWindow(day), viewport = null)
+                }
+            selected.copy(reveal = CalendarState.Reveal(key, day, reveals.incrementAndGet()))
+        }
     }
 
     /** The List showed [reveal]. */

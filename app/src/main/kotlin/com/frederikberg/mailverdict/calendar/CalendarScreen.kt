@@ -39,6 +39,8 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -71,6 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -117,6 +120,7 @@ object CalendarTags {
     const val ERROR = "calendar-error"
     const val ERROR_RETRY = "calendar-error-retry"
     const val MORE = "calendar-more"
+    const val MORE_COUNT = "calendar-more-count"
     const val REFRESH = "calendar-refresh"
     const val SEARCH = "calendar-search"
     const val NOT_REFRESHED = "calendar-not-refreshed"
@@ -213,25 +217,32 @@ fun CalendarScreen(
 ) {
     val view = views?.state?.current ?: CalendarView.List
     val drillFrom = views?.state?.drillFrom
+    // A short window (a phone on its side) gives its height to the content: no invitations band (the tab's badge and
+    // the menu's count say it), no week strip over views whose own headers name the days, no month strip. Decided by
+    // the window's size alone, never by scrolling.
+    val shortWindow = LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP
     val format = rememberCalendarFormat(state.zone, state.today)
     val colors = rememberCalendarColors()
     val metrics = rememberCalendarRowMetrics(format)
     val density = LocalDensity.current
     var monthStripOpen by rememberSaveable { mutableStateOf(false) }
+    // A List opening without a place of its own opens on the selected day, unless an event is about to be brought
+    // into view there.
     var jumpTo by remember(state.window) {
-        mutableStateOf<LocalDate?>(
-            if (state.viewport ==
-                null
-            ) {
-                state.selectedDay
-            } else {
-                null
-            },
-        )
+        mutableStateOf(state.selectedDay.takeIf { state.viewport == null && state.reveal == null })
     }
     val jump = { day: LocalDate ->
         jumpTo = day
         callbacks.onSelectDay(day)
+    }
+    // The selected day, the strip's week, the title and the List's place are one state. The List's own scrolling
+    // moves the selected day (the finger's day); a day selected any other way (a strip, Today, another screen, a
+    // restored process, a new day) moves the List to it. A reveal moves the List itself, to its event.
+    var fingerDay by remember { mutableStateOf<LocalDate?>(null) }
+    var seenSelected by remember { mutableStateOf(state.selectedDay) }
+    if (state.selectedDay != seenSelected) {
+        seenSelected = state.selectedDay
+        if (state.selectedDay != fingerDay && state.reveal == null) jumpTo = state.selectedDay
     }
     // The grids and the month view come back to now on Today, also when the day shown is today already.
     var nowJumps by remember { mutableIntStateOf(0) }
@@ -250,7 +261,9 @@ fun CalendarScreen(
     var monthViewTitle by remember { mutableStateOf<YearMonth?>(null) }
     var otherTodayShown by remember { mutableStateOf(true) }
     val rows = state.model.rows
-    val shownRows by rememberUpdatedState(rows)
+    // Rows by key: a layout drawn before the rows changed names its rows by key, and an index into the new rows
+    // would name another row (the title naming February over December's rows).
+    val shownRows by rememberUpdatedState(remember(rows) { rows.associateBy { it.key } })
     // The title names the month of the rows being read, except while the selected day's month is not known
     // (being read, or not saved offline): the List cannot bring such a day to its top, so the title names the
     // month the strip shows, never the last month listed above it.
@@ -259,7 +272,7 @@ fun CalendarScreen(
         derivedStateOf {
             listState.layoutInfo.visibleItemsInfo
                 .firstOrNull()
-                ?.let { shownRows.getOrNull(it.index)?.day(state.today) }
+                ?.let { shownRows[it.key]?.day(state.today) }
         }
     }
     val monthInView by remember(listState, state.today) {
@@ -267,13 +280,16 @@ fun CalendarScreen(
             val info = listState.layoutInfo
             info.visibleItemsInfo
                 .filter { it.offset + it.size > info.viewportStartOffset + it.size / 3 }
-                .firstNotNullOfOrNull { shownRows.getOrNull(it.index)?.month(state.today) }
+                .firstNotNullOfOrNull { shownRows[it.key]?.month(state.today) }
         }
     }
+    // While the List is on its way to the selected day (a jump or a reveal not drawn yet), it names that day's month.
+    val listMoving = jumpTo != null || state.reveal != null
     val month =
         when (view) {
             CalendarView.List ->
-                monthInView?.takeIf { state.model.isKnown(state.selectedDay) } ?: YearMonth.from(state.selectedDay)
+                monthInView?.takeIf { !listMoving && state.model.isKnown(state.selectedDay) }
+                    ?: YearMonth.from(state.selectedDay)
             CalendarView.Month -> monthViewTitle ?: YearMonth.from(state.selectedDay)
             else -> YearMonth.from(state.selectedDay)
         }
@@ -316,8 +332,9 @@ fun CalendarScreen(
                         }
                     },
                     title = {
-                        // In the month view the name only names the month: there is no strip to open.
-                        val opensStrip = view != CalendarView.Month
+                        // In the month view the name only names the month: there is no strip to open; a short window
+                        // has no room for one.
+                        val opensStrip = view != CalendarView.Month && !shortWindow
                         val toggle =
                             if (opensStrip) Modifier.clickable { monthStripOpen = !monthStripOpen } else Modifier
                         Row(
@@ -361,7 +378,7 @@ fun CalendarScreen(
                             }
                         }
                         views?.let { CalendarViewMenu(view, it.onChoose) }
-                        MoreMenu(callbacks.menu, !searchInBar, state.invitations, callbacks.onRefresh)
+                        MoreMenu(callbacks.menu, !searchInBar, state.invitations, shortWindow, callbacks.onRefresh)
                     },
                 )
             }
@@ -373,11 +390,16 @@ fun CalendarScreen(
             // The List and Day carry the week strip; 3 Days and Week page their own day headers, and show the month
             // strip only when it is opened from the title; the month view is a month itself.
             val strips =
-                view == CalendarView.List ||
-                    view == CalendarView.Day ||
-                    (monthStripOpen && view != CalendarView.Month)
-            if (strips) CappedFontScale { Strips(days, monthStripOpen) { monthStripOpen = it } }
-            Banners(shownLines, format, colors, callbacks)
+                if (shortWindow) {
+                    view == CalendarView.List
+                } else {
+                    view == CalendarView.List ||
+                        view == CalendarView.Day ||
+                        (monthStripOpen && view != CalendarView.Month)
+                }
+            val stripOpen = monthStripOpen && !shortWindow
+            if (strips) CappedFontScale { Strips(days, stripOpen) { monthStripOpen = it } }
+            Banners(if (shortWindow) shownLines.copy(invitations = 0) else shownLines, format, colors, callbacks)
             HorizontalDivider(Modifier.padding(top = 6.dp), color = MaterialTheme.colorScheme.outlineVariant)
             // Under the app's bar the system navigation bar is the bar's, and the List's end leaves room for
             // what is left of it only.
@@ -436,10 +458,13 @@ fun CalendarScreen(
                 } else {
                     val heightPx = { row: CalendarRow -> with(density) { metrics.heightOf(row).roundToPx() } }
                     HoldPlace(listState, rows, heightPx, jumpTo) { jumpTo = null }
-                    FollowFinger(listState, rows, state.today, callbacks.onScrolledToDay)
+                    FollowFinger(listState, rows, state.today) { day ->
+                        fingerDay = day
+                        callbacks.onScrolledToDay(day)
+                    }
                     ReadAhead(listState, rows, callbacks.onNeedMonth)
                     ReportPlace(listState, callbacks.onViewport)
-                    RevealRow(listState, rows, state.reveal, callbacks.onRevealed)
+                    RevealRow(listState, rows, heightPx, state.reveal, callbacks.onRevealed)
                     val context =
                         CalendarRowContext(
                             state.today,
@@ -465,7 +490,7 @@ fun CalendarScreen(
                     val listTodayShown by remember(listState, state.today) {
                         derivedStateOf {
                             listState.layoutInfo.visibleItemsInfo.any { info ->
-                                when (val row = shownRows.getOrNull(info.index)) {
+                                when (val row = shownRows[info.key]) {
                                     is CalendarRow.MonthUnknown -> state.today in row
                                     else -> row?.day(state.today) == state.today
                                 }
@@ -518,16 +543,17 @@ private fun CalendarState.Reveal.isRow(row: CalendarRow): Boolean =
     row is CalendarRow.Event && row.day == day && EventKey.of(row.event) == key
 
 /**
- * Brings an event just added to the List's top, the one strip of the List a sheet over it leaves in sight, from
- * above or from below alike; the selected day stays. Waits while the event's month is read, and stays pending
- * until a layout has drawn the List there: rows landing in between restart it with the event's new index, after
- * [HoldPlace] has asked to keep the old place, so the event wins.
+ * Brings an event to the List's top, the one strip of the List a sheet over it leaves in sight, from above or from
+ * below alike, with its day's heading above it wherever the heading and the event fit the List together. Waits
+ * while the event's month is read, and stays pending until a layout has drawn the List there: rows landing in
+ * between restart it with the event's new index, after [HoldPlace] has asked to keep the old place, so the event
+ * wins.
  */
-
 @Composable
 private fun RevealRow(
     listState: LazyListState,
     rows: List<CalendarRow>,
+    heightPx: (CalendarRow) -> Int,
     reveal: CalendarState.Reveal?,
     onRevealed: (CalendarState.Reveal) -> Unit,
 ) {
@@ -535,16 +561,9 @@ private fun RevealRow(
         val target = reveal ?: return@LaunchedEffect
         val index = rows.indexOfFirst { target.isRow(it) }
         if (index < 0) return@LaunchedEffect
-        val title = rows.getOrNull(index - 1)
-        listState.requestScrollToItem(
-            if (title is CalendarRow.DayTitle &&
-                title.day == target.day
-            ) {
-                index - 1
-            } else {
-                index
-            },
-        )
+        val viewport = snapshotFlow { listState.layoutInfo }.first { it.viewportSize.height > 0 }
+        val height = viewport.viewportSize.height - viewport.afterContentPadding
+        listState.requestScrollToItem(revealLanding(rows, index, target.day, heightPx, height))
         snapshotFlow { listState.layoutInfo }.drop(1).first()
         onRevealed(target)
     }
@@ -555,12 +574,25 @@ private fun MoreMenu(
     menu: CalendarMenuActions,
     searchInMenu: Boolean,
     invitations: Int?,
+    /** No invitations band above the List: the menu's button carries their number. */
+    countsOnButton: Boolean,
     onRefresh: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag(CalendarTags.MORE)) {
-            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.calendar_more))
+            val count = invitations?.takeIf { countsOnButton && it > 0 && menu.onInvitations != null }
+            BadgedBox(
+                badge = {
+                    if (count != null) {
+                        Badge(
+                            containerColor = rememberCalendarColors().waits,
+                            contentColor = MaterialTheme.colorScheme.surface,
+                            modifier = Modifier.testTag(CalendarTags.MORE_COUNT),
+                        ) { Text("$count") }
+                    }
+                },
+            ) { Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.calendar_more)) }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // By how often each is used; an entry whose screen is not there is left out.
@@ -914,3 +946,6 @@ internal fun CappedFontScale(content: @Composable () -> Unit) {
 }
 
 private const val HEADER_FONT_SCALE = 1.3f
+
+/** Below this height a window is short (a phone on its side), and the calendar's chrome gives way to its content. */
+internal const val SHORT_WINDOW_DP = 480

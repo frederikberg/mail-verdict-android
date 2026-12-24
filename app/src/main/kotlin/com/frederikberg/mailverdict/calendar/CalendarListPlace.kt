@@ -88,6 +88,22 @@ fun landing(
 }
 
 /**
+ * The row a reveal of the event at [index], on [day], puts at the top: the day's heading, when the heading and
+ * every row down to the event's end fit a [viewportPx] List together, else the event itself.
+ */
+fun revealLanding(
+    rows: List<CalendarRow>,
+    index: Int,
+    day: LocalDate,
+    heightPx: (CalendarRow) -> Int,
+    viewportPx: Int,
+): Int {
+    val title = (index downTo 0).firstOrNull { rows[it] is CalendarRow.DayTitle && rows[it].day(day) == day }
+    if (title == null) return index
+    return if ((title..index).sumOf { heightPx(rows[it]) } <= viewportPx) title else index
+}
+
+/**
  * The List's viewport, one per window: a re-centred List starts where its jump puts it. The first
  * visit opens at the saved place, by the identity of the row that was at the top, else at [day].
  */
@@ -130,7 +146,22 @@ fun HoldPlace(
     if (keys != holder.previous) {
         val previous = holder.previous
         holder.previous = keys
-        if (jumpTo == null && previous.isNotEmpty()) {
+        if (jumpTo != null) {
+            // A jump waiting for these rows goes where it points in the frame they are first drawn, so the List
+            // never shows another day's rows at the jump's old index in between.
+            val target = jumpTarget(rows, jumpTo)
+            if (target != null) {
+                val viewport = Snapshot.withoutReadObservation { listState.layoutInfo }
+                val height = viewport.viewportSize.height - viewport.afterContentPadding
+                val index =
+                    if (target.resolved && height > 0) {
+                        landing(rows, jumpTo, target.index, heightPx, height)
+                    } else {
+                        target.index
+                    }
+                SideEffect { listState.requestScrollToItem(index) }
+            }
+        } else if (previous.isNotEmpty()) {
             // Composition runs before this change is laid out, so the place read here is the one the reader had.
             val position = Snapshot.withoutReadObservation { heldPosition(listState, rows, keys, heightPx) }
             if (position != null) SideEffect { listState.requestScrollToItem(position.first, position.second) }
@@ -209,7 +240,7 @@ fun FollowFinger(
             // The row the reader is reading: the first one still showing more than a sliver.
             info.visibleItemsInfo
                 .firstOrNull { it.offset + it.size > info.viewportStartOffset + it.size / 3 }
-                ?.let { current.getOrNull(it.index)?.day(today) }
+                ?.let { item -> current.getOrNull(item.index)?.takeIf { it.key == item.key }?.day(today) }
         }.filterNotNull().distinctUntilChanged().collect { report(it) }
     }
 }

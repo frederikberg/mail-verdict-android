@@ -173,6 +173,8 @@ fun CalendarRoute(
     val store = remember(connection) { graph.calendarStore(connection) }
     val scope = rememberCoroutineScope()
     // The day chosen, with the day it was chosen on: brought back after the process ended, on that same day only.
+    // The saved state also comes back when the area's back stack is restored in a running app, where the store has
+    // the day chosen since (Show in calendar from a person's page): only a store without a choice takes it.
     var keptDay by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(store) {
         val kept =
@@ -183,7 +185,10 @@ fun CalendarRoute(
         val selected = store.state.value
         when {
             day != null -> store.select(day)
-            kept != null && kept.second == selected.openedOn && kept.first != selected.selectedDay ->
+            kept != null &&
+                !store.hasChosenDay &&
+                kept.second == selected.openedOn &&
+                kept.first != selected.selectedDay ->
                 store.select(kept.first)
         }
         store.open()
