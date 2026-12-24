@@ -63,6 +63,8 @@ fun AppGraph.calendarBackend(connection: Connection): CalendarBackend =
             FixtureCalendarWrites(
                 ApiCalendarBackend(connection.api),
                 invitationsBackend(connection),
+                now = calendarClock,
+                answerAddress = { calendarStore(connection).state.value.answerAddress(it) },
             )
         } else {
             ApiCalendarBackend(connection.api)

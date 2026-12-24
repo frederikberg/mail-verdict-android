@@ -33,8 +33,10 @@ import com.frederikberg.mailverdict.kit.calendar.EventSearchRecents
 import com.frederikberg.mailverdict.kit.calendar.EventSearchStore
 import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarManage
 import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarSettings
+import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarWrites
 import com.frederikberg.mailverdict.kit.calendar.FixtureEventSearch
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventSearchRecents
+import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.push.rememberCalendarNotifications
@@ -57,9 +59,10 @@ fun AppGraph.calendarManageStore(connection: Connection): CalendarManageStore =
         val api = ApiCalendarManageBackend(connection.api)
         val backend: CalendarManageBackend =
             if (fixtureMode) {
-                FixtureCalendarManage(api) {
-                    calendarStore(connection).state.value.calendar(it)
-                }
+                FixtureCalendarManage(
+                    api,
+                    keep = { (calendarBackend(connection) as? FixtureCalendarWrites)?.keepCalendar(it) },
+                ) { calendarStore(connection).state.value.calendar(it) }
             } else {
                 api
             }
@@ -75,7 +78,16 @@ fun AppGraph.eventSearchStore(
         val recents = if (fixtureMode) MemoryEventSearchRecents() else PreferencesEventSearchRecents(context)
         val calendar = calendarStore(connection)
         EventSearchStore(
-            if (fixtureMode) FixtureEventSearch(calendar, calendarClock) else ApiEventSearchBackend(connection.api),
+            if (fixtureMode) {
+                FixtureEventSearch(
+                    calendar,
+                    calendarBackend(connection),
+                    calendarClock,
+                    ContactFixtures.eventsOnlyWithLena.map { EventKey(it, null) },
+                )
+            } else {
+                ApiEventSearchBackend(connection.api)
+            },
             calendar,
             recents,
             scope,

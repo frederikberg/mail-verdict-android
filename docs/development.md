@@ -465,7 +465,8 @@ reaching a server:
 adb shell am start -n com.frederikberg.mailverdict/.MainActivity --ez fixture_mode true
 ```
 
-Release builds ignore the flag.
+Release builds ignore the flag. Its answers to a write are what a server would answer (a new contact is the one
+sent, a calendar change stays when the calendars are read again), kept in memory for the run.
 
 A fixture run's calendar has a clock of its own (`FixtureClock`): it starts at 14:02 on the day the run starts,
 in the phone's zone, as the iPhone app's fixture runs do, and moves on in real time. That minute is the moment of

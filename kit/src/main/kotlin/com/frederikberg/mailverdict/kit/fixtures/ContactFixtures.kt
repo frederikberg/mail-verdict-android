@@ -432,6 +432,9 @@ object ContactFixtures {
         }
     }
 
+    /** The events only a search by Lena's address finds: the lunch, the climbing and the book club. */
+    val eventsOnlyWithLena: List<String> get() = listOf(LUNCH, CLIMBING_WITH_LENA, BOOK_CLUB)
+
     private val LUNCH = EventFixtures.id('f', 1)
     private val CLIMBING_WITH_LENA = EventFixtures.id('f', 2)
     private val BOOK_CLUB = EventFixtures.id('f', 3)
