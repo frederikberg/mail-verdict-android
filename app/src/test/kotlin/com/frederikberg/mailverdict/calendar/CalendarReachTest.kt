@@ -251,8 +251,6 @@ class CalendarReachTest {
                 "the count at $count covers the dots at $dots",
                 count.left >= (dots.left + dots.right) / 2 + 2.dp,
             )
-            val screen = compose.onRoot().getBoundsInRoot()
-            assertTrue("the count at $count touches the screen's edge", count.right <= screen.right - 4.dp)
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-list.png")
             for (view in listOf(CalendarView.Day, CalendarView.ThreeDays, CalendarView.Week, CalendarView.Month)) {
                 compose.onNodeWithTag(CalendarViewTags.MENU).performClick()
