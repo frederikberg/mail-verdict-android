@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -136,6 +137,7 @@ class CalendarListsScreensTest {
             onLength = { done += "length:$it" },
             onReminder = { done += "reminder:$it" },
             onShowDeclined = { done += "declined:$it" },
+            onShowWeekNumbers = { done += "week-numbers:$it" },
             onConnectServer = { done += "connect" },
             onOpenCalendars = { done += "calendars" },
             notifications =
@@ -153,9 +155,18 @@ class CalendarListsScreensTest {
         compose.onNodeWithTag(CalendarSettingsTags.LENGTH).performClick()
         compose.onNodeWithTag(CalendarSettingsTags.choice(CalendarSettingsTags.LENGTH, "60")).performClick()
         compose.onNodeWithTag(CalendarNotificationTags.REMINDERS).performClick()
-        compose.onNodeWithTag(CalendarSettingsTags.DECLINED).assertIsOff().performClick()
+        compose
+            .onNodeWithTag(CalendarSettingsTags.WEEK_NUMBERS)
+            .performScrollTo()
+            .assertIsOn()
+            .performClick()
+        compose
+            .onNodeWithTag(CalendarSettingsTags.DECLINED)
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
         compose.onNodeWithTag(CalendarSettingsTags.CALENDARS).performScrollTo().performClick()
-        assertEquals(listOf("length:60", "reminders:false", "declined:true", "calendars"), done)
+        assertEquals(listOf("length:60", "reminders:false", "week-numbers:false", "declined:true", "calendars"), done)
     }
 
     /** With the system's notifications off, the card on top says so and both switches say nothing can show. */

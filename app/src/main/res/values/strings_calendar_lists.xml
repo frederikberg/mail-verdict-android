@@ -38,6 +38,7 @@
     <string name="calendar_settings_notifications">Notifications on this phone</string>
     <string name="calendar_settings_display">Display</string>
     <string name="calendar_settings_calendar_last_used">Used last on this phone. Your default is %1$s: pick it to go back to it.</string>
+    <string name="calendar_settings_week_numbers">Week numbers</string>
     <string name="calendar_settings_declined">Show declined events</string>
     <string name="calendar_settings_declined_line">Struck through, in every view</string>
     <string name="calendar_settings_region">The first day of the week and the 12- or 24-hour clock follow the phone\'s language and region.</string>

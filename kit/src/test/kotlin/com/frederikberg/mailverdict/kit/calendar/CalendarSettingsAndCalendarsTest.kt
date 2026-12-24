@@ -465,4 +465,25 @@ class CalendarSettingsAndCalendarsTest {
                 },
             )
         }
+
+    /** Week numbers are a choice this phone keeps, beside its other choices; a file written before it shows them. */
+    @Test
+    fun weekNumbersAreAChoiceThisPhoneKeeps() =
+        runBlocking {
+            val root =
+                java.nio.file.Files
+                    .createTempDirectory("phone-choices")
+                    .toFile()
+            try {
+                CalendarPhoneChoices.write(root, CalendarPhoneChoices(showsDeclined = true, showsWeekNumbers = false))
+                assertEquals(
+                    CalendarPhoneChoices(showsDeclined = true, showsWeekNumbers = false),
+                    CalendarPhoneChoices.read(root),
+                )
+                java.io.File(root, "phone.json").writeText("""{"shows_declined":true,"shows_birthdays":false}""")
+                assertTrue(CalendarPhoneChoices.read(root).showsWeekNumbers)
+            } finally {
+                root.deleteRecursively()
+            }
+        }
 }

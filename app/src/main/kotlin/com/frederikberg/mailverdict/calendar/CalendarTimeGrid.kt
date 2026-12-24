@@ -630,6 +630,7 @@ private fun TimeGridPages(
                     firstDay = firstOf(current),
                     format = format,
                     colors = colors,
+                    showsWeekNumber = input.showsWeekNumbers,
                     labels = CalendarGutter.labels(input.clock, input.now, showsToday, built.drag),
                     offset = offset,
                     scrollable = scrollable,
@@ -724,6 +725,7 @@ private fun Gutter(
     firstDay: LocalDate,
     format: CalendarFormat,
     colors: CalendarColors,
+    showsWeekNumber: Boolean,
     labels: List<CalendarGutterLabel>,
     offset: Float,
     /** The hours' one vertical offset, which a drag on the hour column moves as well. */
@@ -739,6 +741,7 @@ private fun Gutter(
                         stringResource(R.string.calendar_week_number, format.weekNumber(firstDay)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.weekNumber(showsWeekNumber),
                     )
                 }
             }

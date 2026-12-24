@@ -12,6 +12,7 @@ import java.io.File
 data class CalendarPhoneChoices(
     @SerialName("shows_declined") val showsDeclined: Boolean = false,
     @SerialName("shows_birthdays") val showsBirthdays: Boolean = true,
+    @SerialName("shows_week_numbers") val showsWeekNumbers: Boolean = true,
 ) {
     companion object {
         /** The choices in `phone.json` under the calendar's directory, so they leave with it on sign-out; the defaults when there are none. */

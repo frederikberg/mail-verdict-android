@@ -32,11 +32,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +64,7 @@ class StripDays(
     val model: CalendarListModel,
     val format: CalendarFormat,
     val colors: CalendarColors,
+    val showsWeekNumbers: Boolean,
     val onSelect: (LocalDate) -> Unit,
 )
 
@@ -215,7 +218,7 @@ private fun WeekRow(
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.outline,
             textAlign = TextAlign.Center,
-            modifier = Modifier.width(WEEK_COLUMN),
+            modifier = Modifier.width(WEEK_COLUMN).weekNumber(days.showsWeekNumbers),
         )
         for (offset in 0L until 7L) {
             val day = start.plusDays(offset)
@@ -279,3 +282,9 @@ private fun DayCell(
         }
     }
 }
+
+/**
+ * A week number as this phone shows it: hidden, it keeps its room, so the days beside it stay where they are, and
+ * TalkBack skips it.
+ */
+internal fun Modifier.weekNumber(shown: Boolean): Modifier = if (shown) this else alpha(0f).clearAndSetSemantics {}

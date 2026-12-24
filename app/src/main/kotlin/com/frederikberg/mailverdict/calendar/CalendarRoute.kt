@@ -98,7 +98,7 @@ fun AppGraph.calendarStore(connection: Connection): CalendarStore =
     }
 
 /**
- * What this phone shows of the calendar (declined events, the Birthdays), kept beside its copy and written when it
+ * What this phone shows of the calendar (declined events, the Birthdays, week numbers), kept beside its copy and written when it
  * changes; a fixture run keeps nothing.
  */
 private fun AppGraph.followPhoneChoices(
@@ -114,8 +114,9 @@ private fun AppGraph.followPhoneChoices(
         val saved = CalendarPhoneChoices.read(root)
         store.showDeclined(saved.showsDeclined)
         store.showBirthdays(saved.showsBirthdays)
+        store.showWeekNumbers(saved.showsWeekNumbers)
         store.state
-            .map { CalendarPhoneChoices(it.showDeclined, it.showsBirthdays) }
+            .map { CalendarPhoneChoices(it.showDeclined, it.showsBirthdays, it.showsWeekNumbers) }
             .distinctUntilChanged()
             .drop(1)
             .collect { CalendarPhoneChoices.write(root, it) }
@@ -387,5 +388,6 @@ fun calendarScreenState(
         viewport = state.viewport,
         invitations = state.invitations,
         reveal = state.reveal,
+        showsWeekNumbers = state.showsWeekNumbers,
     )
 }

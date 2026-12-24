@@ -156,6 +156,8 @@ data class CalendarScreenState(
     val invitations: Int? = null,
     /** An event just added, to bring into view without changing the selected day. */
     val reveal: CalendarState.Reveal? = null,
+    /** The strips show week numbers: this phone's choice. */
+    val showsWeekNumbers: Boolean = true,
 )
 
 sealed interface CalendarError {
@@ -366,7 +368,8 @@ fun CalendarScreen(
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            val days = StripDays(state.today, state.selectedDay, state.model, format, colors, jump)
+            val days =
+                StripDays(state.today, state.selectedDay, state.model, format, colors, state.showsWeekNumbers, jump)
             // The List and Day carry the week strip; 3 Days and Week page their own day headers, and show the month
             // strip only when it is opened from the title; the month view is a month itself.
             val strips =
