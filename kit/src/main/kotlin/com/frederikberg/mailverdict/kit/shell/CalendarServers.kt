@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.DavAccountResponse
 import com.frederikberg.mailverdict.contract.DavAccountState
 import com.frederikberg.mailverdict.contract.DavAccountUpdateRequest
 import com.frederikberg.mailverdict.contract.DavCollectionKind
+import com.frederikberg.mailverdict.contract.DavStateProblem
 import com.frederikberg.mailverdict.kit.api.listDavAccounts
 import com.frederikberg.mailverdict.kit.api.syncDavAccount
 import com.frederikberg.mailverdict.kit.api.updateDavAccount
@@ -65,7 +66,21 @@ data class CalendarServerRow(
 
     companion object {
         /**
-         * The server only hands over its error as free text, so the sign-in counts as refused only where the
+         * What went wrong with [account]: the server's own reading of its error (`state_problem`) when the answer
+         * carries it, a kind this phone does not know being unknown; [problem]'s word rule only for a server older
+         * than the field.
+         */
+        fun problem(account: DavAccountResponse): Problem =
+            when (account.stateProblem) {
+                null -> problem(account.stateError)
+                DavStateProblem.SignInRefused -> Problem.SignInRefused
+                DavStateProblem.AccountNotFound -> Problem.AccountNotFound
+                DavStateProblem.Unreachable -> Problem.Unreachable
+                else -> Problem.Unknown
+            }
+
+        /**
+         * An older server only hands over its error as free text, so the sign-in counts as refused only where the
          * text says so: an HTTP 401 or 403, or the words a refusal is reported in. A network failure is named
          * by the errors the server's fetch and socket layers write. A server that answers without showing the
          * account (no principal found) is what a refused sign-in reads as when no status reaches the text, so it
@@ -124,7 +139,7 @@ data class CalendarServerRow(
             return when (state) {
                 DavAccountState.Disabled -> row(Status.Paused, "Paused. It is resumed on the web.", null)
                 DavAccountState.Error ->
-                    when (problem(error)) {
+                    when (problem(account)) {
                         Problem.SignInRefused ->
                             row(failing, "The server refused the sign-in: $error", Action.ChangePassword)
                         Problem.AccountNotFound ->

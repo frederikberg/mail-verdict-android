@@ -607,6 +607,26 @@ value class DavAccountState(
     }
 }
 
+/**
+ * What a calendar server's error says went wrong, as the server reads its free-text `state_error`:
+ * `sign_in_refused`, `account_not_found`, `unreachable` or `unknown`.
+ */
+@Serializable
+@JvmInline
+value class DavStateProblem(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val SignInRefused = DavStateProblem("sign_in_refused")
+        val AccountNotFound = DavStateProblem("account_not_found")
+        val Unreachable = DavStateProblem("unreachable")
+        val Unknown = DavStateProblem("unknown")
+        val known: Set<String> = setOf(SignInRefused.raw, AccountNotFound.raw, Unreachable.raw, Unknown.raw)
+    }
+}
+
 /** Whether a collection of a calendar server holds events or contacts. */
 @Serializable
 @JvmInline
@@ -644,6 +664,8 @@ data class DavAccountResponse(
     @SerialName("is_active") val isActive: Boolean,
     val state: DavAccountState,
     @SerialName("state_error") val stateError: String? = null,
+    /** Null while the state is not an error, and from a server older than the field. */
+    @SerialName("state_problem") val stateProblem: DavStateProblem? = null,
     @SerialName("last_polled_at") val lastPolledAt: String? = null,
     val collections: List<DavCollectionSummary> = emptyList(),
     @SerialName("created_at") val createdAt: String,
