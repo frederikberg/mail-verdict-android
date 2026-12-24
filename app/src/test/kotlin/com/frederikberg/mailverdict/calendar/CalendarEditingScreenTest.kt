@@ -192,7 +192,7 @@ class CalendarEditingScreenTest {
         dark: Boolean = false,
         fontScale: Float? = null,
         callbacks: QuickSheetCallbacks = callbacks(sheet),
-        /** The height the sheet's content has, as above a keyboard on a phone on its side. */
+        /** The sheet's height above a keyboard on a phone on its side, its 48 dp handle included. */
         room: Dp? = null,
         /** The platform sheet's own frame: its handle and the window's insets padded, as [sheetOnDevice] sets them. */
         asOnDevice: Boolean = false,
@@ -336,7 +336,7 @@ class CalendarEditingScreenTest {
     fun onAShortWindowAnAddIsSaidBesideTheLine() {
         val store = store()
         val sheet = quick(store, line = "Gym tomorrow 19:00")
-        showSheet(store, sheet, room = 150.dp)
+        showSheet(store, sheet, room = 170.dp)
         compose.onNodeWithTag(QuickSheetTags.ADD).performClick()
         compose.waitForIdle()
         compose.onNodeWithTag(QuickSheetTags.ADDED).assertIsDisplayed()
@@ -413,7 +413,7 @@ class CalendarEditingScreenTest {
         showSheet(store, sheet)
         compose.onNodeWithTag(QuickSheetTags.chip(QuickEventStore.Chip.More)).assertIsDisplayed()
         capture("c4-1-landscape")
-        showSheet(store, sheet, room = 150.dp)
+        showSheet(store, sheet, room = 170.dp)
         compose.onNodeWithTag(QuickSheetTags.LINE).assertIsDisplayed()
         compose.onNodeWithTag(QuickSheetTags.ADD).assertIsDisplayed()
         compose.onNodeWithTag(QuickSheetTags.chip(QuickEventStore.Chip.Day)).assertIsNotDisplayed()
