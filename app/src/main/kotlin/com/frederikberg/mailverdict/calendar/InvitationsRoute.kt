@@ -14,10 +14,12 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contacts.showRefusal
 import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.InvitationRow
 import com.frederikberg.mailverdict.kit.calendar.InvitationsList
 import com.frederikberg.mailverdict.kit.calendar.InvitationsStore
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.push.rememberReminderObstacle
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 
@@ -47,6 +49,8 @@ fun InvitationsRoute(
     val state by store.state.collectAsState()
     val calendarState by calendar.state.collectAsState()
     val answering by answers.answering.collectAsState()
+    // Why a reminder chosen in the reply confirmation would not ring on this phone, as the event page says it.
+    val reminderObstacle = rememberReminderObstacle(graph)
     val zone = remember { ZoneId.systemDefault() }
     val now = rememberNow(graph.calendarClock)
     val today = now.atZone(zone).toLocalDate()
@@ -143,7 +147,18 @@ fun InvitationsRoute(
     val own by current.ownSide.state.collectAsState()
     val asking = own.asking ?: return
     ReplyConfirmationSheet(
-        ReplySheetState(asking.confirmation, asking.wholeSeries, own.answering, current.ownSide.isOffline, own.failure),
+        ReplySheetState(
+            asking.confirmation,
+            asking.wholeSeries,
+            own.answering,
+            current.ownSide.isOffline,
+            own.failure,
+            EventPage.reminderLine(
+                reminderObstacle,
+                current.ownSide.event?.let { calendarState.calendar(it.calendarId) },
+                1,
+            ),
+        ),
         initialNote = current.ownSide.note,
         colors = rememberCalendarColors(),
         callbacks =
