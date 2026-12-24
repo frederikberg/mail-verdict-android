@@ -45,6 +45,7 @@ class AndroidShellMemoryStore(
             setupRowDismissed = prefs.getBoolean(SETUP_DISMISSED, false),
             barAnnounced = prefs.getBoolean(ANNOUNCED, false),
             serverFeatures = prefs.getStringSet(FEATURES, null).orEmpty().toSet(),
+            bellCount = if (prefs.contains(BELL_COUNT)) prefs.getInt(BELL_COUNT, 0) else null,
         )
 
     override fun write(memory: ShellMemory) {
@@ -54,6 +55,7 @@ class AndroidShellMemoryStore(
             putBoolean(SETUP_DISMISSED, memory.setupRowDismissed)
             putBoolean(ANNOUNCED, memory.barAnnounced)
             putStringSet(FEATURES, memory.serverFeatures)
+            memory.bellCount?.let { putInt(BELL_COUNT, it) } ?: remove(BELL_COUNT)
         }
     }
 
@@ -65,6 +67,7 @@ class AndroidShellMemoryStore(
         const val SETUP_DISMISSED = "setup_row_dismissed"
         const val ANNOUNCED = "bar_announced"
         const val FEATURES = "server_features"
+        const val BELL_COUNT = "bell_count"
     }
 }
 

@@ -8,8 +8,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -246,10 +248,45 @@ class ShellScreensTest {
 
     @Test
     fun theBarCarriesTodaysDayAndTheWaitingInvitationsInAmber() {
-        show { ShellBar(RootArea.Calendar, dayOfMonth = 22, invitations = 4, onTap = { done += it.name }) }
+        show {
+            ShellBar(
+                RootArea.Calendar,
+                dayOfMonth = 22,
+                invitations = 4,
+                mailDot = true,
+                onTap = { done += it.name },
+            )
+        }
         compose.onNodeWithTag(ShellTags.BADGE, useUnmergedTree = true).assertIsDisplayed()
         everyLook("bar")
         compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
         assertEquals(listOf("Contacts"), done)
+    }
+
+    /** The dot comes and goes without moving anything in the bar, and the tab says it in words while it shows. */
+    @Test
+    fun theMailTabsDotMovesNothingAndIsReadWithTheTab() {
+        var dot by mutableStateOf(false)
+        show { ShellBar(RootArea.Calendar, dayOfMonth = 22, invitations = 4, mailDot = dot, onTap = {}) }
+        val mail = ShellTags.tab(RootArea.Mail)
+
+        fun bounds() =
+            (listOf(ShellTags.BAR) + RootArea.entries.map(ShellTags::tab)).map {
+                compose.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot
+            }
+        compose.onNodeWithTag(ShellTags.MAIL_DOT, useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithTag(mail).assert(hasContentDescription("Mail, new notifications").not())
+        val without = bounds()
+
+        dot = true
+        compose.waitForIdle()
+        compose.onNodeWithTag(ShellTags.MAIL_DOT, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(mail).assert(hasContentDescription("Mail, new notifications"))
+        assertEquals("the bar and every tab stay where they were", without, bounds())
+
+        dot = false
+        compose.waitForIdle()
+        compose.onNodeWithTag(ShellTags.MAIL_DOT, useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(without, bounds())
     }
 }

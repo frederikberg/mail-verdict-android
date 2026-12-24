@@ -288,4 +288,29 @@ class ShellTest {
         assertEquals("4", ShellBadge.text(4))
         assertEquals("99+", ShellBadge.text(120))
     }
+
+    /** The dot shows the bell's last count across a restart, never a count nobody has read, and leaves with a sign-out. */
+    @Test
+    fun theMailTabDotIsTheBellsLastCountRememberedUntilSignOut() {
+        val store = InMemoryShellMemoryStore()
+        val shell = shell(on = true, servers = true, store = store)
+        assertFalse("unknown before the server answers", shell.state.value.mailTabDot)
+        shell.bellCountRead(0)
+        assertFalse(shell.state.value.mailTabDot)
+        shell.bellCountRead(3)
+        assertTrue(shell.state.value.mailTabDot)
+
+        val restarted = Shell(store, switchOn = true)
+        assertTrue("the first state after a restart has it", restarted.state.value.mailTabDot)
+        restarted.bellCountRead(0)
+        assertFalse(Shell(store, switchOn = true).state.value.mailTabDot)
+
+        restarted.bellCountRead(1)
+        restarted.signedOut()
+        assertFalse(restarted.state.value.mailTabDot)
+        assertNull(
+            Shell(store, switchOn = true)
+                .state.value.memory.bellCount,
+        )
+    }
 }

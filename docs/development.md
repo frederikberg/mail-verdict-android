@@ -383,11 +383,14 @@ server and never while several things are selected; a tab opens its area with th
 Calendar, to today); a
 notification, a shortcut or a link opens in Mail and there exactly as without the bar; Back from Calendar or
 Contacts returns to Mail. The Calendar tab's number is the calendar store's own invitation count, the one the
-List's line shows. `CalendarServersStore` reads `GET /dav-accounts` for the bar and for the servers'
+List's line shows. The Mail tab carries a dot without a number, in the same amber, while something waits behind the
+bell on Mailboxes: the bell's own count (`GET /api/alerts/badge`, read by `AlertsStore`) above zero, handed to the
+shell (`Shell.followBell`) and kept for the next start, so the dot is there from the first frame after a restart;
+before the server has ever answered, and after a sign-out, there is no dot. `CalendarServersStore` reads `GET /dav-accounts` for the bar and for the servers'
 section (`shell/CalendarServersSection`), and the last server removed puts the person back on Mail. Without a
 server, Mailboxes has a "Calendar and contacts: Set up" row leading to `AreasSetupScreen`, which "Not interested"
 puts away on the phone; the page stays reachable from Settings. What the shell remembers (the area for a cold
-start, the last known answer about servers, the row put away, the first-time announcement) is a small
+start, the last known answer about servers, the row put away, the first-time announcement, the bell's last count) is a small
 preferences file of its own, cleared when a fixture run starts afresh.
 
 ## The calendar

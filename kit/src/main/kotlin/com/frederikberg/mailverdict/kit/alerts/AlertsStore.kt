@@ -79,8 +79,10 @@ class AlertsStore(
     /** One re-registration at a time, however many reads find the registration gone. */
     private val recovering = Mutex()
 
-    private val _badge = MutableStateFlow(0)
-    val badge: StateFlow<Int> = _badge.asStateFlow()
+    private val _badge = MutableStateFlow<Int?>(null)
+
+    /** The bell's count; null until the server has answered once, so an unknown count is never read as none. */
+    val badge: StateFlow<Int?> = _badge.asStateFlow()
 
     /** Reads the unseen alerts and unacknowledged notifications. Keeps what is on screen when a read fails, and says so. */
     suspend fun load() {
