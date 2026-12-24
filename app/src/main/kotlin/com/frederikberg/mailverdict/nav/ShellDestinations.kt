@@ -1,6 +1,11 @@
 package com.frederikberg.mailverdict.nav
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.navigation.NavDestination
@@ -10,6 +15,7 @@ import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ChatStarterKind
@@ -61,6 +67,32 @@ fun NavDestination.shellPlace(): ShellPlace =
         hasRoute<Route.MailList>() || hasRoute<OrdersDestination>() -> ShellPlace.List
         else -> ShellPlace.Pushed
     }
+
+/** The area and the bar's place of the screen on show. */
+data class ShellLocation(
+    val area: RootArea,
+    val place: ShellPlace,
+)
+
+/**
+ * Where the screen on show stands, from the first frame on. The navigation's current entry is collected from a flow
+ * and is null in the first composition, while the screens themselves already draw: a back stack restored after the
+ * process ended shows the Calendar a frame (seconds on a busy phone) before the entry names it. Until it does, the
+ * answer is the one saved with the screen's state, or Mailboxes, which a fresh start draws first.
+ */
+@Composable
+fun rememberShellLocation(navController: NavHostController): ShellLocation {
+    val entry by navController.currentBackStackEntryAsState()
+    var savedArea by rememberSaveable { mutableStateOf(RootArea.Mail) }
+    var savedPlace by rememberSaveable { mutableStateOf(ShellPlace.Root) }
+    val destination = entry?.destination ?: return ShellLocation(savedArea, savedPlace)
+    val location = ShellLocation(destination.area(), destination.shellPlace())
+    SideEffect {
+        savedArea = location.area
+        savedPlace = location.place
+    }
+    return location
+}
 
 private fun RootArea.graphRoute(): Route =
     when (this) {
