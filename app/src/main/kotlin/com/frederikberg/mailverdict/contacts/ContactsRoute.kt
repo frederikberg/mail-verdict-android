@@ -1,9 +1,7 @@
 package com.frederikberg.mailverdict.contacts
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -20,6 +18,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.calendar.CalendarEditing.Message
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.kit.contacts.BulkOutcome
@@ -108,7 +107,8 @@ fun ContactsRoute(
     }
     val readOnly = stringResource(R.string.contacts_group_read_only)
     val selectedAll = stringResource(R.string.contacts_selected_all)
-    val undo = stringResource(R.string.contact_form_undo)
+    val messages = remember(connection) { graph.contactMessages(connection) }
+    ContactMessages(messages, snackbar, stringResource(R.string.contact_form_undo))
 
     fun chosen() = selected.orEmpty().mapNotNull { state.book.contact(it) }
 
@@ -192,28 +192,26 @@ fun ContactsRoute(
                             },
                             onAddToGroup = { group ->
                                 val contacts = chosen()
-                                scope.launch {
+                                messages.launchWrite {
                                     val outcome = ContactSelection.addToGroup(store, contacts, group, readOnly)
                                     finish(outcome)
                                     // Thirty put in the wrong group would be thirty forms to open: Undo takes
                                     // the group off exactly those the action put in it.
-                                    val said = ContactSelection.groupOutcome(group, outcome)
-                                    val action = undo.takeIf { outcome.changed.isNotEmpty() }
-                                    val answer =
-                                        if (outcome.failed.isEmpty()) {
-                                            snackbar.showSnackbar(said, action, duration = SnackbarDuration.Long)
-                                        } else {
-                                            snackbar.showRefusal(said, action)
-                                        }
-                                    if (answer == SnackbarResult.ActionPerformed) {
+                                    val takeBack: suspend () -> Unit = {
                                         val back = ContactSelection.removeFromGroup(store, outcome.changed, group)
                                         val ungrouped = ContactSelection.ungroupOutcome(group, back)
-                                        if (back.failed.isEmpty()) {
-                                            snackbar.showSnackbar(ungrouped)
-                                        } else {
-                                            snackbar.showRefusal(ungrouped)
-                                        }
+                                        messages.say(
+                                            Message(ungrouped, messages.now(), refusal = back.failed.isNotEmpty()),
+                                        )
                                     }
+                                    messages.say(
+                                        Message(
+                                            ContactSelection.groupOutcome(group, outcome),
+                                            messages.now(),
+                                            undo = takeBack.takeIf { outcome.changed.isNotEmpty() },
+                                            refusal = outcome.failed.isNotEmpty(),
+                                        ),
+                                    )
                                 }
                             },
                             onDelete = {

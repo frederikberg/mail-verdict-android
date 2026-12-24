@@ -42,23 +42,15 @@ data object ContactsDestination : Route
 
 /**
  * A person: a contact by [contactId], or any mail address ([email]) that is not one, with the [name] the mail
- * gave it. [added] / [addedPhone] is an address or number just added to the contact from "Add to a
- * contact...", which the page names with Undo, or which the contact [alreadyHad], which the page says instead.
- * [overComposer]: opened from a recipient in the composer.
+ * gave it. [overComposer]: opened from a recipient in the composer.
  */
 @Serializable
 data class ContactDestination(
     val contactId: String? = null,
     val email: String? = null,
     val name: String? = null,
-    val added: String? = null,
-    val addedPhone: String? = null,
-    val alreadyHad: Boolean = false,
     val overComposer: Boolean = false,
-) : Route {
-    val addition: ContactAddition?
-        get() = added?.let(ContactAddition::Email) ?: addedPhone?.let(ContactAddition::Phone)
-}
+) : Route
 
 /**
  * The contact form: a new contact, or the edit of [contactId]; [email] and [name] fill a new one, and
@@ -186,8 +178,6 @@ fun NavGraphBuilder.contactsDestinations(
             onCopyToMyBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onCopyToAnotherBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onDeleted = { navController.backToList(deletedSaid) },
-            added = route.addition,
-            alreadyHad = route.alreadyHad,
             onOpenMail = { message, address ->
                 navController.navigate(
                     Route.Reader(message.id, listOf(message.folderId), fromSearch = true, searchAddress = address),
@@ -264,15 +254,8 @@ fun NavGraphBuilder.contactsDestinations(
             connection = connection,
             addition = route.addition,
             onBack = { navController.popBackStack() },
-            onAdded = { contact, written ->
-                navController.navigate(
-                    ContactDestination(
-                        contactId = contact.id,
-                        added = route.email,
-                        addedPhone = route.phone,
-                        alreadyHad = !written,
-                    ),
-                ) {
+            onAdded = { contact ->
+                navController.navigate(ContactDestination(contactId = contact.id)) {
                     popUpTo<ContactPickerDestination> { inclusive = true }
                 }
             },

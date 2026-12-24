@@ -18,9 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -44,14 +42,13 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.calendar.CalendarEditing.Message
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.api.getContact
 import com.frederikberg.mailverdict.kit.api.resolveContact
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
-import com.frederikberg.mailverdict.kit.contacts.ContactAddition
 import com.frederikberg.mailverdict.kit.contacts.ContactFilter
-import com.frederikberg.mailverdict.kit.contacts.ContactNames
 import com.frederikberg.mailverdict.kit.contacts.ContactSelection
 import com.frederikberg.mailverdict.kit.contacts.PersonEventRow
 import com.frederikberg.mailverdict.kit.contacts.PersonEvents
@@ -91,10 +88,6 @@ fun PersonRoute(
     onCopyToMyBook: (contactId: String) -> Unit,
     onCopyToAnotherBook: (contactId: String) -> Unit,
     onDeleted: () -> Unit,
-    /** What "Add to a contact..." just added to this contact: the page says so, with Undo. */
-    added: ContactAddition? = null,
-    /** [added] was the contact's already, so nothing was written: the page says that instead. */
-    alreadyHad: Boolean = false,
     /** One of the person's latest mails, in the reader paging through the search it was found under. */
     onOpenMail: ((SearchResult, address: String) -> Unit)? = null,
     /** The mail search from or to the person's address. */
@@ -192,47 +185,13 @@ fun PersonRoute(
     val copied = stringResource(R.string.person_copied)
     val readOnlyReason = stringResource(R.string.contacts_group_read_only)
     var deleting by rememberSaveable { mutableStateOf(false) }
-    var addedSaid by rememberSaveable { mutableStateOf(false) }
-    val addedText = stringResource(R.string.person_added_address)
-    val hadNumber = stringResource(R.string.person_already_has_number)
-    val hadAddress = stringResource(R.string.person_already_has_address)
-    val undo = stringResource(R.string.contact_form_undo)
-    val undoFailed = stringResource(R.string.person_undo_failed)
+    val messages = remember(connection) { graph.contactMessages(connection) }
+    ContactMessages(messages, snackbar, stringResource(R.string.contact_form_undo))
     val noApp = stringResource(R.string.person_no_app)
 
     // A tablet without a dialer, a phone without maps: said, rather than a button that highlights and does nothing.
     fun handOff(intent: Intent) {
         if (!hand(context, intent)) scope.launch { snackbar.showSnackbar(noApp) }
-    }
-    // Said once, where the address went: a row tapped one too high gave it to the wrong person.
-    val addedTo = (person as? Person.Contact)?.contact
-    LaunchedEffect(added, addedTo != null) {
-        if (added == null || addedTo == null || addedSaid) return@LaunchedEffect
-        addedSaid = true
-        if (alreadyHad) {
-            val name = ContactNames.shown(addedTo)
-            snackbar.showSnackbar(
-                if (added is ContactAddition.Phone) hadNumber.format(name) else hadAddress.format(name, added.value),
-            )
-            return@LaunchedEffect
-        }
-        val answer =
-            snackbar.showSnackbar(
-                addedText.format(added.value, ContactNames.shown(addedTo)),
-                undo,
-                duration = SnackbarDuration.Long,
-            )
-        if (answer != SnackbarResult.ActionPerformed) return@LaunchedEffect
-        try {
-            val now =
-                store.state.value.book
-                    .contact(addedTo.id) ?: return@LaunchedEffect
-            added.undo(now)?.let { store.update(now.id, it) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: ApiError) {
-            snackbar.showRefusal(undoFailed.format(e.userMessage))
-        }
     }
     if (person == null) {
         Unknown(
@@ -314,25 +273,36 @@ fun PersonRoute(
                     onAddToGroup =
                         (person as? Person.Contact)?.let { shown ->
                             { group: String ->
-                                scope.launch {
+                                messages.launchWrite {
                                     val outcome =
                                         ContactSelection.addToGroup(store, listOf(shown.contact), group, readOnlyReason)
-                                    val answer =
-                                        if (outcome.failed.isEmpty()) {
-                                            snackbar.showSnackbar(
-                                                resources.getString(R.string.person_added_to_group, group.trim()),
-                                                undo.takeIf { outcome.changed.isNotEmpty() },
-                                                duration = SnackbarDuration.Long,
-                                            )
-                                        } else {
-                                            snackbar.showRefusal(ContactSelection.groupOutcome(group, outcome))
-                                        }
-                                    if (answer == SnackbarResult.ActionPerformed) {
+                                    val takeBack: suspend () -> Unit = {
                                         val back = ContactSelection.removeFromGroup(store, outcome.changed, group)
                                         if (back.failed.isNotEmpty()) {
-                                            snackbar.showRefusal(ContactSelection.ungroupOutcome(group, back))
+                                            messages.say(
+                                                Message(
+                                                    ContactSelection.ungroupOutcome(group, back),
+                                                    messages.now(),
+                                                    refusal = true,
+                                                ),
+                                            )
                                         }
                                     }
+                                    messages.say(
+                                        if (outcome.failed.isEmpty()) {
+                                            Message(
+                                                resources.getString(R.string.person_added_to_group, group.trim()),
+                                                messages.now(),
+                                                undo = takeBack.takeIf { outcome.changed.isNotEmpty() },
+                                            )
+                                        } else {
+                                            Message(
+                                                ContactSelection.groupOutcome(group, outcome),
+                                                messages.now(),
+                                                refusal = true,
+                                            )
+                                        },
+                                    )
                                 }
                             }
                         },
