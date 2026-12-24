@@ -321,13 +321,32 @@ standard Web Push to it:
 - Signing out unregisters from the distributor, forgets the subscription and deletes it on the server
   while the sign-in still works.
 
-To see the helper-app path work end to end, run a devstack with an `ENCRYPTION_KEY` set (the server
-cannot send push without one), an ntfy server reachable from both the host and the device (`adb reverse
-tcp:<port> tcp:<port>`), the ntfy app as the distributor with that address as its default server,
-and send a test notification from the notification settings screen. A debug build without
+The server sends Web Push only to public addresses (it refuses an endpoint that is or resolves to a
+loopback or private address, at registration and again at send time), so the helper-app path cannot be
+seen against a server and a distributor on one machine: it needs a distributor whose endpoint is public
+(an ntfy server on the internet) and a server that can reach it. A debug build without
 `google-services.json` takes this path on any emulator, Google Play services or not. Seeing Google's path
 needs a build with the configuration, a device with Google Play services (a `google_apis` emulator image
 counts), and a server whose `push` config lists a relay that has a Firebase key.
+
+## Against a scratch server
+
+A debug build signs in to a development stack of the server, `scripts/devstack.py` in the
+[mail-verdict](https://github.com/frederikberg/mail-verdict) repository, through its own browser sign-in: the
+stack runs a token issuer whose authorize page offers its two users, and seeds a mailbox with mail and an
+invitation, calendars and contacts.
+
+```bash
+python scripts/devstack.py --port 18310 --issuer-port 18311   # in a mail-verdict checkout
+adb reverse tcp:18310 tcp:18310
+adb reverse tcp:18311 tcp:18311
+```
+
+Sign in with `http://127.0.0.1:18310`; debug builds accept cleartext there. `--without-features` makes the
+server list no `features`, as one older than the calendar and contacts areas. Every start of the stack makes
+new issuer keys and a new database, so the phone is signed out and what was made on the stack before is
+gone; steps that restart it go last. The stack has no push (above), and the emulator's airplane mode leaves
+`adb reverse` up, so the app reads as offline while its requests still reach the stack.
 
 ## Opened from outside the app
 
