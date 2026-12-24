@@ -228,12 +228,8 @@ class CalendarEditingScreenTest {
                             else -> Modifier
                         },
                     ) {
-                        if (asOnDevice) {
-                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                                BottomSheetDefaults.DragHandle()
-                            }
-                        } else {
-                            SheetHandle()
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            BottomSheetDefaults.DragHandle()
                         }
                         val state by sheet.state.collectAsState()
                         QuickEventContent(

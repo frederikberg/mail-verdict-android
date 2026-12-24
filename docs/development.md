@@ -611,7 +611,10 @@ any of them, so a Firebase or Play outage never holds back the APK:
 The release keystore is the Play *upload* key: Play App Signing holds the key users' devices see, and
 the bundle is signed with the upload key only. The first bundle of a new Play app is uploaded by hand
 in the Play Console before the API can see the app, and until the app has been published once its
-releases are drafts (`PLAY_RELEASE_STATUS=draft`). What's-new text is the changelog section as plain
+releases are drafts (`PLAY_RELEASE_STATUS=draft`). The manifest asks for `USE_EXACT_ALARM` (the calendar's
+reminders), which Play allows only to calendar and alarm apps through a permissions declaration: the Play Console asks
+for it when the first bundle carrying the permission is released, and its review can take weeks, so it is filed before
+any Play upload is planned. What's-new text is the changelog section as plain
 bullets cut to Play's 500 characters (`tooling/play_release_notes.sh`).
 
 A release build needs `RELEASE_KEYSTORE_FILE` (a path) and `RELEASE_KEYSTORE_PASSWORD` in the
