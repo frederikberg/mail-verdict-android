@@ -365,6 +365,8 @@ data class CalendarGridInput(
     /** Events dropped and not answered yet, drawn where they were dropped. */
     val placed: Map<EventKey, CalendarOccurrence> = emptyMap(),
     val drag: CalendarDragPreview? = null,
+    /** Week and Month show week numbers: this phone's choice. */
+    val showsWeekNumbers: Boolean = true,
 ) {
     val today: LocalDate get() = now.atZone(clock.zone).toLocalDate()
 
@@ -401,6 +403,7 @@ data class CalendarGridInput(
                 clock = clock,
                 placed = placed,
                 drag = drag,
+                showsWeekNumbers = state.showsWeekNumbers,
             )
         }
     }

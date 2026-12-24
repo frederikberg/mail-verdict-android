@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -274,6 +275,7 @@ class CalendarGridScreenTest {
     @Test
     fun week() {
         show(store(), CalendarView.Week)
+        compose.onNodeWithText("W52").assertIsDisplayed()
         capture("c3-5")
     }
 
@@ -590,6 +592,16 @@ class CalendarGridScreenTest {
         compose.waitForIdle()
         assertTrue(events.toString(), events.contains("refused:Only the organizer can move this"))
         assertTrue(events.none { it.startsWith("drop:") || it.startsWith("open:") })
+    }
+
+    /** Week numbers are this phone's choice: hidden, Week's "W52" is neither drawn nor read out, and the days stay put. */
+    @Test
+    fun weekNumbersHiddenOnThisPhoneLeaveWeekWithoutThem() {
+        val store = store()
+        store.showWeekNumbers(false)
+        show(store, CalendarView.Week)
+        compose.onAllNodesWithText("W52").assertCountEquals(0)
+        capture("c3-5-no-week-numbers")
     }
 
     // Month and the view menu

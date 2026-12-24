@@ -95,6 +95,8 @@ data class CalendarState(
     val birthdays: List<BirthdayEntry> = emptyList(),
     /** The Birthdays calendar is drawn; chosen on this phone. */
     val showsBirthdays: Boolean = true,
+    /** The strips, Week and Month show week numbers; chosen on this phone. */
+    val showsWeekNumbers: Boolean = true,
 ) {
     /** An event to show in the List: its key, the day it starts on, and a number so the same event asked twice moves twice. */
     data class Reveal(
@@ -679,6 +681,11 @@ class CalendarStore(
     /** The Birthdays calendar drawn or hidden, on this phone. */
     fun showBirthdays(shown: Boolean) {
         _state.update { it.copy(showsBirthdays = shown) }
+    }
+
+    /** Week numbers shown or hidden, on this phone. */
+    fun showWeekNumbers(shown: Boolean) {
+        _state.update { it.copy(showsWeekNumbers = shown) }
     }
 
     /**

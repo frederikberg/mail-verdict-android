@@ -66,6 +66,7 @@ object CalendarSettingsTags {
     const val REMINDER = "calendar-settings-reminder"
     const val FAILURE = "calendar-settings-failure"
     const val DECLINED = "calendar-settings-declined"
+    const val WEEK_NUMBERS = "calendar-settings-week-numbers"
     const val CALENDARS = "calendar-settings-calendars"
     const val CONNECT = "calendar-settings-connect"
 
@@ -85,6 +86,7 @@ data class CalendarSettingsScreenState(
     val calendars: List<CalendarResponse> = emptyList(),
     val notifications: CalendarNotificationSettings.State? = null,
     val showsDeclined: Boolean = false,
+    val showsWeekNumbers: Boolean = true,
     val servers: CalendarServersState? = null,
     val serverRows: List<CalendarServerRow> = emptyList(),
 )
@@ -95,6 +97,7 @@ class CalendarSettingsCallbacks(
     val onLength: (Int) -> Unit,
     val onReminder: (Int?) -> Unit,
     val onShowDeclined: (Boolean) -> Unit,
+    val onShowWeekNumbers: (Boolean) -> Unit,
     val onConnectServer: () -> Unit,
     /** The calendars list; null while it is not there. */
     val onOpenCalendars: (() -> Unit)? = null,
@@ -155,6 +158,13 @@ fun CalendarSettingsScreen(
                 )
             }
             SectionHeader(stringResource(R.string.calendar_settings_display))
+            SwitchRow(
+                stringResource(R.string.calendar_settings_week_numbers),
+                null,
+                state.showsWeekNumbers,
+                CalendarSettingsTags.WEEK_NUMBERS,
+                callbacks.onShowWeekNumbers,
+            )
             SwitchRow(
                 stringResource(R.string.calendar_settings_declined),
                 stringResource(R.string.calendar_settings_declined_line),
@@ -353,7 +363,7 @@ private fun ChoiceRow(
 @Composable
 private fun SwitchRow(
     title: String,
-    line: String,
+    line: String?,
     on: Boolean,
     tag: String,
     onChange: (Boolean) -> Unit,
@@ -365,7 +375,13 @@ private fun SwitchRow(
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(line, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            line?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         Switch(checked = on, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
     }

@@ -200,7 +200,7 @@ fun CalendarMonthView(
                 items(index.weekCount, key = { it }) { week ->
                     val focus = monthInView
                     val model = remember(input, week, focus) { CalendarMonthBuilder.week(week, index, focus, input) }
-                    WeekRow(model, rowMetrics, format, colors, callbacks)
+                    WeekRow(model, rowMetrics, format, colors, input.showsWeekNumbers, callbacks)
                 }
             }
         }
@@ -226,6 +226,7 @@ private fun WeekRow(
     metrics: MonthRowMetrics,
     format: CalendarFormat,
     colors: CalendarColors,
+    showsWeekNumber: Boolean,
     callbacks: CalendarMonthCallbacks,
 ) {
     Column(Modifier.fillMaxWidth().height(metrics.height).testTag(CalendarMonthTags.week(week.start))) {
@@ -235,7 +236,7 @@ private fun WeekRow(
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.outline,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.width(MONTH_WEEK_COLUMN).padding(top = 6.dp),
+                modifier = Modifier.width(MONTH_WEEK_COLUMN).padding(top = 6.dp).weekNumber(showsWeekNumber),
             )
             Box(Modifier.weight(1f).fillMaxHeight().clipToBounds()) {
                 Row(Modifier.fillMaxSize()) {
