@@ -96,8 +96,8 @@ private val CHIP_GAP = 2.dp
 /**
  * The month view: one row per week, every row the same height, measured once from its parts at the text size in
  * use, over a fixed range of weeks two hundred years wide, so nothing is ever inserted above the reader. Four titles
- * a day, then "+N"; an all-day event or one over a day or more is a filled bar across its days, a timed one a tinted
- * chip on its first day. A scroll comes to rest on a row's edge. The month named is the selected day's until the
+ * a day, then "+N"; an event over more than one day is a filled bar across its days, one that stays on one day (a
+ * single all-day day too) a tinted chip on that day. A scroll comes to rest on a row's edge. The month named is the selected day's until the
  * reader's own finger moves the view, then the month most of the row a third down belongs to.
  */
 @OptIn(ExperimentalFoundationApi::class)

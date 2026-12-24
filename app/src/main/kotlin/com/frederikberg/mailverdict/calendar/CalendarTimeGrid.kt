@@ -301,7 +301,11 @@ private fun TimeGridPages(
     // Read through the latest input, so the finger's gesture, started once, hits what is drawn now.
     val latestInput by rememberUpdatedState(built)
 
-    fun pageModel(page: Int): CalendarGridPage = CalendarGridBuilder.page(firstOf(page), columns, latestInput)
+    // Day carries the week strip above it, which shows its birthdays, except on a short window, which has none.
+    val birthdaysInHeaders = columns > 1 || LocalConfiguration.current.screenHeightDp >= SHORT_WINDOW_DP
+
+    fun pageModel(page: Int): CalendarGridPage =
+        CalendarGridBuilder.page(firstOf(page), columns, latestInput, birthdaysInHeaders)
 
     // The selection moving for any other reason than a swipe turns the pages with it; a swipe selects the day there.
     val latestSelected by rememberUpdatedState(selectedPage)
@@ -707,7 +711,17 @@ private fun TimeGridPages(
                     ) { page ->
                         val model = remember(built, page) { pageModel(page) }
                         Column(Modifier.fillMaxSize()) {
-                            if (columns > 1) DayHeaders(model, format, colors, metrics, columns, callbacks.onOpenDay)
+                            if (columns > 1) {
+                                DayHeaders(
+                                    model,
+                                    format,
+                                    colors,
+                                    metrics,
+                                    columns,
+                                    callbacks.onOpenDay,
+                                    callbacks.onOpenEvent,
+                                )
+                            }
                             AllDayLanes(model, areaHeight, metrics, columns, callbacks.onOpenEvent, callbacks.onRefused)
                             HoursPage(
                                 model = model,
@@ -871,7 +885,10 @@ private fun Gutter(
     }
 }
 
-/** 3 Days' and Week's day headers, paging with the hours: a tap opens that day in Day. */
+/**
+ * 3 Days' and Week's day headers, paging with the hours: a tap opens that day in Day, a birthday's cake beside the
+ * number the person.
+ */
 @Composable
 private fun DayHeaders(
     page: CalendarGridPage,
@@ -880,6 +897,7 @@ private fun DayHeaders(
     metrics: GridMetrics,
     columns: Int,
     onOpenDay: (LocalDate) -> Unit,
+    onOpenBirthday: (EventKey) -> Unit,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     Row(Modifier.fillMaxWidth().height(metrics.header)) {
@@ -918,16 +936,32 @@ private fun DayHeaders(
                     color = if (column.isToday) colors.now else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                 )
-                Box(
-                    Modifier.size(DAY_CIRCLE).clip(CircleShape).background(circle),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        "${day.dayOfMonth}",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = if (column.isToday || column.isSelected) FontWeight.Bold else FontWeight.Normal,
-                        color = number,
-                    )
+                Box {
+                    Box(
+                        Modifier.size(DAY_CIRCLE).clip(CircleShape).background(circle),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            "${day.dayOfMonth}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight =
+                                if (column.isToday ||
+                                    column.isSelected
+                                ) {
+                                    FontWeight.Bold
+                                } else {
+                                    FontWeight.Normal
+                                },
+                            color = number,
+                        )
+                    }
+                    if (column.birthdays.isNotEmpty()) {
+                        BirthdayCake(
+                            column.birthdays,
+                            onOpenBirthday,
+                            Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-5).dp),
+                        )
+                    }
                 }
             }
         }
@@ -1308,8 +1342,9 @@ private fun GridBlock(
                     CalendarBlockTitle.lines(
                         title,
                         CalendarBlockTitle.lettersPerLine(inner, metrics.letterWidth),
+                        room = fitting,
                     )
-                for (line in lines.take(fitting)) {
+                for (line in lines) {
                     // One line each, cut at the block's edge, never widening it.
                     Text(
                         line,

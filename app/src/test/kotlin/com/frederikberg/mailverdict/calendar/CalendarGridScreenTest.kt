@@ -410,15 +410,11 @@ class CalendarGridScreenTest {
                 .single { it.positionInRoot.x >= 0f && it.positionInRoot.x + it.size.width <= width }
                 .size.height
         assertTrue("area $area for rows of $pitch", area > 3.2f * pitch && area < 3.8f * pitch)
-        // The birthday is the sixth row, under every calendar's items.
-        val birthday =
-            compose
-                .onAllNodesWithTag(
-                    CalendarGridTags.pill(EventKey("birthday:stack-birthday", "${stackDay.plusDays(2).year}")),
-                ).fetchSemanticsNodes()
-                .single { it.positionInRoot.x >= 0f && it.positionInRoot.x + it.size.width <= width }
-        val row = (birthday.positionInRoot.y - pills[0].positionInRoot.y) / pitch
-        assertTrue("the birthday sits on row $row", row > 4.5f && row < 5.5f)
+        // The day's birthday is no row of the area: it stands as the cake beside the day's number in the strip.
+        compose
+            .onAllNodesWithTag(
+                CalendarGridTags.pill(EventKey("birthday:stack-birthday", "${stackDay.plusDays(2).year}")),
+            ).assertCountEquals(0)
         capture("c3-allday-day")
     }
 

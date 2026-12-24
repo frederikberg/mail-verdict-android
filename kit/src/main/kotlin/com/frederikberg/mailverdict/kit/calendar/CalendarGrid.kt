@@ -233,6 +233,11 @@ data class CalendarGridColumn(
     val blocks: List<CalendarGridBlock>,
     /** The now line's minute, on today's column only. */
     val nowMinute: Int?,
+    /**
+     * The day's birthdays from the phone's Birthdays calendar, by title, where they stand as a cake beside the day's
+     * number above the grid instead of in the all-day area (see [CalendarGridBuilder.page]).
+     */
+    val birthdays: List<BirthdayEntry> = emptyList(),
 )
 
 /**
@@ -367,7 +372,13 @@ data class CalendarGridInput(
     val drag: CalendarDragPreview? = null,
     /** Week and Month show week numbers: this phone's choice. */
     val showsWeekNumbers: Boolean = true,
+    /** The phone's Birthdays drawn, by their key. */
+    val birthdays: Map<EventKey, BirthdayEntry> = emptyMap(),
 ) {
+    /** [day]'s birthdays, by title. */
+    fun birthdaysOn(day: LocalDate): List<BirthdayEntry> =
+        birthdays.values.filter { it.day == day }.sortedWith(compareBy({ it.title }, { it.key.objectId }))
+
     val today: LocalDate get() = now.atZone(clock.zone).toLocalDate()
 
     /** Whether a day's entry under [key] has something to draw from. Nothing else takes a lane or a column. */
@@ -404,6 +415,7 @@ data class CalendarGridInput(
                 placed = placed,
                 drag = drag,
                 showsWeekNumbers = state.showsWeekNumbers,
+                birthdays = state.drawnBirthdays.associateBy { it.key },
             )
         }
     }
@@ -411,10 +423,17 @@ data class CalendarGridInput(
 
 /** Builds the grid's pages: what each day column draws, worked out here so the view only places it. */
 object CalendarGridBuilder {
+    /**
+     * The page of [count] days from [firstDay]. With [birthdaysInHeaders] a birthday stands as a cake beside its day's
+     * number above the grid and leaves the all-day area, where it would be the last row and the first a full day
+     * hides: 3 Days and Week always (their day headers), Day while the week strip heads it. Day on a short window has
+     * neither and keeps the row.
+     */
     fun page(
         firstDay: LocalDate,
         count: Int,
         input: CalendarGridInput,
+        birthdaysInHeaders: Boolean = count > 1,
     ): CalendarGridPage {
         val pageDays = (0 until count).map { firstDay.plusDays(it.toLong()) }
         val (days, landing) = placedDays(pageDays, input)
@@ -437,9 +456,10 @@ object CalendarGridBuilder {
                             emptyList()
                         },
                     nowMinute = nowMinute.takeIf { day == today },
+                    birthdays = if (birthdaysInHeaders) input.birthdaysOn(day) else emptyList(),
                 )
             }
-        val allDay = allDayRow(pageDays, days, input)
+        val allDay = allDayRow(pageDays, days, input, birthdaysInArea = !birthdaysInHeaders)
         return CalendarGridPage(
             firstDay = firstDay,
             columns = columns,
@@ -630,12 +650,14 @@ object CalendarGridBuilder {
     /**
      * The all-day area: every all-day item of the page in a lane, none folded away. An item over several days is one
      * pill across them and takes its lane before the single days it starts with, so its lane lines up across the days
-     * it covers; items starting on the same day with the same length stand by [allDayRank].
+     * it covers; items starting on the same day with the same length stand by [allDayRank]. Birthdays are in it only
+     * with [birthdaysInArea].
      */
     private fun allDayRow(
         pageDays: List<LocalDate>,
         days: Map<LocalDate, List<CalendarDayEntry>>,
         input: CalendarGridInput,
+        birthdaysInArea: Boolean,
     ): List<CalendarAllDayItem> {
         val first = pageDays.firstOrNull() ?: return emptyList()
         val last = pageDays.last()
@@ -644,6 +666,7 @@ object CalendarGridBuilder {
             for (entry in days[day].orEmpty()) {
                 val key = entry.occurrence.key
                 if (!entry.segment.isAllDayRow || !input.draws(key) || key in spans) continue
+                if (!birthdaysInArea && key in input.birthdays) continue
                 // A timed event's all-day part covers only its whole days in between.
                 val allDay = entry.occurrence.allDay
                 spans[key] =
@@ -793,11 +816,12 @@ object CalendarGutter {
 /**
  * How a title is set in a block too narrow for more than a few letters a line (Week's seven columns): words that fit
  * a line stay whole, so a line breaks at a space first ("Team / lunch", never "Team l / unch"); only a word longer
- * than a line may break between any two letters, so it is never hyphenated into stubs. A block that holds fewer than
- * three letters a line shows no title at all: its colour and its place say what there is.
+ * than a line is broken, into even parts where the block has the lines for it ("Bould / ering", never "Boulde / r"),
+ * and cut otherwise. A block that holds fewer than three letters a line shows the title's first letter alone: a
+ * nameless box says nothing, a letter tells two events side by side apart.
  */
 object CalendarBlockTitle {
-    /** The fewest letters a line must hold for a title to be shown. */
+    /** The fewest letters a line must hold for a title to be set; a narrower line shows its first letter. */
     const val FEWEST_LETTERS = 3
 
     /** The room above a block's first line, in dp, where the block is tall enough for it. */
@@ -810,23 +834,41 @@ object CalendarBlockTitle {
     ): Int = if (letterWidth <= 0f || width <= 0f) 0 else (width / letterWidth).toInt()
 
     /**
-     * A Week block's title, line by line, from its words. A line holds as many whole words as fit, separated by
-     * spaces. A word longer than a whole line starts its own line, is cut at that line's end with no mark, and the
-     * title ends there: nothing of that word and nothing after it goes on the next line. A block whose line holds
-     * fewer than [FEWEST_LETTERS] letters shows no title.
+     * A Week block's title, line by line, from its words, for a block that draws [room] lines. A line holds as many
+     * whole words as fit, separated by spaces. A word longer than a whole line starts its own line. Where the block
+     * has lines for all of it, the word runs on over as few lines as it needs, cut into parts of even length (the
+     * earlier parts one letter longer where it does not divide evenly), each a line of its own, and the title goes
+     * on on the next line. Where the block has not, the word is cut at its first line's end with no mark, and the
+     * title ends there: nothing more of that word and nothing after it is drawn. No more than [room] lines are
+     * returned. A block whose line holds fewer than [FEWEST_LETTERS] letters shows the title's first letter alone.
      */
     fun lines(
         title: String,
         lettersPerLine: Int,
+        room: Int,
     ): List<String> {
-        if (lettersPerLine < FEWEST_LETTERS) return emptyList()
+        if (lettersPerLine <= 0 || room <= 0) return emptyList()
+        if (lettersPerLine < FEWEST_LETTERS) return listOfNotNull(title.firstOrNull { !it.isWhitespace() }?.toString())
         val lines = mutableListOf<String>()
         var line = ""
         for (word in title.split(' ').filter(String::isNotEmpty)) {
             if (word.length > lettersPerLine) {
                 if (line.isNotEmpty()) lines += line
-                lines += word.take(lettersPerLine)
-                return lines
+                val parts = (word.length + lettersPerLine - 1) / lettersPerLine
+                if (lines.size + parts > room) {
+                    lines += word.take(lettersPerLine)
+                    return lines.take(room)
+                }
+                val short = word.length / parts
+                val longer = word.length % parts
+                var from = 0
+                for (part in 0 until parts) {
+                    val length = short + if (part < longer) 1 else 0
+                    lines += word.substring(from, from + length)
+                    from += length
+                }
+                line = ""
+                continue
             }
             line =
                 when {
@@ -839,7 +881,7 @@ object CalendarBlockTitle {
                 }
         }
         if (line.isNotEmpty()) lines += line
-        return lines
+        return lines.take(room)
     }
 
     /**

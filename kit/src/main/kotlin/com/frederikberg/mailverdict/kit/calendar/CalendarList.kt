@@ -193,13 +193,18 @@ sealed interface EventDetail {
 /** What the calendar screen shows, worked out from the store's state at one moment. */
 data class CalendarListModel(
     val rows: List<CalendarRow>,
-    /** Each known day that has events, with up to three distinct calendar colours in the calendars' order. */
+    /**
+     * Each known day that has events, with up to three distinct calendar colours in the calendars' order; the
+     * phone's Birthdays are no dot, they are [dayBirthdays].
+     */
     val dayColors: Map<LocalDate, List<String>>,
     val knownMonths: Set<YearMonth>,
     /** A calendar server is still on its first sync: events arrive as it goes. */
     val firstSync: Boolean,
     /** Events created on the phone that wait for a connection; a refused one does not wait. */
     val waiting: Int,
+    /** Each day's birthdays by title: the cake beside the day's number in the strips, a tap opening the person. */
+    val dayBirthdays: Map<LocalDate, List<BirthdayEntry>> = emptyMap(),
 ) {
     /** Whether [day]'s events are known, as a strip draws it. */
     fun isKnown(day: LocalDate): Boolean = YearMonth.from(day) in knownMonths
@@ -346,6 +351,7 @@ data class CalendarListModel(
                 days
                     .mapValues { (_, entries) ->
                         entries
+                            .filter { it.occurrence.key !in birthdays }
                             .map { events.getValue(it.occurrence.key) }
                             .sortedBy { calendarOrder[it.calendarId] ?: Int.MAX_VALUE }
                             .map(color)
@@ -358,6 +364,10 @@ data class CalendarListModel(
                 knownMonths = known,
                 firstSync = firstSync,
                 waiting = state.queue.count { it.isWaiting },
+                dayBirthdays =
+                    birthdays.values
+                        .groupBy { it.day }
+                        .mapValues { (_, mine) -> mine.sortedWith(compareBy({ it.title }, { it.key.objectId })) },
             )
         }
 

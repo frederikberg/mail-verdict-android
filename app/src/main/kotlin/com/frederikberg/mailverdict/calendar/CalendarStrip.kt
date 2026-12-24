@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -20,12 +21,16 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -35,9 +40,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,8 +53,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.kit.calendar.BirthdayCalendar
+import com.frederikberg.mailverdict.kit.calendar.BirthdayEntry
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.calendar.CalendarListModel
+import com.frederikberg.mailverdict.kit.calendar.EventKey
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
@@ -57,7 +68,10 @@ private const val MONTH_WEEKS = 6
 private val WEEK_COLUMN = 40.dp
 private val DAY_ROW = 52.dp
 
-/** What a strip shows of each day: the selection, today, and the day's three states as dots. */
+/**
+ * What a strip shows of each day: the selection, today, the day's three states as dots, and its birthdays as a cake
+ * beside the number, whose tap goes to [onBirthday] (null: the cake is a mark only).
+ */
 class StripDays(
     val today: LocalDate,
     val selected: LocalDate,
@@ -66,6 +80,7 @@ class StripDays(
     val colors: CalendarColors,
     val showsWeekNumbers: Boolean,
     val onSelect: (LocalDate) -> Unit,
+    val onBirthday: ((EventKey) -> Unit)? = null,
 )
 
 /**
@@ -256,13 +271,18 @@ private fun DayCell(
             .testTag(CalendarTags.day(day)),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(34.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
-            Text(
-                "${day.dayOfMonth}",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                color = number,
-            )
+        Box {
+            Box(Modifier.size(34.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
+                Text(
+                    "${day.dayOfMonth}",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = number,
+                )
+            }
+            days.model.dayBirthdays[day]?.let { birthdays ->
+                BirthdayCake(birthdays, days.onBirthday, Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-5).dp))
+            }
         }
         Spacer(Modifier.height(3.dp))
         Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -288,3 +308,58 @@ private fun DayCell(
  * TalkBack skips it.
  */
 internal fun Modifier.weekNumber(shown: Boolean): Modifier = if (shown) this else alpha(0f).clearAndSetSemantics {}
+
+/**
+ * The cake beside a day's number on someone's birthday, in the Birthdays colour, in the strips and the grids' day
+ * headers: it stands for the day's birthdays wherever the day's number is shown above a time grid, so a full day's
+ * all-day area never hides one. A tap opens the person, or with several birthdays that day a menu naming each; with
+ * no [onOpen] it is a mark that TalkBack reads with the day.
+ */
+@Composable
+internal fun BirthdayCake(
+    birthdays: List<BirthdayEntry>,
+    onOpen: ((EventKey) -> Unit)?,
+    modifier: Modifier = Modifier,
+) {
+    val words = birthdays.joinToString(", ") { it.title }
+    var menu by remember { mutableStateOf(false) }
+    Box(
+        modifier
+            .size(CAKE_TARGET)
+            .then(
+                if (onOpen == null) {
+                    Modifier.semantics { contentDescription = words }
+                } else {
+                    Modifier.clickable(onClickLabel = words, role = Role.Button) {
+                        if (birthdays.size == 1) onOpen(birthdays.single().key) else menu = true
+                    }
+                },
+            ).testTag(CalendarTags.birthdays(birthdays.first().day)),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            ImageVector.vectorResource(R.drawable.ic_contact_birthday),
+            contentDescription = if (onOpen == null) null else words,
+            tint = Color(CalendarColor.argb(BirthdayCalendar.COLOR)),
+            modifier = Modifier.size(CAKE),
+        )
+        if (onOpen != null) {
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                for (birthday in birthdays) {
+                    DropdownMenuItem(
+                        text = { Text(birthday.title) },
+                        onClick = {
+                            menu = false
+                            onOpen(birthday.key)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private val CAKE = 12.dp
+
+/** The cake is small; its target is wider than the mark, as far as the day's column allows. */
+private val CAKE_TARGET = 24.dp
