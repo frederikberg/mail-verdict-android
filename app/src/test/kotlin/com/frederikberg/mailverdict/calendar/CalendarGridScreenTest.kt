@@ -80,6 +80,9 @@ class CalendarGridScreenTest {
     private val clock = CalendarClock(zone, clock24 = true)
     private val events = mutableListOf<String>()
 
+    /** What a drop answers: the move made, or its question cancelled. */
+    private var dropMade = true
+
     /** The first of the three days full of all-day events, in a week starting on Monday as on an English phone. */
     private val stackDay = today.plusDays(EventFixtures.allDayStackDay(today, DayOfWeek.MONDAY))
 
@@ -137,7 +140,10 @@ class CalendarGridScreenTest {
                     events += "lift:${key.objectId}:$day"
                     lift
                 },
-                onDrop = { key, start, end -> events += "drop:${key.objectId}:$start:$end" },
+                onDrop = { key, start, end ->
+                    events += "drop:${key.objectId}:$start:$end"
+                    dropMade
+                },
                 onCreateAt = { day, minute -> events += "create:$day:$minute" },
                 onRefused = { events += "refused:$it" },
                 onTodayShown = {},
@@ -574,6 +580,48 @@ class CalendarGridScreenTest {
         val dropped = events.single { it.startsWith("drop:") }.split(":", limit = 3)[2]
         // The Dentist starts at 15:00 in the fixtures; an hour later is 16:00 Berlin, 15:00 UTC.
         assertTrue(dropped, dropped.startsWith("2026-12-23T15:00:00Z"))
+    }
+
+    /** The Dentist dragged [hours] down in Day and let go; how far, in px, the hours moved after the drop. */
+    private fun dragTheDentistDown(hours: Int): Float {
+        show(store(), CalendarView.Day)
+        val noon = {
+            compose
+                .onNodeWithText("12:00")
+                .fetchSemanticsNode()
+                .positionInRoot.y
+        }
+        val before = noon()
+        val block = compose.onNodeWithTag(CalendarGridTags.block(today, dentist()))
+        val hour = with(compose.density) { CalendarGridGeometry.HOUR_HEIGHT * density }
+        block.performTouchInput { down(Offset(width / 2f, 6f)) }
+        compose.mainClock.advanceTimeBy(1_000)
+        val node = block.fetchSemanticsNode()
+        compose.onRoot().performTouchInput {
+            val start = node.positionInRoot + Offset(node.size.width / 2f, 6f)
+            for (step in 1..hours * 2) moveTo(start + Offset(0f, hour * step / 2))
+            up()
+        }
+        compose.waitForIdle()
+        assertTrue(events.toString(), events.any { it.startsWith("drop:") })
+        return before - noon()
+    }
+
+    /**
+     * A drop low in the hours whose question was cancelled leaves the hours where the finger left them: the event went
+     * back, and nothing needs to be kept clear of a sentence that never comes.
+     */
+    @Test
+    fun aCancelledDropMovesNoHours() {
+        dropMade = false
+        assertEquals(events.toString(), 0f, dragTheDentistDown(hours = 6), 0.5f)
+    }
+
+    /** A made move low in the hours brings the event up, clear of the create button and the sentence with its Undo. */
+    @Test
+    fun aMadeMoveLowInTheHoursBringsTheEventClear() {
+        val moved = dragTheDentistDown(hours = 6)
+        assertTrue("the hours moved $moved px after ${events.last()}", moved > 0f)
     }
 
     /**

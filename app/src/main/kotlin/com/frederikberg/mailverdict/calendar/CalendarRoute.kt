@@ -327,7 +327,12 @@ private fun rememberCalendarViews(
                 // An event a live change took away while it was held goes back without a move, and says so.
                 onDrop = { key, start, end ->
                     val dropped = latest?.events?.get(key)
-                    if (dropped != null) moves.drop(dropped, start, end) else moves.refuse(CalendarLift.GONE)
+                    if (dropped != null) {
+                        moves.drop(dropped, start, end)
+                    } else {
+                        moves.refuse(CalendarLift.GONE)
+                        false
+                    }
                 },
                 onCreateAt = onCreateAt?.let { create -> { day, minute -> create(day, minute) } },
                 onRefused = moves::refuse,

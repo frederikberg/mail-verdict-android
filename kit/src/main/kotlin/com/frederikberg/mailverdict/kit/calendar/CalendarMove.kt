@@ -91,6 +91,28 @@ sealed interface CalendarLift {
 }
 
 /**
+ * Where the hours stand after a move was made, so the moved event is clear of what stands at the grid's bottom (the
+ * create button, the sentence with its Undo): unmoved when it already is; otherwise only as far as its end needs, and
+ * never so far that its start leaves the top. Lengths in one unit, measured from the top of the hours; [offset] is
+ * how far they are scrolled, [height] how much of them shows, [keepClear] the room at the bottom, [most] the largest
+ * offset.
+ */
+object CalendarDropScroll {
+    fun offsetAfter(
+        offset: Float,
+        top: Float,
+        bottom: Float,
+        height: Float,
+        keepClear: Float,
+        most: Float,
+    ): Float {
+        val wanted = bottom - (height - keepClear)
+        if (wanted <= offset) return offset
+        return maxOf(offset, minOf(wanted, top)).coerceIn(0f, maxOf(most, 0f))
+    }
+}
+
+/**
  * When the hours scroll under a lifted event held near the top or bottom of the grid: only once the finger has
  * rested in that edge [zone] for [dwellMs], moving no further than [slop] from where it came to rest, so a finger
  * that passes through the zone or aims a drop there moves nothing; then each frame by up to [most], more the deeper
