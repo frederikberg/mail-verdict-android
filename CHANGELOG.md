@@ -11,13 +11,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- A birthday no longer hides at the bottom of a full day's all-day rows: above 3 Days and Week, and in the week and
-  month strips, it is a small cake at the top right of the day's number. A tap opens the person, or with several
-  birthdays that day a menu naming each. The List and Month keep their birthday rows, and Day on a phone on its side,
-  which has no strip, keeps the row too.
-- In Week a long word that does not fit a narrow block continues on the next lines where the block has room for all
-  of it ("Bould / ering") instead of stopping after its first letters, and a block too narrow for three letters shows
-  the title's first letter instead of nothing.
+- A birthday no longer hides at the bottom of a full day's all-day rows: above 3 Days and Week it is a small cake on
+  the day name's line, and in the week and month strips a cake in the row of dots under the day's number. A tap opens
+  the person, or with several birthdays that day a menu naming each; a tap on the day's number always chooses the day.
+  The List and Month keep their birthday rows, and Day on a phone on its side, which has no strip, keeps the row too.
+- Event titles in Day, 3 Days and Week follow one rule, the same as on the iPhone: whole words line by line, a word too
+  long for a line cut at its last whole letter, a title of one word running on over the block's lines ("Bould /
+  ering"), no hyphen, and an ellipsis only in a block wide enough for one. A quarter-hour event in Week shows its
+  title, and an all-day event in Week ends on a whole letter.
+- Deleting an event that is not part of a series and mails nobody asks nothing and offers Undo; the delete reaches the
+  server once the Undo's time is over. Series and events with guests still ask.
+- An event added while offline says "Added" in the quick sheet once it reached the server, and Undo then takes it back
+  there; after an add, the next line starts on the day just used.
+- A person's page lists their mail as "from Dana" or "to Dana" with its first words, and today's times on the phone's
+  12- or 24-hour clock; the invitation card in a mail says its time as the calendar does.
+- Without push, reminders say "Reminders may come late on this phone: the server cannot reach it." with Details, on an
+  event's page and in Calendar settings, and no longer in the quick sheet and the reply sheet.
+- Calendar settings head the servers "Calendar servers", say under them that servers are added and removed on the web,
+  and the row above reads "How to connect another server".
+- The Calendar tab reads its invitation count with TalkBack ("Calendar, 2 invitations wait").
+- Back with the keyboard up in the event form asks about unsaved changes at once, as the contact form does.
+- Enter on a hardware keyboard adds the line in the quick sheet.
 - In Month a solid bar now always means an event over several days; an all-day event of one day is a tinted chip,
   drawn the way the day and week views draw it.
 - An event search hit of a repeating event says how often in a few words ("repeats monthly") instead of a sentence
@@ -29,6 +43,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- An invitation mailed by its organizer no longer reads "Forwarded by …", and an organizer's change no longer warns
+  that the sender differs from the organizer: the two are compared by address and the sender named by name.
+- An event stored in UTC no longer shows a second time line "in UTC" or a time-zone row in the form.
+- Deleting an event from its page no longer flashes "no longer in your calendars" before the List returns.
+- After the app comes back, + and Today stand in place from the first frame instead of dropping into place.
+- Contacts whose address book left the server and came back return on the next refresh instead of only after signing
+  out and in; Contacts without any address book says so and offers no Add, and a synced calendar server that lists
+  nothing says "No calendars or address books found".
+- A contact's birthday pickers come into view when they open, and the day, month and year lists open on their value.
+- Your own guest row without a name reads "You" over your address; the calendars list names a server once when its
+  account has the same name.
+- A long address in the reply sheet breaks after its @, and a mail's nameless calendar part is listed as Invitation.ics.
 - Recent event searches are removed when you sign out.
 - A form opened from the quick sheet with More, then closed unchanged after the system had ended the app, brings the
   quick sheet back with what you typed.
