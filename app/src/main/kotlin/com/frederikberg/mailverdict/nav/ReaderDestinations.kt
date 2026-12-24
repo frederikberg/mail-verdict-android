@@ -1,9 +1,16 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
@@ -30,14 +37,22 @@ import com.frederikberg.mailverdict.search.addressSearchStore
 import com.frederikberg.mailverdict.search.searchStore
 import com.frederikberg.mailverdict.spamreview.spamReviewStore
 
-/** The reader, paging through the list it was opened from when the route names one ([rememberReaderSource]). */
+/**
+ * The reader, paging through the list it was opened from when the route names one ([rememberReaderSource]).
+ *
+ * The reader leaves without a fade, by Back, its arrow or a screen opened from it: a fade draws the leaving page,
+ * and a message's web view with it, into an offscreen layer, where the web view's native drawing has crashed.
+ */
 fun NavGraphBuilder.readerDestinations(
     graph: AppGraph,
     connection: Connection,
     navController: NavHostController,
     onCompose: (ComposeIntent) -> Unit,
 ) {
-    composable<Route.Reader> { entry ->
+    composable<Route.Reader>(
+        exitTransition = { ExitTransition.None },
+        popExitTransition = { ExitTransition.None },
+    ) { entry ->
         val route = entry.toRoute<Route.Reader>()
         val assistant = rememberAssistantState(graph, connection)
         ReaderRoute(
@@ -65,6 +80,21 @@ fun NavGraphBuilder.readerDestinations(
         )
     }
 }
+
+/**
+ * The navigation's fade in, except for the screen the reader goes back to: that one shows at once, since the
+ * reader leaving without a fade would otherwise stay on top, unchanged, for the whole fade.
+ */
+val popEnterPastReader: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (initialState.destination.hasRoute<Route.Reader>()) {
+        EnterTransition.None
+    } else {
+        fadeIn(animationSpec = tween(NAVIGATION_FADE_MS))
+    }
+}
+
+/** The length of the navigation's default fade (`NavHost`'s own), kept for every screen but the reader's. */
+private const val NAVIGATION_FADE_MS = 700
 
 /** The reader opened on [messageId] from this list, which it then pages through. */
 fun Route.MailList.readerRoute(
