@@ -91,6 +91,63 @@ sealed interface CalendarLift {
 }
 
 /**
+ * When the hours scroll under a lifted event held near the top or bottom of the grid: only once the finger has
+ * rested in that edge [zone] for [dwellMs], moving no further than [slop] from where it came to rest, so a finger
+ * that passes through the zone or aims a drop there moves nothing; then each frame by up to [most], more the deeper
+ * the finger is in the zone. Once the hours scroll they go on while the finger stays in the zone; leaving it, or a
+ * new lift, starts the rest again. Lengths are in one unit the caller chooses; [step] is asked once per frame.
+ */
+class CalendarAutoScroll(
+    private val zone: Float,
+    private val most: Float,
+    private val slop: Float,
+    private val dwellMs: Long,
+) {
+    private var restY = Float.NaN
+    private var restSince = 0L
+    private var scrolling = false
+
+    /** The scroll for the frame at [nowMs] with the finger at [y] of a grid [height] high: negative up, 0 for none. */
+    fun step(
+        y: Float,
+        height: Float,
+        nowMs: Long,
+    ): Float {
+        val depth =
+            when {
+                y < zone -> -(zone - y) / zone
+                y > height - zone -> (y - height + zone) / zone
+                else -> 0f
+            }
+        if (depth == 0f) {
+            reset()
+            return 0f
+        }
+        if (!scrolling) {
+            if (restY.isNaN() || kotlin.math.abs(y - restY) > slop) {
+                restY = y
+                restSince = nowMs
+            }
+            if (nowMs - restSince < dwellMs) return 0f
+            scrolling = true
+        }
+        val strength = kotlin.math.abs(depth).coerceIn(MIN_STRENGTH, 1f)
+        return if (depth < 0) -most * strength else most * strength
+    }
+
+    /** The finger left the zone or let go. */
+    fun reset() {
+        restY = Float.NaN
+        scrolling = false
+    }
+
+    private companion object {
+        /** The least speed in the zone, a quarter of the most, so a finger at its inner edge still sees it move. */
+        const val MIN_STRENGTH = 0.25f
+    }
+}
+
+/**
  * Where a lifted event lands while the finger moves: its start snaps to the quarter hour under the finger, keeping
  * the event's length, and the finger keeps holding the event where it took it, so a press near the bottom of a long
  * block does not make the block jump up under the finger. An event that fitted in one day keeps fitting in the day
