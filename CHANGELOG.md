@@ -7,6 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.5] - 2026-12-24
+
+### Changed
+
+- A birthday no longer hides at the bottom of a full day's all-day rows: above 3 Days and Week, and in the week and
+  month strips, it is a small cake at the top right of the day's number. A tap opens the person, or with several
+  birthdays that day a menu naming each. The List and Month keep their birthday rows, and Day on a phone on its side,
+  which has no strip, keeps the row too.
+- In Week a long word that does not fit a narrow block continues on the next lines where the block has room for all
+  of it ("Bould / ering") instead of stopping after its first letters, and a block too narrow for three letters shows
+  the title's first letter instead of nothing.
+- In Month a solid bar now always means an event over several days; an all-day event of one day is a tinted chip,
+  drawn the way the day and week views draw it.
+- An event search hit of a repeating event says how often in a few words ("repeats monthly") instead of a sentence
+  over two lines.
+- A reminder of an event whose organizer mailed a change ends "the organizer sent a change you have not accepted".
+- The notice about events not saved yet says they are sent once the phone is online, or, with reminders off, to open
+  MailVerdict to send them.
+- With TalkBack on, the Undo after a change stays thirty seconds instead of ten.
+
+### Fixed
+
+- Recent event searches are removed when you sign out.
+- A form opened from the quick sheet with More, then closed unchanged after the system had ended the app, brings the
+  quick sheet back with what you typed.
+- Turning a calendar notification switch on or off without a connection no longer shows a sentence about the server;
+  the switch applies on this phone at once.
+- The selected group chip in Contacts shows its count legibly.
+- The first-open reminder question centres its buttons' words at large text.
+
 ## [0.12.4] - 2026-12-24
 
 ### Added
