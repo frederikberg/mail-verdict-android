@@ -285,6 +285,45 @@ class CalendarScrollTest {
         assertTrue("tops drawn on the way: ${harness.tops}", days.all { it == "day:2026-12-23" })
     }
 
+    /**
+     * A calendar emptied (a server that stopped letting MailVerdict in lists nothing) shows the whole List at once, from
+     * its first row. Filled again, the List opens on the selected day, not on its first row twenty-four months back.
+     */
+    @Test
+    fun aListThatShowedAllItsRowsOpensOnTheSelectedDayWhenItFillsAgain() {
+        val selected = LocalDate.of(2026, 12, 26)
+        val window = CalendarWindow(today)
+        val every = generateSequence(window.first) { it.plusMonths(1) }.takeWhile { it <= window.last }.toList()
+        val empty =
+            state(emptyList(), selected = selected).copy(
+                months = every.associateWith { MonthStatus.Loaded(0, false, false) },
+            )
+        val harness = show(empty)
+        assertTrue(
+            "the empty List shows every row at once",
+            !harness.listState.canScrollForward && !harness.listState.canScrollBackward,
+        )
+
+        harness.update(empty.copy(events = listOf(nov, dec, jan).associateWith { monthEvents(it) }))
+        assertEquals("day:2026-12-26", harness.visible().first().first)
+    }
+
+    /**
+     * While the selected day's month loads, Today shows by where the List is going (two days after today, so today is
+     * above): it shows from the first frame and stays as the rows arrive, never hiding in between because the loading
+     * row of the month holds today as well.
+     */
+    @Test
+    fun todayStaysWhileTheSelectedDaysMonthLoads() {
+        val selected = LocalDate.of(2026, 12, 25)
+        val harness = show(state(emptyList(), selected = selected))
+        assertEquals("unknown:2026-12", harness.visible().first().first)
+        compose.onNodeWithTag(CalendarTags.TODAY).assertIsDisplayed()
+        harness.update(state(listOf(nov, dec, jan), selected = selected))
+        assertEquals("day:2026-12-25", harness.visible().first().first)
+        compose.onNodeWithTag(CalendarTags.TODAY).assertIsDisplayed()
+    }
+
     @Test
     fun aRangeLandingAboveLeavesTheReadRowWhereItWas() {
         val harness = show(state(listOf(dec, jan), selected = LocalDate.of(2026, 12, 3)))
