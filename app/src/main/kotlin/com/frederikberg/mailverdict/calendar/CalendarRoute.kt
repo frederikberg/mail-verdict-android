@@ -179,23 +179,25 @@ fun CalendarRoute(
     // the day chosen since (Show in calendar from a person's page): only a store without a choice takes it.
     var keptDay by rememberSaveable { mutableStateOf<String?>(null) }
     // The day is settled before the first frame, so the strip and the List never draw today first and then move.
-    remember(store) {
-        val kept =
-            keptDay?.split('|')?.takeIf { it.size == 2 }?.let { (chosen, on) ->
-                runCatching { LocalDate.parse(chosen) to LocalDate.parse(on) }.getOrNull()
+    val settledDay =
+        remember(store) {
+            val kept =
+                keptDay?.split('|')?.takeIf { it.size == 2 }?.let { (chosen, on) ->
+                    runCatching { LocalDate.parse(chosen) to LocalDate.parse(on) }.getOrNull()
+                }
+            store.arrive()
+            val selected = store.state.value
+            when {
+                day != null -> store.select(day)
+                kept != null &&
+                    !store.hasChosenDay &&
+                    kept.second == selected.openedOn &&
+                    kept.first != selected.selectedDay ->
+                    store.select(kept.first)
             }
-        store.arrive()
-        val selected = store.state.value
-        when {
-            day != null -> store.select(day)
-            kept != null &&
-                !store.hasChosenDay &&
-                kept.second == selected.openedOn &&
-                kept.first != selected.selectedDay ->
-                store.select(kept.first)
+            store.state.value.selectedDay
         }
-    }
-    LaunchedEffect(store) { store.open() }
+    LaunchedEffect(store, settledDay) { store.open() }
     val state by store.state.collectAsState()
     LaunchedEffect(state.selectedDay, state.openedOn) { keptDay = "${state.selectedDay}|${state.openedOn}" }
     val reachability by connection.reachability.collectAsState()
