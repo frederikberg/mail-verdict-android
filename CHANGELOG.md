@@ -99,6 +99,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Calendar, both phones alike: a day header 14 to 69 days away counts whole weeks ("in 8 weeks" for 57 days), and
+  from 70 days months rounded to the nearest, never "in 1 month"; a weekday typed alone on that weekday with a time
+  still ahead ("wed 15:00" on a Wednesday at two) is today, and with a time already past or no time a week later.
+- Calendar: a "Week numbers" switch in Calendar settings (on by default) hides them from the strips, Week and Month on
+  this phone; the invitations list's reply confirmation says when this phone will not ring the reminder, as the event
+  page's does; the fixture's Todos events lose the tick in their titles.
 - An event's page puts its calendar, title and time first and its status cards after them, one paragraph each with
   its action at the end; says several things about one answer as one card; gives the organizer no answer and leaves
   them out of the guest count, the person's own row first; offers Directions, and a tappable place, only where
@@ -120,13 +126,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Calendar: the bar's month and year stay on one line on a narrow phone at a larger text size, the month taking its
+  short name where the full one does not fit; "Show in calendar" brings the event into view even when a month arrives
+  in the same moment, which could leave the List where it had been left; in Day and 3 Days a block too short for one
+  whole line of its title shows none, and one too narrow for a short word sets its title word by word, as Week does;
+  the quick sheet preview's clock and pin sit beside their lines.
+- Contacts: a phone number too long for its line at a large text size breaks between its groups of digits, never
+  before its last digit.
 - Avatar initials read on their pale circle in every colour, in light and dark: a darker tone of their colour in the
   light theme, a lighter one in the dark, at least 4.5:1 (the yellow and green ones read at under 2:1 before). This
   changes every avatar without a photo, the mail list's included.
 
-- Calendar: a message with Undo (after a move, a quick add, a change on an event's page) stays to be read and
-  pressed, with Undo until the person closes it; it was taken down a frame after it showed. A lift that cannot happen says
-  so briefly instead of staying until closed. Every write (a save and its question, an add, Undo, a delete, a move,
+- Calendar: a message with Undo (after a move, a quick add, a change on an event's page) offers Undo for ten seconds
+  from what it takes back (longer where the system's accessibility timeout asks), and not on a calendar screen opened
+  after that, so an event added over a mail offers no stale Undo; it was taken down a frame after it showed. A message
+  cut short by its screen leaving (a rotation, another screen, the phone asleep) is said again by the next screen in
+  front, for the time its Undo has left; a refusal stays until closed and is not replaced by a sentence that goes by
+  itself. A lift that cannot happen says so briefly instead of staying until closed. Every write (a save and its question, an add, Undo, a delete, a move,
   Busy or Free) lands whatever happens to the screen, and the screen shown then closes the form or the page, so a
   rotation never leaves a saved event offering Save again.
 - Calendar on a short window (a phone on its side, the keyboard up): the quick sheet keeps the line being typed and
