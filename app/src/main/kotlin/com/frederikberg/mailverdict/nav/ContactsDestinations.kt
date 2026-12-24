@@ -289,13 +289,16 @@ fun NavHostController.openPage(
 
 /**
  * The New contact shortcut: the Contacts area with the empty form over its list. A cold start does not know yet
- * whether the person has a calendar server, so it waits a moment for the answer; offered to a person without one
- * it opens the set-up page instead. With the areas off, nothing: the app opens where it was.
+ * whether the server offers the areas and the person has a calendar server, so it waits a moment for the answers;
+ * offered to a person without one it opens the set-up page instead. With the areas off or not offered, nothing:
+ * the app opens where it was.
  */
 suspend fun NavHostController.openNewContact(shell: Shell) {
-    if (!shell.offered) return
+    if (!shell.mounted) return
     val known =
-        withTimeoutOrNull(SERVERS_WAIT_MS) { shell.state.first { it.hasCalendarServer != null } } ?: shell.state.value
+        withTimeoutOrNull(SERVERS_WAIT_MS) { shell.state.first { it.offered && it.hasCalendarServer != null } }
+            ?: shell.state.value
+    if (!known.offered) return
     if (known.reachable) {
         if (currentBackStackEntry?.destination?.area() != RootArea.Contacts) openArea(RootArea.Contacts)
         navigate(ContactEditorDestination())

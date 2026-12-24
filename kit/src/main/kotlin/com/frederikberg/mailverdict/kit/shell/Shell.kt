@@ -49,6 +49,8 @@ data class ShellMemory(
     val setupRowDismissed: Boolean = false,
     /** The first time the bar showed was announced. */
     val barAnnounced: Boolean = false,
+    /** What the server last listed in `features` of who is signed in; empty when it never answered. */
+    val serverFeatures: Set<String> = emptySet(),
 )
 
 /** Where [ShellMemory] is kept. */
@@ -68,11 +70,14 @@ class InMemoryShellMemoryStore(
     }
 }
 
-/** The shell's state: whether the areas are offered, and what this phone knows and remembers. */
+/** The shell's state: the build's switch, and what this phone knows and remembers. */
 data class ShellState(
-    val offered: Boolean,
+    val switchOn: Boolean,
     val memory: ShellMemory,
 ) {
+    /** The build and the server, as last heard from, both offer the areas. */
+    val offered: Boolean get() = CalendarContactsSwitch.areasAreOffered(memory.serverFeatures, switchOn)
+
     val hasCalendarServer: Boolean? get() = memory.hasCalendarServer
 
     /** The bar and the areas behind it: offered, and the person has a calendar server. */
@@ -105,13 +110,19 @@ class Shell(
     /** The build switch as this run sees it ([CalendarContactsSwitch.ON] in a released build). */
     switchOn: Boolean = CalendarContactsSwitch.ON,
 ) {
-    private val _state = MutableStateFlow(ShellState(CalendarContactsSwitch.areasAreOffered(switchOn), store.read()))
+    private val _state = MutableStateFlow(ShellState(switchOn, store.read()))
     val state: StateFlow<ShellState> = _state.asStateFlow()
 
     private val _backToTop = MutableSharedFlow<RootArea>(extraBufferCapacity = 1)
 
     /** An area's root asked to go back to its top: the list to its first row, the calendar to today. */
     val backToTop: SharedFlow<RootArea> = _backToTop.asSharedFlow()
+
+    /**
+     * The build's switch, fixed for the process: whether the navigation holds the areas' screens at all. Whether
+     * they are offered also takes the server's word, which can arrive or change while the app runs.
+     */
+    val mounted: Boolean = switchOn
 
     val offered: Boolean get() = _state.value.offered
 
@@ -166,6 +177,21 @@ class Shell(
         return current != RootArea.Mail
     }
 
+    /**
+     * The server's answer to who is signed in, each time it arrives, while [current] shows. True when the person
+     * must be put on Mail: a server that stops offering the areas takes them away as the last calendar server going
+     * does.
+     */
+    fun serverAnswered(
+        features: Collection<String>,
+        current: RootArea,
+    ): Boolean {
+        remember { it.copy(serverFeatures = features.toSet()) }
+        if (_state.value.reachable) return false
+        remember { it.copy(area = RootArea.Mail) }
+        return current != RootArea.Mail
+    }
+
     /** True once: the first time Mailboxes shows with the bar. */
     fun takeAnnouncement(
         current: RootArea,
@@ -185,11 +211,11 @@ class Shell(
     }
 
     /**
-     * Signed out: the next person's calendar servers are not known yet, so their app opens on Mailboxes. What
-     * this phone was told ("Not interested", the announcement) stays.
+     * Signed out: the next person's server and calendar servers are not known yet, so their app opens on
+     * Mailboxes. What this phone was told ("Not interested", the announcement) stays.
      */
     fun signedOut() {
-        remember { it.copy(area = RootArea.Mail, hasCalendarServer = null) }
+        remember { it.copy(area = RootArea.Mail, hasCalendarServer = null, serverFeatures = emptySet()) }
     }
 
     private fun remember(change: (ShellMemory) -> ShellMemory) {

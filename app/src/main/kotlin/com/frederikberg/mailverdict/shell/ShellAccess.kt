@@ -42,6 +42,7 @@ class AndroidShellMemoryStore(
             hasCalendarServer = if (prefs.contains(HAS_SERVER)) prefs.getBoolean(HAS_SERVER, false) else null,
             setupRowDismissed = prefs.getBoolean(SETUP_DISMISSED, false),
             barAnnounced = prefs.getBoolean(ANNOUNCED, false),
+            serverFeatures = prefs.getStringSet(FEATURES, null).orEmpty().toSet(),
         )
 
     override fun write(memory: ShellMemory) {
@@ -50,6 +51,7 @@ class AndroidShellMemoryStore(
             memory.hasCalendarServer?.let { putBoolean(HAS_SERVER, it) } ?: remove(HAS_SERVER)
             putBoolean(SETUP_DISMISSED, memory.setupRowDismissed)
             putBoolean(ANNOUNCED, memory.barAnnounced)
+            putStringSet(FEATURES, memory.serverFeatures)
         }
     }
 
@@ -60,6 +62,7 @@ class AndroidShellMemoryStore(
         const val HAS_SERVER = "has_calendar_server"
         const val SETUP_DISMISSED = "setup_row_dismissed"
         const val ANNOUNCED = "bar_announced"
+        const val FEATURES = "server_features"
     }
 }
 

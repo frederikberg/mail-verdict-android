@@ -9,13 +9,17 @@ import org.junit.Test
 
 /** The same cases as the iPhone's shell model, so the two phones cannot drift; Android's own differences are named. */
 class ShellTest {
-    /** A shell with the switch as given and the calendar servers as last read (null: not read). */
+    /**
+     * A shell with the switch as given, a server that offers the areas, and the calendar servers as last read
+     * (null: not read).
+     */
     private fun shell(
         on: Boolean,
         servers: Boolean?,
         store: ShellMemoryStore = InMemoryShellMemoryStore(),
     ): Shell =
         Shell(store, switchOn = on).also { shell ->
+            shell.serverAnswered(listOf(CalendarContactsSwitch.SERVER_FEATURE), RootArea.Mail)
             servers?.let { shell.serversRead(it, RootArea.Mail) }
         }
 
@@ -57,11 +61,64 @@ class ShellTest {
     }
 
     @Test
-    fun theSwitchIsOffInThisBuildAndTheGateIsTheSwitchAlone() {
+    fun theSwitchIsOffInThisBuild() {
         assertFalse(CalendarContactsSwitch.ON)
         assertFalse(Shell(InMemoryShellMemoryStore()).offered)
-        assertFalse(CalendarContactsSwitch.areasAreOffered())
-        assertTrue(CalendarContactsSwitch.areasAreOffered(switchOn = true))
+        assertFalse(CalendarContactsSwitch.areasAreOffered(listOf(CalendarContactsSwitch.SERVER_FEATURE)))
+    }
+
+    // The server's word: `features` of who is signed in
+
+    /** An older server lists no features: with the switch on and a calendar server, the app stays the mail app. */
+    @Test
+    fun anOlderServerOffersNoAreas() {
+        val shell = Shell(InMemoryShellMemoryStore(), switchOn = true)
+        assertFalse("before the server answered", shell.offered)
+        shell.serverAnswered(emptyList(), RootArea.Mail)
+        shell.serversRead(true, RootArea.Mail)
+        val state = shell.state.value
+        assertFalse(state.offered)
+        assertFalse(state.reachable)
+        assertFalse(state.barShows(ShellPlace.Root, selecting = false))
+        assertFalse(state.showsSetupRow)
+        assertFalse(state.showsSettingsRow)
+        assertNull(shell.tap(RootArea.Calendar, RootArea.Mail))
+    }
+
+    /** A server that lists the feature offers the areas; the bar shows once a calendar server is known. */
+    @Test
+    fun aServerListingTheFeatureOffersTheAreasAndTheAnswerIsKeptForTheNextStart() {
+        val store = InMemoryShellMemoryStore()
+        val shell = Shell(store, switchOn = true)
+        assertFalse(shell.serverAnswered(listOf("orders", CalendarContactsSwitch.SERVER_FEATURE), RootArea.Mail))
+        assertTrue(shell.offered)
+        assertFalse("no calendar server known yet", shell.state.value.reachable)
+        shell.serversRead(true, RootArea.Mail)
+        assertTrue(shell.state.value.barShows(ShellPlace.Root, selecting = false))
+        assertTrue("a cold start knows the last answer", Shell(store, switchOn = true).state.value.reachable)
+        assertFalse("the build switch still decides", Shell(store, switchOn = false).offered)
+    }
+
+    /**
+     * Without a calendar server the areas are offered (the set-up row) but not reachable; a server that stops
+     * offering them takes them away.
+     */
+    @Test
+    fun noCalendarServerAndAServerThatStopsOffering() {
+        val shell = Shell(InMemoryShellMemoryStore(), switchOn = true)
+        shell.serverAnswered(listOf(CalendarContactsSwitch.SERVER_FEATURE), RootArea.Mail)
+        shell.serversRead(false, RootArea.Mail)
+        assertTrue(shell.offered)
+        assertFalse(shell.state.value.reachable)
+        assertTrue(shell.state.value.showsSetupRow)
+
+        shell.serversRead(true, RootArea.Mail)
+        shell.entered(RootArea.Calendar)
+        assertTrue("put back on Mail", shell.serverAnswered(emptyList(), RootArea.Calendar))
+        assertFalse(shell.state.value.reachable)
+        assertNull(shell.coldStartArea())
+        shell.signedOut()
+        assertFalse("a sign-out forgets the server's word", shell.offered)
     }
 
     // When the bar shows

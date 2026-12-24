@@ -82,7 +82,7 @@ class CalendarReachTest {
         val navigation = sources.single { it.name == "AppNavigation.kt" }.readText()
         assertTrue(
             "the calendar's destinations are mounted behind the switch",
-            Regex("""if \(offered\) \{\s*NavHost\([\s\S]*?navigation<CalendarArea>[^{]*\{\s*calendarDestinations\(""")
+            Regex("""if \(mounted\) \{\s*NavHost\([\s\S]*?navigation<CalendarArea>[^{]*\{\s*calendarDestinations\(""")
                 .containsMatchIn(navigation),
         )
     }
