@@ -388,7 +388,8 @@ width the times move onto a line above the title, and words that can wrap (a day
 month the server could not finish) are counted in lines at the row's own width. Nothing above the List depends on
 where the reader is: the open month always has six week rows, and what belongs to one month is a row of the List
 under that month's name. Day and month names are English, the screen's language; the clock style, the first day
-of the week and the week numbers follow the phone's region (ISO where weeks start on Monday). A fixture run reaches the calendar from the
+of the week and the week numbers follow the phone's region (ISO where weeks start on Monday), and the week numbers
+show unless turned off on the phone in Calendar settings. A fixture run reaches the calendar from the
 bar; its events (`EventFixtures`) tell the same story as the iPhone app's fixtures, placed
 around the moment of launch, so a screen id shows the same events on both phones.
 
@@ -426,7 +427,7 @@ this phone's notification switches; where new events go is the one answer the qu
 (`CalendarState.newEventDefaults`), and picking the calendar the setting names forgets the phone's own last pick. The
 calendars list and a calendar's page write one `PATCH /calendars/{id}` key each, shown at once and put back with a
 sentence when refused. Birthdays are drawn by the phone from the contacts it holds (`BirthdayCalendar`), shown or hidden
-on this phone, as are declined events (`phone.json` beside the calendar's copy).
+on this phone, as are declined events and week numbers (`phone.json` beside the calendar's copy).
 
 Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
 `EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in
