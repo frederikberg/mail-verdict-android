@@ -1,8 +1,11 @@
 package com.frederikberg.mailverdict.signin
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -95,11 +98,25 @@ class SignInScreenTest {
 
     @Test
     fun aRefusedCredentialSaysSoInsteadOfReadingAsAFirstLaunch() {
-        show(state(rejection = Rejection("token_expired")))
+        show(state(rejection = Rejection("not_authenticated")))
 
-        compose.onNodeWithText("Your sign-in was refused. Sign in again.").assertExists()
-        compose.onNodeWithText("token_expired").assertExists()
+        compose.onNodeWithTag(SignInTags.REJECTION).assertTextEquals("Your sign-in has ended. Sign in again.")
+        compose.onNodeWithText("not_authenticated", substring = true).assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/signin-rejected.png")
+    }
+
+    @Test
+    fun aSessionEndedByTheControllerSaysItOnce() {
+        // A refused renewal carries the controller's own words; the screen says the one fact once.
+        show(state(rejection = Rejection("Your sign-in has ended.")))
+        compose.onAllNodesWithText("sign-in has ended", substring = true).assertCountEquals(1)
+    }
+
+    @Test
+    fun aDisabledAccountIsSaidInWordsNotByItsCode() {
+        show(state(rejection = Rejection("user_disabled")))
+        compose.onNodeWithText("user_disabled").assertDoesNotExist()
+        compose.onNodeWithText("Your account on this server is turned off", substring = true).assertExists()
     }
 
     @Test
@@ -129,7 +146,7 @@ class SignInScreenTest {
         show(state(rejection = Rejection("device_revoked")))
 
         compose.onNodeWithText("This device was signed out", substring = true).assertExists()
-        compose.onNodeWithText("Your sign-in was refused. Sign in again.").assertDoesNotExist()
+        compose.onNodeWithText("Your sign-in has ended. Sign in again.").assertDoesNotExist()
         compose.onNodeWithText("device_revoked").assertDoesNotExist()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/signin-device-revoked.png")
     }

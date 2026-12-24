@@ -689,6 +689,24 @@ class EventEditingTest {
         }
 
     @Test
+    fun anEditOfAnEventDeletedElsewhereSaysItIsGoneAndKeepsWhatWasTyped() =
+        runTest {
+            val backend = backend(dentist())
+            val store = store(backend)
+            backend.writeFailure = ApiError.Detail("Event not found", 404)
+            val editor = form(store, EventFormStore.Mode.Edit(EventKey.of(dentist())))
+            editor.update { it.copy(title = "Dentist!") }
+            assertNull(editor.save())
+            val said =
+                editor.state.value.saveFailure
+                    .orEmpty()
+            assertTrue(said, said.contains("no longer on the server"))
+            assertFalse("the server's raw words are not shown", said.contains("Event not found"))
+            assertEquals("Dentist!", editor.state.value.form.title)
+            assertNull("the List lets it go", store.state.value.event(EventKey.of(dentist())))
+        }
+
+    @Test
     fun aNewEventsDraftIsTheWholeFormAndComesBack() =
         runTest {
             val store = store(backend())
@@ -780,6 +798,38 @@ class EventEditingTest {
             more.undoDismissEarlier()
             assertEquals("Lunch with Lena", more.state.value.earlierDraftTitle)
             assertNull(more.state.value.dismissedEarlier)
+        }
+
+    @Test
+    fun theSameFormBroughtBackAfterTheProcessEndedShowsEverythingTypedWithItsNotice() =
+        runTest {
+            val store = store(backend())
+            val drafts = MemoryEventDrafts()
+            // More from the quick sheet: the line's reading is the prefill, and the person goes on in the form.
+            val prefill = EventForm(title = "Pottery class", startDay = day("2026-12-24"))
+            val first = form(store, EventFormStore.Mode.New(prefill), drafts)
+            first.update { it.withAllDay(false).copy(startMinute = 9 * 60, place = "Old mill") }
+            first.flushDraft()
+
+            val resumed =
+                EventFormStore(
+                    EventFormStore.Mode.New(prefill),
+                    store,
+                    drafts,
+                    backgroundScope,
+                    { now },
+                    { clock },
+                    1,
+                    resumed = true,
+                )
+            resumed.open()
+            val form = resumed.state.value.form
+            assertEquals("Old mill", form.place)
+            assertFalse(form.allDay)
+            assertEquals(9 * 60, form.startMinute)
+            assertNotNull("it says what came back, as the contact form does", resumed.state.value.restoredLine)
+            assertNull("its own draft is not offered to it as an earlier one", resumed.state.value.earlierDraftTitle)
+            assertTrue(drafts.loadSetAside().isEmpty())
         }
 
     @Test

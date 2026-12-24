@@ -37,6 +37,11 @@ class EventFormStore(
     private val clock: () -> CalendarClock,
     private val draftDelayMs: Long = 400,
     newUid: () -> String = { UUID.randomUUID().toString() },
+    /**
+     * The same form brought back after the system ended the app's process: its own draft is what the person last
+     * saw, so it comes back whole over the prefill it was first opened with, never offered as an earlier draft.
+     */
+    private val resumed: Boolean = false,
 ) {
     sealed interface Mode {
         /** A new event, opened with what the caller already knows (the quick sheet's line, a copy of another event, a day). */
@@ -216,8 +221,8 @@ class EventFormStore(
         when {
             // Already what the form shows.
             !saved.differs(form) -> Unit
-            // Nothing new to show: what the person typed last time comes back.
-            form.trimmedTitle.isEmpty() -> {
+            // Nothing new to show, or this very form brought back: what the person typed last time comes back.
+            form.trimmedTitle.isEmpty() || resumed -> {
                 draft.uid?.let { uid = it }
                 _state.update {
                     it.copy(form = saved, restoredLine = restoredText(draft.savedAtMs, changedSince = false))
@@ -704,7 +709,10 @@ class EventFormStore(
             _state.update { it.copy(base = it.form, restoredLine = null, removal = null, outcome = outcome) }
             return outcome
         } catch (e: ApiError) {
-            _state.update { it.copy(saveFailure = failureText(e)) }
+            val gone = mode is Mode.Edit && e.statusCode == 404
+            // An event deleted elsewhere leaves the List too, as its page does on the same answer.
+            if (gone) _state.value.event?.let { calendar.forget(EventKey.of(it)) }
+            _state.update { it.copy(saveFailure = if (gone) EVENT_GONE else failureText(e)) }
             return null
         } finally {
             _state.update { it.copy(isSaving = false) }
@@ -813,6 +821,10 @@ class EventFormStore(
                 else -> words
             }
         }
+
+        /** An edit refused because the event is no longer there: what that means, and where the typed words are. */
+        const val EVENT_GONE =
+            "Not saved: this event is no longer on the server. What you typed stays in the form until you close it."
 
         /** What a server says when it says nothing more than its status. */
         private val STATUS_PHRASES =

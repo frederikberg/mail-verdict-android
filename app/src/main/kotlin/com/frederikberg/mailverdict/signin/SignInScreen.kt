@@ -72,19 +72,20 @@ fun SignInScreen(
             Text(stringResource(R.string.signin_title), style = MaterialTheme.typography.titleLarge)
 
             if (state.rejection != null) {
-                Column {
-                    val message =
-                        if (state.rejection.deviceRevoked) R.string.signin_device_revoked else R.string.signin_rejected
-                    Text(
-                        stringResource(message),
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.testTag(SignInTags.REJECTION),
-                    )
-                    state.rejection.detail?.takeIf { it.isNotBlank() && !state.rejection.deviceRevoked }?.let {
-                        Text(it, style = MaterialTheme.typography.bodySmall)
+                // One sentence for one fact: the server's own code ("not_authenticated") names nothing a person
+                // can act on, so it is never shown.
+                val message =
+                    when {
+                        state.rejection.deviceRevoked -> R.string.signin_device_revoked
+                        state.rejection.accountDisabled -> R.string.signin_account_disabled
+                        else -> R.string.signin_rejected
                     }
-                }
+                Text(
+                    stringResource(message),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.testTag(SignInTags.REJECTION),
+                )
             }
 
             OutlinedTextField(
