@@ -55,8 +55,9 @@ data class CalendarMonthDay(
 )
 
 /**
- * An event in a week row: a filled bar across its days for an all-day event or one that runs a day or more; a tinted
- * chip with its title for a timed event shorter than a day, on the day it starts.
+ * An event in a week row: a filled bar across its days for an event over more than one day; a tinted chip with its
+ * title for one that stays on one day, an all-day event of a single day included (drawn as the grids draw it), or a
+ * timed event shorter than a day, on the day it starts.
  */
 data class CalendarMonthItem(
     val key: EventKey,
@@ -164,7 +165,7 @@ object CalendarMonthBuilder {
             color =
                 input.calendars[instance.calendarId]?.let(CalendarColor::resolve)
                     ?: CalendarColor.paletteColor(instance.calendarId),
-            filled = span.allDay || span.firstDay != span.lastDay,
+            filled = span.firstDay != span.lastDay,
             style = CalendarBlockStyle.of(look, queued),
             struck = !queued && look.struck,
             continuesBefore = span.firstDay < weekStart,

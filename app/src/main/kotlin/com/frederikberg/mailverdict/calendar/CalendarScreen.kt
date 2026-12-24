@@ -137,6 +137,9 @@ object CalendarTags {
 
     fun day(day: LocalDate) = "calendar-day:$day"
 
+    /** The cake beside [day]'s number in a strip or a grid's day header. */
+    fun birthdays(day: LocalDate) = "calendar-birthdays:$day"
+
     fun retry(month: YearMonth) = "calendar-retry:$month"
 
     fun menu(label: Int) = "calendar-menu:$label"
@@ -190,6 +193,8 @@ class CalendarCallbacks(
     val onViewport: (CalendarViewport?) -> Unit,
     val onBack: (() -> Unit)? = null,
     val onOpenEvent: ((CalendarRow.Event) -> Unit)? = null,
+    /** A birthday's cake beside its day's number: the person. Null leaves the cake a mark only. */
+    val onOpenBirthday: ((EventKey) -> Unit)? = null,
     val onOpenInvitations: (() -> Unit)? = null,
     /** The day turned while the List was at rest: the calendar opens on the new day. */
     val onNewDay: () -> Unit = {},
@@ -429,7 +434,16 @@ fun CalendarScreen(
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             val days =
-                StripDays(state.today, state.selectedDay, state.model, format, colors, state.showsWeekNumbers, jump)
+                StripDays(
+                    state.today,
+                    state.selectedDay,
+                    state.model,
+                    format,
+                    colors,
+                    state.showsWeekNumbers,
+                    jump,
+                    callbacks.onOpenBirthday,
+                )
             // The List and Day carry the week strip; 3 Days and Week page their own day headers, and show the month
             // strip only when it is opened from the title; the month view is a month itself. A short window has no
             // strip at all: the List's day headings, the title and Today say where it is.

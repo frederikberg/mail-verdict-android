@@ -27,6 +27,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -456,8 +457,11 @@ class CalendarSettingsAndCalendarsTest {
             assertEquals(BirthdayCalendar.COLOR, row.color)
             assertEquals(EventDetail.Birthday("turns 34"), row.detail)
             assertEquals("c1", BirthdayCalendar.contactId(EventKey.of(row.event)))
-            assertTrue(BirthdayCalendar.COLOR in model().dayColors.getValue(today))
+            // In the strips the birthday is the cake beside the day's number, not a dot.
+            assertFalse(BirthdayCalendar.COLOR in model().dayColors[today].orEmpty())
+            assertEquals(listOf("Clara Neumann’s birthday"), model().dayBirthdays[today]?.map { it.title })
             calendar.showBirthdays(false)
+            assertNull(model().dayBirthdays[today])
             assertTrue(
                 model().rows.filterIsInstance<CalendarRow.Event>().none {
                     it.event.calendarId ==

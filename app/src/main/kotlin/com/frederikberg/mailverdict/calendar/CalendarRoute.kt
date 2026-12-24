@@ -232,6 +232,7 @@ fun CalendarRoute(
             onViewport = store::saveViewport,
             onBack = onBack,
             onOpenEvent = onOpenEvent,
+            onOpenBirthday = onOpenEventKey,
             // A calendar left open overnight opens on the new day, whether the clock turned while it showed or
             // while the phone was locked; the screen holds it back while the reader's finger moves the List.
             onNewDay = store::arrive,

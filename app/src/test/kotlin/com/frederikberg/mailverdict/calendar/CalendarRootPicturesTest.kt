@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,8 +11,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
@@ -43,8 +42,9 @@ import java.time.YearMonth
 /**
  * The calendar's root as a person finds their way around it, at the moment every calendar picture is taken at: the
  * bar with Search and the "..." menu (`calendar-root-*`), and the phone's own Birthdays where a person looks for
- * them (`calendar-birthdays-*`): in the List, in Day and 3 Days on a day whose all-day items are one event and the
- * birthday, on the day full of all-day items with its area scrolled to the birthday, and in Month.
+ * them (`calendar-birthdays-*`): in the List, its row and the strip's cake; as the cake beside the day's number over
+ * Day (in its week strip, also on the day full of all-day items), 3 Days and Week, out of the all-day area; as a row
+ * of Day's area on a phone on its side, which has no strip; and in Month.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -61,6 +61,7 @@ class CalendarRootPicturesTest {
     private val stackDay = today.plusDays(EventFixtures.allDayStackDay(today, DayOfWeek.MONDAY) + 2)
 
     private val opened = mutableListOf<String>()
+    private val openedBirthdays = mutableListOf<String>()
 
     private val callbacks =
         CalendarCallbacks(
@@ -79,6 +80,7 @@ class CalendarRootPicturesTest {
                     onSearch = { opened += "search" },
                     onSettings = { opened += "settings" },
                 ),
+            onOpenBirthday = { openedBirthdays += it.objectId },
         )
 
     private fun person(
@@ -108,6 +110,7 @@ class CalendarRootPicturesTest {
         selected: LocalDate,
         drillFrom: CalendarView? = null,
         fontScale: Float? = null,
+        dark: Boolean = false,
     ) {
         val store = store()
         store.select(selected)
@@ -121,7 +124,7 @@ class CalendarRootPicturesTest {
                 onBack = {},
                 grid =
                     CalendarGridCallbacks(
-                        onOpenEvent = {},
+                        onOpenEvent = { openedBirthdays += it.objectId },
                         onOpenDay = {},
                         onTurnPage = {},
                         onNeedMonths = {},
@@ -141,7 +144,7 @@ class CalendarRootPicturesTest {
                     ),
             )
         compose.setContent {
-            MailVerdictTheme {
+            MailVerdictTheme(darkTheme = dark) {
                 val density = LocalDensity.current
                 CompositionLocalProvider(
                     LocalDensity provides Density(density.density, fontScale ?: density.fontScale),
@@ -246,39 +249,120 @@ class CalendarRootPicturesTest {
         capture("birthdays-list")
     }
 
-    /** One event and one birthday: the area has room for both, the birthday under the event. */
+    /** [day]'s cake beside its number names the birthday and opens the person; no row of the area is the birthday. */
+    private fun theCakeStandsForTheBirthday(
+        day: LocalDate,
+        id: String,
+        name: String,
+    ) {
+        val cake = onScreen(CalendarTags.birthdays(day))
+        cake.assertIsDisplayed()
+        assertTrue(
+            "the cake names the birthday",
+            cake
+                .fetchSemanticsNode()
+                .config
+                .getOrElse(SemanticsProperties.ContentDescription) { emptyList() }
+                .any { it.contains(name) },
+        )
+        compose.onAllNodesWithTag(birthday(id, day)).assertCountEquals(0)
+        cake.performClick()
+        assertEquals(listOf("birthday:$id"), openedBirthdays)
+    }
+
+    /** Day under its week strip: the cake beside the day's number in the strip, the area holds the conference alone. */
     @Test
-    fun aDayWithOneEventShowsTheBirthdayUnderIt() {
+    fun aDayShowsItsBirthdayAsTheStripsCake() {
         show(CalendarView.Day, conferenceDay)
-        onScreen(birthday("clara", conferenceDay)).assertIsDisplayed()
+        theCakeStandsForTheBirthday(conferenceDay, "clara", "Clara Neumann")
         capture("birthdays-day")
     }
 
+    /** The day full of all-day items: its birthday is never one of the rows the area cuts off. */
     @Test
-    fun threeDaysShowTheBirthdayUnderTheConference() {
+    fun aFullDaysBirthdayIsTheStripsCake() {
+        show(CalendarView.Day, stackDay)
+        theCakeStandsForTheBirthday(stackDay, "jonas", "Jonas Albrecht")
+        capture("birthdays-day-full")
+    }
+
+    /** A phone on its side has no strip over Day: the birthday stays a row of the area, after the day's events. */
+    @Test
+    @Config(qualifiers = "en-rGB-w844dp-h390dp-land-xxhdpi")
+    fun aShortWindowsDayKeepsTheBirthdayAsARow() {
+        show(CalendarView.Day, conferenceDay)
+        onScreen(birthday("clara", conferenceDay)).assertExists()
+        compose.onAllNodesWithTag(CalendarTags.birthdays(conferenceDay)).assertCountEquals(0)
+        capture("birthdays-day-landscape")
+    }
+
+    @Test
+    fun threeDaysShowTheBirthdayAsTheHeadersCake() {
         show(CalendarView.ThreeDays, conferenceDay)
+        theCakeStandsForTheBirthday(conferenceDay, "clara", "Clara Neumann")
         capture("birthdays-3days")
     }
 
-    /** The day full of all-day items: the birthday is the last of them, reached by scrolling the area. */
     @Test
-    fun aFullDaysBirthdayIsReachedByScrollingItsArea() {
-        show(CalendarView.Day, stackDay)
-        onScreen(CalendarGridTags.ALL_DAY).performTouchInput { swipeUp() }
-        compose.waitForIdle()
-        val area = onScreen(CalendarGridTags.ALL_DAY).fetchSemanticsNode()
-        val pill = onScreen(birthday("jonas", stackDay)).fetchSemanticsNode()
-        val bottom = area.positionInRoot.y + area.size.height
-        assertTrue(
-            "the birthday ends at ${pill.positionInRoot.y + pill.size.height}, the area at $bottom",
-            pill.positionInRoot.y + pill.size.height <= bottom + 1f,
-        )
-        capture("birthdays-day-scrolled")
+    fun threeDaysShowTheCakeInTheDark() {
+        show(CalendarView.ThreeDays, conferenceDay, dark = true)
+        onScreen(CalendarTags.birthdays(conferenceDay)).assertIsDisplayed()
+        capture("birthdays-3days-dark")
+    }
+
+    @Test
+    fun weekShowsTheBirthdayOfTheFullDayAsItsCake() {
+        show(CalendarView.Week, stackDay)
+        theCakeStandsForTheBirthday(stackDay, "jonas", "Jonas Albrecht")
+        capture("birthdays-week")
+    }
+
+    @Test
+    fun weekShowsTheCakeInTheDark() {
+        show(CalendarView.Week, stackDay, dark = true)
+        onScreen(CalendarTags.birthdays(stackDay)).assertIsDisplayed()
+        capture("birthdays-week-dark")
+    }
+
+    @Test
+    fun weekShowsTheCakeAtLargeText() {
+        show(CalendarView.Week, stackDay, fontScale = 2f)
+        onScreen(CalendarTags.birthdays(stackDay)).assertIsDisplayed()
+        capture("birthdays-week-large")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rGB-w360dp-h800dp-xxhdpi")
+    fun aNarrowWeekShowsTheCakeAtText130() {
+        show(CalendarView.Week, stackDay, fontScale = 1.3f)
+        onScreen(CalendarTags.birthdays(stackDay)).assertIsDisplayed()
+        capture("birthdays-week-360-130")
+    }
+
+    /** The List's strip draws the cake instead of a Birthdays dot; the List keeps its row. */
+    @Test
+    fun theListsStripShowsTheCake() {
+        show(CalendarView.List, conferenceDay)
+        onScreen(CalendarTags.birthdays(conferenceDay)).assertIsDisplayed()
+        capture("birthdays-list-strip")
     }
 
     @Test
     fun theMonthShowsTheBirthdayOnItsDay() {
         show(CalendarView.Month, conferenceDay)
         capture("birthdays-month")
+    }
+
+    /** Month: a single all-day day is a tinted chip like the grids' rows; only an event over several days is solid. */
+    @Test
+    fun theMonthTintsSingleAllDayDays() {
+        show(CalendarView.Month, stackDay)
+        capture("month-all-day")
+    }
+
+    @Test
+    fun theMonthTintsSingleAllDayDaysInTheDark() {
+        show(CalendarView.Month, stackDay, dark = true)
+        capture("month-all-day-dark")
     }
 }

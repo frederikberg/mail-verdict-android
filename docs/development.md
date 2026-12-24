@@ -448,12 +448,14 @@ move the row at once; a read that left before a write is never applied over it; 
 event page's own answering and takes the row away until the next read. Search (`EventSearchStore`) asks
 `GET /calendar/events/search` after a pause in the typing, drops answers for older text, and offline searches the months
 the phone holds, saying so; both add the phone's own Birthdays, which no server holds; the sections count only a list
-holding every hit. Calendar settings write the new-event defaults one key at a time (`PUT /settings/calendar`) and hold
+holding every hit. The last searches are kept beside the calendar's copy, so they go at sign-out. Calendar settings write the new-event defaults one key at a time (`PUT /settings/calendar`) and hold
 this phone's notification switches; where new events go is the one answer the quick sheet uses
 (`CalendarState.newEventDefaults`), and picking the calendar the setting names forgets the phone's own last pick. The
 calendars list and a calendar's page write one `PATCH /calendars/{id}` key each, shown at once and put back with a
 sentence when refused. Birthdays are drawn by the phone from the contacts it holds (`BirthdayCalendar`), shown or hidden
-on this phone, as are declined events and week numbers (`phone.json` beside the calendar's copy).
+on this phone, as are declined events and week numbers (`phone.json` beside the calendar's copy). Above the time grids
+and in the strips a birthday is a cake beside its day's number rather than a row of the all-day area; Day on a short
+window, which has no strip, keeps the row.
 
 Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
 `EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in
