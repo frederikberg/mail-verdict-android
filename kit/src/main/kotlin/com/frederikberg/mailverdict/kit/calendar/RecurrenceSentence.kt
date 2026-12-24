@@ -78,6 +78,24 @@ object RecurrenceSentence {
     private val months = listOf("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
     private val knownParts = setOf("FREQ", "INTERVAL", "BYDAY", "BYMONTHDAY", "UNTIL", "COUNT", "WKST")
 
+    /**
+     * How often [rrule] repeats, in the fewest words, for a line that names a series beside other things (a search
+     * hit): "repeats daily", "weekly", "monthly", "yearly", "repeats every 2 weeks"; "repeats" for a rule it cannot
+     * read; null when it does not repeat. Weekdays, ends and further conditions are left to the event's page.
+     */
+    fun short(rrule: String?): String? {
+        if (rrule.isNullOrEmpty()) return null
+        val rule = parse(rrule, ZoneOffset.UTC) ?: return "repeats"
+        if (rule.interval > 1) return "repeats every ${rule.interval} ${rule.freq.unit}s"
+        return "repeats " +
+            when (rule.freq) {
+                Freq.DAILY -> "daily"
+                Freq.WEEKLY -> "weekly"
+                Freq.MONTHLY -> "monthly"
+                Freq.YEARLY -> "yearly"
+            }
+    }
+
     /** A sentence for [rrule] read against the event's [start], or null when it does not repeat. */
     fun describe(
         rrule: String?,

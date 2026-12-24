@@ -14,7 +14,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.core.content.edit
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.CalendarLinkRowOut
@@ -39,10 +38,12 @@ import com.frederikberg.mailverdict.kit.calendar.MemoryEventSearchRecents
 import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.serverDirectory
 import com.frederikberg.mailverdict.push.rememberCalendarNotifications
 import com.frederikberg.mailverdict.shell.calendarServersStore
 import com.frederikberg.mailverdict.shell.rememberCalendarServers
 import kotlinx.coroutines.launch
+import java.io.File
 import java.time.ZoneId
 
 /** The person's new-event settings as the settings screen reads and writes them; a fixture run keeps its changes in memory. */
@@ -69,13 +70,25 @@ fun AppGraph.calendarManageStore(connection: Connection): CalendarManageStore =
         CalendarManageStore(calendarStore(connection), backend)
     }
 
-/** Event search over [connection]'s calendars, its last searches kept on this phone (in memory in a fixture run). */
+/**
+ * Event search over [connection]'s calendars, its last searches kept beside the calendar's copy of this server, so
+ * they go with it at sign-out (in memory in a fixture run).
+ */
 fun AppGraph.eventSearchStore(
     connection: Connection,
     context: Context,
 ): EventSearchStore =
     connectionStores.get(connection, EventSearchStore::class) { scope ->
-        val recents = if (fixtureMode) MemoryEventSearchRecents() else PreferencesEventSearchRecents(context)
+        // Nothing is kept in the app-wide preferences file "calendar-search": what one is still there goes.
+        context.applicationContext.deleteSharedPreferences("calendar-search")
+        val recents =
+            if (fixtureMode) {
+                MemoryEventSearchRecents()
+            } else {
+                FileEventSearchRecents(
+                    File(File(calendarRoot, serverDirectory(connection.serverUrl)), "search-recents"),
+                )
+            }
         val calendar = calendarStore(connection)
         EventSearchStore(
             if (fixtureMode) {
@@ -95,25 +108,20 @@ fun AppGraph.eventSearchStore(
         )
     }
 
-/** The last searches in a preferences file of their own. */
-private class PreferencesEventSearchRecents(
-    context: Context,
+/** The last searches, one a line, in a file of the calendar's directory. */
+private class FileEventSearchRecents(
+    private val file: File,
 ) : EventSearchRecents {
-    private val preferences = context.applicationContext.getSharedPreferences("calendar-search", Context.MODE_PRIVATE)
-
     override fun load(): List<String> =
-        preferences
-            .getString(KEY, null)
-            ?.split('\n')
-            ?.filter { it.isNotEmpty() }
-            .orEmpty()
+        runCatching { file.readLines() }
+            .getOrDefault(emptyList())
+            .filter { it.isNotEmpty() }
 
     override fun save(queries: List<String>) {
-        preferences.edit { putString(KEY, queries.joinToString("\n")) }
-    }
-
-    private companion object {
-        const val KEY = "recent"
+        runCatching {
+            file.parentFile?.mkdirs()
+            file.writeText(queries.joinToString("\n"))
+        }
     }
 }
 

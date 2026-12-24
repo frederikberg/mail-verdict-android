@@ -133,8 +133,10 @@ object EventSearchList {
             }
         val time = if (hit.allDay) "all-day" else clock.time(start)
         val details = mutableListOf<EventSearchRow.Detail>()
+        // A series says how often in a few words, on one short line: the whole sentence (weekdays, its end) is on the
+        // event's page.
         if (hit.isRecurring) {
-            RecurrenceSentence.describe(hit.rrule, start, clock.zone)?.let {
+            RecurrenceSentence.short(hit.rrule)?.let {
                 details += EventSearchRow.Detail(EventSearchRow.Symbol.Repeat, MarkedText.marking("", it))
             }
         }
