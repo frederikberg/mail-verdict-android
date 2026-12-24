@@ -61,10 +61,11 @@ class ShellTest {
     }
 
     @Test
-    fun theSwitchIsOffInThisBuild() {
-        assertFalse(CalendarContactsSwitch.ON)
-        assertFalse(Shell(InMemoryShellMemoryStore()).offered)
-        assertFalse(CalendarContactsSwitch.areasAreOffered(listOf(CalendarContactsSwitch.SERVER_FEATURE)))
+    fun theSwitchIsOnInThisBuildAndTheServerStillDecides() {
+        assertTrue(CalendarContactsSwitch.ON)
+        assertFalse("no server answer yet", Shell(InMemoryShellMemoryStore()).offered)
+        assertFalse("an older server", CalendarContactsSwitch.areasAreOffered(emptyList()))
+        assertTrue(CalendarContactsSwitch.areasAreOffered(listOf(CalendarContactsSwitch.SERVER_FEATURE)))
     }
 
     // The server's word: `features` of who is signed in

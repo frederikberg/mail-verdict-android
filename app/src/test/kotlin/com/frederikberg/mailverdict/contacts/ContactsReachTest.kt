@@ -19,6 +19,7 @@ import com.frederikberg.mailverdict.mailboxes.MailboxesTags
 import com.frederikberg.mailverdict.shell.ShellTags
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,8 +28,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Who can reach the contacts screens: nobody using the released app, where the destinations are not
- * mounted and no bar is drawn; a fixture run, through the bar's Contacts tab.
+ * Who can reach the contacts screens: nobody whose server has not listed the feature, where no bar is drawn
+ * although the destinations are mounted; a fixture run, through the bar's Contacts tab.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -40,9 +41,9 @@ class ContactsReachTest {
     private val app get() = ApplicationProvider.getApplicationContext<MailVerdictApp>()
 
     @Test
-    fun outsideAFixtureRunNoContactsScreenIsReachable() {
+    fun outsideAFixtureRunNoContactsScreenIsOfferedBeforeTheServerListsIt() {
         val live = app.graphFor(fixtureMode = false)
-        assertFalse("destinations mounted", live.calendarContactsSwitchOn)
+        assertTrue("destinations mounted", live.calendarContactsSwitchOn)
         assertFalse("the bar offered", live.shell.offered)
     }
 
