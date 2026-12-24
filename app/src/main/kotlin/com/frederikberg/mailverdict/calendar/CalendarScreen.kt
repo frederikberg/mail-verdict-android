@@ -286,12 +286,20 @@ fun CalendarScreen(
                 .firstNotNullOfOrNull { shownRows[it.key]?.month(state.today) }
         }
     }
+    // At the List's end a selected day in the last screenful cannot reach the top, so the top row names an earlier
+    // month: there the title names the selected day's, as the strip does.
+    val selectedAtEnd by remember(listState, state.today, state.selectedDay) {
+        derivedStateOf {
+            !listState.canScrollForward &&
+                listState.layoutInfo.visibleItemsInfo.any { shownRows[it.key]?.day(state.today) == state.selectedDay }
+        }
+    }
     // While the List is on its way to the selected day (a jump or a reveal not drawn yet), it names that day's month.
     val listMoving = jumpTo != null || state.reveal != null
     val month =
         when (view) {
             CalendarView.List ->
-                monthInView?.takeIf { !listMoving && state.model.isKnown(state.selectedDay) }
+                monthInView?.takeIf { !listMoving && !selectedAtEnd && state.model.isKnown(state.selectedDay) }
                     ?: YearMonth.from(state.selectedDay)
             CalendarView.Month -> monthViewTitle ?: YearMonth.from(state.selectedDay)
             else -> YearMonth.from(state.selectedDay)
@@ -349,6 +357,17 @@ fun CalendarScreen(
                                 .testTag(CalendarTags.TITLE),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
+                            // Day on a short window has neither strip nor day header: the title names the day.
+                            if (shortWindow && view == CalendarView.Day) {
+                                Text(
+                                    format.shortDayTitle(state.selectedDay),
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                return@Row
+                            }
                             // The title never wraps: the year and the arrow keep their width, and the month takes
                             // what is left, its short name when the full one does not fit there.
                             BarMonthName(format, month, Modifier.weight(1f, fill = false))
@@ -596,9 +615,10 @@ private fun MoreMenu(
     onRefresh: () -> Unit,
 ) {
     var open by remember { mutableStateOf(false) }
-    Box {
+    val count = invitations?.takeIf { countsOnButton && it > 0 && menu.onInvitations != null }
+    // The count stands beside the dots, so the button keeps room at the screen's edge for it.
+    Box(if (count != null) Modifier.padding(end = BADGE_ROOM) else Modifier) {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag(CalendarTags.MORE)) {
-            val count = invitations?.takeIf { countsOnButton && it > 0 && menu.onInvitations != null }
             BadgedBox(
                 badge = {
                     if (count != null) {
@@ -976,3 +996,6 @@ private val CREATE_BUTTON_ROOM = 72.dp
 
 /** Below this height a window is short (a phone on its side), and the calendar's chrome gives way to its content. */
 internal const val SHORT_WINDOW_DP = 480
+
+/** What the menu button's count reaches past the button, kept clear of the screen's edge. */
+private val BADGE_ROOM = 12.dp
