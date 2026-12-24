@@ -1,6 +1,9 @@
 package com.frederikberg.mailverdict.calendar
 
 import android.content.Intent
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
@@ -8,6 +11,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +20,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToKey
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.FixtureMode
@@ -198,23 +207,24 @@ class CalendarReachTest {
     }
 
     /**
-     * A phone on its side: a rail at the start in place of the bar, no invitations band (the menu's button counts
-     * them), no week strip over the grids and the month, so each view keeps its content. Pictured per view.
+     * A phone on its side, as the one the calendar was walked on: 914 x 411 dp under a 24 dp status bar and a 24 dp
+     * navigation bar. A rail at the start in place of the bar, no invitations band (the menu's button counts them,
+     * beside its dots), no week strip over any view, so the List shows at least four events whole. Pictured per view.
      */
     @Test
-    @Config(qualifiers = "en-rGB-w891dp-h411dp-land-xxhdpi")
+    @Config(qualifiers = "en-rGB-w914dp-h411dp-land-xxhdpi")
     fun onItsSideEveryViewKeepsItsHeight() {
         val intent =
             Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
                 .putExtra(FixtureMode.EXTRA, true)
-        ActivityScenario.launch<MainActivity>(intent).use {
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
             waitFor(ShellTags.tab(RootArea.Calendar))
             compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).performClick()
             waitFor(CalendarTags.LIST)
             compose.waitUntil(
                 30_000,
             ) { compose.onAllNodes(hasText("1:1 with Mira")).fetchSemanticsNodes().isNotEmpty() }
-            compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-list.png")
+            phoneBars(scenario)
             // The count sits inside the menu's button, whose node merges it.
             compose.waitUntil(30_000) {
                 compose
@@ -223,13 +233,30 @@ class CalendarReachTest {
                     .isNotEmpty()
             }
             assertTrue(compose.onAllNodesWithTag(CalendarTags.INVITATIONS).fetchSemanticsNodes().isEmpty())
+            assertTrue(compose.onAllNodesWithTag(CalendarTags.WEEK_STRIP).fetchSemanticsNodes().isEmpty())
             val bar = compose.onNodeWithTag(ShellTags.BAR).getBoundsInRoot()
             assertTrue("the rail stands at the start: $bar", bar.left.value == 0f && bar.right.value < 120f)
+            val list = compose.onNodeWithTag(CalendarTags.LIST).fetchSemanticsNode().boundsInRoot
+            val whole =
+                compose
+                    .onAllNodes(hasTestTagStarting("calendar-row:event:"))
+                    .fetchSemanticsNodes()
+                    .map { it.boundsInRoot }
+                    .count { it.top >= list.top && it.bottom <= list.bottom }
+            assertTrue("$whole events whole in the List", whole >= 4)
+            val dots = compose.onNodeWithTag(CalendarTags.MORE_ICON, useUnmergedTree = true).getBoundsInRoot()
+            val count = compose.onNodeWithTag(CalendarTags.MORE_COUNT, useUnmergedTree = true).getBoundsInRoot()
+            // The three dots stand in the middle 4 dp of the icon.
+            assertTrue(
+                "the count at $count covers the dots at $dots",
+                count.left >= (dots.left + dots.right) / 2 + 2.dp,
+            )
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-list.png")
             for (view in listOf(CalendarView.Day, CalendarView.ThreeDays, CalendarView.Week, CalendarView.Month)) {
                 compose.onNodeWithTag(CalendarViewTags.MENU).performClick()
                 compose.onNodeWithTag(CalendarViewTags.entry(view)).performClick()
                 compose.waitForIdle()
+                phoneBars(scenario)
                 assertTrue(
                     "no week strip over $view",
                     compose.onAllNodesWithTag(CalendarTags.WEEK_STRIP).fetchSemanticsNodes().isEmpty(),
@@ -238,6 +265,63 @@ class CalendarReachTest {
             }
         }
     }
+
+    /** What a sentence after a move says on a phone on its side stands at the bottom edge, beside the create button. */
+    @Test
+    @Config(qualifiers = "en-rGB-w914dp-h411dp-land-xxhdpi")
+    fun onItsSideASentenceStandsAtTheBottomBesideTheCreateButton() {
+        val intent =
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(FixtureMode.EXTRA, true)
+        ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+            waitFor(ShellTags.tab(RootArea.Calendar))
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).performClick()
+            waitFor(CalendarTags.LIST)
+            compose.onNodeWithTag(CalendarViewTags.MENU).performClick()
+            compose.onNodeWithTag(CalendarViewTags.entry(CalendarView.Day)).performClick()
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTagStarting("calendar-pill:")).fetchSemanticsNodes().isNotEmpty()
+            }
+            phoneBars(scenario)
+            // A long press on an all-day pill says where such an event is moved.
+            compose.onAllNodes(hasTestTagStarting("calendar-pill:"))[0].performTouchInput { longClick() }
+            compose.waitUntil(30_000) {
+                compose.onAllNodes(hasTestTag(CalendarTags.SNACKBAR)).fetchSemanticsNodes().any {
+                    it.size.height > 0
+                }
+            }
+            compose.waitForIdle()
+            val root = compose.onRoot().getBoundsInRoot()
+            val sentence = compose.onNodeWithTag(CalendarTags.SNACKBAR).getBoundsInRoot()
+            val create = compose.onNodeWithTag(CalendarTags.CREATE).getBoundsInRoot()
+            assertTrue(
+                "the sentence at $sentence is not at the bottom of $root",
+                sentence.bottom >= root.bottom - 24.dp,
+            )
+            assertTrue("the sentence at $sentence covers the button at $create", sentence.right <= create.left)
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-sentence.png")
+        }
+    }
+
+    /** The system bars of the phone on its side: a 24 dp status bar and a 24 dp gesture bar. */
+    private fun phoneBars(scenario: ActivityScenario<MainActivity>) {
+        val px = with(compose.density) { 24.dp.roundToPx() }
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px, 0, 0))
+                .setVisible(WindowInsetsCompat.Type.statusBars(), true)
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px))
+                .setVisible(WindowInsetsCompat.Type.navigationBars(), true)
+                .build()
+        scenario.onActivity { ViewCompat.dispatchApplyWindowInsets(it.window.decorView, insets) }
+        compose.waitForIdle()
+    }
+
+    private fun hasTestTagStarting(prefix: String) =
+        SemanticsMatcher("test tag starting with $prefix") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+        }
 
     /** The fixed offset at which the wall clock reads [time] now, to the minute. */
     private fun zoneWhereItIs(time: LocalTime): ZoneOffset {

@@ -266,6 +266,25 @@ class CalendarGridScreenTest {
         capture("c3-4")
     }
 
+    /** Day to 3 Days on the same day and the same events: the pages are three days wide from the first frame. */
+    @Test
+    fun switchingFromDayToThreeDaysDrawsThreeDays() {
+        val store = store()
+        store.select(today)
+        val state = CalendarTestData.screenState(store.state.value)
+        val day = views(store, CalendarView.Day)
+        val three = views(store, CalendarView.ThreeDays)
+        var shown by mutableStateOf(day)
+        compose.setContent { MailVerdictTheme { CalendarScreen(state, callbacks, views = shown) } }
+        compose.waitForIdle()
+        compose.onAllNodesWithTag(CalendarGridTags.header(today.plusDays(2))).assertCountEquals(0)
+        shown = three
+        compose.waitForIdle()
+        for (offset in 0L..2L) {
+            compose.onNodeWithTag(CalendarGridTags.header(today.plusDays(offset))).assertIsDisplayed()
+        }
+    }
+
     @Test
     fun threeDaysInTheDark() {
         show(store(), CalendarView.ThreeDays, dark = true)

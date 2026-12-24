@@ -226,7 +226,9 @@ fun CalendarTimeGrid(
     if (ChronoUnit.DAYS.between(anchor, view.firstDay(selected, firstDayOfWeek)) % columns != 0L) {
         anchor = view.firstDay(selected, firstDayOfWeek)
     }
-    key(anchor) {
+    // Pages are built for one view: Day and 3 Days share their first day, and pages kept across the switch would draw
+    // a one-day page under three columns.
+    key(view, anchor) {
         TimeGridPages(
             view,
             columns,

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.onConsumedWindowInsetsChanged
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -121,11 +122,13 @@ object CalendarTags {
     const val ERROR_RETRY = "calendar-error-retry"
     const val MORE = "calendar-more"
     const val MORE_COUNT = "calendar-more-count"
+    const val MORE_ICON = "calendar-more-icon"
     const val REFRESH = "calendar-refresh"
     const val SEARCH = "calendar-search"
     const val NOT_REFRESHED = "calendar-not-refreshed"
     const val RETRY_REFRESH = "calendar-retry-refresh"
     const val CREATE = "calendar-create"
+    const val SNACKBAR = "calendar-snackbar"
 
     fun row(key: String) = "calendar-row:$key"
 
@@ -316,7 +319,9 @@ fun CalendarScreen(
                 ) { Icon(Icons.Default.Add, contentDescription = stringResource(R.string.calendar_new_event)) }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
+        // On a short window the snackbar would stand above the create button, in the middle of the content: it goes
+        // to the bottom edge instead, beside the button (below, with the content).
+        snackbarHost = { if (!shortWindow) SnackbarHost(snackbar, Modifier.navigationBarsPadding()) },
         topBar = {
             CappedFontScale {
                 TopAppBar(
@@ -388,15 +393,15 @@ fun CalendarScreen(
             val days =
                 StripDays(state.today, state.selectedDay, state.model, format, colors, state.showsWeekNumbers, jump)
             // The List and Day carry the week strip; 3 Days and Week page their own day headers, and show the month
-            // strip only when it is opened from the title; the month view is a month itself.
+            // strip only when it is opened from the title; the month view is a month itself. A short window has no
+            // strip at all: the List's day headings, the title and Today say where it is.
             val strips =
-                if (shortWindow) {
-                    view == CalendarView.List
-                } else {
-                    view == CalendarView.List ||
-                        view == CalendarView.Day ||
-                        (monthStripOpen && view != CalendarView.Month)
-                }
+                !shortWindow &&
+                    (
+                        view == CalendarView.List ||
+                            view == CalendarView.Day ||
+                            (monthStripOpen && view != CalendarView.Month)
+                    )
             val stripOpen = monthStripOpen && !shortWindow
             if (strips) CappedFontScale { Strips(days, stripOpen) { monthStripOpen = it } }
             Banners(if (shortWindow) shownLines.copy(invitations = 0) else shownLines, format, colors, callbacks)
@@ -533,6 +538,16 @@ fun CalendarScreen(
                         )
                     }
                 }
+                if (shortWindow) {
+                    SnackbarHost(
+                        snackbar,
+                        Modifier
+                            .align(Alignment.BottomStart)
+                            .navigationBarsPadding()
+                            .padding(end = CREATE_BUTTON_ROOM)
+                            .testTag(CalendarTags.SNACKBAR),
+                    )
+                }
             }
         }
     }
@@ -585,14 +600,21 @@ private fun MoreMenu(
             BadgedBox(
                 badge = {
                     if (count != null) {
+                        // Beside the three dots, not over the upper one.
                         Badge(
                             containerColor = rememberCalendarColors().waits,
                             contentColor = MaterialTheme.colorScheme.surface,
-                            modifier = Modifier.testTag(CalendarTags.MORE_COUNT),
+                            modifier = Modifier.offset(x = 6.dp).testTag(CalendarTags.MORE_COUNT),
                         ) { Text("$count") }
                     }
                 },
-            ) { Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.calendar_more)) }
+            ) {
+                Icon(
+                    Icons.Default.MoreVert,
+                    contentDescription = stringResource(R.string.calendar_more),
+                    modifier = Modifier.testTag(CalendarTags.MORE_ICON),
+                )
+            }
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             // By how often each is used; an entry whose screen is not there is left out.
@@ -946,6 +968,9 @@ internal fun CappedFontScale(content: @Composable () -> Unit) {
 }
 
 private const val HEADER_FONT_SCALE = 1.3f
+
+/** The create button and its margin, which a snackbar beside it leaves free. */
+private val CREATE_BUTTON_ROOM = 72.dp
 
 /** Below this height a window is short (a phone on its side), and the calendar's chrome gives way to its content. */
 internal const val SHORT_WINDOW_DP = 480
