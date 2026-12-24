@@ -9,6 +9,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.contacts.showRefusal
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
@@ -171,6 +174,11 @@ class CalendarEditing(
     fun say(message: Message) {
         _message.value = message
     }
+
+    /** A refusal from a calendar write, kept for the calendar screen that shows next, which says it until it is closed. */
+    fun sayRefusal(refusal: String?) {
+        refusal?.let { say(Message(it, refusal = true)) }
+    }
 }
 
 /** The editing of [connection]'s calendar; its drafts live beside the calendar's copy and go with it on sign-out, a fixture run keeps them in memory. */
@@ -198,7 +206,7 @@ fun CalendarMessages(
     enabled: Boolean = true,
 ) {
     val message by editing.message.collectAsState()
-    CalendarMessages(message, editing::took, enabled) { shown ->
+    CalendarMessages(message, { editing.took(it) }, enabled) { shown ->
         val undo = shown.undo
         if (host.sayCalendarMessage(shown.text, undo?.let { undoLabel }, shown.refusal) && undo != null) {
             editing.launchWrite { undo() }
@@ -207,32 +215,38 @@ fun CalendarMessages(
 }
 
 /**
- * Says each [message] once, while this screen shows and [enabled]: [take] takes it out of where it waits (false when
- * another screen took it first) and [say] shows it to its end. Taking it does not cut it short, and a newer message
- * replaces one on show. Every calendar screen that tells the person what a tap did says it through this.
+ * Says each [message] once, while this screen is the one in front (its lifecycle resumed: a screen leaving or still
+ * arriving says nothing, so the sentence is for the one that shows) and [enabled]: [take] takes it out of where it
+ * waits and [say] shows it to its end. Taking it does not cut it short, and a newer message replaces one on show.
+ * Every calendar screen that tells the person what a tap did says it through this.
  */
 @Composable
 fun <T : Any> CalendarMessages(
     message: T?,
-    take: (T) -> Boolean,
+    take: (T) -> Unit,
     enabled: Boolean = true,
     say: suspend (T) -> Unit,
 ) {
     val current by rememberUpdatedState(message)
     val taking by rememberUpdatedState(take)
     val saying by rememberUpdatedState(say)
-    // Keyed on [enabled] alone: keyed on the message, taking it would end the effect, and the snackbar with it, a
-    // frame after it showed.
-    LaunchedEffect(enabled) {
-        if (!enabled) return@LaunchedEffect
-        snapshotFlow { current }.filterNotNull().collectLatest { shown -> if (taking(shown)) saying(shown) }
+    val stage by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
+    val inFront = enabled && stage.isAtLeast(Lifecycle.State.RESUMED)
+    // Keyed on whether this screen may speak, never on the message: keyed on the message, taking it would end the
+    // effect, and the snackbar with it, a frame after it showed.
+    LaunchedEffect(inFront) {
+        if (!inFront) return@LaunchedEffect
+        snapshotFlow { current }.filterNotNull().collectLatest { shown ->
+            taking(shown)
+            saying(shown)
+        }
     }
 }
 
 /**
- * Shows one calendar sentence on this host and answers whether its Undo was pressed: with Undo it stays long
- * enough to look at what changed first, a [refusal] the person must read stays until closed, anything else goes by
- * itself.
+ * Shows one calendar sentence on this host and answers whether its Undo was pressed: with Undo it stays, with its X,
+ * until the person presses one of them, so it is there to be read and taken back; a [refusal] the person must read
+ * stays until closed; anything else goes by itself.
  */
 suspend fun SnackbarHostState.sayCalendarMessage(
     text: String,
@@ -247,8 +261,8 @@ suspend fun SnackbarHostState.sayCalendarMessage(
         showSnackbar(
             text,
             actionLabel = undoLabel,
-            withDismissAction = undoLabel == null,
-            duration = if (undoLabel != null) SnackbarDuration.Long else SnackbarDuration.Short,
+            withDismissAction = true,
+            duration = if (undoLabel != null) SnackbarDuration.Indefinite else SnackbarDuration.Short,
         )
     return result == SnackbarResult.ActionPerformed
 }

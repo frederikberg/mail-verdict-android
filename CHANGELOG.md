@@ -125,7 +125,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   changes every avatar without a photo, the mail list's included.
 
 - Calendar: a message with Undo (after a move, a quick add, a change on an event's page) stays to be read and
-  pressed, ten seconds where it has Undo; it was taken down a frame after it showed. A lift that cannot happen says
+  pressed, with Undo until the person closes it; it was taken down a frame after it showed. A lift that cannot happen says
   so briefly instead of staying until closed. Every write (a save and its question, an add, Undo, a delete, a move,
   Busy or Free) lands whatever happens to the screen, and the screen shown then closes the form or the page, so a
   rotation never leaves a saved event offering Save again.

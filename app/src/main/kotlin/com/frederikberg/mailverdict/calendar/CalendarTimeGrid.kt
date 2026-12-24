@@ -675,7 +675,7 @@ private fun TimeGridPages(
             // the cut through the area's last row reads as "more above", not as a fault.
             if (columns > 1 || areaHeight > 0.dp) {
                 HorizontalDivider(
-                    Modifier.offset(y = headerHeight + areaHeight).fillMaxWidth(),
+                    Modifier.offset { IntOffset(0, (headerHeight + areaHeight).roundToPx()) }.fillMaxWidth(),
                     thickness = Dp.Hairline,
                     color = MaterialTheme.colorScheme.outlineVariant,
                 )

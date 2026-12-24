@@ -89,6 +89,7 @@ fun EventPageRoute(
     reminderObstacle: ReminderObstacle? = rememberReminderObstacle(graph),
 ) {
     val calendar = remember(connection) { graph.calendarStore(connection) }
+    val calendarState by calendar.state.collectAsState()
     val scope = rememberCoroutineScope()
     val zone = remember { ZoneId.systemDefault() }
     val context = LocalContext.current
@@ -175,9 +176,7 @@ fun EventPageRoute(
 
     /** A change of the person's own side, on the connection's scope; a refusal is said by the screen on show when it lands. */
     fun ownSideWrite(write: suspend () -> String?) {
-        editingHolder.launchWrite {
-            write()?.let { editingHolder.say(CalendarEditing.Message(it, refusal = true)) }
-        }
+        editingHolder.launchWrite { editingHolder.sayRefusal(write()) }
     }
     val turnOn = rememberReminderTurnOn(graph, connection) { report(it) }
     AnswerFromNotification(
@@ -337,7 +336,7 @@ fun EventPageRoute(
                 own.failure,
                 EventPage.reminderLine(
                     reminderObstacle,
-                    ownSide.event?.let { calendar.state.value.calendar(it.calendarId) },
+                    ownSide.event?.let { calendarState.calendar(it.calendarId) },
                     1,
                 ),
             ),
