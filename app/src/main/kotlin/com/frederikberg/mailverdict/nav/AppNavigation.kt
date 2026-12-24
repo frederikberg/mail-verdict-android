@@ -520,7 +520,7 @@ fun AppNavigation(
 
     val content: @Composable BoxScope.() -> Unit = {
         if (mounted) {
-            NavHost(navController, startDestination = MailArea) {
+            NavHost(navController, startDestination = MailArea, popEnterTransition = popEnterPastReader) {
                 navigation<MailArea>(startDestination = Route.Mailboxes) {
                     mailDestinations()
                     shellDestinations(graph, connection, navController)
@@ -540,7 +540,11 @@ fun AppNavigation(
             }
             CalendarReminderQuestionHost(graph, currentArea)
         } else {
-            NavHost(navController, startDestination = Route.Mailboxes) { mailDestinations() }
+            NavHost(
+                navController,
+                startDestination = Route.Mailboxes,
+                popEnterTransition = popEnterPastReader,
+            ) { mailDestinations() }
         }
         ComposeOverlay(compose, accountNames, onRestore = openComposer)
     }

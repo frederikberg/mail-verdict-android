@@ -39,6 +39,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- Leaving a mail by Back or the reader's arrow no longer fades the mail out, which could close the app.
 - A credential renewed by a request still in flight when the session ended was stored again after the sign-out
   had removed it, so the next start could sign in by itself.
 

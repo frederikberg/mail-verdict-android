@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict
 
 import android.content.Intent
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -90,6 +91,29 @@ class MainActivityFlowTest {
             waitForText("Quarterly planning")
             scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
             waitForText("Inboxes")
+        }
+    }
+
+    /**
+     * Leaving the reader is a cut: the reader is gone and its list is there in the first frames after Back, where
+     * the navigation's fade would keep the reader (and a web view in it) drawn into a fading layer for 700 ms.
+     */
+    @Test
+    fun theReaderLeavesWithoutAFade() {
+        launchFixture().use { scenario ->
+            waitForText("Inboxes")
+            compose.onNodeWithText("Archive").performClick()
+            waitForText("Quarterly planning")
+            compose.onNodeWithText("Ada Lovelace").performClick()
+            waitForTag(ReaderTags.PAGER)
+            compose.waitForIdle()
+
+            compose.mainClock.autoAdvance = false
+            scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+            compose.mainClock.advanceTimeBy(200)
+            compose.onAllNodes(hasTestTag(ReaderTags.PAGER)).assertCountEquals(0)
+            compose.onNodeWithText("Ada Lovelace").assertExists()
+            compose.mainClock.autoAdvance = true
         }
     }
 
