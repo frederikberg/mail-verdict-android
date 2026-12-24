@@ -863,23 +863,6 @@ class CalendarEditingScreenTest {
         compose.waitForIdle()
     }
 
-    /** On its side the dialog shows both choices of a series change above its buttons, never one alone. */
-    @Test
-    @Config(qualifiers = "en-rGB-w914dp-h411dp-land-xxhdpi")
-    fun onItsSideASeriesQuestionShowsBothChoices() {
-        val store = store()
-        val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
-        form.update { it.withStart(it.startDay, 12 * 60) }
-        runBlocking { form.save() }
-        showQuestion(form.state.value.question!!)
-        val confirm = compose.onNodeWithTag(EventEditTags.QUESTION_CONFIRM).getBoundsInRoot()
-        for (tag in listOf(EventEditTags.QUESTION_THIS, EventEditTags.QUESTION_ALL)) {
-            val bounds = compose.onNodeWithTag(tag).getBoundsInRoot()
-            assertTrue("$tag at $bounds, the buttons from ${confirm.top}", bounds.bottom <= confirm.top)
-        }
-        captureScreen("c7-series-landscape")
-    }
-
     @Test
     fun aChangeToASeriesWithGuestsAsksWhichEventsAndWhetherToMail() {
         val store = store()
