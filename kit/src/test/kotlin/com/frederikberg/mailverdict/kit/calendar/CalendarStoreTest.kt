@@ -3,8 +3,10 @@
 package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.EventAttendeeIn
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.contract.Partstat
+import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.live.Reachability
@@ -323,31 +325,7 @@ class CalendarStoreTest {
         }
 
     @Test
-    fun aReconnectAsksTheChangesFeedAndAppliesItWhereTheServerHasOne() =
-        runTest {
-            backend.events[dec] = listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Gone"))
-            val store = store()
-            store.open()
-            backend.asked.clear()
-            backend.changes =
-                CalendarChanges(
-                    changed = listOf(event("e2", "2026-12-23T09:00:00Z", "2026-12-23T10:00:00Z", summary = "New")),
-                    removed = setOf(EventKey("e1", null)),
-                    token = "t1",
-                )
-
-            reachability.value = Reachability.Offline
-            runCurrent()
-            reachability.value = Reachability.Online
-            runCurrent()
-
-            assertEquals(listOf<String?>(null), backend.changesAsked)
-            assertTrue(backend.asked.isEmpty())
-            assertEquals(listOf("2026-12-23 New"), titles(store))
-        }
-
-    @Test
-    fun withoutAChangesFeedAReconnectReadsEveryKnownMonthAgain() =
+    fun aReconnectReadsEveryKnownMonthAgain() =
         runTest {
             val store = store()
             store.open()
@@ -490,6 +468,69 @@ class CalendarStoreTest {
             store.refresh()
             runCurrent()
             assertFalse("2026-12-22 Lunch with Lena" in titles(store))
+        }
+
+    /**
+     * An event deleted here, a whole object or one occurrence, while a month read is on its way: the read that left
+     * before the delete never brings it back, so it does not flash back; the next read decides.
+     */
+    @Test
+    fun aReadThatLeftBeforeADeleteDoesNotBringTheEventBack() =
+        runTest {
+            val gated = GatedBackend(backend)
+            backend.events[dec] =
+                listOf(
+                    event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dinner"),
+                    event(
+                        "s1",
+                        "2026-12-23T09:00:00Z",
+                        "2026-12-23T10:00:00Z",
+                        summary = "Standup",
+                        recurrenceId = "r1",
+                    ),
+                )
+            val store =
+                CalendarStore(gated, copy, backgroundScope, { BERLIN }, { today }, { clock }).also {
+                    it.follow(live, reachability)
+                    runCurrent()
+                }
+            store.open()
+            runCurrent()
+            val drawn = mutableListOf<Set<String>>()
+            backgroundScope.launch {
+                store.state.collect {
+                    drawn += setOf("2026-12-22 Dinner", "2026-12-23 Standup").filter { it in titles(store) }.toSet()
+                }
+            }
+            runCurrent()
+
+            gated.hold = true
+            store.refresh()
+            runCurrent()
+            store.delete(EventKey("e1", null), null)
+            store.delete(EventKey("s1", "r1"), EventDeleteRequest(scope = RecurrenceScope.This, recurrenceId = "r1"))
+            gated.gates.forEach { it.complete(Unit) }
+            runCurrent()
+            assertTrue(
+                "drawn, state by state: $drawn",
+                drawn.dropWhile { it.size == 2 }.all {
+                    "2026-12-22 Dinner" !in
+                        it
+                },
+            )
+            assertTrue(
+                "drawn, state by state: $drawn",
+                drawn.dropWhile { "2026-12-23 Standup" in it }.none {
+                    "2026-12-23 Standup" in
+                        it
+                },
+            )
+
+            // A read that left after the delete is the server's word: there again, here again.
+            gated.hold = false
+            store.refresh()
+            runCurrent()
+            assertTrue("2026-12-22 Dinner" in titles(store))
         }
 
     @Test

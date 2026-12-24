@@ -4,7 +4,6 @@ import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
-import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.RecurrenceScope
@@ -163,7 +162,6 @@ class CalendarStore(
     private val restoreLock = Mutex()
     private var restored = false
     private val drainLock = Mutex()
-    private var changesToken: String? = null
 
     /** Numbers every read; per month, the number of the last read asked for it. Only that read's answer is applied. */
     private val reads = AtomicLong()
@@ -175,6 +173,18 @@ class CalendarStore(
 
     /** For an event this phone put into its months (made here, or taken from the server alone), the read count then. */
     private val heldSince = ConcurrentHashMap<EventKey, Long>()
+
+    /**
+     * For an event this phone took out of its months (deleted here, or found gone), the read count then: an
+     * occurrence by its key, a whole object by its id with no recurrence id.
+     */
+    private val goneSince = ConcurrentHashMap<EventKey, Long>()
+
+    /** This phone put the event under [key] into its months: kept from older reads, and no longer gone. */
+    private fun held(key: EventKey) {
+        heldSince[key] = reads.get()
+        goneSince.remove(key)
+    }
 
     /**
      * Shows the saved copy, then reads the calendars and the range around the selected day again, and
@@ -332,7 +342,7 @@ class CalendarStore(
      */
     suspend fun take(event: EventInstanceOut) {
         val key = EventKey.of(event)
-        heldSince[key] = reads.get()
+        held(key)
         var touched = emptySet<YearMonth>()
         _state.update { state ->
             val holding = monthsHolding(state, key)
@@ -348,6 +358,7 @@ class CalendarStore(
 
     /** The server no longer has the event under [key]: it leaves every known month. */
     suspend fun forget(key: EventKey) {
+        goneSince[key.copy(objectId = key.objectId.lowercase())] = reads.get()
         var touched = emptySet<YearMonth>()
         _state.update { state ->
             touched = monthsHolding(state, key)
@@ -439,7 +450,7 @@ class CalendarStore(
     /** Creates an event with a connection; its answer goes into the List at once. A failure is the caller's to show. */
     suspend fun create(request: EventCreateRequest): EventInstanceOut {
         val created = backend.create(request)
-        heldSince[EventKey.of(created)] = reads.get()
+        held(EventKey.of(created))
         _state.update { state -> state.copy(events = state.events + merged(state, listOf(created), emptySet())) }
         saveMonths(monthsOf(created))
         return created
@@ -459,9 +470,9 @@ class CalendarStore(
     }
 
     /**
-     * Deletes [key] as [request] says: one occurrence leaves the List, else every occurrence of the object. An
-     * older read can no longer bring it back, since the months it touched are read again. Answers whom the
-     * server mailed a cancellation to.
+     * Deletes [key] as [request] says: one occurrence leaves the List, else every occurrence of the object. A read
+     * that left before the delete does not bring it back ([goneAfter]). Answers whom the server mailed a
+     * cancellation to.
      */
     suspend fun delete(
         key: EventKey,
@@ -473,6 +484,7 @@ class CalendarStore(
             forget(key)
         } else {
             val id = key.objectId.lowercase()
+            goneSince[EventKey(id, null)] = reads.get()
             _state.update { state ->
                 state.copy(
                     events =
@@ -666,7 +678,10 @@ class CalendarStore(
                         },
                 events =
                     state.events +
-                        fresh.mapValues { (month, answer) -> answer.events + heldAfter(ticket, state, month, answer) },
+                        fresh.mapValues { (month, answer) ->
+                            val kept = answer.events.filterNot { goneAfter(ticket, it) }
+                            kept + heldAfter(ticket, state, month, kept)
+                        },
             )
         }
         for ((month, answer) in fresh) copy.saveMonth(month, SavedMonth(answer.events, answer.truncated, now))
@@ -681,12 +696,25 @@ class CalendarStore(
         ticket: Long,
         state: CalendarState,
         month: YearMonth,
-        answer: EventListResponse,
+        answer: List<EventInstanceOut>,
     ): List<EventInstanceOut> =
         state.events[month].orEmpty().filter { held ->
             val key = EventKey.of(held)
-            (heldSince[key] ?: -1) >= ticket && answer.events.none { EventKey.of(it) == key }
+            (heldSince[key] ?: -1) >= ticket && answer.none { EventKey.of(it) == key }
         }
+
+    /**
+     * Whether this phone took [event] out after the read [ticket] left, which its answer cannot know yet: an answer
+     * that left before a delete never brings the event back (a deleted row flashing back). The next read decides.
+     */
+    private fun goneAfter(
+        ticket: Long,
+        event: EventInstanceOut,
+    ): Boolean {
+        val key = EventKey.of(event)
+        val since = maxOf(goneSince[key] ?: -1, goneSince[EventKey(key.objectId, null)] ?: -1)
+        return since >= ticket
+    }
 
     /**
      * Reads the count of what waits for the person again, without opening the calendar: the Calendar tab's
@@ -841,26 +869,11 @@ class CalendarStore(
         read((if (everything) loaded else months intersect loaded).toList(), force = true)
     }
 
-    /**
-     * Back after a gap: what changed since, from the changes feed where the server has one, else every
-     * known month read again; months that failed are tried again and the queue is sent.
-     */
+    /** Back after a gap: every known month read again; months that failed are tried again and the queue is sent. */
     private suspend fun catchUp() {
         readDirectory()
         readInvitations()
-        val changes =
-            try {
-                backend.changesSince(changesToken)
-            } catch (e: ApiError) {
-                null
-            }
-        if (changes != null) {
-            changesToken = changes.token
-            _state.update { state -> state.copy(events = merged(state, changes.changed, changes.removed)) }
-            saveMonths(_state.value.loadedMonths)
-        } else {
-            read(_state.value.loadedMonths.toList(), force = true)
-        }
+        read(_state.value.loadedMonths.toList(), force = true)
         read(
             _state.value.months
                 .filterValues { it is MonthStatus.Failed }
