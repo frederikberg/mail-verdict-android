@@ -36,7 +36,7 @@
     <string name="calendar_cannot_save">Cannot save yet: %1$s</string>
     <string name="calendar_discard_title">Discard changes?</string>
     <string name="calendar_discard_body">What you typed here is not saved.</string>
-    <string name="calendar_discard_body_from_quick">What you typed here is not saved. The line you typed stays in the quick sheet.</string>
+    <string name="calendar_discard_body_from_quick">What you typed here and the line in the quick sheet are thrown away.</string>
     <string name="calendar_discard">Discard</string>
     <string name="calendar_keep_editing">Keep editing</string>
     <string name="calendar_cancel">Cancel</string>

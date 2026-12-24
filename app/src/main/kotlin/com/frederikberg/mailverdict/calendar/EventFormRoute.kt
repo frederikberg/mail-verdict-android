@@ -25,8 +25,8 @@ import java.time.ZoneId
  * The event form of the screen [id], wired to the connection's editing: the store outlives a rotation, its
  * draft the process. A save runs on the connection's scope, so it lands whatever happens to this screen, and the
  * screen that shows the form when it lands closes it ([EventFormStore.State.outcome]); the save leaves its sentence
- * for the screen below, and a form opened from the quick sheet empties the line it came from. Closed without a
- * save, a form opened from the quick sheet goes back to the sheet with its line.
+ * for the screen below, and a form opened from the quick sheet empties the line it came from, as Discard does.
+ * Closed with nothing changed, a form opened from the quick sheet goes back to the sheet with its line.
  */
 @Composable
 fun EventFormRoute(
@@ -39,7 +39,11 @@ fun EventFormRoute(
 ) {
     val editing = remember(connection) { graph.calendarEditing(connection) }
     editing.clock24 = DateFormat.is24HourFormat(LocalContext.current)
-    val store = remember(id) { editing.form(id, mode) }
+    // Saved with the screen: true when this screen was shown before, so a form built anew for it (the process ended
+    // in between) is the same form coming back. A rotation finds its store still held by the editing.
+    var shownBefore by rememberSaveable { mutableStateOf(false) }
+    val store = remember(id) { editing.form(id, mode, resumed = shownBefore) }
+    LaunchedEffect(Unit) { shownBefore = true }
     val state by store.state.collectAsState()
     val calendar by graph.calendarStore(connection).state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -53,7 +57,7 @@ fun EventFormRoute(
     }
     LaunchedEffect(state.outcome) {
         val outcome = state.outcome ?: return@LaunchedEffect
-        if (fromQuick) editing.formFromQuickSaved()
+        if (fromQuick) editing.formFromQuickFinished()
         editing.releaseForm(id)
         // A new event is said as the quick sheet says it, with its Undo while nobody was mailed about it.
         val undo: (suspend () -> Unit)? = if (outcome.canUndo) ({ store.undoAdded(outcome) }) else null
@@ -71,6 +75,14 @@ fun EventFormRoute(
                     store.discard()
                     finish(null)
                     if (fromQuick) editing.backToQuick()
+                }
+            },
+            // Discard in the form's question: what was typed goes, and so does the line it came from.
+            onDiscard = {
+                scope.launch {
+                    store.discard()
+                    finish(null)
+                    if (fromQuick) editing.formFromQuickFinished()
                 }
             },
             onSave = { editing.launchWrite { store.save() } },

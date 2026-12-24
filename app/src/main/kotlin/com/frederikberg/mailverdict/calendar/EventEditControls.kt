@@ -58,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -114,13 +115,22 @@ fun EventQuestionDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 question.change?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                question.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                question.scope?.let { scope ->
-                    Column {
-                        ScopeOption(scope.thisLabel, !wholeSeries, EventEditTags.QUESTION_THIS) { wholeSeries = false }
-                        ScopeOption(scope.allLabel, wholeSeries, EventEditTags.QUESTION_ALL) { wholeSeries = true }
+                val choice: @Composable () -> Unit = {
+                    question.scope?.let { scope ->
+                        Column {
+                            ScopeOption(scope.thisLabel, !wholeSeries, EventEditTags.QUESTION_THIS) {
+                                wholeSeries = false
+                            }
+                            ScopeOption(scope.allLabel, wholeSeries, EventEditTags.QUESTION_ALL) { wholeSeries = true }
+                        }
                     }
                 }
+                // On a short window (a phone on its side) the dialog scrolls early: both choices come before the
+                // words about the series, so the second is never below the fold, reading as a choice of one.
+                val short = LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP
+                if (short) choice()
+                question.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                if (!short) choice()
                 question.seriesNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 val part = question.mail
                 if (part != null && question.kind != EventQuestion.Kind.SendInvitations) {

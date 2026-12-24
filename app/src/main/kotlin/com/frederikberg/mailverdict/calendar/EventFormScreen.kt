@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -220,6 +222,8 @@ class EventFormCallbacks(
     val onRemoveReminder: (Int) -> Unit = {},
     val onRemoveGuest: (EventForm.Guest) -> Unit = {},
     val onUndoRemoval: () -> Unit = {},
+    /** Discard in the question that closing with changes asks; null closes as [onClose] does. */
+    val onDiscard: (() -> Unit)? = null,
     val onDiscardRestored: () -> Unit = {},
     val onUseEarlier: () -> Unit = {},
     val onDismissEarlier: () -> Unit = {},
@@ -294,21 +298,24 @@ fun EventFormScreen(
         },
         bottomBar = { BottomLine(view, callbacks) },
     ) { padding ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .verticalScroll(formScroll)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            TopNotes(view.state, callbacks)
-            TitleField(view.state, callbacks.onTitle)
-            WhenCard(view, callbacks) { page = FormPage.CustomRepeat }
-            WhereCard(view, callbacks) { page = FormPage.Guests }
-            RemindersCard(view, callbacks) { page = FormPage.CustomReminder }
-            NotesField(view.state, callbacks.onNotes)
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            // Under the bar, outside the scrolling form: a note that comes with a restored form is never scrolled
+            // half under the bar by the place the form had kept.
+            Column(Modifier.padding(horizontal = 16.dp)) { TopNotes(view.state, callbacks) }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .verticalScroll(formScroll)
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                TitleField(view.state, callbacks.onTitle)
+                WhenCard(view, callbacks) { page = FormPage.CustomRepeat }
+                WhereCard(view, callbacks) { page = FormPage.Guests }
+                RemindersCard(view, callbacks) { page = FormPage.CustomReminder }
+                NotesField(view.state, callbacks.onNotes)
+            }
         }
     }
     if (asksDiscard) {
@@ -327,7 +334,7 @@ fun EventFormScreen(
                 TextButton(
                     onClick = {
                         asksDiscard = false
-                        callbacks.onClose()
+                        (callbacks.onDiscard ?: callbacks.onClose)()
                     },
                     modifier = Modifier.testTag(EventFormTags.DISCARD),
                 ) { Text(stringResource(R.string.calendar_discard)) }
@@ -384,7 +391,11 @@ private fun Note(
     Surface(
         shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().then(if (tag != null) Modifier.testTag(tag) else Modifier),
+        modifier =
+            Modifier
+                .padding(bottom = 8.dp)
+                .fillMaxWidth()
+                .then(if (tag != null) Modifier.testTag(tag) else Modifier),
     ) {
         Row(
             Modifier.padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
@@ -494,13 +505,19 @@ private fun WhenCard(
     var picking by rememberSaveable { mutableStateOf<String?>(null) }
     Card {
         RowLine(ImageVector.vectorResource(R.drawable.ic_calendar_time)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // The whole row toggles, the words as well as the switch.
+            Row(
+                Modifier
+                    .toggleable(form.allDay, role = Role.Switch, onValueChange = callbacks.onAllDay)
+                    .testTag(EventFormTags.ALL_DAY),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Text(
                     stringResource(R.string.calendar_all_day_switch),
                     Modifier.weight(1f),
                     style = MaterialTheme.typography.bodyLarge,
                 )
-                Switch(form.allDay, callbacks.onAllDay, Modifier.testTag(EventFormTags.ALL_DAY))
+                Switch(form.allDay, onCheckedChange = null)
             }
         }
         HorizontalDivider(Modifier.padding(start = 56.dp))
@@ -647,12 +664,14 @@ private fun WhenRows(
                 }
             }
         val height = rowHeights.sum() + rowGap
+        // Both rows' chips start at one edge, so the day chips stand one above the other and so do the times.
+        val chipsX = width - maxOf(chips[0].width, chips[1].width)
         layout(width, height) {
             var y = 0
             for (row in 0..1) {
                 if (beside) {
                     labels[row].place(0, y + (rowHeights[row] - labels[row].height) / 2)
-                    chips[row].place(width - chips[row].width, y + (rowHeights[row] - chips[row].height) / 2)
+                    chips[row].place(chipsX, y + (rowHeights[row] - chips[row].height) / 2)
                 } else {
                     labels[row].place(0, y)
                     chips[row].place(0, y + labels[row].height)

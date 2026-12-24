@@ -136,6 +136,15 @@ interface EventDraftStorage {
 }
 
 /**
+ * The line the quick sheet handed to the full form with More is done with (the form was saved or discarded) where
+ * no sheet holds it any more, as after the app's process ended: the next sheet opens empty. Earlier drafts stay.
+ */
+suspend fun EventDraftStorage.dropQuickLine() {
+    val stored = loadQuick()
+    if (stored.current != null) saveQuick(stored.copy(current = null))
+}
+
+/**
  * The event an edit's draft belongs to no longer exists: the draft is offered once as a new event (the event as
  * it was, with the person's changes over it, without guests nobody chose to invite), unless a new-event draft
  * already waits, which is never overwritten.
