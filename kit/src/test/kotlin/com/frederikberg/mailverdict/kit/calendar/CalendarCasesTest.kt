@@ -35,6 +35,7 @@ class CalendarCasesTest {
      */
     private val caseFileDigests =
         mapOf(
+            "block-titles" to "9529217f202db6753f2ab79c5d721857b02f89db47ff96d1c47667bc61a26f4c",
             "day-list" to "5af912f89f97bc8c4e4b3ee56628e4be886347ca87505df936fd6cbea44d4054",
             "grid-layout" to "409961bb790f204e5184ef213cecf28061f4461c630f0ffad24c711e3224b0e6",
             "line-parser" to "50ce3c6ba3721637dc56e44c31bf326e485cf94d9ed53d6ff5b0742c9a4b97bb",
@@ -340,6 +341,25 @@ class CalendarCasesTest {
     }
 
     // Grid
+
+    @Test
+    fun blockTitleCases() {
+        for (case in cases(load("block-titles"), "cases")) {
+            val title = case.string("title")
+            val letters = case.getValue("letters").jsonPrimitive.int
+            val lines = case.getValue("lines").jsonPrimitive.int
+            val set =
+                CalendarBlockTitle.setting(
+                    title,
+                    letters,
+                    lines,
+                    ellipsis = case.getValue("ellipsis").jsonPrimitive.booleanOrNull!!,
+                )
+            val name = "$title / $letters letters / $lines lines"
+            assertEquals(name, strings(case["expect"]), set.lines)
+            assertEquals(name, case.getValue("whole").jsonPrimitive.booleanOrNull!!, set.isWhole)
+        }
+    }
 
     @Test
     fun columnCases() {

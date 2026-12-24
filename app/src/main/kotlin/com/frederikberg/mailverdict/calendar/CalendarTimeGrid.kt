@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
@@ -369,12 +370,17 @@ private fun TimeGridPages(
                     val letters = "abcdefghijklmnopqrstuvwxyz"
                     val narrowStyle = typography.labelSmall.copy(fontWeight = FontWeight.SemiBold)
                     val letterWidth = measurer.measure(letters, narrowStyle).size.width
+                    val wideStyle = typography.labelMedium.copy(fontWeight = FontWeight.SemiBold)
+                    val wideLetterWidth = measurer.measure(letters, wideStyle).size.width
                     with(density) {
                         GridMetrics(
                             gutter = maxOf(widest.toDp() + 12.dp, 44.dp),
                             allDayRow = pillLine.toDp() + PILL_PADDING * 2 + PILL_GAP,
                             header = letterLine.toDp() + DAY_CIRCLE + 8.dp,
                             letterWidth = letterWidth.toDp().value / letters.length * 1.1f,
+                            wideLetterWidth = wideLetterWidth.toDp().value / letters.length * 1.1f,
+                            narrowInk = hourStyle.fontSize.toDp(),
+                            wideInk = wideStyle.fontSize.toDp(),
                             hourLine =
                                 measurer
                                     .measure("08", hourStyle)
@@ -763,9 +769,6 @@ private fun TimeGridPages(
 
 private const val NEW_BLOCK = "new-block"
 
-/** A block whose line holds fewer letters than this sets its title word by word in every view. */
-private const val WORD_RULE_LETTERS = 8
-
 /** How far above or below a block a finger still takes it. */
 private val HIT_SLOP = 12.dp
 
@@ -776,6 +779,11 @@ private class GridMetrics(
     val header: Dp,
     /** An average letter of a narrow block's title, in dp. */
     val letterWidth: Float,
+    /** An average letter of a block's title outside Week, in dp. */
+    val wideLetterWidth: Float,
+    /** The height of a narrow title's letters (its font size), less than its line: what a block one line high shows. */
+    val narrowInk: Dp,
+    val wideInk: Dp,
     val hourLine: Dp,
     /** A block's title line outside Week. */
     val titleLine: Dp,
@@ -930,12 +938,24 @@ private fun DayHeaders(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text(
-                    name,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (column.isToday) colors.now else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                )
+                // The cake stands on the day name's line at the column's end, its target that line alone, so every
+                // tap on the number opens the day.
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (column.isToday) colors.now else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                    if (column.birthdays.isNotEmpty()) {
+                        BirthdayCake(
+                            column.birthdays,
+                            onOpenBirthday,
+                            Modifier.align(Alignment.CenterEnd),
+                            target = DpSize(CAKE_TARGET, metrics.header - DAY_CIRCLE - 8.dp),
+                        )
+                    }
+                }
                 Box {
                     Box(
                         Modifier.size(DAY_CIRCLE).clip(CircleShape).background(circle),
@@ -953,13 +973,6 @@ private fun DayHeaders(
                                     FontWeight.Normal
                                 },
                             color = number,
-                        )
-                    }
-                    if (column.birthdays.isNotEmpty()) {
-                        BirthdayCake(
-                            column.birthdays,
-                            onOpenBirthday,
-                            Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-5).dp),
                         )
                     }
                 }
@@ -994,7 +1007,14 @@ private fun AllDayLanes(
         Box(Modifier.fillMaxWidth().height(metrics.allDayRow * page.allDayLanes)) {
             for (item in page.allDay) {
                 val frame = item.frame(columnWidth, metrics.allDayRow.value, PILL_GAP.value)
-                AllDayPill(item, frame, week = columns > 3, { onOpenEvent(item.key) }, onRefused)
+                AllDayPill(
+                    item,
+                    frame,
+                    week = columns > 3,
+                    letterWidth = metrics.letterWidth,
+                    { onOpenEvent(item.key) },
+                    onRefused,
+                )
             }
         }
     }
@@ -1011,6 +1031,8 @@ private fun AllDayPill(
     item: CalendarAllDayItem,
     frame: CalendarAllDayItem.Frame,
     week: Boolean,
+    /** An average letter of Week's title, in dp: Week sets the pill's one line by the blocks' title rule. */
+    letterWidth: Float,
     onOpen: () -> Unit,
     onRefused: (String) -> Unit,
 ) {
@@ -1073,15 +1095,30 @@ private fun AllDayPill(
                 ),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Week cuts at the last whole letter that fits, with "…" only where the pill is wide enough for one.
+            val textWidth = frame.width - (if (strongEdge) BLOCK_EDGE.value else 0f) - 6f
+            val title =
+                if (week) {
+                    CalendarBlockTitle
+                        .setting(
+                            item.title,
+                            CalendarBlockTitle.lettersPerLine(textWidth, letterWidth),
+                            room = 1,
+                            ellipsis = textWidth >= CalendarBlockTitle.ELLIPSIS_WIDTH,
+                        ).lines
+                        .firstOrNull()
+                        .orEmpty()
+                } else {
+                    item.title
+                }
             Text(
-                item.title,
+                title,
                 style = if (week) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                 fontWeight = if (item.style == CalendarBlockStyle.Free) FontWeight.Normal else FontWeight.SemiBold,
                 color = ink,
                 textDecoration = if (item.struck) TextDecoration.LineThrough else null,
                 maxLines = 1,
                 softWrap = false,
-                // Week cuts at the pill's end: an ellipsis would take half of a narrow pill.
                 overflow = if (week) TextOverflow.Clip else TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).graphicsLayer { alpha = if (item.struck) 0.55f else 1f },
             )
@@ -1317,65 +1354,58 @@ private fun GridBlock(
         }
         val words = if (block.dimmed || block.struck) 0.55f else 1f
         val inner = width.value - (if (strongEdge) BLOCK_EDGE.value + 3f else 4f) - 3f
-        // A block too narrow for a short word sets its title by Week's rule in any view: no word broken by a letter.
-        val byWords = narrow || CalendarBlockTitle.lettersPerLine(inner, metrics.letterWidth) < WORD_RULE_LETTERS
-        val lineHeight = if (byWords) metrics.hourLine else metrics.titleLine
-        // Only lines whose whole height is inside the block are drawn; a block too short for a line and its room
-        // centres that one line, so a short event keeps its name.
-        val fitting = CalendarBlockTitle.linesThatFit(height.value, lineHeight.value)
-        val top = CalendarBlockTitle.topPadding(height.value, lineHeight.value).dp
-        // Outside Week a second line only where it fits whole, the title on up to two lines in what is left; a block
-        // too short for one whole line of the title shows none, as in Week.
-        val showsSecond = second != null && fitting >= 2 && height >= metrics.titleLine + metrics.hourLine + 4.dp
-        // At the standard text size a block wider than Week's keeps one line of its title however short it is, its
-        // first letters being the event's name (the iPhone's rule); at a larger size only whole lines are drawn.
-        val oneLineAlways = !byWords && LocalDensity.current.fontScale <= 1f
-        val titleLines =
-            (if (showsSecond) fitting - 1 else fitting).coerceAtMost(2).let { if (oneLineAlways) maxOf(it, 1) else it }
+        val lineHeight = if (narrow) metrics.hourLine else metrics.titleLine
+        // Only lines whose whole height is inside the block are drawn. A block too short for a line and its room
+        // centres that one line; one as high as the letters alone (a quarter hour) still shows them, centred, since
+        // the line's own room above and below its letters is what does not fit.
+        val whole = CalendarBlockTitle.linesThatFit(height.value, lineHeight.value)
+        val inkOnly = whole == 0 && height >= (if (narrow) metrics.narrowInk else metrics.wideInk)
+        val fitting = if (inkOnly) 1 else whole
+        val top =
+            if (inkOnly) (height - lineHeight) / 2 else CalendarBlockTitle.topPadding(height.value, lineHeight.value).dp
+        // A lifted block keeps a line for the times it would move to.
+        val timesKept = lifted && second != null && fitting >= 2
+        val setting =
+            CalendarBlockTitle.setting(
+                title,
+                CalendarBlockTitle.lettersPerLine(inner, if (narrow) metrics.letterWidth else metrics.wideLetterWidth),
+                room = if (timesKept) fitting - 1 else fitting,
+                ellipsis = inner >= CalendarBlockTitle.ELLIPSIS_WIDTH,
+            )
+        // Otherwise the second line only under a title drawn whole, in a block wide enough for it, where it fits whole.
+        val showsSecond =
+            timesKept ||
+                second != null &&
+                inner >= CalendarBlockTitle.ELLIPSIS_WIDTH &&
+                setting.isWhole &&
+                top + lineHeight * setting.lines.size + metrics.hourLine <= height
         Column(
             Modifier
-                .padding(start = if (strongEdge) BLOCK_EDGE + 3.dp else 4.dp, end = 3.dp, top = top)
+                .padding(start = if (strongEdge) BLOCK_EDGE + 3.dp else 4.dp, end = 3.dp)
+                .offset(y = top)
                 .graphicsLayer { alpha = words },
         ) {
-            if (byWords) {
-                val lines =
-                    CalendarBlockTitle.lines(
-                        title,
-                        CalendarBlockTitle.lettersPerLine(inner, metrics.letterWidth),
-                        room = fitting,
-                    )
-                for (line in lines) {
-                    // One line each, cut at the block's edge, never widening it.
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = titleWeight,
-                        color = ink,
-                        textDecoration = if (block.struck) TextDecoration.LineThrough else null,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Clip,
-                    )
-                }
-            } else if (titleLines > 0) {
+            for (line in setting.lines) {
+                // One line each, as the rule set it, never widening the block.
                 Text(
-                    title,
-                    style = MaterialTheme.typography.labelMedium,
+                    line,
+                    style = if (narrow) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
                     fontWeight = titleWeight,
                     color = ink,
                     textDecoration = if (block.struck) TextDecoration.LineThrough else null,
-                    maxLines = titleLines,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Clip,
+                )
+            }
+            if (second != null && showsSecond) {
+                Text(
+                    second,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = quiet,
+                    maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (second != null && showsSecond) {
-                    Text(
-                        second,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = quiet,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
             }
         }
     }

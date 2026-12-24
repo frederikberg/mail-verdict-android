@@ -991,71 +991,12 @@ class CalendarGridTest {
             assertNotNull(outcome.undo)
         }
 
-    // Titles in Week's narrow columns
+    // Titles in the grids' blocks (the rule's cases: `calendar-cases/block-titles.json`)
 
     @Test
-    fun aWeekTitleIsSetFromWholeWordsAndEndsAtAWordLongerThanALine() {
-        val cases =
-            listOf(
-                Triple("Team lunch", 6, listOf("Team", "lunch")),
-                Triple("1:1 with Mira", 6, listOf("1:1", "with", "Mira")),
-                Triple("Go to the gym", 6, listOf("Go to", "the", "gym")),
-                Triple("Haircut", 6, listOf("Haircu")),
-                Triple("Parents' visit", 6, listOf("Parent")),
-                Triple("Go bouldering", 6, listOf("Go", "boulde")),
-                Triple("Design review: navigation", 6, listOf("Design", "review")),
-                Triple("Haircut", 7, listOf("Haircut")),
-                Triple("Tea", 3, listOf("Tea")),
-                // Too narrow for three letters: the first letter tells two boxes side by side apart.
-                Triple("Quarterly planning", 2, listOf("Q")),
-                Triple("Dentist", 1, listOf("D")),
-            )
-        // In a block whose lines take the whole title but no more of a long word than one line.
-        for ((title, letters, lines) in cases) {
-            val room = maxOf(lines.size, 1)
-            assertEquals("\"$title\" at $letters letters", lines, CalendarBlockTitle.lines(title, letters, room))
-        }
+    fun lettersPerLineCountsWholeLetters() {
         assertEquals(6, CalendarBlockTitle.lettersPerLine(38f, 6.2f))
         assertEquals(0, CalendarBlockTitle.lettersPerLine(0f, 6.2f))
-    }
-
-    @Test
-    fun aWordLongerThanALineRunsOnInEvenPartsWhereTheBlockHasTheLines() {
-        data class Case(
-            val title: String,
-            val letters: Int,
-            val room: Int,
-            val lines: List<String>,
-        )
-        val cases =
-            listOf(
-                Case("Go bouldering", 6, 3, listOf("Go", "bould", "ering")),
-                Case("Bouldering", 6, 2, listOf("Bould", "ering")),
-                Case("Haircut", 6, 2, listOf("Hair", "cut")),
-                Case("Haircut", 6, 5, listOf("Hair", "cut")),
-                Case("Parents' visit", 6, 3, listOf("Pare", "nts'", "visit")),
-                Case("Parents' visit", 6, 2, listOf("Pare", "nts'")),
-                Case("Design review: navigation", 6, 6, listOf("Design", "revi", "ew:", "navig", "ation")),
-                Case("Design review: navigation", 6, 4, listOf("Design", "revi", "ew:", "naviga")),
-                Case("Long day at the conference", 4, 10, listOf("Long", "day", "at", "the", "conf", "ere", "nce")),
-                Case("Standup at 9", 4, 4, listOf("Stan", "dup", "at 9")),
-                // A word's last part is a line of its own: the next word starts the next line.
-                Case("Haircut Jo", 6, 3, listOf("Hair", "cut", "Jo")),
-                // Not lines enough for the whole word: cut at its first line, as before.
-                Case("Go bouldering", 6, 2, listOf("Go", "boulde")),
-                Case("Haircut", 6, 1, listOf("Haircu")),
-                Case("Supercalifragilistic", 6, 3, listOf("Superc")),
-                // The block's room caps whole words too.
-                Case("1:1 with Mira", 6, 2, listOf("1:1", "with")),
-                Case("Tea", 3, 0, emptyList()),
-            )
-        for (case in cases) {
-            assertEquals(
-                "\"${case.title}\" at ${case.letters} letters in ${case.room} lines",
-                case.lines,
-                CalendarBlockTitle.lines(case.title, case.letters, case.room),
-            )
-        }
     }
 
     @Test
