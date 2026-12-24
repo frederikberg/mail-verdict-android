@@ -7,6 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-24
+
+### Fixed
+
+- Day view on a phone held on its side names its day in the title ("Thu 24 Dec"), where it has neither the week
+  strip nor a day header.
+- A calendar server that cannot be reached says so and offers Sync now; Change password is offered only when the
+  server says it refused the sign-in.
+- Saving an event that was deleted elsewhere says the event is no longer on the server and keeps what you typed in
+  the form, instead of the server's "Event not found". The sign-in screen says once that your sign-in has ended and
+  never shows the server's code.
+- Discard in a form opened from the quick sheet throws away the line it came from too, and says so; the next quick
+  sheet opens empty.
+- After the system ended the app in the background, the event form comes back with everything typed and says so.
+  The calendar puts the day you had chosen in place before it first draws, shows the bar without sliding it in,
+  and keeps the invitations line from the last run, so less moves once the server answers. The notes above the
+  form no longer sit half under its top bar.
+- Dragging an event in Day near the bottom or top scrolls the hours only once your finger rests there, so a drop
+  close to the edge lands where it was aimed; the moved event stays clear of the message with its Undo.
+- A reminder shown for an event deleted elsewhere is taken back when the calendar is read again.
+- The List's title names the chosen day's month also when that day is too near the List's end to reach the top.
+- Deleting a contact says "Contact deleted". The form's All day row toggles from its words. On a phone held on its
+  side the series question shows both its choices, and the menu's count keeps clear of the screen's edge. The
+  Starts and Ends buttons line up, and the card about notifications in the calendar's settings stands under the
+  switches, so turning one moves nothing under your finger.
+
 ## [0.12.0] - 2026-12-24
 
 ### Added
