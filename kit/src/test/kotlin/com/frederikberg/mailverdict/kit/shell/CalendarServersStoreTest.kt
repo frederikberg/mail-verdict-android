@@ -90,6 +90,7 @@ class CalendarServersStoreTest {
         // Synced, and the server lists nothing: no "yet", which would promise something is on its way.
         val emptied = CalendarServerRow.of(server("a", "Nextcloud").copy(collections = emptyList()), now)
         assertEquals("No calendars or address books found · synced 2 min ago", emptied.detail)
+        assertEquals("listing nothing is no all-well", CalendarServerRow.Status.Empty, emptied.status)
 
         val refused = CalendarServerRow.of(server("b", "Climbing club", DavAccountState.Error, "401 Unauthorized"), now)
         assertEquals(CalendarServerRow.Status.Retrying, refused.status)

@@ -57,7 +57,11 @@ data class CalendarServerRow(
     val detail: String,
     val action: Action?,
 ) {
-    enum class Status { Healthy, Syncing, Retrying, Failing, Paused }
+    /**
+     * How the server is, as its row's mark shows it. [Empty]: synced and listing nothing, which is also how a server
+     * that stopped letting MailVerdict in can look, so it is no "all well".
+     */
+    enum class Status { Healthy, Empty, Syncing, Retrying, Failing, Paused }
 
     enum class Action { SyncNow, ChangePassword }
 
@@ -163,9 +167,21 @@ data class CalendarServerRow(
                         if (syncedBefore) contents(account, nowMs) else "Fetching calendars and contacts…",
                         Action.SyncNow,
                     )
-                else -> row(Status.Healthy, contents(account, nowMs), Action.SyncNow)
+                else ->
+                    row(
+                        if (listsNothing(account)) Status.Empty else Status.Healthy,
+                        contents(account, nowMs),
+                        Action.SyncNow,
+                    )
             }
         }
+
+        /** Synced, and the server lists no calendar and no address book. */
+        private fun listsNothing(account: DavAccountResponse): Boolean =
+            MailFormat.parseInstant(account.lastPolledAt) != null &&
+                account.collections.none {
+                    it.kind == DavCollectionKind.Calendar || it.kind == DavCollectionKind.Addressbook
+                }
 
         /**
          * "7 calendars, 2 address books · synced 2 min ago". A server that was synced and lists nothing says so: "yet"
@@ -183,7 +199,7 @@ data class CalendarServerRow(
                     calendars.takeIf { it > 0 }?.let { if (it == 1) "1 calendar" else "$it calendars" },
                     books.takeIf { it > 0 }?.let { if (it == 1) "1 address book" else "$it address books" },
                 ).joinToString(", ").ifEmpty {
-                    if (polled == null) "Nothing to show yet" else "No calendars or address books found"
+                    if (listsNothing(account)) "No calendars or address books found" else "Nothing to show yet"
                 }
             val synced =
                 polled?.let { "synced ${OfflineNotice.relativeAgo(nowMs - it.toEpochMilli())}" } ?: "not synced yet"

@@ -15,6 +15,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -252,6 +253,14 @@ private fun StatusIcon(status: CalendarServerRow.Status) {
     when (status) {
         CalendarServerRow.Status.Healthy ->
             Icon(Icons.Default.CheckCircle, contentDescription = null, tint = healthyColor(), modifier = modifier)
+        // Synced and listing nothing: no green, since a server that stopped letting MailVerdict in looks the same.
+        CalendarServerRow.Status.Empty ->
+            Icon(
+                Icons.Outlined.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = modifier,
+            )
         CalendarServerRow.Status.Syncing ->
             Icon(
                 Icons.Default.Refresh,
