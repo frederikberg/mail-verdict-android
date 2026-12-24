@@ -178,7 +178,8 @@ fun CalendarRoute(
     // The saved state also comes back when the area's back stack is restored in a running app, where the store has
     // the day chosen since (Show in calendar from a person's page): only a store without a choice takes it.
     var keptDay by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(store) {
+    // The day is settled before the first frame, so the strip and the List never draw today first and then move.
+    remember(store) {
         val kept =
             keptDay?.split('|')?.takeIf { it.size == 2 }?.let { (chosen, on) ->
                 runCatching { LocalDate.parse(chosen) to LocalDate.parse(on) }.getOrNull()
@@ -193,8 +194,8 @@ fun CalendarRoute(
                 kept.first != selected.selectedDay ->
                 store.select(kept.first)
         }
-        store.open()
     }
+    LaunchedEffect(store) { store.open() }
     val state by store.state.collectAsState()
     LaunchedEffect(state.selectedDay, state.openedOn) { keptDay = "${state.selectedDay}|${state.openedOn}" }
     val reachability by connection.reachability.collectAsState()
