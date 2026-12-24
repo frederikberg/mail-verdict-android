@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.3] - 2026-12-24
+
+### Fixed
+
+- In Contacts, the Undo after adding an address or a number to a contact, or after adding people to a group, stays
+  through a rotation or a visit to another screen, and its ten seconds count from the change, not from when the
+  message shows again.
+- An event deleted in the calendar no longer reappears for a moment when an older read of its month arrives late.
+- A calendar server's trouble is read from the server's own judgement where the server gives one, so Change
+  password and Sync now no longer depend on how the error happens to be worded.
+
 ## [0.12.2] - 2026-12-24
 
 ### Fixed
