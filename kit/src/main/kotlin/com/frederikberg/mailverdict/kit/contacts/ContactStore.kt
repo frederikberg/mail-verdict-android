@@ -106,9 +106,20 @@ class ContactStore(
                 .launch {
                     open().join()
                     try {
-                        val token = lock.withLock { syncToken.takeIf { progress == null && completeAtMs != null } }
-                        if (token == null || !readChanges(token)) readWholeBook()
+                        // A book that holds nobody costs one page to read whole, and the whole read is what brings
+                        // back contacts the changes feed does not name: address books that left the server (a
+                        // refused sign-in reads as none) and came back.
+                        val (token, books) =
+                            lock.withLock {
+                                syncToken.takeIf {
+                                    progress == null && completeAtMs != null && contacts.isNotEmpty()
+                                } to
+                                    addressbooks.map { it.id }.toSet()
+                            }
+                        val whole = token == null || !readChanges(token)
+                        if (whole) readWholeBook()
                         readAround()
+                        if (!whole && lock.withLock { addressbooks.map { it.id }.toSet() } != books) readWholeBook()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: ApiError) {

@@ -23,6 +23,8 @@
     <string name="contacts_empty_one">Your address book “%1$s” on %2$s is empty. Add someone here, or use Add on a person found by the search, which also looks through your mail.</string>
     <string name="contacts_empty_many">Your address books are empty. Add someone here, or use Add on a person found by the search, which also looks through your mail.</string>
     <string name="contacts_empty_add">Add a contact</string>
+    <string name="contacts_no_book_title">No address book found</string>
+    <string name="contacts_no_book">Your calendar server lists no address book right now, so nothing can be added here. If it had one before, the server may no longer let MailVerdict in: try Sync now under Calendar settings, or change its password on the web.</string>
     <string name="contacts_search_contacts">Contacts · %1$d</string>
     <string name="contacts_search_all">All contacts · %1$d</string>
     <string name="contacts_search_looking">Looking through your mail…</string>

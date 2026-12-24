@@ -68,6 +68,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
@@ -254,6 +261,13 @@ fun EventFormScreen(
     KeyboardLeavesTheWindowInPlace()
     val close = { if (view.state.isDirty) asksDiscard = true else callbacks.onClose() }
     BackHandler(enabled = page == FormPage.Form) { close() }
+    // Back with a field in focus asks at once, before the keyboard takes the key, as the contact form does: a first
+    // Back that only hid the keyboard read as a Back that did nothing.
+    val backAsks = { event: KeyEvent ->
+        val asks = view.state.isDirty && event.key == Key.Back
+        if (asks && event.type == KeyEventType.KeyUp) asksDiscard = true
+        asks
+    }
     when (page) {
         FormPage.Guests -> {
             // A page of the form's own, drawn like the form: on its surface, below the status bar and above the
@@ -284,7 +298,11 @@ fun EventFormScreen(
         FormPage.Form -> Unit
     }
     Scaffold(
-        modifier = Modifier.testTag(EventFormTags.SCREEN),
+        modifier =
+            Modifier
+                .onPreInterceptKeyBeforeSoftKeyboard(backAsks)
+                .onPreviewKeyEvent(backAsks)
+                .testTag(EventFormTags.SCREEN),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
             TopAppBar(

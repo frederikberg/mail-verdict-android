@@ -208,6 +208,19 @@ class ContactsScreenTest {
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k4-4.png")
     }
 
+    /**
+     * The server lists no address book at all (as when it stops letting MailVerdict in): the list is missing, not
+     * empty, and Add, which would be refused, is not offered.
+     */
+    @Test
+    fun noAddressBookAtAllSaysSoAndOffersNoAdd() {
+        show(ContactsState(book = ContactBook.of(emptyList()), opened = true, completeAtMs = 1))
+        compose.onNodeWithText("No address book found").assertIsDisplayed()
+        compose.onNodeWithText("Your calendar server lists no address book", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Add a contact").assertDoesNotExist()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k4-no-book.png")
+    }
+
     @Test
     fun theFirstReadWithNothingOnThePhoneShowsItIsWorking() {
         show(ContactsState(opened = true, reading = ContactReading(0, null)))

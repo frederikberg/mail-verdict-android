@@ -12,6 +12,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextEquals
@@ -158,7 +159,9 @@ class ContactEditorScreenTest {
         compose.onNodeWithTag(ContactEditorTags.BIRTHDAY).performClick()
         compose.onNodeWithTag(ContactEditorTags.YEAR_UNKNOWN).assertIsOn()
         compose.onNodeWithTag("contact-form-birthday-day").performScrollTo().performClick()
-        compose.onNodeWithText("3").performClick()
+        // The day's list opens on the day it holds, not on its first entry.
+        compose.onNodeWithText("1").assertIsNotDisplayed()
+        compose.onNodeWithText("3").performScrollTo().performClick()
 
         assertEquals("--03-03", form().birthday)
     }

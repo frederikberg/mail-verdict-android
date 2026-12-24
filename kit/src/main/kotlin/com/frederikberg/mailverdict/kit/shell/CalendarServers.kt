@@ -167,19 +167,24 @@ data class CalendarServerRow(
             }
         }
 
-        /** "7 calendars, 2 address books · synced 2 min ago". */
+        /**
+         * "7 calendars, 2 address books · synced 2 min ago". A server that was synced and lists nothing says so: "yet"
+         * would promise something is coming, and a server that stopped letting MailVerdict in reads exactly like this.
+         */
         private fun contents(
             account: DavAccountResponse,
             nowMs: Long,
         ): String {
             val calendars = account.collections.count { it.kind == DavCollectionKind.Calendar }
             val books = account.collections.count { it.kind == DavCollectionKind.Addressbook }
+            val polled = MailFormat.parseInstant(account.lastPolledAt)
             val what =
                 listOfNotNull(
                     calendars.takeIf { it > 0 }?.let { if (it == 1) "1 calendar" else "$it calendars" },
                     books.takeIf { it > 0 }?.let { if (it == 1) "1 address book" else "$it address books" },
-                ).joinToString(", ").ifEmpty { "Nothing to show yet" }
-            val polled = MailFormat.parseInstant(account.lastPolledAt)
+                ).joinToString(", ").ifEmpty {
+                    if (polled == null) "Nothing to show yet" else "No calendars or address books found"
+                }
             val synced =
                 polled?.let { "synced ${OfflineNotice.relativeAgo(nowMs - it.toEpochMilli())}" } ?: "not synced yet"
             return "$what · $synced"
