@@ -155,6 +155,61 @@ class EventEditingTest {
             assertEquals("the setting changed after the pick: it is the newer word", "family", sheet.form().calendarId)
         }
 
+    /**
+     * "New event from this mail" as the first thing a process does: the calendar was never shown, so nothing has
+     * read the calendars yet. The sheet reads them before it could say there is none, and the event is added.
+     */
+    @Test
+    fun aSheetOpenedBeforeTheCalendarReadsTheCalendarsAndAdds() =
+        runTest {
+            val backend = backend()
+            val store =
+                CalendarStore(backend, MemoryCalendarCopy(), backgroundScope, { BERLIN }, { day("2026-12-21") }, {
+                    now.toEpochMilli()
+                })
+            val sheet =
+                quick(store, context = QuickEventStore.Context(title = "Quarterly figures", sourceMessageId = "m-1"))
+            sheet.add()
+            assertNull(sheet.state.value.notice)
+            assertEquals(listOf("Quarterly figures"), backend.created.map { it.summary })
+            assertEquals("work", backend.created.single().calendarId)
+        }
+
+    /** Only when the calendars really cannot be read does the sheet refuse, and then it says why, keeping the line. */
+    @Test
+    fun calendarsThatCannotBeReadAreSaidAsSuchNotAsNone() =
+        runTest {
+            val backend = backend()
+            backend.readFailure = ApiError.Transport("no route to host")
+            val store =
+                CalendarStore(backend, MemoryCalendarCopy(), backgroundScope, { BERLIN }, { day("2026-12-21") }, {
+                    now.toEpochMilli()
+                })
+            val sheet = quick(store, context = QuickEventStore.Context(title = "Quarterly figures"))
+            sheet.add()
+            assertTrue(backend.created.isEmpty())
+            assertEquals("Quarterly figures", sheet.state.value.line)
+            assertEquals(
+                "The calendars could not be read: the server cannot be reached. What you typed is kept.",
+                sheet.state.value.notice,
+            )
+        }
+
+    /** A time slot pressed and closed without a word leaves nothing behind: "+" opens on the plain defaults. */
+    @Test
+    fun aSlotClosedWithoutWordsIsNoDraftForTheNextSheet() =
+        runTest {
+            val store = store(backend())
+            val drafts = MemoryEventDrafts()
+            val slot = quick(store, drafts, QuickEventStore.Context(day = day("2026-12-22"), minute = 18 * 60))
+            assertEquals(18 * 60, slot.state.value.choices.minute)
+            slot.flushDraft()
+            val plus = quick(store, drafts)
+            assertEquals("", plus.state.value.line)
+            assertNull("the slot's time stays with the slot", plus.state.value.choices.minute)
+            assertTrue(plus.form().allDay)
+        }
+
     @Test
     fun returnAddsTheEventEmptiesTheLineAndKeepsTheDayItOpenedWith() =
         runTest {
@@ -201,8 +256,9 @@ class EventEditingTest {
             assertNull("nothing is left to restore once the server has the event", drafts.loadQuick().current)
         }
 
+    /** The List brings the added event to its top, and the strip and the title go with it to the event's day. */
     @Test
-    fun anAddShowsItsRowInTheListWithoutMovingTheSelectedDay() =
+    fun anAddShowsItsRowInTheListAndSelectsItsDay() =
         runTest {
             val store = store(backend())
             val sheet = quick(store, context = QuickEventStore.Context(day = day("2026-12-22")))
@@ -213,7 +269,7 @@ class EventEditingTest {
                 sheet.state.value.added
                     ?.key
             assertNotNull(added)
-            assertEquals("the strip stays where it was", day("2026-12-21"), store.state.value.selectedDay)
+            assertEquals("the strip names the day the List shows", day("2026-12-22"), store.state.value.selectedDay)
             assertEquals(
                 added,
                 store.state.value.reveal

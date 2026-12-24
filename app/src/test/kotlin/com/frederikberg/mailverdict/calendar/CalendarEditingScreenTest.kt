@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.calendar
 
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,18 +15,22 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -35,6 +40,9 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
@@ -46,6 +54,7 @@ import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.calendar.EventQuestion
 import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarWrites
+import com.frederikberg.mailverdict.kit.calendar.GuestPicker
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
 import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
@@ -268,6 +277,36 @@ class CalendarEditingScreenTest {
         capture("c4-1-360")
         showSheet(store, sheet, fontScale = 1.3f)
         capture("c4-1-360-1.3")
+        assertEveryChipWhole()
+    }
+
+    /** Every chip lies inside the sheet's width: none is cut at the edge ("3" for 30 min, "Le" for Length). */
+    private fun assertEveryChipWhole() {
+        val width = compose.onRoot().getBoundsInRoot().right
+        for (chip in QuickEventStore.Chip.entries) {
+            val nodes = compose.onAllNodesWithTag(QuickSheetTags.chip(chip)).fetchSemanticsNodes()
+            for (node in nodes) {
+                val bounds = node.boundsInRoot
+                assertTrue(
+                    "$chip ends at ${bounds.right} of $width",
+                    bounds.right <= with(compose.density) { width.toPx() },
+                )
+            }
+        }
+    }
+
+    /** On its side with the keyboard up, an add still says so beside the line: "Added: …" outranks the chips. */
+    @Config(qualifiers = "en-rGB-w844dp-h390dp-xxhdpi")
+    @Test
+    fun onAShortWindowAnAddIsSaidBesideTheLine() {
+        val store = store()
+        val sheet = quick(store, line = "Gym tomorrow 19:00")
+        showSheet(store, sheet, room = 150.dp)
+        compose.onNodeWithTag(QuickSheetTags.ADD).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(QuickSheetTags.ADDED).assertIsDisplayed()
+        compose.onNodeWithTag(QuickSheetTags.ADD).assertIsDisplayed()
+        capture("c4-added-landscape-keyboard")
     }
 
     /**
@@ -434,9 +473,41 @@ class CalendarEditingScreenTest {
         present(dark, fontScale) {
             val state by form.state.collectAsState()
             val calendar by store.state.collectAsState()
-            EventFormScreen(EventFormView.of(form, state, calendar, clock, today, clock24 = true, obstacle), callbacks)
+            hostView = LocalView.current
+            EventFormScreen(
+                EventFormView.of(form, state, calendar, clock, today, clock24 = true, obstacle),
+                callbacks,
+                guestsPage = { onBack ->
+                    val picker = remember { GuestPicker(state.form.guests) {} }
+                    val picked by picker.state.collectAsState()
+                    GuestPickerContent(picker, picked, "", {}, emptyList(), null, null, onBack)
+                },
+            )
         }
         compose.waitForIdle()
+    }
+
+    private var hostView: View? = null
+
+    /** The window as a phone draws it edge to edge: a status bar of [top] over the screen's top. */
+    private fun statusBar(top: Dp) {
+        val px = with(compose.density) { top.roundToPx() }
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px, 0, 0))
+                .setVisible(WindowInsetsCompat.Type.statusBars(), true)
+                .build()
+        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(checkNotNull(hostView), insets) }
+        compose.waitForIdle()
+    }
+
+    private fun assertBelow(
+        tag: String,
+        top: Dp,
+    ) {
+        val bounds = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot()
+        assertTrue("$tag starts at ${bounds.top}, under a status bar of $top", bounds.top >= top)
     }
 
     private fun formCallbacks(form: EventFormStore) =
@@ -509,6 +580,34 @@ class CalendarEditingScreenTest {
                 .contains(EventReminder(offsetMinutes = -3 * 1440)),
         )
         compose.onNodeWithText("3 days before").assertExists()
+    }
+
+    /**
+     * Every page the form opens keeps its controls below the status bar, as the form's own bar does: Guests (the
+     * picker the quick sheet also shows, where the sheet supplies the room) and Custom reminder.
+     */
+    @Test
+    fun everyPageOfTheFormKeepsItsControlsBelowTheStatusBar() {
+        val store = store()
+        val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
+        showForm(store, form)
+        statusBar(40.dp)
+        assertBelow(EventFormTags.CLOSE, 40.dp)
+        compose.onNodeWithTag(EventFormTags.GUESTS).performScrollTo().performClick()
+        compose.waitForIdle()
+        // A phone hands every new layout the same bars; the test's window has to be told again.
+        statusBar(40.dp)
+        assertBelow(EventEditTags.GUESTS_BACK, 40.dp)
+        capture("c5-guests-status-bar")
+        compose.onNodeWithTag(EventEditTags.GUESTS_BACK).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(EventFormTags.ADD_REMINDER).performScrollTo().performClick()
+        compose.onNodeWithTag(EventFormTags.option("Custom…")).performClick()
+        compose.waitForIdle()
+        statusBar(40.dp)
+        assertBelow(CustomReminderTags.AMOUNT, 40.dp)
+        compose.onNodeWithText("Custom reminder").assertIsDisplayed()
+        assertTrue(compose.onNodeWithText("Custom reminder").getBoundsInRoot().top >= 40.dp)
     }
 
     @Config(qualifiers = "en-rGB-w360dp-h780dp-xxhdpi")

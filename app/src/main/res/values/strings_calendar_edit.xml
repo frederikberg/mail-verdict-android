@@ -79,4 +79,5 @@
         <item quantity="one">Ends after %1$d time</item>
         <item quantity="other">Ends after %1$d times</item>
     </plurals>
+    <string name="calendar_option_current">Chosen</string>
 </resources>

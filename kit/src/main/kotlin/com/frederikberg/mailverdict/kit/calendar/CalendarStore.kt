@@ -183,6 +183,15 @@ class CalendarStore(
     }
 
     /**
+     * The calendars as the saved copy or the server knows them, read now when neither was read yet in this
+     * process: what a new event needs before it can say there is no calendar to add it to.
+     */
+    suspend fun knowCalendars() {
+        restore()
+        if (_state.value.calendars == null) readDirectory()
+    }
+
+    /**
      * Coming back to the calendar: on a new day it opens on today, with a fresh window and no place to
      * restore; on the same day it stays where it was left.
      */
