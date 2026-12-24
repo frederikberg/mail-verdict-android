@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.calendar
 
+import com.frederikberg.mailverdict.kit.calendar.EventDraftStorage
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.QuickEventDraft
 import com.frederikberg.mailverdict.kit.calendar.QuickEventDrafts
@@ -34,10 +35,20 @@ class QuickLineToFormTest {
 
     private val drafts = MemoryEventDrafts()
 
-    private fun editing(): CalendarEditing {
+    private fun editing(storage: EventDraftStorage = drafts): CalendarEditing {
         val calendar =
             CalendarTestData.opened(CalendarTestData.store(), listOf(YearMonth.from(CalendarTestData.today)))
-        return CalendarEditing(calendar, drafts, scope) { CalendarTestData.now }
+        return CalendarEditing(calendar, storage, scope) { CalendarTestData.now }
+    }
+
+    /** Drafts on a slow disk: writing the quick sheet's line takes a moment, as on a busy phone. */
+    private class SlowQuickWrites(
+        private val inner: EventDraftStorage,
+    ) : EventDraftStorage by inner {
+        override suspend fun saveQuick(drafts: QuickEventDrafts) {
+            delay(300)
+            inner.saveQuick(drafts)
+        }
     }
 
     private suspend fun CalendarEditing.openedSheet(): QuickEventStore {
@@ -85,6 +96,25 @@ class QuickLineToFormTest {
             assertEquals(null, lineKept())
             assertEquals(
                 "the next sheet opens empty",
+                "",
+                editing
+                    .openedSheet()
+                    .state.value.line,
+            )
+        }
+
+    /**
+     * Discard on a form brought back after the process ended, then + at once: the line is gone before the form
+     * closes, so the sheet that + opens can never show it again and send it with one tap of Add.
+     */
+    @Test
+    fun aSheetOpenedRightAfterTheDiscardNeverShowsTheLine() =
+        runBlocking {
+            drafts.saveQuick(QuickEventDrafts(QuickEventDraft("Pottery class", readAtMs = 0, savedAtMs = 0)))
+            val editing = editing(SlowQuickWrites(drafts))
+            editing.formFromQuickFinished()
+            assertEquals(
+                "the sheet opened as the form closed",
                 "",
                 editing
                     .openedSheet()

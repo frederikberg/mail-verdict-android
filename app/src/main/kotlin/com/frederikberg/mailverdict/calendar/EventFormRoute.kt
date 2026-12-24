@@ -81,8 +81,8 @@ fun EventFormRoute(
             onDiscard = {
                 scope.launch {
                     store.discard()
-                    finish(null)
                     if (fromQuick) editing.formFromQuickFinished()
+                    finish(null)
                 }
             },
             onSave = { editing.launchWrite { store.save() } },
