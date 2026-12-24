@@ -24,16 +24,18 @@ fun AppGraph.calendarServersStore(connection: Connection): CalendarServersStore 
     }
 
 /**
- * What the shell remembers on this phone, in a file of its own. A fixture run starts from nothing each time,
- * so the first-time announcement and the set-up row show in every run.
+ * What the shell remembers on this phone, in a file of its own. A fixture run started afresh starts from nothing,
+ * so the first-time announcement and the set-up row show in every run; the same run brought back after its
+ * process ended ([freshRun] false) keeps what it remembered, as a phone does.
  */
 class AndroidShellMemoryStore(
     context: Context,
     fixtureMode: Boolean,
+    freshRun: Boolean = true,
 ) : ShellMemoryStore {
     private val prefs =
         context.getSharedPreferences(if (fixtureMode) FIXTURE_FILE else FILE, Context.MODE_PRIVATE).also {
-            if (fixtureMode) it.edit { clear() }
+            if (fixtureMode && freshRun) it.edit { clear() }
         }
 
     override fun read(): ShellMemory =

@@ -14,10 +14,12 @@ import org.junit.Before
 import org.junit.Test
 import java.net.HttpURLConnection
 import java.net.URL
+import java.time.LocalDate
 
 class DebugServerTest {
     private val logs = RingBufferLogTree(capacity = 3)
     private lateinit var server: DebugServer
+    private val selected = mutableListOf<LocalDate>()
 
     @Before
     fun start() {
@@ -27,6 +29,7 @@ class DebugServerTest {
                 logs,
                 versionName = "9.9.9",
                 port = 0,
+                selectDay = { day -> selected.add(day) },
             )
         server.start()
     }
@@ -85,4 +88,12 @@ class DebugServerTest {
                 get(path).second,
             ).jsonArray
             .map { (it as JsonObject).getValue("message").jsonPrimitive.content }
+
+    @Test
+    fun aDayIsSelectedInTheCalendarAndABadOneRefused() {
+        assertEquals(200, get("/calendar/select?day=2028-10-16").first)
+        assertEquals(listOf(LocalDate.of(2028, 10, 16)), selected)
+        assertEquals(400, get("/calendar/select?day=tomorrow").first)
+        assertEquals(1, selected.size)
+    }
 }

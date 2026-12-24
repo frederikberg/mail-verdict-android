@@ -369,7 +369,7 @@ section (`shell/CalendarServersSection`), and the last server removed puts the p
 server, Mailboxes has a "Calendar and contacts: Set up" row leading to `AreasSetupScreen`, which "Not interested"
 puts away on the phone; the page stays reachable from Settings. What the shell remembers (the area for a cold
 start, the last known answer about servers, the row put away, the first-time announcement) is a small
-preferences file of its own, cleared on every fixture run.
+preferences file of its own, cleared when a fixture run starts afresh.
 
 ## The calendar
 
@@ -467,7 +467,9 @@ adb shell am start -n com.frederikberg.mailverdict/.MainActivity --ez fixture_mo
 ```
 
 Release builds ignore the flag. Its answers to a write are what a server would answer (a new contact is the one
-sent, a calendar change stays when the calendars are read again), kept in memory for the run.
+sent and can be changed again, a calendar change stays when the calendars are read again), kept in memory for the
+run. A run started afresh begins with a clean shell (the bar's first-time announcement, the area last open); the
+same run brought back after the system ended its process keeps where it was, as a phone does.
 
 A fixture run's calendar has a clock of its own (`FixtureClock`): it starts at 14:02 on the day the run starts,
 in the phone's zone, as the iPhone app's fixture runs do, and moves on in real time. That minute is the moment of
@@ -532,7 +534,9 @@ Roborazzi does not draw.
 
 ## Debug server
 
-A debug build listens on `127.0.0.1:8765` for `/health`, `/state` and `/logs?level=WARN`.
+A debug build listens on `127.0.0.1:8765` for `/health`, `/state` and `/logs?level=WARN`, and
+`/calendar/select?day=2028-10-16` selects a day in the calendar, which moves the List and the views to it however
+far away it is.
 
 ```bash
 adb forward tcp:8765 tcp:8765

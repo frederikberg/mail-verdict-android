@@ -167,11 +167,15 @@ class AppGraph private constructor(
 
         private val FIXTURE_TOKENS = OidcTokens(accessToken = "fixture", issuer = FIXTURE_SERVER, clientId = "fixture")
 
-        /** [calendarContactsSwitch] is the build's switch as this run sees it; a test sets it to draw the app either way. */
+        /**
+         * [calendarContactsSwitch] is the build's switch as this run sees it; a test sets it to draw the app either way.
+         * [freshRun] is false for an activity brought back after its process ended, whose fixture run goes on.
+         */
         fun create(
             context: Context,
             fixtureMode: Boolean,
             calendarContactsSwitch: Boolean = CalendarContactsSwitch.ON || fixtureMode,
+            freshRun: Boolean = true,
         ): AppGraph {
             val fixtureClock = if (fixtureMode) FixtureClock() else null
             val fixtures = fixtureClock?.let { FixtureInterceptor(Fixtures.routes(it)) }
@@ -218,7 +222,7 @@ class AppGraph private constructor(
             val composeRoot = File(context.filesDir, "compose")
             val contactsRoot = File(context.filesDir, "contacts")
             val calendarRoot = File(context.filesDir, "calendar")
-            val shell = Shell(AndroidShellMemoryStore(context, fixtureMode), calendarContactsSwitch)
+            val shell = Shell(AndroidShellMemoryStore(context, fixtureMode, freshRun), calendarContactsSwitch)
             val connectionStores =
                 ConnectionStores(scope, session.state) {
                     shell.signedOut()

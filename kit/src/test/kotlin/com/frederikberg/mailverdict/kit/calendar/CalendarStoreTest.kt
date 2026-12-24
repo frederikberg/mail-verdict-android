@@ -454,6 +454,43 @@ class CalendarStoreTest {
             assertFalse(drawn.last())
         }
 
+    /**
+     * An event taken from the server alone (Show in calendar from a person's page) while a month read is on its way:
+     * the read that left before it never takes the row out, so it does not blink; the next read decides.
+     */
+    @Test
+    fun aReadThatLeftBeforeAnEventWasTakenDoesNotDropIt() =
+        runTest {
+            val gated = GatedBackend(backend)
+            val lunch = event("lunch", "2026-12-22T11:30:00Z", "2026-12-22T12:30:00Z", summary = "Lunch with Lena")
+            val store =
+                CalendarStore(gated, copy, backgroundScope, { BERLIN }, { today }, { clock }).also {
+                    it.follow(live, reachability)
+                    runCurrent()
+                }
+            store.open()
+            val drawn = mutableListOf<Boolean>()
+            backgroundScope.launch { store.state.collect { drawn += "2026-12-22 Lunch with Lena" in titles(store) } }
+            runCurrent()
+
+            gated.hold = true
+            store.refresh()
+            runCurrent()
+            store.take(lunch)
+            backend.events[dec] = listOf(lunch)
+            gated.gates.forEach { it.complete(Unit) }
+            runCurrent()
+            assertEquals("the lunch drawn, state by state: $drawn", 1, drawn.zipWithNext().count { (a, b) -> a != b })
+            assertTrue(drawn.last())
+
+            // A read that left after it is the server's word: gone there, gone here.
+            gated.hold = false
+            backend.events[dec] = emptyList()
+            store.refresh()
+            runCurrent()
+            assertFalse("2026-12-22 Lunch with Lena" in titles(store))
+        }
+
     @Test
     fun aNewDayOpensOnToday() =
         runTest {

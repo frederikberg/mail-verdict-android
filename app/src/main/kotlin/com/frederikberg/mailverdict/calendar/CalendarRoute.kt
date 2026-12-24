@@ -39,6 +39,7 @@ import com.frederikberg.mailverdict.kit.calendar.FileCalendarCopy
 import com.frederikberg.mailverdict.kit.calendar.FixtureCalendarWrites
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
 import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
+import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
@@ -65,6 +66,7 @@ fun AppGraph.calendarBackend(connection: Connection): CalendarBackend =
                 invitationsBackend(connection),
                 now = calendarClock,
                 answerAddress = { calendarStore(connection).state.value.answerAddress(it) },
+                alsoListed = ContactFixtures.eventsOnlyWithLena.map { EventKey(it, null) },
             )
         } else {
             ApiCalendarBackend(connection.api)

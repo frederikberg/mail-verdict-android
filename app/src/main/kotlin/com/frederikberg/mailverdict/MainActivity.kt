@@ -27,7 +27,11 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        graph = (application as MailVerdictApp).graphFor(FixtureMode.requested(intent))
+        graph =
+            (application as MailVerdictApp).graphFor(
+                FixtureMode.requested(intent),
+                freshRun = savedInstanceState == null,
+            )
         // A recreated activity (rotation, process death) gets its launch intent again; it was acted on once.
         if (savedInstanceState == null) graph.deepLinks.offer(ExternalLaunch.targetOf(intent))
         setContent {

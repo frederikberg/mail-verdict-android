@@ -7,12 +7,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.time.LocalDate
 
 /**
  * Loopback HTTP server for driving a debug build from `adb forward`:
  * - `/health` answers while the process is alive
  * - `/state` is the app's current wiring and whether it is signed in
  * - `/logs?level=WARN` is the in-memory log, filtered to that level and above
+ * - `/calendar/select?day=2028-10-16` selects that day in the calendar, which moves the List, the strip and the
+ *   grids to it, however far away it is
  *
  * Handlers run on the server's own worker thread. A route that touches Compose state must hop to
  * the main looper first.
@@ -23,6 +26,8 @@ class DebugServer(
     private val logs: RingBufferLogTree,
     private val versionName: String,
     port: Int,
+    /** Selects a day in the signed-in person's calendar; false when nobody is signed in. */
+    private val selectDay: (LocalDate) -> Boolean = { false },
 ) : NanoHTTPD("127.0.0.1", port) {
     override fun serve(session: IHTTPSession): Response {
         if (session.method != Method.GET) return json(Response.Status.METHOD_NOT_ALLOWED, error("GET only"))
@@ -34,6 +39,7 @@ class DebugServer(
                     JsonObject(appState() + ("versionName" to JsonPrimitive(versionName))),
                 )
             "/logs" -> logs(session.parameters["level"]?.firstOrNull())
+            "/calendar/select" -> select(session.parameters["day"]?.firstOrNull())
             else -> json(Response.Status.NOT_FOUND, error("no route ${session.uri}"))
         }
     }
@@ -50,6 +56,14 @@ class DebugServer(
                 }
             }
         return json(Response.Status.OK, JsonArray(entries))
+    }
+
+    private fun select(text: String?): Response {
+        val day =
+            text?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+                ?: return json(Response.Status.BAD_REQUEST, error("day must be YYYY-MM-DD, was $text"))
+        if (!selectDay(day)) return json(Response.Status.CONFLICT, error("not signed in"))
+        return json(Response.Status.OK, buildJsonObject { put("selected", day.toString()) })
     }
 
     private fun error(message: String) = buildJsonObject { put("error", message) }
