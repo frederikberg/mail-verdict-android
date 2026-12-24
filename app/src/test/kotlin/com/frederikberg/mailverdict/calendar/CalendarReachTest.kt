@@ -46,9 +46,9 @@ import java.time.ZoneOffset
 import java.util.TimeZone
 
 /**
- * Who can reach the calendar and an event's page: nobody using the released app, where their destinations
- * are not mounted and no bar is drawn; a fixture run, through the bar's Calendar tab, and the page from a row
- * of the List.
+ * Who can reach the calendar and an event's page: nobody whose server has not listed the feature, where no bar is
+ * drawn although the destinations are mounted; a fixture run, through the bar's Calendar tab, and the page from a
+ * row of the List.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -60,21 +60,20 @@ class CalendarReachTest {
     private val app get() = ApplicationProvider.getApplicationContext<MailVerdictApp>()
 
     @Test
-    fun outsideAFixtureRunTheCalendarIsNotReachable() {
+    fun outsideAFixtureRunTheCalendarIsNotOfferedBeforeTheServerListsIt() {
         val live = app.graphFor(fixtureMode = false)
-        assertFalse("destinations mounted", live.calendarContactsSwitchOn)
+        assertTrue("destinations mounted", live.calendarContactsSwitchOn)
         assertFalse("the bar offered", live.shell.offered)
     }
 
     /**
      * The page's destination is declared with the calendar's and opened only from there, from the pages a
-     * person, a mail or a chat leads to, whose own tests show they lead nowhere with the switch off, and from a
-     * calendar notification's tap, which resolves to the page only while the calendar shows; the
+     * person, a mail or a chat leads to, whose own tests show they lead nowhere while the areas are not offered, and
+     * from a calendar notification's tap, which resolves to the page only while the calendar shows; the
      * calendar's destinations are mounted only under the switch, so with the switch off nothing can open the page.
      */
     @Test
-    fun outsideAFixtureRunNothingOpensAnEventsPage() {
-        assertFalse(app.graphFor(fixtureMode = false).calendarContactsSwitchOn)
+    fun onlyTheCalendarsOwnPathsOpenAnEventsPage() {
         val sources = File("src/main/kotlin").walk().filter { it.extension == "kt" }.toList()
         assertTrue("no sources found from ${File(".").absolutePath}", sources.size > 50)
         val opening = sources.filter { "EventDestination(" in it.readText() }.map { it.name }.toSet()

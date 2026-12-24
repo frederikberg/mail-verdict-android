@@ -1,13 +1,13 @@
 package com.frederikberg.mailverdict.kit.dav
 
 /**
- * Whether the calendar and contacts areas are part of the app a person uses. They are built behind one
- * switch, off until the areas are complete enough to ship; the change that turns it on is the one that
- * makes them reachable, and with it off the app is the mail app alone.
+ * Whether the calendar and contacts areas are part of the app a person uses. The build carries one switch; with
+ * it off the app is the mail app alone, and with it on the areas are still offered only where the server lists
+ * [SERVER_FEATURE].
  */
 object CalendarContactsSwitch {
     /** The build's decision. */
-    const val ON = false
+    const val ON = true
 
     /** What `GET /api/me` lists in `features` when the server carries every route the two areas call. */
     const val SERVER_FEATURE = "calendar_contacts"

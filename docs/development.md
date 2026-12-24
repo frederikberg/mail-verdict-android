@@ -355,8 +355,9 @@ while the screen is not started goes to `ShareFailureNotifier` on the System cha
 ## The bar: Mail, Calendar and Contacts
 
 Whether the app offers Calendar and Contacts at all is `CalendarContactsSwitch.areasAreOffered` (`kit/dav`): the
-build's switch, or a fixture run. With them off, `AppNavigation` builds the mail app's graph alone and asks the
-server for nothing new. With them on, the graph holds three nested graphs, one per area, and `kit/shell`'s `Shell`
+build's switch (on in a release) together with the server listing `calendar_contacts` in `features` of
+`GET /api/me`; a fixture run has both. With the switch off, `AppNavigation` builds the mail app's graph alone and asks the
+server for nothing new. With it on, the graph holds three nested graphs, one per area, and `kit/shell`'s `Shell`
 decides the rest: the bar shows on an area's root, a mail list and Orders, only for a person with a calendar
 server and never while several things are selected; a tab opens its area with the stack it was left with
 (`openArea`, the navigation's saved back stacks), the tab on show goes back to its root and then to its top (in
@@ -486,8 +487,8 @@ read in the phone's zone, so a screen shows the same week whenever it is looked 
 day and zone to `Fixtures.calendarAndContactRoutes`. A person's mail and events are answered for the address asked
 (Lena Hofmann's two addresses have theirs, anyone else none), while a search typed into the search screen still
 answers with the inbox. A write answers a canned result. The calendar and
-contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run; a
-fixture run reaches them from the bar (the fixture has two calendar servers).
+contacts destinations are mounted only while `CalendarContactsSwitch.ON` is true or in a fixture run, and the
+bar and every way into them follow the server's answer; a fixture run reaches them from the bar (the fixture has two calendar servers).
 
 ## Contacts
 

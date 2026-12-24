@@ -172,6 +172,30 @@ class ShellFlowTest {
         assertEquals(listOf("Mailboxes", "Chats", "Chat"), stack())
     }
 
+    // The switch on, a server that does not list the feature
+
+    /** An older server answers `GET /api/me` without the feature: a build with the switch on is the mail app. */
+    @Test
+    fun withTheSwitchOnAnOlderServerLeavesTheMailAppAsItWas() {
+        val graph = start(switchOn = true)
+        waitForTag(ShellTags.BAR)
+        compose.runOnUiThread {
+            assertFalse(graph.shell.serverAnswered(emptyList(), RootArea.Mail))
+        }
+        compose.waitForIdle()
+        assertFalse(graph.shell.offered)
+        barIsGone()
+        compose.onNodeWithTag(ShellTags.COMPOSE).assertDoesNotExist()
+        compose.onNodeWithTag(MailboxesTags.entry(ShellTags.SETUP_ROW)).assertDoesNotExist()
+        compose.onNodeWithText("Archive").performClick()
+        waitForTag(MailListTags.LIST)
+        compose.onNodeWithTag(ShellTags.BAR).assertDoesNotExist()
+        back()
+        compose.onNodeWithTag(MailboxesTags.SETTINGS).performClick()
+        waitForTag(SettingsTags.SIGN_OUT)
+        compose.onNodeWithTag(SettingsTags.CALENDAR_CONTACTS).assertDoesNotExist()
+    }
+
     // The switch on
 
     @Test

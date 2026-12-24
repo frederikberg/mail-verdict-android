@@ -12,7 +12,8 @@ order's mails, and answers calendar invitations, swipes, a selection and a spam 
 a wallet of orders and tickets with codes that open offline, chats with the server's assistant,
 notifications with or without Google services that mark mail read from the notification itself, mailto
 links answered from other apps, files shared from other apps into Orders or a new draft, launcher
-shortcuts and Quick Settings tiles, and the screens for accounts, rules, settings and signed-in devices.
+shortcuts and Quick Settings tiles, a calendar and an address book where the server offers them, and the
+screens for accounts, rules, settings and signed-in devices.
 
 <p align="center"><img src="docs/images/maillist.png" alt="An inbox of mixed mail: a conversation with an attachment, a flagged newsletter, a message marked as spam, one with no subject" width="40%"></p>
 
@@ -94,8 +95,9 @@ A debug build started with `--ez fixture_mode true` shows canned data instead of
 ## Known limitations
 
 - Folders can be created and deleted on the server, never renamed or re-nested; the app follows.
-- No calendar or contacts screens: a calendar invitation inside a message is answered and added to a
-  calendar from its card. No widgets.
+- Calendar and Contacts show only when the server lists `calendar_contacts` in `features` of `GET /api/me`
+  and the person has a calendar server; otherwise the app is the mail app alone, where a calendar invitation
+  inside a message is still answered and added to a calendar from its card. No widgets.
 - Select All covers a whole folder; in a unified view it selects the loaded messages only. Moves across
   accounts in one selection are not supported.
 - The assistant needs a server that offers it. Chat messages carry images and PDFs only, whatever kinds
