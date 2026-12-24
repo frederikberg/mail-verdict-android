@@ -119,9 +119,8 @@ class CalendarServersStoreTest {
                 "connect ECONNREFUSED 10.0.0.4:443" to CalendarServerRow.Problem.Unreachable,
                 "getaddrinfo ENOTFOUND dav.example.org" to CalendarServerRow.Problem.Unreachable,
                 "The operation timed out" to CalendarServerRow.Problem.Unreachable,
-                // A wrong password is one of several things this can mean (a wrong address, a server that is no
-                // calendar server), so it is not offered as one.
-                "Could not discover current-user-principal" to CalendarServerRow.Problem.Unknown,
+                // What a refused sign-in reads as when the server's text carries no status.
+                "Could not discover current-user-principal" to CalendarServerRow.Problem.AccountNotFound,
                 "Request failed with 4011 items pending" to CalendarServerRow.Problem.Unknown,
                 "500 Internal Server Error" to CalendarServerRow.Problem.Unknown,
             )
