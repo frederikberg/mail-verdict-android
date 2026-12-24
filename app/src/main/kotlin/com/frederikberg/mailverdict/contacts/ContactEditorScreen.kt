@@ -80,6 +80,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreInterceptKeyBeforeSoftKeyboard
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -251,6 +258,11 @@ fun ContactEditorScreen(
     var asking by rememberSaveable { mutableStateOf(false) }
     val close = { if (view.dirty) asking = true else callbacks.onClose() }
     BackHandler(enabled = view.dirty) { asking = true }
+    val backAsks = { event: KeyEvent ->
+        val asks = view.dirty && event.key == Key.Back
+        if (asks && event.type == KeyEventType.KeyUp) asking = true
+        asks
+    }
     val form = view.form
     val change = callbacks.onChange
     val ids = rememberSaveable(saver = LineIds.Saver) { LineIds() }
@@ -258,6 +270,12 @@ fun ContactEditorScreen(
     KeyboardLeavesTheWindowInPlace()
     CompositionLocalProvider(LocalLabelsAbove provides labelsAbove) {
         Scaffold(
+            // Back with a field in focus asks at once, before the keyboard or the field takes the key: a first Back
+            // that only hid the keyboard or dropped the cursor read as a Back that did nothing.
+            modifier =
+                Modifier
+                    .onPreInterceptKeyBeforeSoftKeyboard(backAsks)
+                    .onPreviewKeyEvent(backAsks),
             topBar = {
                 Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
                     TopBar(view, close, callbacks.onSave)

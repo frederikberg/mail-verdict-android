@@ -180,6 +180,12 @@ private val EDGE_ZONE = 16.dp
 /** The least of the hours a grid keeps in sight, whatever the all-day area holds: two hours. */
 private val MIN_HOURS = (2 * CalendarGridGeometry.HOUR_HEIGHT).dp
 private val AUTO_SCROLL_ZONE = 32.dp
+
+/** The hours' scroll per frame with the finger at the very edge. */
+private val AUTO_SCROLL_MOST = 6.dp
+
+/** How long a lifted event rests near the top or bottom before the hours scroll. */
+private const val AUTO_SCROLL_DWELL_MS = 300L
 private val END_MARGIN = 6.dp
 private val DAY_CIRCLE = 34.dp
 private val PILL_PADDING = 4.dp
@@ -580,13 +586,15 @@ private fun TimeGridPages(
                 ticker?.cancel()
                 ticker =
                     scope.launch {
+                        // Faster the deeper the finger is in the zone, so a drop near the edge is not carried off.
                         fun step(): Float {
                             val g = latestGeometry
                             val y = finger.y - g.top
                             val zone = AUTO_SCROLL_ZONE.value * g.density
+                            val most = AUTO_SCROLL_MOST.value * g.density
                             return when {
-                                y < zone -> -8f * g.density
-                                y > gridHeight - zone -> 8f * g.density
+                                y < zone -> -most * ((zone - y) / zone).coerceIn(0.25f, 1f)
+                                y > gridHeight - zone -> most * ((y - gridHeight + zone) / zone).coerceIn(0.25f, 1f)
                                 else -> 0f
                             }
                         }
@@ -595,10 +603,18 @@ private fun TimeGridPages(
                             snapshotFlow { lift == null || edge != 0 || step() != 0f }.first { it }
                             var heldSince = withFrameNanos { it }
                             val heldEdge = edge
+                            // The hours scroll only once the finger has rested in the zone: one passing through it
+                            // on the way to a drop moves nothing.
+                            var zoneSince = 0L
                             while (isActive && lift != null && (edge != 0 || step() != 0f)) {
                                 val nanos = withFrameNanos { it }
                                 val scroll = step()
-                                if (scroll != 0f) {
+                                if (scroll == 0f) {
+                                    zoneSince = 0L
+                                } else if (zoneSince == 0L) {
+                                    zoneSince = nanos
+                                }
+                                if (scroll != 0f && nanos - zoneSince >= AUTO_SCROLL_DWELL_MS * 1_000_000) {
                                     offset = (offset + scroll).coerceIn(0f, latestMax)
                                     move(finger)
                                 }

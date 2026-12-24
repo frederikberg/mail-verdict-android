@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -49,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -130,8 +132,12 @@ private fun SwitchRow(
     onChange: (Boolean) -> Unit,
 ) {
     val colors = rememberCalendarColors()
+    // The whole row is the switch, as every switch row of Calendar settings: its words toggle it too.
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier
+            .fillMaxWidth()
+            .toggleable(value = row.isOn, role = Role.Switch, onValueChange = onChange)
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -143,7 +149,7 @@ private fun SwitchRow(
                 color = if (row.lineIsWarning) colors.waits else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Switch(checked = row.isOn, onCheckedChange = onChange, modifier = Modifier.testTag(tag))
+        Switch(checked = row.isOn, onCheckedChange = null)
     }
 }
 

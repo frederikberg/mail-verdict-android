@@ -7,6 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
@@ -21,9 +23,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.kit.contacts.ContactForm
@@ -383,6 +387,17 @@ class ContactEditorScreenTest {
         compose.onNodeWithTag(ContactEditorTags.SAVE).assertIsEnabled().performClick()
         assertEquals(listOf("save"), events)
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/contacts-k3-number-only.png")
+    }
+
+    /** Back pressed while a field holds the cursor asks at once, as it does with no field in focus. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backWithAFieldInFocusAsksAtOnce() {
+        show(view(dirty = true))
+        compose.onNodeWithTag(ContactEditorTags.TITLE).performClick()
+        compose.onNodeWithTag(ContactEditorTags.TITLE).assertIsFocused()
+        compose.onNodeWithTag(ContactEditorTags.TITLE).performKeyInput { pressKey(Key.Back) }
+        compose.onNodeWithTag(ContactEditorTags.DISCARD).assertIsDisplayed()
     }
 
     @Test
