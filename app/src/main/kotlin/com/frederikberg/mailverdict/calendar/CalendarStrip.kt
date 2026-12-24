@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -27,6 +29,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -42,6 +45,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
@@ -51,7 +56,10 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.kit.calendar.BirthdayCalendar
 import com.frederikberg.mailverdict.kit.calendar.BirthdayEntry
@@ -265,13 +273,16 @@ private fun DayCell(
             outside -> MaterialTheme.colorScheme.outline
             else -> ink
         }
-    Column(
-        modifier
-            .clickable { days.onSelect(day) }
-            .testTag(CalendarTags.day(day)),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Box {
+    val birthdays = days.model.dayBirthdays[day]
+    Box(modifier.fillMaxHeight()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .clickable { days.onSelect(day) }
+                .testTag(CalendarTags.day(day)),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
             Box(Modifier.size(34.dp).clip(CircleShape).background(circle), contentAlignment = Alignment.Center) {
                 Text(
                     "${day.dayOfMonth}",
@@ -280,25 +291,34 @@ private fun DayCell(
                     color = number,
                 )
             }
-            days.model.dayBirthdays[day]?.let { birthdays ->
-                BirthdayCake(birthdays, days.onBirthday, Modifier.align(Alignment.TopEnd).offset(x = 7.dp, y = (-5).dp))
-            }
-        }
-        Spacer(Modifier.height(3.dp))
-        Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (!days.model.isKnown(day)) {
-                val notKnown = stringResource(R.string.calendar_day_not_known)
-                Box(
-                    Modifier
-                        .size(5.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        .semantics { contentDescription = notKnown },
-                )
-            } else {
-                for (color in days.model.dayColors[day].orEmpty()) {
-                    Box(Modifier.size(5.dp).clip(CircleShape).background(Color(CalendarColor.argb(color))))
+            Spacer(Modifier.height(3.dp))
+            Row(Modifier.height(6.dp), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (!days.model.isKnown(day)) {
+                    val notKnown = stringResource(R.string.calendar_day_not_known)
+                    Box(
+                        Modifier
+                            .size(5.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                            .semantics { contentDescription = notKnown },
+                    )
+                } else {
+                    for (color in days.model.dayColors[day].orEmpty()) {
+                        Box(Modifier.size(5.dp).clip(CircleShape).background(Color(CalendarColor.argb(color))))
+                    }
+                    if (birthdays != null) CakeMark(Modifier.size(10.dp))
                 }
             }
+        }
+        // The cake stands in the row of dots under the number, where a Birthdays dot would be, never on the number's
+        // circle; its target is the band under the circle, so every tap on the number selects the day.
+        if (birthdays != null) {
+            BirthdayCake(
+                birthdays,
+                days.onBirthday,
+                Modifier.align(Alignment.BottomCenter),
+                target = DpSize(Dp.Unspecified, (DAY_ROW - 34.dp) / 2),
+                mark = false,
+            )
         }
     }
 }
@@ -320,46 +340,73 @@ internal fun BirthdayCake(
     birthdays: List<BirthdayEntry>,
     onOpen: ((EventKey) -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Where a finger takes it, placed by the caller clear of the day's number; an unspecified width is the parent's. */
+    target: DpSize = DpSize(CAKE_TARGET, CAKE_TARGET),
+    /** False where the caller draws the mark elsewhere (the strip's row of dots). */
+    mark: Boolean = true,
 ) {
     val words = birthdays.joinToString(", ") { it.title }
     var menu by remember { mutableStateOf(false) }
-    Box(
-        modifier
-            .size(CAKE_TARGET)
-            .then(
-                if (onOpen == null) {
-                    Modifier.semantics { contentDescription = words }
-                } else {
-                    Modifier.clickable(onClickLabel = words, role = Role.Button) {
-                        if (birthdays.size == 1) onOpen(birthdays.single().key) else menu = true
+    // Compose widens a small target to the platform's 48 dp; here that would reach over the day's number, which
+    // selects the day.
+    val configuration = LocalViewConfiguration.current
+    val exact =
+        remember(configuration) {
+            object : ViewConfiguration by configuration {
+                override val minimumTouchTargetSize: DpSize get() = DpSize.Zero
+            }
+        }
+    CompositionLocalProvider(LocalViewConfiguration provides exact) {
+        Box(
+            modifier
+                .then(
+                    if (target.width.isSpecified) {
+                        Modifier.size(target)
+                    } else {
+                        Modifier.fillMaxWidth().height(target.height)
+                    },
+                ).then(
+                    if (onOpen == null) {
+                        Modifier.semantics { contentDescription = words }
+                    } else {
+                        Modifier
+                            .clickable(onClickLabel = words, role = Role.Button) {
+                                if (birthdays.size == 1) onOpen(birthdays.single().key) else menu = true
+                            }.semantics { contentDescription = words }
+                    },
+                ).testTag(CalendarTags.birthdays(birthdays.first().day)),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (mark) CakeMark(Modifier.size(CAKE))
+            if (onOpen != null) {
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    for (birthday in birthdays) {
+                        DropdownMenuItem(
+                            text = { Text(birthday.title) },
+                            onClick = {
+                                menu = false
+                                onOpen(birthday.key)
+                            },
+                        )
                     }
-                },
-            ).testTag(CalendarTags.birthdays(birthdays.first().day)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            ImageVector.vectorResource(R.drawable.ic_contact_birthday),
-            contentDescription = if (onOpen == null) null else words,
-            tint = Color(CalendarColor.argb(BirthdayCalendar.COLOR)),
-            modifier = Modifier.size(CAKE),
-        )
-        if (onOpen != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                for (birthday in birthdays) {
-                    DropdownMenuItem(
-                        text = { Text(birthday.title) },
-                        onClick = {
-                            menu = false
-                            onOpen(birthday.key)
-                        },
-                    )
                 }
             }
         }
     }
 }
 
+/** The cake itself, in the Birthdays colour; what it stands for is said by its target. */
+@Composable
+private fun CakeMark(modifier: Modifier) {
+    Icon(
+        ImageVector.vectorResource(R.drawable.ic_contact_birthday),
+        contentDescription = null,
+        tint = Color(CalendarColor.argb(BirthdayCalendar.COLOR)),
+        modifier = modifier,
+    )
+}
+
 private val CAKE = 12.dp
 
 /** The cake is small; its target is wider than the mark, as far as the day's column allows. */
-private val CAKE_TARGET = 24.dp
+internal val CAKE_TARGET = 24.dp

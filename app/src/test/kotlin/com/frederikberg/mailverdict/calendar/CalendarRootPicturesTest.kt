@@ -5,12 +5,14 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactResponse
@@ -62,10 +64,11 @@ class CalendarRootPicturesTest {
 
     private val opened = mutableListOf<String>()
     private val openedBirthdays = mutableListOf<String>()
+    private val chosenDays = mutableListOf<LocalDate>()
 
     private val callbacks =
         CalendarCallbacks(
-            onSelectDay = {},
+            onSelectDay = { chosenDays += it },
             onScrolledToDay = {},
             onNeedMonth = {},
             onRetryMonth = {},
@@ -125,7 +128,7 @@ class CalendarRootPicturesTest {
                 grid =
                     CalendarGridCallbacks(
                         onOpenEvent = { openedBirthdays += it.objectId },
-                        onOpenDay = {},
+                        onOpenDay = { chosenDays += it },
                         onTurnPage = {},
                         onNeedMonths = {},
                         onLift = { _, _ -> CalendarLift.Lift },
@@ -337,6 +340,74 @@ class CalendarRootPicturesTest {
         show(CalendarView.Week, stackDay, fontScale = 1.3f)
         onScreen(CalendarTags.birthdays(stackDay)).assertIsDisplayed()
         capture("birthdays-week-360-130")
+    }
+
+    /**
+     * A tap anywhere on a day's number, its centre and its lower half included, is the day's, never the cake's:
+     * the cake's target lies beside the number, not over it.
+     */
+    private fun theNumberIsTheDaysAndTheCakeIsBesideIt(
+        dayTag: String,
+        cakeTag: String,
+        number: (androidx.compose.ui.geometry.Rect, Float) -> List<androidx.compose.ui.geometry.Offset>,
+        day: LocalDate,
+    ) {
+        val node = onScreen(dayTag)
+        val bounds = node.fetchSemanticsNode().boundsInRoot
+        val dp = compose.density.density
+        for (point in number(bounds, dp)) {
+            node.performTouchInput { click(point - bounds.topLeft) }
+            compose.waitForIdle()
+        }
+        assertEquals("every tap on the number chose the day", number(bounds, dp).map { day }, chosenDays)
+        assertEquals("no tap on the number opened the birthday", emptyList<String>(), openedBirthdays)
+        onScreen(cakeTag).performClick()
+        assertEquals(1, openedBirthdays.size)
+    }
+
+    @Test
+    fun weeksDayNumberIsTheDaysNotTheCakes() {
+        show(CalendarView.Week, stackDay)
+        theNumberIsTheDaysAndTheCakeIsBesideIt(
+            CalendarGridTags.header(stackDay),
+            CalendarTags.birthdays(stackDay),
+            { b, dp ->
+                // The number's circle is the header's lower part, 4 dp above its bottom, 34 dp across.
+                val centre =
+                    androidx.compose.ui.geometry
+                        .Offset(b.center.x, b.bottom - 21 * dp)
+                listOf(
+                    centre,
+                    centre +
+                        androidx.compose.ui.geometry
+                            .Offset(6 * dp, 9 * dp),
+                )
+            },
+            stackDay,
+        )
+    }
+
+    @Test
+    fun theStripsDayNumberIsTheDaysNotTheCakes() {
+        show(CalendarView.List, conferenceDay)
+        chosenDays.clear()
+        theNumberIsTheDaysAndTheCakeIsBesideIt(
+            CalendarTags.day(conferenceDay),
+            CalendarTags.birthdays(conferenceDay),
+            { b, dp ->
+                // The number's circle stands 4.5 dp above the cell's centre, 34 dp across.
+                val centre =
+                    androidx.compose.ui.geometry
+                        .Offset(b.center.x, b.center.y - 4.5f * dp)
+                listOf(
+                    centre,
+                    centre +
+                        androidx.compose.ui.geometry
+                            .Offset(6 * dp, 9 * dp),
+                )
+            },
+            conferenceDay,
+        )
     }
 
     /** The List's strip draws the cake instead of a Birthdays dot; the List keeps its row. */

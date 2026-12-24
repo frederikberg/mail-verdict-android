@@ -814,18 +814,36 @@ object CalendarGutter {
 }
 
 /**
- * How a title is set in a block too narrow for more than a few letters a line (Week's seven columns): words that fit
- * a line stay whole, so a line breaks at a space first ("Team / lunch", never "Team l / unch"); only a word longer
- * than a line is broken, into even parts where the block has the lines for it ("Bould / ering", never "Boulde / r"),
- * and cut otherwise. A block that holds fewer than three letters a line shows the title's first letter alone: a
- * nameless box says nothing, a letter tells two events side by side apart.
+ * How a title is set in a timed block of Day, 3 Days and Week, line by line, in the lines the block holds whole
+ * ([linesThatFit]): a line partly below the block's bottom is not drawn.
+ *
+ * - The title is split at spaces into words, and the lines are filled by ordinary word wrapping: a word joins the
+ *   line when it fits whole with its space, else it starts the next line ("Team / lunch").
+ * - A word wider than a line is cut at the last whole letter that fits, and its rest is not shown; the next word
+ *   starts the next line ("Desig / revie / navig").
+ * - A title of one word runs on over the lines the block has, each line filled as far as it goes, and a last piece of
+ *   one letter takes one more letter from the line above ("Hairc / ut", "Bould / ering").
+ * - The block's last line takes the words that fit whole, then the next word cut at the last whole letter that fits;
+ *   a cut shorter than two letters is left out ("Quart / plann").
+ * - No hyphen anywhere. A block whose text is [ELLIPSIS_WIDTH] wide or more ends a cut on its last line in "…"; a
+ *   narrower one cuts without a mark, since a mark would take one of its few letters.
+ * - A block one letter wide shows the title's first letter alone: a cut of one letter is left out, and the box would
+ *   otherwise say nothing.
+ *
+ * The cases are `calendar-cases/block-titles.json`, shared with the iPhone app.
  */
 object CalendarBlockTitle {
-    /** The fewest letters a line must hold for a title to be set; a narrower line shows its first letter. */
-    const val FEWEST_LETTERS = 3
+    /** From this width of text on, in dp, a cut on the block's last line ends in "…". */
+    const val ELLIPSIS_WIDTH = 96f
 
     /** The room above a block's first line, in dp, where the block is tall enough for it. */
     const val TOP_ROOM = 2f
+
+    /** The lines a title is set in, and whether every one of its words is drawn whole. */
+    data class Setting(
+        val lines: List<String>,
+        val isWhole: Boolean,
+    )
 
     /** How many letters of an average width fit [width]. */
     fun lettersPerLine(
@@ -833,56 +851,93 @@ object CalendarBlockTitle {
         letterWidth: Float,
     ): Int = if (letterWidth <= 0f || width <= 0f) 0 else (width / letterWidth).toInt()
 
-    /**
-     * A Week block's title, line by line, from its words, for a block that draws [room] lines. A line holds as many
-     * whole words as fit, separated by spaces. A word longer than a whole line starts its own line. Where the block
-     * has lines for all of it, the word runs on over as few lines as it needs, cut into parts of even length (the
-     * earlier parts one letter longer where it does not divide evenly), each a line of its own, and the title goes
-     * on on the next line. Where the block has not, the word is cut at its first line's end with no mark, and the
-     * title ends there: nothing more of that word and nothing after it is drawn. No more than [room] lines are
-     * returned. A block whose line holds fewer than [FEWEST_LETTERS] letters shows the title's first letter alone.
-     */
+    /** The title's lines, at most [room], each [lettersPerLine] letters at most, without an ellipsis. */
     fun lines(
         title: String,
         lettersPerLine: Int,
         room: Int,
-    ): List<String> {
-        if (lettersPerLine <= 0 || room <= 0) return emptyList()
-        if (lettersPerLine < FEWEST_LETTERS) return listOfNotNull(title.firstOrNull { !it.isWhitespace() }?.toString())
+    ): List<String> = setting(title, lettersPerLine, room, ellipsis = false).lines
+
+    /** The title set by the rule above in a block of [room] lines; [ellipsis] where its text is [ELLIPSIS_WIDTH] wide or more. */
+    fun setting(
+        title: String,
+        lettersPerLine: Int,
+        room: Int,
+        ellipsis: Boolean,
+    ): Setting {
+        val words = title.split(' ', '\t', '\n').filter(String::isNotEmpty)
+        val first = words.firstOrNull()
+        if (lettersPerLine <= 0 || room <= 0 || first == null) return Setting(emptyList(), words.isEmpty())
+        if (lettersPerLine == 1) return Setting(listOf(first.take(1)), words == listOf(first.take(1)))
+        if (words.size == 1) return runOn(first, lettersPerLine, room, ellipsis)
         val lines = mutableListOf<String>()
         var line = ""
-        for (word in title.split(' ').filter(String::isNotEmpty)) {
-            if (word.length > lettersPerLine) {
-                if (line.isNotEmpty()) lines += line
-                val parts = (word.length + lettersPerLine - 1) / lettersPerLine
-                if (lines.size + parts > room) {
+        var isWhole = true
+        var lastLineCut = false
+        var index = 0
+        while (index < words.size && lines.size < room) {
+            val word = words[index]
+            val isLastLine = lines.size == room - 1
+            if (line.isEmpty()) {
+                if (word.length <= lettersPerLine) {
+                    line = word
+                } else {
+                    // Cut at the last whole letter; the rest is not shown and the next word starts the next line.
                     lines += word.take(lettersPerLine)
-                    return lines.take(room)
+                    isWhole = false
+                    lastLineCut = isLastLine
                 }
-                val short = word.length / parts
-                val longer = word.length % parts
-                var from = 0
-                for (part in 0 until parts) {
-                    val length = short + if (part < longer) 1 else 0
-                    lines += word.substring(from, from + length)
-                    from += length
-                }
-                line = ""
+                index++
                 continue
             }
-            line =
-                when {
-                    line.isEmpty() -> word
-                    line.length + 1 + word.length <= lettersPerLine -> "$line $word"
-                    else -> {
-                        lines += line
-                        word
-                    }
-                }
+            if (line.length + 1 + word.length <= lettersPerLine) {
+                line += " $word"
+                index++
+                continue
+            }
+            if (isLastLine) {
+                // The last line ends with as much of the next word as fits, two letters at least.
+                val left = lettersPerLine - line.length - 1
+                if (left >= 2) line += " " + word.take(left)
+                isWhole = false
+                lastLineCut = true
+                index = words.size
+                break
+            }
+            lines += line
+            line = ""
         }
-        if (line.isNotEmpty()) lines += line
-        return lines.take(room)
+        if (line.isNotEmpty() && lines.size < room) lines += line
+        if (index < words.size) isWhole = false
+        if (!isWhole && lines.size == room && ellipsis && (lastLineCut || index < words.size)) {
+            lines[lines.lastIndex] = withEllipsis(lines.last(), lettersPerLine)
+        }
+        return Setting(lines, isWhole)
     }
+
+    /** One word over the lines the block has, each filled as far as it goes; a last piece of one letter takes one more from the line above. */
+    private fun runOn(
+        word: String,
+        lettersPerLine: Int,
+        room: Int,
+        ellipsis: Boolean,
+    ): Setting {
+        val pieces = word.chunked(lettersPerLine).take(room).toMutableList()
+        val isWhole = pieces.sumOf { it.length } == word.length
+        if (isWhole && pieces.size > 1 && pieces.last().length == 1) {
+            val above = pieces[pieces.lastIndex - 1]
+            pieces[pieces.lastIndex - 1] = above.dropLast(1)
+            pieces[pieces.lastIndex] = above.last() + pieces.last()
+        }
+        if (!isWhole && ellipsis) pieces[pieces.lastIndex] = withEllipsis(pieces.last(), lettersPerLine)
+        return Setting(pieces, isWhole)
+    }
+
+    /** The line with "…" at its end, in place of its last letter when the line is full. */
+    private fun withEllipsis(
+        line: String,
+        lettersPerLine: Int,
+    ): String = (if (line.length >= lettersPerLine) line.dropLast(1) else line) + "…"
 
     /**
      * How many lines of [lineHeight] a block [blockHeight] high draws: those whose whole height lies inside it under
