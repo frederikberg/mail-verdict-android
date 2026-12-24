@@ -417,7 +417,10 @@ Months are asked for as spans of days (`start` to an exclusive `end`, at most 10
 answer is split back into the months its events touch; a span the server could not finish marks every month of it.
 The invitations line shows the server's count (`GET /calendar/invitations/count`), read when the calendar opens or
 refreshes and again on `calendar.invitations` and `calendar.object`, since an answer given in another calendar app
-reaches the server only as an event change; until the server has answered once the line is absent.
+reaches the server only as an event change; until the server has answered once the line is absent. The last count
+is kept with the calendar's copy. Without one, the count is asked first and a month read landing before it waits for
+it (three seconds at most), so the line comes with the first rows; a first count that still answers after the rows
+are drawn shows its line at the List's next jump, never over rows being read.
 
 An event's page (`EventPageStore`, `EventPage` in `kit/calendar`) is opened from a List row and shows at once what
 the calendar store holds, then reads the event alone (`GET /calendar/events/{id}` with the phone's zone): a newer copy
