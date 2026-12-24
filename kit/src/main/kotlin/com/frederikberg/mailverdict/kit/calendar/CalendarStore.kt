@@ -371,6 +371,7 @@ class CalendarStore(
                 state.calendarAddresses,
                 state.settings,
                 state.lastCalendar,
+                state.invitations,
             )
         copy.saveDirectory(directory)
         return directory
@@ -546,6 +547,7 @@ class CalendarStore(
                         },
                     settings = state.settings ?: saved.directory?.settings,
                     lastCalendar = state.lastCalendar ?: saved.directory?.lastCalendar,
+                    invitations = state.invitations ?: saved.directory?.invitations,
                     queue = saved.queue + state.queue.filter { entry -> saved.queue.none { it.uid == entry.uid } },
                 )
             }
@@ -747,7 +749,16 @@ class CalendarStore(
      * says, also when an event or a count route answered something else a moment earlier.
      */
     fun takeInvitationCount(count: Int) {
-        if (_state.value.invitations != count) _state.update { it.copy(invitations = count) }
+        if (_state.value.invitations == count) return
+        _state.update { it.copy(invitations = count) }
+        scope.launch { saveDirectory() }
+    }
+
+    /** The count as the server gave it, kept with the copy for the next cold start. */
+    private suspend fun setInvitations(count: Int) {
+        if (_state.value.invitations == count) return
+        _state.update { it.copy(invitations = count) }
+        saveDirectory()
     }
 
     /**
@@ -761,7 +772,7 @@ class CalendarStore(
             } catch (e: ApiError) {
                 return
             }
-        _state.update { it.copy(invitations = count) }
+        setInvitations(count)
     }
 
     /** What a failed read says: the server's own words, or for a bare status line, that it could not answer. */
@@ -808,7 +819,7 @@ class CalendarStore(
         // A count the server sent is taken as it is; only a change without one is read again.
         val told = toldInvitations
         if (told != null) {
-            _state.update { it.copy(invitations = told) }
+            setInvitations(told)
         } else if (invitations) {
             readInvitations()
         }

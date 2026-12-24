@@ -37,6 +37,11 @@ data class SavedDirectory(
     val settings: NewEventSettings? = null,
     /** The calendar a new event went to last on this phone. */
     @SerialName("last_calendar") val lastCalendar: LastCalendar? = null,
+    /**
+     * The server's last count of invitations that wait: the List's line and the tab's badge are drawn from it at a
+     * cold start, so neither appears seconds later over rows already read; null until the server answered once.
+     */
+    val invitations: Int? = null,
 )
 
 /** Everything the phone kept of the calendar. */

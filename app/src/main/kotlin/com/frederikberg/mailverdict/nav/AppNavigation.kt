@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkHorizontally
@@ -568,10 +569,14 @@ fun AppNavigation(
             null -> Unit
         }
     }
+    // Until the navigation names the screen on show (its back stack is read a frame after a restore) the bar is not
+    // decided; once it is, the bar is there or not without growing in, and only a later change animates.
+    val barVisibility = remember(backStack != null) { MutableTransitionState(barShows) }
+    barVisibility.targetState = barShows
     if (LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP) {
         Row(Modifier.fillMaxSize()) {
             androidx.compose.animation.AnimatedVisibility(
-                barShows,
+                barVisibility,
                 enter = expandHorizontally(),
                 exit = shrinkHorizontally(),
             ) {
@@ -604,7 +609,7 @@ fun AppNavigation(
         // Measured around the bar, so the height reaches zero once the bar has gone.
         Box(Modifier.onSizeChanged { barHeight = with(density) { it.height.toDp() } }) {
             androidx.compose.animation.AnimatedVisibility(
-                barShows,
+                barVisibility,
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {

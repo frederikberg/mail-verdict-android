@@ -557,6 +557,24 @@ class CalendarStoreTest {
             assertEquals("a failed read keeps the last count", 2, store.state.value.invitations)
         }
 
+    /**
+     * A cold start draws the List's line and the tab's badge from the count the copy kept, so neither appears over
+     * rows already read once the server answers, seconds later on a slow connection.
+     */
+    @Test
+    fun aColdStartShowsTheLastCountBeforeTheServerAnswers() =
+        runTest {
+            backend.invitations = 2
+            val before = store()
+            before.open()
+            assertEquals(2, before.state.value.invitations)
+
+            backend.readFailure = ApiError.Transport("offline")
+            val after = store()
+            after.knowCalendars()
+            assertEquals("the copy's count, before any answer", 2, after.state.value.invitations)
+        }
+
     @Test
     fun anEventReadOnItsOwnReplacesTheListsCopyAndAGoneOneLeavesIt() =
         runTest {
