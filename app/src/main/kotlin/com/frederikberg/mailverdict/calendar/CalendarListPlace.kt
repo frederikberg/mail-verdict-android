@@ -115,7 +115,8 @@ fun rememberCalendarListState(
  * from the rows' known heights, in the frame the change is drawn.
  *
  * A pending jump wins: once its day is listed the List goes there in one write, and the jump stays pending
- * until a layout has applied it, so rows landing in between cannot move what it points at.
+ * until a layout has applied it, so rows landing in between cannot move what it points at. So does an event
+ * being brought into view ([revealing]): holding the old place then would undo the move before it was drawn.
  */
 @Composable
 fun HoldPlace(
@@ -123,6 +124,7 @@ fun HoldPlace(
     rows: List<CalendarRow>,
     heightPx: (CalendarRow) -> Int,
     jumpTo: LocalDate?,
+    revealing: Boolean,
     onJumped: () -> Unit,
 ) {
     val holder = remember(listState) { KeysHolder() }
@@ -130,7 +132,7 @@ fun HoldPlace(
     if (keys != holder.previous) {
         val previous = holder.previous
         holder.previous = keys
-        if (jumpTo == null && previous.isNotEmpty()) {
+        if (jumpTo == null && !revealing && previous.isNotEmpty()) {
             // Composition runs before this change is laid out, so the place read here is the one the reader had.
             val position = Snapshot.withoutReadObservation { heldPosition(listState, rows, keys, heightPx) }
             if (position != null) SideEffect { listState.requestScrollToItem(position.first, position.second) }
