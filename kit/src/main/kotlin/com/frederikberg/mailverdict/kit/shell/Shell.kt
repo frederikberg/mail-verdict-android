@@ -1,13 +1,17 @@
 package com.frederikberg.mailverdict.kit.shell
 
 import com.frederikberg.mailverdict.kit.dav.CalendarContactsSwitch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.net.URI
 
 /** The three areas the bottom bar switches between, each with its own root screen and its own back stack. */
@@ -51,6 +55,8 @@ data class ShellMemory(
     val barAnnounced: Boolean = false,
     /** What the server last listed in `features` of who is signed in; empty when it never answered. */
     val serverFeatures: Set<String> = emptySet(),
+    /** The bell's count on Mailboxes as the server last gave it; null when it never answered for who is signed in. */
+    val bellCount: Int? = null,
 )
 
 /** Where [ShellMemory] is kept. */
@@ -98,6 +104,12 @@ data class ShellState(
 
     /** Where the Settings row leads: the calendar servers once there is one, the set-up page before. */
     val settingsRowLeadsToServers: Boolean get() = hasCalendarServer == true
+
+    /**
+     * The Mail tab's dot: something waits behind the bell, by the bell's own count as last heard (remembered across
+     * starts). No dot while the count is unknown.
+     */
+    val mailTabDot: Boolean get() = (memory.bellCount ?: 0) > 0
 }
 
 /**
@@ -205,17 +217,32 @@ class Shell(
         return true
     }
 
+    /** The server answered the bell's count; the Mail tab's dot follows it and the next start begins from it. */
+    fun bellCountRead(count: Int) {
+        remember { it.copy(bellCount = count) }
+    }
+
+    /** Takes every count the bell is given ([counts], null while unknown) for as long as [scope] lasts. */
+    fun followBell(
+        counts: Flow<Int?>,
+        scope: CoroutineScope,
+    ) {
+        scope.launch { counts.filterNotNull().collect(::bellCountRead) }
+    }
+
     /** "Not interested": the row leaves Mailboxes on this phone for good. */
     fun dismissSetupRow() {
         remember { it.copy(setupRowDismissed = true) }
     }
 
     /**
-     * Signed out: the next person's server and calendar servers are not known yet, so their app opens on
-     * Mailboxes. What this phone was told ("Not interested", the announcement) stays.
+     * Signed out: the next person's server, calendar servers and bell are not known yet, so their app opens on
+     * Mailboxes without a dot. What this phone was told ("Not interested", the announcement) stays.
      */
     fun signedOut() {
-        remember { it.copy(area = RootArea.Mail, hasCalendarServer = null, serverFeatures = emptySet()) }
+        remember {
+            it.copy(area = RootArea.Mail, hasCalendarServer = null, serverFeatures = emptySet(), bellCount = null)
+        }
     }
 
     private fun remember(change: (ShellMemory) -> ShellMemory) {

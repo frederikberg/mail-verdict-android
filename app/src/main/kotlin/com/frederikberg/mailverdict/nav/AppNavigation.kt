@@ -377,7 +377,8 @@ fun AppNavigation(
                     navController.navigate(Route.MailList(it.name, unifiedViewId = it.id, unifiedName = it.name))
                 },
                 onOpenSettings = { navController.navigate(Route.Settings) },
-                alertBadge = alertBadge,
+                // Until the server answers, the bell shows the count the Mail tab's dot was drawn from.
+                alertBadge = alertBadge ?: shellState.memory.bellCount ?: 0,
                 onOpenSearch = { navController.navigate(Route.Search()) },
                 onOpenAlerts = { navController.navigate(Route.Alerts) },
                 onOpenAccounts = { navController.navigate(Route.Accounts) },
@@ -578,7 +579,7 @@ fun AppNavigation(
                 enter = expandHorizontally(),
                 exit = shrinkHorizontally(),
             ) {
-                ShellRail(currentArea, today.dayOfMonth, invitations, onTap)
+                ShellRail(currentArea, today.dayOfMonth, invitations, shellState.mailTabDot, onTap)
             }
             Box(
                 Modifier
@@ -611,7 +612,7 @@ fun AppNavigation(
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {
-                ShellBar(currentArea, today.dayOfMonth, invitations, onTap)
+                ShellBar(currentArea, today.dayOfMonth, invitations, shellState.mailTabDot, onTap)
             }
         }
     }

@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- The Mail tab at the bottom (and in the rail when the phone is on its side) shows a small amber dot while
+  something waits behind the bell on Mailboxes, so new mail or a problem that arrives while you are in Calendar or
+  Contacts is not missed. It goes when the bell is cleared, here or on another device, and is back after a restart.
+  TalkBack reads the tab as "Mail, new notifications".
+
 ## [0.12.3] - 2026-12-24
 
 ### Fixed

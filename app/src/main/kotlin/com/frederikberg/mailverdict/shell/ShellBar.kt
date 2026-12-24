@@ -39,6 +39,7 @@ import com.frederikberg.mailverdict.kit.shell.ShellBadge
 object ShellTags {
     const val BAR = "shell-bar"
     const val BADGE = "shell-badge"
+    const val MAIL_DOT = "shell-mail-dot"
     const val COMPOSE = "shell-compose"
     const val SETUP_ROW = "setup"
 
@@ -46,14 +47,16 @@ object ShellTags {
 }
 
 /**
- * The bar at the bottom: Mail, Calendar and Contacts. The Calendar tab carries today's day number and, in
- * amber, the number of invitation items that wait for the person.
+ * The bar at the bottom: Mail, Calendar and Contacts. The Mail tab carries an amber dot while something waits behind
+ * the bell on Mailboxes ([mailDot]); the Calendar tab carries today's day number and, in amber, the number of
+ * invitation items that wait for the person.
  */
 @Composable
 fun ShellBar(
     selected: RootArea,
     dayOfMonth: Int,
     invitations: Int?,
+    mailDot: Boolean,
     onTap: (RootArea) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -62,10 +65,10 @@ fun ShellBar(
             NavigationBarItem(
                 selected = area == selected,
                 onClick = { onTap(area) },
-                icon = { AreaIcon(area, area == selected, dayOfMonth, invitations) },
+                icon = { AreaIcon(area, area == selected, dayOfMonth, invitations, mailDot) },
                 // The bar is chrome of a fixed height: its words stop growing where the calendar's header does.
                 label = { AreaLabel(area) },
-                modifier = Modifier.testTag(ShellTags.tab(area)),
+                modifier = Modifier.testTag(ShellTags.tab(area)).tabDescription(area, mailDot),
             )
         }
     }
@@ -80,6 +83,7 @@ fun ShellRail(
     selected: RootArea,
     dayOfMonth: Int,
     invitations: Int?,
+    mailDot: Boolean,
     onTap: (RootArea) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,13 +93,24 @@ fun ShellRail(
             NavigationRailItem(
                 selected = area == selected,
                 onClick = { onTap(area) },
-                icon = { AreaIcon(area, area == selected, dayOfMonth, invitations) },
+                icon = { AreaIcon(area, area == selected, dayOfMonth, invitations, mailDot) },
                 label = { AreaLabel(area) },
-                modifier = Modifier.testTag(ShellTags.tab(area)),
+                modifier = Modifier.testTag(ShellTags.tab(area)).tabDescription(area, mailDot),
             )
         }
         Spacer(Modifier.weight(1f))
     }
+}
+
+/** The Mail tab with its dot is read as one: "Mail, new notifications". */
+@Composable
+private fun Modifier.tabDescription(
+    area: RootArea,
+    mailDot: Boolean,
+): Modifier {
+    if (area != RootArea.Mail || !mailDot) return this
+    val description = stringResource(R.string.shell_mail_waiting)
+    return semantics { contentDescription = description }
 }
 
 @Composable
@@ -117,12 +132,26 @@ private fun AreaIcon(
     isSelected: Boolean,
     dayOfMonth: Int,
     invitations: Int?,
+    mailDot: Boolean,
 ) {
     when (area) {
-        RootArea.Mail ->
-            Icon(if (isSelected) Icons.Filled.Email else Icons.Outlined.Email, contentDescription = null)
+        RootArea.Mail -> MailTabIcon(isSelected, mailDot)
         RootArea.Calendar -> CalendarTabIcon(dayOfMonth, invitations)
         RootArea.Contacts -> Icon(painterResource(R.drawable.ic_contact_people), contentDescription = null)
+    }
+}
+
+/** The envelope, and Material's dot without a number in the Calendar badge's amber while something waits. */
+@Composable
+private fun MailTabIcon(
+    isSelected: Boolean,
+    dot: Boolean,
+) {
+    val waits = rememberCalendarColors().waits
+    BadgedBox(
+        badge = { if (dot) Badge(containerColor = waits, modifier = Modifier.testTag(ShellTags.MAIL_DOT)) },
+    ) {
+        Icon(if (isSelected) Icons.Filled.Email else Icons.Outlined.Email, contentDescription = null)
     }
 }
 

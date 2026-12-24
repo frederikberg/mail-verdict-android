@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="shell_mail">Mail</string>
+    <string name="shell_mail_waiting">Mail, new notifications</string>
     <plurals name="shell_invitations_waiting">
         <item quantity="one">%1$d invitation waits</item>
         <item quantity="other">%1$d invitations wait</item>

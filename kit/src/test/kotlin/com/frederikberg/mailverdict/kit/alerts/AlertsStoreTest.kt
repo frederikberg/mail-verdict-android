@@ -6,6 +6,8 @@ import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.RequestFactory
+import com.frederikberg.mailverdict.kit.shell.InMemoryShellMemoryStore
+import com.frederikberg.mailverdict.kit.shell.Shell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,6 +19,7 @@ import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -311,6 +314,33 @@ class AlertsStoreTest {
             store.load()
             events.emit(listOf(LiveEvent(LiveInvalidation.AlertsChanged, 0)))
             withTimeout(5_000) { while (server.requestsTo("/api/alerts").size < 2) delay(20) }
+        }
+
+    /** The Mail tab's dot is the bell's own count: unknown is no dot, and a live change to zero takes it away. */
+    @Test
+    fun theMailTabDotFollowsTheBellAndALiveChangeToZeroTakesItAway() =
+        runBlocking {
+            val shell = Shell(InMemoryShellMemoryStore())
+            val store = store()
+            shell.followBell(store.badge, scope)
+            server.script("/api/alerts/badge", TestServer.status(500))
+            store.refreshBadge()
+            assertNull("a failed first read leaves the count unknown", store.badge.value)
+            delay(100)
+            assertNull(shell.state.value.memory.bellCount)
+            assertFalse(shell.state.value.mailTabDot)
+
+            server.script("/api/alerts/badge", TestServer.json("""{"count":2}"""))
+            store.refreshBadge()
+            withTimeout(5_000) { while (!shell.state.value.mailTabDot) delay(20) }
+
+            val events = MutableSharedFlow<List<LiveEvent>>(extraBufferCapacity = 4)
+            store.follow(events)
+            delay(100)
+            server.script("/api/alerts/badge", TestServer.json("""{"count":0}"""))
+            events.emit(listOf(LiveEvent(LiveInvalidation.AlertsChanged, 0)))
+            withTimeout(5_000) { while (shell.state.value.mailTabDot) delay(20) }
+            assertEquals(0, shell.state.value.memory.bellCount)
         }
 
     private fun notification(

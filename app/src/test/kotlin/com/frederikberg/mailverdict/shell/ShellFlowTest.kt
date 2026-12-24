@@ -2,8 +2,14 @@ package com.frederikberg.mailverdict.shell
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
@@ -364,6 +370,131 @@ class ShellFlowTest {
         waitForTag(ContactsTags.LIST)
         picture("s1-contacts-large")
     }
+
+    // The Mail tab's dot
+
+    /** Dark and the text size, switched under one composition: a rule takes one `setContent` per test. */
+    private var look by mutableStateOf(false to 1f)
+
+    private val looks =
+        listOf(
+            "" to (false to 1f),
+            "-dark" to (true to 1f),
+            "-1.3" to (false to 1.3f),
+            "-dark-1.3" to (true to 1.3f),
+        )
+
+    /** The app with something waiting behind the bell, as the server last said: the fixtures serve no count. */
+    private fun startWithBellWaiting(graph: AppGraph = AppGraph.create(app, fixtureMode = true)): AppGraph {
+        compose.waitUntil(10_000) { graph.session.state.value is SessionState.SignedIn }
+        graph.shell.bellCountRead(2)
+        val connection = (graph.session.state.value as SessionState.SignedIn).connection
+        compose.setContent {
+            nav = rememberNavController()
+            ContactsLook(dark = look.first, scale = look.second) {
+                AppNavigation(graph, connection, "test", onSignOut = {}, nav)
+            }
+        }
+        waitForText("Inboxes")
+        compose.waitUntil(30_000) { graph.shell.state.value.memory.barAnnounced }
+        waitForTag(ShellTags.BAR)
+        return graph
+    }
+
+    private fun mailDotShows() =
+        compose.onAllNodes(hasTestTag(ShellTags.MAIL_DOT), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theMailTabsDotShowsInCalendarAndContactsBesideTheInvitationsAndLeavesAtZero() {
+        val graph = startWithBellWaiting()
+        compose.onNodeWithTag(ShellTags.tab(RootArea.Mail)).assert(hasContentDescription("Mail, new notifications"))
+        for ((suffix, next) in looks) {
+            look = next
+            tab(RootArea.Calendar)
+            waitForTag(CalendarTags.LIST)
+            compose.waitUntil(30_000) {
+                compose
+                    .onAllNodes(
+                        hasTestTag(ShellTags.BADGE),
+                        useUnmergedTree = true,
+                    ).fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            assertTrue(mailDotShows())
+            picture("mail-dot-calendar$suffix")
+            tab(RootArea.Contacts)
+            waitForTag(ContactsTags.LIST)
+            assertTrue(mailDotShows())
+            picture("mail-dot-contacts$suffix")
+        }
+        compose.runOnUiThread { graph.shell.bellCountRead(0) }
+        compose.waitUntil(10_000) { !mailDotShows() }
+        compose
+            .onNodeWithTag(
+                ShellTags.tab(RootArea.Mail),
+            ).assert(hasContentDescription("Mail, new notifications").not())
+    }
+
+    @Test
+    @Config(qualifiers = "w844dp-h390dp-land-xxhdpi")
+    fun inAShortWindowTheRailCarriesTheDot() {
+        startWithBellWaiting()
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        for ((suffix, next) in looks) {
+            look = next
+            compose.waitForIdle()
+            assertTrue(mailDotShows())
+            picture("mail-dot-rail$suffix")
+        }
+    }
+
+    /**
+     * Brought back after its process ended, the app draws the bar and the dot in its first frame from what this
+     * phone remembered, at the bar's own height: the clock is held so nothing can grow in afterwards.
+     */
+    @Test
+    fun aRestoreDrawsTheBarAndTheDotInItsFirstFrame() {
+        val first = AppGraph.create(app, fixtureMode = true)
+        compose.waitUntil(10_000) { first.session.state.value is SessionState.SignedIn }
+        first.shell.bellCountRead(2)
+        // Read afresh each time the content is set up, as the restore does.
+        var graph = first
+        var connection = (first.session.state.value as SessionState.SignedIn).connection
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
+            nav = rememberNavController()
+            ContactsLook { AppNavigation(graph, connection, "test", onSignOut = {}, nav) }
+        }
+        waitForText("Inboxes")
+        compose.waitUntil(30_000) { first.shell.state.value.memory.barAnnounced }
+        tab(RootArea.Calendar)
+        waitForTag(CalendarTags.LIST)
+        compose.waitForIdle()
+        val height =
+            compose
+                .onNodeWithTag(ShellTags.BAR)
+                .fetchSemanticsNode()
+                .size.height
+
+        // A new process: a graph of its own, which reads this phone's memory afresh.
+        val next = AppGraph.create(app, fixtureMode = true, freshRun = false)
+        compose.waitUntil(10_000) { next.session.state.value is SessionState.SignedIn }
+        assertTrue("the memory carried the count", next.shell.state.value.mailTabDot)
+        compose.mainClock.autoAdvance = false
+        graph = next
+        connection = (next.session.state.value as SessionState.SignedIn).connection
+        restoration.emulateSavedInstanceStateRestore()
+        assertEquals(
+            height,
+            compose
+                .onNodeWithTag(ShellTags.BAR)
+                .fetchSemanticsNode()
+                .size.height,
+        )
+        assertTrue(mailDotShows())
+        compose.mainClock.autoAdvance = true
+    }
 }
 
 /** The activity recreated (a rotation; process death restores the same saved state) keeps the area on show. */
@@ -421,5 +552,18 @@ class FixtureShellMemoryTest {
         val fresh = AndroidShellMemoryStore(context, fixtureMode = true).read()
         assertEquals(RootArea.Mail, fresh.area)
         assertFalse(fresh.barAnnounced)
+    }
+
+    @Test
+    fun theBellsCountIsKeptAndAnUnknownOneStaysUnknown() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val store = AndroidShellMemoryStore(context, fixtureMode = true)
+        assertNull(store.read().bellCount)
+        store.write(store.read().copy(bellCount = 3))
+        assertEquals(3, AndroidShellMemoryStore(context, fixtureMode = true, freshRun = false).read().bellCount)
+        store.write(store.read().copy(bellCount = 0))
+        assertEquals(0, AndroidShellMemoryStore(context, fixtureMode = true, freshRun = false).read().bellCount)
+        store.write(store.read().copy(bellCount = null))
+        assertNull(AndroidShellMemoryStore(context, fixtureMode = true, freshRun = false).read().bellCount)
     }
 }
