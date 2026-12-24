@@ -3,12 +3,14 @@ package com.frederikberg.mailverdict.kit.calendar
 import com.frederikberg.mailverdict.contract.ContactCreateRequest
 import com.frederikberg.mailverdict.contract.ContactEmailIO
 import com.frederikberg.mailverdict.contract.ContactNameIO
+import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.contacts.ApiContactBookSource
+import com.frederikberg.mailverdict.kit.contacts.ContactBookSource
 import com.frederikberg.mailverdict.kit.contacts.FixtureContactWrites
 import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.fixtures.EventFixtures
@@ -185,6 +187,28 @@ class FixtureRunTest {
             assertEquals("Designer", source.contact("new-1")?.title)
             source.delete("new-1")
             assertEquals(null, source.contact("new-1"))
+        }
+
+    /** Every edit of a canned contact goes to the canned routes, the second as the first; the page reads the last. */
+    @Test
+    fun aCannedContactsSecondEditStillGoesToTheCannedRoutes() =
+        runBlocking {
+            val sent = mutableListOf<ContactUpdateRequest>()
+            val canned =
+                object : ContactBookSource by ApiContactBookSource(api) {
+                    override suspend fun update(
+                        id: String,
+                        request: ContactUpdateRequest,
+                    ): ContactResponse {
+                        sent += request
+                        return ApiContactBookSource(api).update(id, request)
+                    }
+                }
+            val source = FixtureContactWrites(canned)
+            source.update(ContactFixtures.LENA, ContactUpdateRequest(title = "Designer"))
+            source.update(ContactFixtures.LENA, ContactUpdateRequest(title = "Architect"))
+            assertEquals(listOf("Designer", "Architect"), sent.map { it.title })
+            assertEquals("Architect", source.contact(ContactFixtures.LENA)?.title)
         }
 
     /** The lunch only Lena's page lists is in its month too, so Show in calendar lands on a row a re-read keeps. */

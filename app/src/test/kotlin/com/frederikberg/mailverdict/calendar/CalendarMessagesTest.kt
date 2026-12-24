@@ -1,11 +1,15 @@
 package com.frederikberg.mailverdict.calendar
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -42,6 +46,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.Duration
@@ -275,5 +280,34 @@ class CalendarMessagesTest {
 
         compose.runOnIdle { host.currentSnackbarData?.dismiss() }
         compose.waitUntil(10_000) { shown("Only the organizer") }
+    }
+
+    /**
+     * With TalkBack exploring by touch an Undo stands three times as long, as the iPhone's does under VoiceOver, and
+     * the sentence is a polite live region, so it is read out as it appears.
+     */
+    @Test
+    fun withTalkBackAnUndoStandsThriceAsLongAndIsReadOut() {
+        val manager =
+            ApplicationProvider
+                .getApplicationContext<MailVerdictApp>()
+                .getSystemService(AccessibilityManager::class.java)
+        Shadows.shadowOf(manager).setTouchExplorationEnabled(true)
+        val editing = editing()
+        screen(editing)
+        compose.mainClock.autoAdvance = false
+        compose.runOnIdle { editing.say(CalendarEditing.Message("Dentist moved to 16:00", clock, undo = {})) }
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue(shown("Dentist moved"))
+        val region =
+            compose
+                .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+                .fetchSemanticsNodes()
+        assertEquals(LiveRegionMode.Polite, region.single().config[SemanticsProperties.LiveRegion])
+
+        compose.mainClock.advanceTimeBy(20_000)
+        assertTrue("still offered after 21 s", shown("Dentist moved"))
+        compose.mainClock.advanceTimeBy(10_000)
+        assertFalse(shown("Dentist moved"))
     }
 }
