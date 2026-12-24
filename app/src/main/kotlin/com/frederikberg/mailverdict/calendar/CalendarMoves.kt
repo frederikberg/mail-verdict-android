@@ -13,6 +13,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarViewMemory
 import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.EventQuestion
 import com.frederikberg.mailverdict.kit.session.Connection
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -80,18 +81,27 @@ class CalendarMoves(
     private val _asking = MutableStateFlow<Asking?>(null)
     val asking: StateFlow<Asking?> = _asking.asStateFlow()
 
-    /** [event] dropped at [start]: saved at once, or asked about first. */
-    fun drop(
+    /** What the question still open will be answered with: true once the move is taken, false on Cancel. */
+    private var answered: CompletableDeferred<Boolean>? = null
+
+    /**
+     * [event] dropped at [start]: saved at once, or asked about first. Returns whether the move is made: at once true,
+     * after a question once it is answered (true) or cancelled (false).
+     */
+    suspend fun drop(
         event: EventInstanceOut,
         start: Instant,
         end: Instant,
-    ) {
+    ): Boolean {
         val question = store.question(event, start, end)
         if (question == null) {
             editing.launchWrite { say(store.move(event, start, end)) }
-        } else {
-            _asking.value = Asking(event, start, end, question)
+            return true
         }
+        val waiting = CompletableDeferred<Boolean>()
+        answered = waiting
+        _asking.value = Asking(event, start, end, question)
+        return waiting.await()
     }
 
     /** The question answered: it stays, busy, until the server took the move, and says a refusal in itself. */
@@ -108,6 +118,7 @@ class CalendarMoves(
                 _asking.value = asking.copy(busy = false, failure = outcome.message)
             } else {
                 _asking.value = null
+                answered?.complete(true)
                 say(outcome)
             }
         }
@@ -119,6 +130,7 @@ class CalendarMoves(
         if (asking.busy) return
         store.withdraw(EventKey.of(asking.event))
         _asking.value = null
+        answered?.complete(false)
     }
 
     /** Why a lift did not happen: nothing failed and nothing was lost, so the sentence goes by itself. */

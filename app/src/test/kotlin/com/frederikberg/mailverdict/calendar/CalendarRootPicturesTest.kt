@@ -126,7 +126,7 @@ class CalendarRootPicturesTest {
                         onTurnPage = {},
                         onNeedMonths = {},
                         onLift = { _, _ -> CalendarLift.Lift },
-                        onDrop = { _, _, _ -> },
+                        onDrop = { _, _, _ -> true },
                         onCreateAt = { _, _ -> },
                         onRefused = {},
                         onTodayShown = {},

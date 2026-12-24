@@ -75,6 +75,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
@@ -104,6 +105,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.calendar.CalendarDayKnown
 import com.frederikberg.mailverdict.kit.calendar.CalendarDrag
 import com.frederikberg.mailverdict.kit.calendar.CalendarDragPreview
+import com.frederikberg.mailverdict.kit.calendar.CalendarDropScroll
 import com.frederikberg.mailverdict.kit.calendar.CalendarGridBlock
 import com.frederikberg.mailverdict.kit.calendar.CalendarGridBuilder
 import com.frederikberg.mailverdict.kit.calendar.CalendarGridGeometry
@@ -160,8 +162,8 @@ class CalendarGridCallbacks(
     val onNeedMonths: (Set<YearMonth>) -> Unit,
     /** Whether a long press on the event under [EventKey], in [LocalDate]'s column, lifts it. */
     val onLift: (EventKey, LocalDate) -> CalendarLift,
-    /** A lifted event let go where it would land, somewhere new. */
-    val onDrop: (EventKey, Instant, Instant) -> Unit,
+    /** A lifted event let go where it would land, somewhere new; true once the move is made, false when it is not. */
+    val onDrop: suspend (EventKey, Instant, Instant) -> Boolean,
     /** A long press on empty time, let go at a day and minute: the quick sheet there. Null: no new block. */
     val onCreateAt: ((LocalDate, Int) -> Unit)?,
     /** A lift refused: the sentence that says why. */
@@ -397,6 +399,8 @@ private fun TimeGridPages(
             val firstGridHeight =
                 with(density) { constraints.maxHeight - (headerHeight + metrics.allDayRow * areaRows).roundToPx() }
             var gridHeight by remember { mutableIntStateOf(firstGridHeight) }
+            // A short window has the sentence beside the create button, at the bottom edge, not above it.
+            val sentenceRoom = if (LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP) 0.dp else SENTENCE_ROOM
 
             // Where [model]'s page opens: today on now, another day an hour above its first timed event.
             fun opening(
@@ -530,14 +534,25 @@ private fun TimeGridPages(
                     latestCallbacks.onCreateAt?.invoke(start.toLocalDate(), minute)
                 } else if (!proposal.unchanged) {
                     haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    latestCallbacks.onDrop(held.key, proposal.start, proposal.end)
-                    // The dropped block in view, clear of the slot under the hours and of the sentence with its Undo,
-                    // which stands above the create button.
-                    val end = CalendarTimeRules.wallClock(proposal.end, input.clock.zone)
-                    val endMinute = end.hour * 60 + end.minute
-                    val bottom = with(density) { CalendarGridGeometry.y(endMinute.toFloat()).dp.toPx() } - offset
-                    val visible = gridHeight - with(density) { (bottomInset + SENTENCE_ROOM).toPx() }
-                    if (bottom > visible) offset = (offset + bottom - visible).coerceIn(0f, latestMax)
+                    val zone = input.clock.zone
+                    scope.launch {
+                        // Once the move is made (a question answered, never cancelled): the moved block in view, clear
+                        // of the slot under the hours and of the sentence with its Undo above the create button.
+                        if (!latestCallbacks.onDrop(held.key, proposal.start, proposal.end)) return@launch
+                        val y = { instant: Instant ->
+                            val wall = CalendarTimeRules.wallClock(instant, zone)
+                            with(density) { CalendarGridGeometry.y((wall.hour * 60 + wall.minute).toFloat()).dp.toPx() }
+                        }
+                        offset =
+                            CalendarDropScroll.offsetAfter(
+                                offset,
+                                top = y(proposal.start),
+                                bottom = y(proposal.end),
+                                height = gridHeight.toFloat(),
+                                keepClear = with(density) { (bottomInset + sentenceRoom).toPx() },
+                                most = latestMax,
+                            )
+                    }
                 }
             }
 

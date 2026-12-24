@@ -92,10 +92,12 @@ class CalendarMessagesTest {
             com.frederikberg.mailverdict.kit.format.MailFormat
                 .parseInstant(dentist.dtstart)!!
         compose.runOnIdle {
-            graph
-                .calendarMoves(
-                    connection,
-                ).drop(dentist, start.plus(Duration.ofHours(1)), start.plus(Duration.ofMinutes(105)))
+            // A move without a question is made at once: the drop returns without waiting.
+            kotlinx.coroutines.runBlocking {
+                graph
+                    .calendarMoves(connection)
+                    .drop(dentist, start.plus(Duration.ofHours(1)), start.plus(Duration.ofMinutes(105)))
+            }
         }
         compose.waitUntil(30_000) {
             compose.onAllNodes(hasText("Dentist moved", substring = true)).fetchSemanticsNodes().isNotEmpty()
