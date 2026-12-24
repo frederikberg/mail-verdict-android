@@ -345,18 +345,28 @@ fun CalendarReminderQuestionHost(
     if (!asks) return
     val ask = rememberPermissionAsk(current)
     val scope = rememberCoroutineScope()
+    ReminderQuestionSheet(
+        onAnswer = { remind ->
+            answered = true
+            scope.launch { current.answer(remind) }
+            if (remind) ask()
+        },
+        onDismiss = { dismissedThisLaunch = true },
+    )
+}
+
+/** The question in its sheet over whatever shows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun ReminderQuestionSheet(
+    onAnswer: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(
-        onDismissRequest = { dismissedThisLaunch = true },
+        onDismissRequest = onDismiss,
         sheetState = rememberBottomSheetState(SheetValue.Hidden, setOf(SheetValue.Hidden, SheetValue.Expanded)),
     ) {
-        ReminderQuestionContent(
-            onAnswer = { remind ->
-                answered = true
-                scope.launch { current.answer(remind) }
-                if (remind) ask()
-            },
-            modifier = Modifier.navigationBarsPadding(),
-        )
+        ReminderQuestionContent(onAnswer = onAnswer, modifier = Modifier.navigationBarsPadding())
     }
 }
 

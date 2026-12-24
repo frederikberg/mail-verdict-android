@@ -58,6 +58,9 @@ fun ContactsRoute(
     onSelecting: (Boolean) -> Unit = {},
     /** Each emission scrolls the list back to its first row. */
     backToTop: Flow<Unit>? = null,
+    /** A sentence left for the list by the screen that closed onto it ("Contact deleted"), said once. */
+    says: String? = null,
+    onSaid: () -> Unit = {},
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -97,6 +100,12 @@ fun ContactsRoute(
     var selected by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    LaunchedEffect(says) {
+        val said = says ?: return@LaunchedEffect
+        onSaid()
+        // On the screen's own scope, so taking the sentence does not cut it short.
+        scope.launch { snackbar.showSnackbar(said, withDismissAction = true) }
+    }
     val readOnly = stringResource(R.string.contacts_group_read_only)
     val selectedAll = stringResource(R.string.contacts_selected_all)
     val undo = stringResource(R.string.contact_form_undo)

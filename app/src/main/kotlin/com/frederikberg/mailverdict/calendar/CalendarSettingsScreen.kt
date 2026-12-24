@@ -143,13 +143,6 @@ fun CalendarSettingsScreen(
         ) {
             val notifications = state.notifications
             val notificationCallbacks = callbacks.notifications
-            if (notifications != null && notificationCallbacks != null) {
-                CalendarNotificationsWarning(
-                    notifications,
-                    notificationCallbacks.onWarningAction,
-                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
             NewEvents(state, callbacks)
             if (notifications != null && notificationCallbacks != null) {
                 SectionHeader(stringResource(R.string.calendar_settings_notifications))
@@ -157,6 +150,13 @@ fun CalendarSettingsScreen(
                     notifications,
                     notificationCallbacks,
                     Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                )
+                // Under the switches, so a card that comes or grows with a switch turned moves nothing under the
+                // finger that turned it.
+                CalendarNotificationsWarning(
+                    notifications,
+                    notificationCallbacks.onWarningAction,
+                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
             SectionHeader(stringResource(R.string.calendar_settings_display))

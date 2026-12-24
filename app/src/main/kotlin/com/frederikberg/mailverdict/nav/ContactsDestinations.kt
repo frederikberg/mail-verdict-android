@@ -1,12 +1,16 @@
 package com.frederikberg.mailverdict.nav
 
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.calendar.calendarEditing
 import com.frederikberg.mailverdict.compose.toRoute
 import com.frederikberg.mailverdict.contacts.ContactEditorRoute
@@ -111,7 +115,10 @@ fun NavGraphBuilder.contactsDestinations(
 ) {
     composable<ContactsDestination> { entry ->
         DisposableEffect(entry.id) { onDispose { onSelecting(entry.id, false) } }
+        val says by entry.savedStateHandle.getStateFlow<String?>(LIST_SAYS, null).collectAsState()
         ContactsRoute(
+            says = says,
+            onSaid = { entry.savedStateHandle[LIST_SAYS] = null },
             graph = graph,
             connection = connection,
             onOpen = { navController.navigate(ContactDestination(contactId = it.id)) },
@@ -143,6 +150,7 @@ fun NavGraphBuilder.contactsDestinations(
         )
     }
     composable<ContactDestination> { entry ->
+        val deletedSaid = stringResource(R.string.contact_deleted)
         val route = entry.toRoute<ContactDestination>()
         PersonRoute(
             graph = graph,
@@ -177,7 +185,7 @@ fun NavGraphBuilder.contactsDestinations(
             onAddToAContact = { email, _ -> navController.navigate(ContactPickerDestination(email = email)) },
             onCopyToMyBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
             onCopyToAnotherBook = { navController.navigate(ContactEditorDestination(copyOf = it)) },
-            onDeleted = { navController.backToList() },
+            onDeleted = { navController.backToList(deletedSaid) },
             added = route.addition,
             alreadyHad = route.alreadyHad,
             onOpenMail = { message, address ->
@@ -227,6 +235,7 @@ fun NavGraphBuilder.contactsDestinations(
         )
     }
     composable<ContactEditorDestination> { entry ->
+        val deletedSaid = stringResource(R.string.contact_deleted)
         val route = entry.toRoute<ContactEditorDestination>()
         val target =
             route.contactId?.let { ContactFormTarget.Edit(it) }
@@ -245,7 +254,7 @@ fun NavGraphBuilder.contactsDestinations(
                     }
                 }
             },
-            onDeleted = { navController.backToList() },
+            onDeleted = { navController.backToList(deletedSaid) },
         )
     }
     composable<ContactPickerDestination> { entry ->
@@ -316,6 +325,10 @@ private fun mailTo(
 ) = ComposeIntent(ComposeIntent.Kind.Mailto(MailtoLink(to = recipients).toUrl(), accountId)).toRoute()
 
 /** Back to the contacts list, wherever the stack came from. */
-private fun NavHostController.backToList() {
+private fun NavHostController.backToList(said: String? = null) {
     if (!popBackStack<ContactsDestination>(inclusive = false)) navigate(ContactsDestination)
+    said?.let { currentBackStackEntry?.savedStateHandle?.set(LIST_SAYS, it) }
 }
+
+/** What the contacts list says when it shows next, kept in its back-stack entry. */
+private const val LIST_SAYS = "contacts-list-says"
