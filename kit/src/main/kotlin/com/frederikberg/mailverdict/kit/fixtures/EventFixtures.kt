@@ -948,7 +948,7 @@ object EventFixtures {
         return id to
             """
             {"id":"$id","name":"$name","discovery_url":"$url",
-             "username":"$username","is_active":true,"state":"active","state_error":null,
+             "username":"$username","is_active":true,"state":"active","state_error":null,"state_problem":null,
              "last_polled_at":"$polled","collections":[${collections.joinToString(",")}],
              "created_at":"2026-01-01T00:00:00+00:00","updated_at":"2026-01-01T00:00:00+00:00"}
             """.trimIndent()

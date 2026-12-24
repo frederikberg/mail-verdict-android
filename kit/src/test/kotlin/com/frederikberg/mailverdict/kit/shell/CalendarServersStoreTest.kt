@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.shell
 
+import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.DavAccountResponse
 import com.frederikberg.mailverdict.contract.DavAccountState
 import com.frederikberg.mailverdict.contract.DavCollectionKind
@@ -126,6 +127,39 @@ class CalendarServersStoreTest {
             )
         cases.forEach { (error, expected) -> assertEquals(error, expected, CalendarServerRow.problem(error)) }
         assertEquals(CalendarServerRow.Problem.Unknown, CalendarServerRow.problem(null))
+    }
+
+    /** The server's own kind wins over the phone's reading of the words; the words decide only for an older server. */
+    @Test
+    fun theServersKindDecidesWhenTheAnswerCarriesOneAndTheWordsOnlyWithout() {
+        fun row(
+            json: String,
+        ) = CalendarServerRow.of(ContractJson.decodeFromString(DavAccountResponse.serializer(), json), now)
+
+        fun answer(
+            error: String,
+            problem: String?,
+        ) = """{"id":"b","name":"Climbing club","discovery_url":"https://dav.example.org/","username":"alex",""" +
+            """"is_active":true,"state":"error","state_error":"$error",""" +
+            (problem?.let { """"state_problem":"$it",""" } ?: "") +
+            """"last_polled_at":null,"collections":[],"created_at":"2026-01-01T00:00:00+00:00",""" +
+            """"updated_at":"2026-01-01T00:00:00+00:00"}"""
+
+        // Words the phone would read as a refused sign-in, which the server says is an outage: Sync now.
+        val down = row(answer("PROPFIND returned 403 from the proxy", "unreachable"))
+        assertEquals("The server cannot be reached. It is tried again by itself.", down.detail)
+        assertEquals(CalendarServerRow.Action.SyncNow, down.action)
+        // Words the phone would read as an outage, which the server says is a refused sign-in: Change password.
+        val refused = row(answer("fetch failed", "sign_in_refused"))
+        assertEquals(CalendarServerRow.Action.ChangePassword, refused.action)
+        assertEquals(CalendarServerRow.Action.ChangePassword, row(answer("no principal", "account_not_found")).action)
+        // A kind added by a newer server is an unknown error: its words, Sync now, never a guessed password problem.
+        val newer = row(answer("401 Unauthorized", "certificate_expired"))
+        assertEquals("401 Unauthorized", newer.detail)
+        assertEquals(CalendarServerRow.Action.SyncNow, newer.action)
+        // An older server sends no kind: the phone reads the words.
+        assertEquals(CalendarServerRow.Action.ChangePassword, row(answer("401 Unauthorized", null)).action)
+        assertEquals(CalendarServerRow.Action.SyncNow, row(answer("fetch failed", null)).action)
     }
 
     @Test
