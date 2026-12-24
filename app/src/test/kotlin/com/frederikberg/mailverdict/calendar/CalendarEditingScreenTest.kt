@@ -28,8 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -43,8 +45,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -288,6 +292,24 @@ class CalendarEditingScreenTest {
         compose.onNodeWithTag(QuickSheetTags.takeBack("tomorrow")).assertIsDisplayed()
         compose.onNodeWithTag(QuickSheetTags.ADD).assertIsEnabled()
         capture("c4-1")
+    }
+
+    /** A hardware keyboard's Enter adds, as the on-screen keyboard's Done does, and the next line starts empty. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun enterOnAHardwareKeyboardAdds() {
+        val store = store()
+        val sheet = quick(store, line = "Haircut tomorrow 10:00")
+        showSheet(store, sheet)
+        compose.onNodeWithTag(QuickSheetTags.LINE).performClick()
+        compose.onNodeWithTag(QuickSheetTags.LINE).performKeyInput { pressKey(Key.Enter) }
+        compose.waitForIdle()
+        assertEquals(
+            "Added: Haircut, Thu 24 Dec, 10:00",
+            sheet.state.value.added
+                ?.message,
+        )
+        assertEquals("", sheet.state.value.line)
     }
 
     @Test
@@ -822,6 +844,21 @@ class CalendarEditingScreenTest {
         compose.onNodeWithText("All day", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertTrue(form.state.value.form.allDay)
+    }
+
+    /** Back pressed while a field holds the cursor asks at once, as the contact form does. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun backWithAFieldInFocusAsksAtOnce() {
+        val store = store()
+        val form = form(store, EventFormStore.Mode.Edit(reviewOccurrence(store)))
+        form.setTitle("Design review, round three")
+        showForm(store, form)
+        compose.onNodeWithTag(EventFormTags.TITLE).performClick()
+        compose.onNodeWithTag(EventFormTags.TITLE).performKeyInput { pressKey(Key.Back) }
+        compose.waitForIdle()
+        compose.onNodeWithTag(EventFormTags.DISCARD_QUESTION).assertExists()
+        assertTrue("close" !in events)
     }
 
     @Test

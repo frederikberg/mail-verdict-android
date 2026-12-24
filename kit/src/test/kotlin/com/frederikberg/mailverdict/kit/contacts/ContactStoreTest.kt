@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.contacts
 
+import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactCreateRequest
 import com.frederikberg.mailverdict.contract.ContactNameIO
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -228,6 +230,54 @@ class ContactStoreTest {
             )
         }
 
+    /**
+     * The address book left the server (a refused sign-in reads as none) and came back, with a changes feed that
+     * names none of its contacts: the next refresh reads the book whole and the contacts are back.
+     */
+    @Test
+    fun contactsComeBackWithTheirAddressBookWhateverTheChangesFeedSays() =
+        runBlocking {
+            val ada = contact("a", "Ada Lovelace", "ada@example.com")
+            val book =
+                AddressbookSummaryResponse("book", "dav", "Nextcloud", "Contacts", readOnly = false, totalCount = 1)
+            val source = FakeBookSource(listOf(ada))
+            source.books = listOf(book)
+            val store = store(source, MemoryCopy())
+            store.refresh().join()
+            assertEquals(setOf("a"), ids(store))
+
+            source.contacts = emptyList()
+            source.books = emptyList()
+            store.refresh().join()
+            assertEquals(emptySet<String>(), ids(store))
+
+            source.contacts = listOf(ada)
+            source.books = listOf(book)
+            source.feedMissesRevived = true
+            store.refresh().join()
+            assertEquals(setOf("a"), ids(store))
+        }
+
+    /** Address books changing under a held book (one more, one gone) read it whole too. */
+    @Test
+    fun aChangedSetOfAddressBooksReadsTheBookWhole() =
+        runBlocking {
+            val ada = contact("a", "Ada Lovelace", "ada@example.com")
+            val ben = contact("b", "Ben Fischer", "ben@example.com")
+            val home = AddressbookSummaryResponse("home", "dav", "Nextcloud", "Home", readOnly = false, totalCount = 1)
+            val work = AddressbookSummaryResponse("work", "dav", "Nextcloud", "Work", readOnly = false, totalCount = 1)
+            val source = FakeBookSource(listOf(ada))
+            source.books = listOf(home)
+            val store = store(source, MemoryCopy())
+            store.refresh().join()
+
+            source.contacts = listOf(ada, ben)
+            source.books = listOf(home, work)
+            source.feedMissesRevived = true
+            store.refresh().join()
+            assertEquals(setOf("a", "b"), ids(store))
+        }
+
     @Test
     fun aLiveChangeAndALiveRemovalReachTheListAndTheCopy() =
         runBlocking {
@@ -247,6 +297,8 @@ class ContactStoreTest {
             events.emit(listOf(LiveEvent(LiveInvalidation.ContactChanged("b", "book", "delete"), 0)))
             withTimeout(5_000) { store.state.first { it.book.contact("b") == null } }
 
+            // The copy is written right after the list is published, under the store's lock: wait for that write.
+            withTimeout(5_000) { while (copy.saved?.contacts?.size != 1) delay(10) }
             assertEquals(listOf("Ada King"), copy.saved?.contacts?.map { it.summary })
             assertEquals(listOf<String?>(null), source.cursorsAsked)
         }

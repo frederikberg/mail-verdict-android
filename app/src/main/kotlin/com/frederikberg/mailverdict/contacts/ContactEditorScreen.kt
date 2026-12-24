@@ -23,6 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -1390,7 +1392,10 @@ private fun Birthday(
         }
         if (open && parsed != null) {
             CardDivider(start = 0)
-            BirthdayPickers(parsed, today, onChange) { unknown ->
+            // Opened at the form's foot, the pickers come into view: a tap that opened them out of sight read as dead.
+            val pickers = remember { BringIntoViewRequester() }
+            LaunchedEffect(Unit) { pickers.bringIntoView() }
+            BirthdayPickers(parsed, today, onChange, Modifier.bringIntoViewRequester(pickers)) { unknown ->
                 if (unknown) {
                     beforeYearUnknown = raw
                     onChange(ContactBirthday.text(parsed.monthDay, null))
@@ -1443,6 +1448,7 @@ private fun BirthdayPickers(
     birthday: ContactBirthday,
     today: LocalDate,
     onChange: (String) -> Unit,
+    modifier: Modifier,
     onYearUnknown: (Boolean) -> Unit,
 ) {
     val locale = LocalConfiguration.current.locales[0]
@@ -1491,7 +1497,7 @@ private fun BirthdayPickers(
     }
     val longestMonth =
         Month.entries.map { it.getDisplayName(DateTextStyle.FULL_STANDALONE, locale) }.maxBy { it.length }
-    BoxWithConstraints(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    BoxWithConstraints(modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         val width = maxWidth
         Column {
             // Side by side, each as wide as its share; one under the other where a share could not hold its longest
@@ -1540,6 +1546,9 @@ private fun BirthdayPickers(
 }
 
 private const val YEARS_BACK = 120
+
+/** A menu entry's height (Material's), which the list scrolls by to open on its value. */
+private val MENU_ITEM = 48.dp
 private val PICKER_GAP = 8.dp
 
 /** An outlined field's insets on both sides and the arrow beside its value. */
@@ -1562,6 +1571,12 @@ private fun Choice(
     onPick: (String) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // The list opens on the value it holds, not on its first entry.
+    val menuScroll = rememberScrollState()
+    val itemHeight = with(LocalDensity.current) { MENU_ITEM.roundToPx() }
+    LaunchedEffect(menu) {
+        if (menu) menuScroll.scrollTo(maxOf(options.indexOf(shown) - 2, 0) * itemHeight)
+    }
     Box(modifier) {
         OutlinedTextField(
             value = shown,
@@ -1582,7 +1597,12 @@ private fun Choice(
                 .clickable(role = Role.DropdownList) { menu = true }
                 .testTag("contact-form-birthday-$tag"),
         )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, modifier = Modifier.heightIn(max = 320.dp)) {
+        DropdownMenu(
+            expanded = menu,
+            onDismissRequest = { menu = false },
+            modifier = Modifier.heightIn(max = 320.dp),
+            scrollState = menuScroll,
+        ) {
             options.forEach { option ->
                 DropdownMenuItem(text = { Text(option) }, onClick = {
                     menu = false

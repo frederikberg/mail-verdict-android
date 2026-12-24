@@ -117,9 +117,13 @@ internal class FakeBookSource(
         b: Pair<String, String>,
     ): Int = compareBy<Pair<String, String>>({ it.first }, { it.second }).compare(a, b)
 
+    /** The changes feed names nothing: what it answers for contacts that came back with their address book. */
+    var feedMissesRevived = false
+
     override suspend fun changes(token: String): ContactChangeSet? {
         tokensAsked += token
         if (expired) return null
+        if (feedMissesRevived) return ContactChangeSet(emptyList(), emptyList(), now.toString())
         val since = token.toInt()
         return ContactChangeSet(
             written.values.filter { it.second > since }.map { it.first },

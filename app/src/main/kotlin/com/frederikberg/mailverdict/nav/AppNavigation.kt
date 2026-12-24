@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -602,7 +603,16 @@ fun AppNavigation(
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .consumeWindowInsets(PaddingValues(bottom = barHeight)),
+                .consumeWindowInsets(PaddingValues(bottom = barHeight))
+                // From the bar's first frame, before its height is measured: a screen told nothing then pads the
+                // system's navigation bar, and what floats at its foot (+, Today) drops into place a frame later.
+                .then(
+                    if (barShows) {
+                        Modifier.consumeWindowInsets(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                    } else {
+                        Modifier
+                    },
+                ),
             content = content,
         )
         // Measured around the bar, so the height reaches zero once the bar has gone.

@@ -276,6 +276,10 @@ class ShellScreensTest {
             }
         compose.onNodeWithTag(ShellTags.MAIL_DOT, useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag(mail).assert(hasContentDescription("Mail, new notifications").not())
+        // The Calendar tab's count is read with the tab, as TalkBack meets it on the item.
+        compose
+            .onNodeWithTag(ShellTags.tab(RootArea.Calendar))
+            .assert(hasContentDescription("Calendar, 4 invitations wait"))
         val without = bounds()
 
         dot = true

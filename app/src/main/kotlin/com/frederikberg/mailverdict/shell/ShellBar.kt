@@ -68,7 +68,7 @@ fun ShellBar(
                 icon = { AreaIcon(area, area == selected, dayOfMonth, invitations, mailDot) },
                 // The bar is chrome of a fixed height: its words stop growing where the calendar's header does.
                 label = { AreaLabel(area) },
-                modifier = Modifier.testTag(ShellTags.tab(area)).tabDescription(area, mailDot),
+                modifier = Modifier.testTag(ShellTags.tab(area)).tabDescription(area, mailDot, invitations),
             )
         }
     }
@@ -95,21 +95,30 @@ fun ShellRail(
                 onClick = { onTap(area) },
                 icon = { AreaIcon(area, area == selected, dayOfMonth, invitations, mailDot) },
                 label = { AreaLabel(area) },
-                modifier = Modifier.testTag(ShellTags.tab(area)).tabDescription(area, mailDot),
+                modifier = Modifier.testTag(ShellTags.tab(area)).tabDescription(area, mailDot, invitations),
             )
         }
         Spacer(Modifier.weight(1f))
     }
 }
 
-/** The Mail tab with its dot is read as one: "Mail, new notifications". */
+/**
+ * A tab with its mark is read as one, on the item, since the bar item clears its icon's own words: "Mail, new
+ * notifications", "Calendar, 2 invitations wait".
+ */
 @Composable
 private fun Modifier.tabDescription(
     area: RootArea,
     mailDot: Boolean,
+    invitations: Int?,
 ): Modifier {
-    if (area != RootArea.Mail || !mailDot) return this
-    val description = stringResource(R.string.shell_mail_waiting)
+    val description =
+        when {
+            area == RootArea.Mail && mailDot -> stringResource(R.string.shell_mail_waiting)
+            area == RootArea.Calendar && ShellBadge.text(invitations) != null && invitations != null ->
+                pluralStringResource(R.plurals.shell_calendar_waiting, invitations, invitations)
+            else -> return this
+        }
     return semantics { contentDescription = description }
 }
 
@@ -163,8 +172,6 @@ private fun CalendarTabIcon(
 ) {
     val badge = ShellBadge.text(invitations)
     val waits = rememberCalendarColors().waits
-    val description =
-        invitations?.takeIf { badge != null }?.let { pluralStringResource(R.plurals.shell_invitations_waiting, it, it) }
     BadgedBox(
         badge = {
             if (badge != null) {
@@ -180,7 +187,6 @@ private fun CalendarTabIcon(
                 }
             }
         },
-        modifier = Modifier.semantics { description?.let { contentDescription = it } },
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(painterResource(R.drawable.ic_shell_calendar), contentDescription = null)

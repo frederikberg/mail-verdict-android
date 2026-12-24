@@ -615,20 +615,28 @@ private fun EmptyBook(
             }
         }
         Spacer(Modifier.height(20.dp))
+        // No address book at all (the server lists none, as when it stops letting MailVerdict in): nothing can be added
+        // here, and the list is not empty but missing.
+        val noBook = books.isEmpty() && state.completeAtMs != null
         Text(
-            stringResource(R.string.contacts_empty_title),
+            stringResource(if (noBook) R.string.contacts_no_book_title else R.string.contacts_empty_title),
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            books.singleOrNull()?.let { stringResource(R.string.contacts_empty_one, it.displayName, it.davAccountName) }
-                ?: stringResource(R.string.contacts_empty_many),
+            when {
+                noBook -> stringResource(R.string.contacts_no_book)
+                else ->
+                    books.singleOrNull()?.let {
+                        stringResource(R.string.contacts_empty_one, it.displayName, it.davAccountName)
+                    } ?: stringResource(R.string.contacts_empty_many)
+            },
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        onNew?.let {
+        onNew?.takeIf { !noBook }?.let {
             Spacer(Modifier.height(24.dp))
             Button(onClick = it, modifier = Modifier.fillMaxWidth()) {
                 Icon(painterResource(R.drawable.ic_contact_add), contentDescription = null, Modifier.size(20.dp))

@@ -2,9 +2,9 @@
 <resources>
     <string name="shell_mail">Mail</string>
     <string name="shell_mail_waiting">Mail, new notifications</string>
-    <plurals name="shell_invitations_waiting">
-        <item quantity="one">%1$d invitation waits</item>
-        <item quantity="other">%1$d invitations wait</item>
+    <plurals name="shell_calendar_waiting">
+        <item quantity="one">Calendar, %1$d invitation waits</item>
+        <item quantity="other">Calendar, %1$d invitations wait</item>
     </plurals>
     <string name="shell_announcement">Calendar and Contacts are now at the bottom of this screen.</string>
     <string name="shell_compose">Compose</string>
