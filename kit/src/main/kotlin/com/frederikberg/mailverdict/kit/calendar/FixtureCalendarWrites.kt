@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventAttendeeOut
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
@@ -12,6 +13,7 @@ import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.kit.format.MailFormat
+import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -24,10 +26,29 @@ class FixtureCalendarWrites(
     private val fixtures: CalendarBackend,
     /** The fixture run's invitations list, whose count the line shows, as the server's count route equals its list's. */
     private val invitations: InvitationsBackend? = null,
+    /** The fixture run's clock: when an answer was sent. */
+    private val now: () -> Instant = Instant::now,
+    /** The address a calendar answers as, whose guest row an answer changes. */
+    private val answerAddress: (calendarId: String) -> String? = { null },
 ) : CalendarBackend by fixtures,
     CalendarWriteBackend,
     CalendarMoveBackend {
     override suspend fun invitationCount(): Int = invitations?.invitations()?.count ?: fixtures.invitationCount()
+
+    private val calendarsWritten = LinkedHashMap<String, CalendarResponse>()
+
+    /** A calendar changed or made here: every later read of the calendars answers it, as a server keeps a change. */
+    fun keepCalendar(calendar: CalendarResponse) {
+        synchronized(this) { calendarsWritten[calendar.id] = calendar }
+    }
+
+    override suspend fun calendars(): List<CalendarResponse> {
+        val canned = fixtures.calendars()
+        return synchronized(this) {
+            canned.map { calendarsWritten[it.id] ?: it } +
+                calendarsWritten.values.filter { kept -> canned.none { it.id == kept.id } }
+        }
+    }
 
     private val written = LinkedHashMap<EventKey, EventInstanceOut>()
     private val removed = mutableSetOf<EventKey>()
@@ -37,7 +58,31 @@ class FixtureCalendarWrites(
         EventKey.of(event) in removed || event.objectId.lowercase() in removedObjects
 
     private fun overlay(events: List<EventInstanceOut>): List<EventInstanceOut> =
-        events.filterNot(::gone).map { written[EventKey.of(it)] ?: it }
+        events.filterNot(::gone).map { overlapsNow(written[EventKey.of(it)] ?: it) }
+
+    /**
+     * The canned overlaps of an undecided invitation as they stand after the writes: an overlapped event moved here
+     * is named at its new time, or left out once it no longer overlaps; one deleted is left out.
+     */
+    private fun overlapsNow(event: EventInstanceOut): EventInstanceOut {
+        val overlaps = event.overlaps ?: return event
+        val start = MailFormat.parseInstant(event.dtstart) ?: return event
+        val end = MailFormat.parseInstant(event.dtend) ?: start
+        val now =
+            overlaps.mapNotNull { overlap ->
+                val key = EventKey(overlap.objectId.lowercase(), overlap.recurrenceId)
+                if (key in removed || key.objectId in removedObjects) return@mapNotNull null
+                val moved = written[key] ?: return@mapNotNull overlap
+                val from = MailFormat.parseInstant(moved.dtstart) ?: return@mapNotNull overlap
+                val to = MailFormat.parseInstant(moved.dtend) ?: from
+                if (moved.allDay || from >= end || to <= start) {
+                    null
+                } else {
+                    overlap.copy(summary = moved.summary, start = moved.dtstart, end = moved.dtend)
+                }
+            }
+        return event.copy(overlaps = now)
+    }
 
     override suspend fun months(
         months: List<YearMonth>,
@@ -78,8 +123,8 @@ class FixtureCalendarWrites(
             throw com.frederikberg.mailverdict.kit.net.ApiError
                 .Http(404, "Not Found")
         }
-        written[key]?.let { return it }
-        return fixtures.event(key, zone).let { written[EventKey.of(it)] ?: it }
+        written[key]?.let { return overlapsNow(it) }
+        return fixtures.event(key, zone).let { overlapsNow(written[EventKey.of(it)] ?: it) }
     }
 
     override suspend fun create(request: EventCreateRequest): EventInstanceOut {
@@ -160,19 +205,18 @@ class FixtureCalendarWrites(
     ): EventInstanceOut {
         val key = EventKey(objectId.lowercase(), request.recurrenceId)
         val base = event(key, ZoneId.systemDefault())
+        // The person's own guest row carries the answer, as the server writes it into the event.
+        val own = answerAddress(base.calendarId)?.lowercase()
         val answered =
             base.copy(
                 partstat = request.partstat,
+                attendees =
+                    base.attendees.map {
+                        if (it.email.lowercase() == own) it.copy(partstat = request.partstat) else it
+                    },
                 ownReply =
                     if (request.sendReply) {
-                        OwnReplyOut(
-                            request.partstat,
-                            "fx-reply",
-                            "sent",
-                            updatedAt =
-                                java.time.Instant.EPOCH
-                                    .toString(),
-                        )
+                        OwnReplyOut(request.partstat, "fx-reply", "sent", updatedAt = now().toString())
                     } else {
                         base.ownReply
                     },

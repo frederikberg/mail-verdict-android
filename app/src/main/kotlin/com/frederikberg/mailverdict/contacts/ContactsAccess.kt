@@ -13,6 +13,7 @@ import com.frederikberg.mailverdict.kit.contacts.ContactFormTarget
 import com.frederikberg.mailverdict.kit.contacts.ContactStore
 import com.frederikberg.mailverdict.kit.contacts.FileContactCopy
 import com.frederikberg.mailverdict.kit.contacts.FileContactDrafts
+import com.frederikberg.mailverdict.kit.contacts.FixtureContactWrites
 import com.frederikberg.mailverdict.kit.contacts.NoContactCopy
 import com.frederikberg.mailverdict.kit.contacts.NoContactDrafts
 import com.frederikberg.mailverdict.kit.contacts.SaveOutcome
@@ -26,7 +27,7 @@ import java.io.File
 /**
  * The address book of [connection], kept for as long as it lasts so the list keeps its place and its
  * filter across visits. Kept on the phone in the app's own files, one directory per server; a fixture
- * run keeps nothing.
+ * run keeps nothing on the phone, and its writes answer what was sent.
  */
 fun AppGraph.contactStore(connection: Connection): ContactStore =
     connectionStores.get(connection, ContactStore::class) { scope ->
@@ -36,7 +37,8 @@ fun AppGraph.contactStore(connection: Connection): ContactStore =
             } else {
                 FileContactCopy(File(File(contactsRoot, serverDirectory(connection.serverUrl)), "contacts.json"))
             }
-        ContactStore(ApiContactBookSource(connection.api), copy, scope).also {
+        val source = ApiContactBookSource(connection.api)
+        ContactStore(if (fixtureMode) FixtureContactWrites(source) else source, copy, scope).also {
             it.follow(connection.liveEventHub.events, connection.liveEventHub.pathRestored)
         }
     }

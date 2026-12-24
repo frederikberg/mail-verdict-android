@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.text.Normalizer
 import java.time.Instant
+import java.time.YearMonth
 import java.time.ZoneId
 
 /** The server call event search makes; the tests stand in for it. */
@@ -192,6 +193,10 @@ class EventSearchStore(
         } catch (e: ApiError) {
             if (mine != generation) return
             val unsupported = e.statusCode == 404
+            // Without a server the phone answers from its saved months: read from the copy first, so a search
+            // brought back after the process ended never answers from a calendar not restored yet.
+            if (e is ApiError.Transport) calendar.knowCalendars()
+            if (mine != generation) return
             val calendarState = calendar.state.value
             _state.update {
                 when {
@@ -386,10 +391,17 @@ class EventSearchStore(
     }
 }
 
-/** A fixture run's event search: the phone's own rule over the months the calendar holds, as the server would answer. */
+/**
+ * A fixture run's event search: the phone's own rule over every event the fixture run holds, as a server searches
+ * all of its events: the months a year either side of today as [backend] answers them (with the run's writes), the
+ * events only an attendee search finds ([others]), and what the calendar holds besides. It reads them itself, so a
+ * search brought back after the process ended finds what it found before.
+ */
 class FixtureEventSearch(
     private val calendar: CalendarStore,
+    private val backend: CalendarBackend,
     private val now: () -> Instant,
+    private val others: List<EventKey> = emptyList(),
 ) : EventSearchBackend {
     override suspend fun search(
         text: String,
@@ -397,9 +409,12 @@ class FixtureEventSearch(
         limit: Int,
         zone: ZoneId,
     ): EventSearchResponse {
+        val month = YearMonth.from(now().atZone(zone))
+        val months = (-12L..12L).map { month.plusMonths(it) }
+        val read = backend.months(months, zone).values.flatMap { it.events } + others.map { backend.event(it, zone) }
+        calendar.knowCalendars()
         val state = calendar.state.value
-        return EventSearchResponse(
-            EventSearchStore.search(text, state.events.values.flatten(), state.calendars.orEmpty(), now()),
-        )
+        val events = (state.events.values.flatten() + read).distinctBy { EventKey.of(it) }
+        return EventSearchResponse(EventSearchStore.search(text, events, state.calendars.orEmpty(), now()))
     }
 }
