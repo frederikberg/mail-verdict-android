@@ -352,7 +352,8 @@ class CalendarScrollTest {
 
     @Test
     fun aLineArrivingAboveTheListWhileTheFingerMovesItWaitsUntilTheListRests() {
-        val harness = show(state(listOf(nov, dec, jan)))
+        // A count known before (none waited); a first count is the next test's.
+        val harness = show(state(listOf(nov, dec, jan)).copy(invitations = 0))
         fingerMovesTheList()
         val under = harness.topOnScreen()
 
@@ -361,6 +362,23 @@ class CalendarScrollTest {
         compose.onNodeWithTag(CalendarTags.INVITATIONS).assertDoesNotExist()
 
         fingerLifts()
+        compose.onNodeWithTag(CalendarTags.INVITATIONS).assertIsDisplayed()
+    }
+
+    /**
+     * A first start without a saved copy whose invitations count answered after the rows were drawn: its line would
+     * push the rows being read down, so it waits for the List's next jump, which moves the List anyway.
+     */
+    @Test
+    fun aFirstCountArrivingAfterTheRowsMovesNoRow() {
+        val harness = show(state(listOf(nov, dec, jan)))
+        val before = harness.topOnScreen()
+
+        harness.update(state(listOf(nov, dec, jan)).copy(invitations = 2))
+        compose.onNodeWithTag(CalendarTags.INVITATIONS).assertDoesNotExist()
+        assertEquals("the List's top row, before and after the count arrived", before, harness.topOnScreen())
+
+        harness.update(state(listOf(nov, dec, jan), selected = today.plusDays(3)).copy(invitations = 2))
         compose.onNodeWithTag(CalendarTags.INVITATIONS).assertIsDisplayed()
     }
 

@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -573,6 +574,44 @@ class CalendarStoreTest {
             val after = store()
             after.knowCalendars()
             assertEquals("the copy's count, before any answer", 2, after.state.value.invitations)
+        }
+
+    /**
+     * A first start, with no copy: the List asks for its months while the count is still on its way. The rows wait
+     * for it, so the line is drawn with them instead of arriving over them and pushing them down; a count that never
+     * comes holds them only briefly.
+     */
+    @Test
+    fun aFirstStartsRowsWaitForTheFirstCount() =
+        runTest {
+            backend.events[dec] = listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z"))
+            backend.invitations = 2
+            val gate = CompletableDeferred<Unit>()
+            backend.invitationsGate = gate
+            val store = store()
+            backgroundScope.launch { store.open() }
+            runCurrent()
+            store.need(dec)
+            runCurrent()
+            assertTrue("the months were asked for", backend.asked.flatten().contains(dec))
+            assertEquals(null, store.state.value.invitations)
+            assertTrue("no rows before the count", store.state.value.status(dec) !is MonthStatus.Loaded)
+
+            gate.complete(Unit)
+            runCurrent()
+            assertEquals(2, store.state.value.invitations)
+            assertTrue(store.state.value.status(dec) is MonthStatus.Loaded)
+
+            // A count that does not answer holds a first start's rows for a moment only.
+            val later = YearMonth.of(2027, 6)
+            val slow = FakeCalendarBackend().apply { invitationsGate = CompletableDeferred() }
+            val stuck = CalendarStore(slow, MemoryCalendarCopy(), backgroundScope, { BERLIN }, { today }, { 0L })
+            backgroundScope.launch { stuck.open() }
+            runCurrent()
+            stuck.need(later)
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertTrue(stuck.state.value.status(later) is MonthStatus.Loaded)
         }
 
     @Test
