@@ -3,10 +3,12 @@ package com.frederikberg.mailverdict.calendar
 import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -21,6 +23,7 @@ import com.frederikberg.mailverdict.MailVerdictApp
 import com.frederikberg.mailverdict.MainActivity
 import com.frederikberg.mailverdict.contacts.ContactsTags
 import com.frederikberg.mailverdict.contacts.PersonTags
+import com.frederikberg.mailverdict.kit.calendar.CalendarView
 import com.frederikberg.mailverdict.kit.calendar.EventPage
 import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.shell.RootArea
@@ -192,6 +195,48 @@ class CalendarReachTest {
             compose.onNodeWithTag(ShellTags.tab(RootArea.Contacts)).performClick()
             waitFor(PersonTags.PAGE)
             compose.onNodeWithTag(EventPageTags.SCREEN).assertDoesNotExist()
+        }
+    }
+
+    /**
+     * A phone on its side: a rail at the start in place of the bar, no invitations band (the menu's button counts
+     * them), no week strip over the grids and the month, so each view keeps its content. Pictured per view.
+     */
+    @Test
+    @Config(qualifiers = "en-rGB-w891dp-h411dp-land-xxhdpi")
+    fun onItsSideEveryViewKeepsItsHeight() {
+        val intent =
+            Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java)
+                .putExtra(FixtureMode.EXTRA, true)
+        ActivityScenario.launch<MainActivity>(intent).use {
+            waitFor(ShellTags.tab(RootArea.Calendar))
+            compose.onNodeWithTag(ShellTags.tab(RootArea.Calendar)).performClick()
+            waitFor(CalendarTags.LIST)
+            compose.waitUntil(
+                30_000,
+            ) { compose.onAllNodes(hasText("1:1 with Mira")).fetchSemanticsNodes().isNotEmpty() }
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-list.png")
+            // The count sits inside the menu's button, whose node merges it.
+            compose.waitUntil(30_000) {
+                compose
+                    .onAllNodes(hasTestTag(CalendarTags.MORE_COUNT), useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            assertTrue(compose.onAllNodesWithTag(CalendarTags.INVITATIONS).fetchSemanticsNodes().isEmpty())
+            val bar = compose.onNodeWithTag(ShellTags.BAR).getBoundsInRoot()
+            assertTrue("the rail stands at the start: $bar", bar.left.value == 0f && bar.right.value < 120f)
+            compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-list.png")
+            for (view in listOf(CalendarView.Day, CalendarView.ThreeDays, CalendarView.Week, CalendarView.Month)) {
+                compose.onNodeWithTag(CalendarViewTags.MENU).performClick()
+                compose.onNodeWithTag(CalendarViewTags.entry(view)).performClick()
+                compose.waitForIdle()
+                assertTrue(
+                    "no week strip over $view",
+                    compose.onAllNodesWithTag(CalendarTags.WEEK_STRIP).fetchSemanticsNodes().isEmpty(),
+                )
+                compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-${view.name}.png")
+            }
         }
     }
 

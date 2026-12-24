@@ -1,14 +1,22 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -32,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -48,6 +57,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertsRoute
 import com.frederikberg.mailverdict.alerts.alertsStore
 import com.frederikberg.mailverdict.calendar.QuickEventSheetHost
+import com.frederikberg.mailverdict.calendar.SHORT_WINDOW_DP
 import com.frederikberg.mailverdict.calendar.calendarStore
 import com.frederikberg.mailverdict.calendar.rememberNow
 import com.frederikberg.mailverdict.compose.ComposeOverlay
@@ -79,6 +89,7 @@ import com.frederikberg.mailverdict.push.PushSettingsRoute
 import com.frederikberg.mailverdict.search.SearchRoute
 import com.frederikberg.mailverdict.settings.SettingsScreen
 import com.frederikberg.mailverdict.shell.ShellBar
+import com.frederikberg.mailverdict.shell.ShellRail
 import com.frederikberg.mailverdict.shell.ShellTags
 import com.frederikberg.mailverdict.shell.calendarServersStore
 import com.frederikberg.mailverdict.shell.rememberInvitationBadge
@@ -210,7 +221,7 @@ fun AppNavigation(
     // Which entries are selecting several things right now; the bar leaves while the one on show is.
     val selections = remember { mutableStateMapOf<String, Boolean>() }
     val selecting = backStack?.id?.let { selections[it] } == true
-    val barShows = offered && shellState.barShows(place, selecting)
+    val barShows = mounted && shellState.barShows(place, selecting)
     val mailboxesSnackbar = remember { SnackbarHostState() }
     var mailboxesSnackbarHeight by remember { mutableStateOf(0.dp) }
     val density = LocalDensity.current
@@ -593,19 +604,7 @@ fun AppNavigation(
                 enter = expandVertically(),
                 exit = shrinkVertically(),
             ) {
-                ShellBar(
-                    selected = currentArea,
-                    dayOfMonth = today.dayOfMonth,
-                    invitations = invitations,
-                    onTap = { tapped ->
-                        when (val tap = shell.tap(tapped, currentArea)) {
-                            is BarTap.Open -> navController.openArea(tap.area)
-                            BarTap.BackToTop ->
-                                if (!navController.backToAreaRoot(currentArea)) shell.askBackToTop(currentArea)
-                            null -> Unit
-                        }
-                    },
-                )
+                ShellBar(currentArea, today.dayOfMonth, invitations, onTap)
             }
         }
     }
