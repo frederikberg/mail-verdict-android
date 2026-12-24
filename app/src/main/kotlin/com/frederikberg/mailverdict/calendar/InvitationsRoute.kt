@@ -2,7 +2,6 @@ package com.frederikberg.mailverdict.calendar
 
 import android.text.format.DateFormat
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -96,14 +95,10 @@ fun InvitationsRoute(
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.invitations_undo)
     // What a write did, said once by this screen: Undo while it can be taken back; a refusal stays until closed.
-    SayOnce(state.message, store::took) { change ->
-        when {
-            change.failed -> snackbar.showRefusal(change.text)
-            change.undo != null -> {
-                val result = snackbar.showSnackbar(change.text, actionLabel = undoLabel, withDismissAction = true)
-                if (result == SnackbarResult.ActionPerformed) store.launch { undo(change) }
-            }
-            else -> snackbar.showSnackbar(change.text, withDismissAction = true)
+    CalendarMessages(state.message, store::took) { change ->
+        val undoes = change.undo != null && !change.failed
+        if (snackbar.sayCalendarMessage(change.text, undoLabel.takeIf { undoes }, change.failed) && undoes) {
+            store.launch { undo(change) }
         }
     }
     InvitationsScreen(

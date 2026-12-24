@@ -2,9 +2,7 @@ package com.frederikberg.mailverdict.calendar
 
 import android.content.Context
 import android.text.format.DateFormat
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,12 +15,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.currentStateAsState
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
-import com.frederikberg.mailverdict.contacts.showRefusal
 import com.frederikberg.mailverdict.contract.CalendarLinkRowOut
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarManageBackend
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarSettingsBackend
@@ -46,9 +40,7 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.push.rememberCalendarNotifications
 import com.frederikberg.mailverdict.shell.calendarServersStore
 import com.frederikberg.mailverdict.shell.rememberCalendarServers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.time.ZoneId
 
 /** The person's new-event settings as the settings screen reads and writes them; a fixture run keeps its changes in memory. */
@@ -138,7 +130,7 @@ fun CalendarSettingsRoute(
     val calendarState by calendar.state.collectAsState()
     val notifications = rememberCalendarNotifications(graph, onOpenPushSettings)
     val snackbar = remember { SnackbarHostState() }
-    CalendarScreenMessages(editing, snackbar)
+    CalendarMessages(editing, snackbar, stringResource(R.string.calendar_undo))
     val serversStore = remember(connection) { graph.calendarServersStore(connection) }
     val (servers, serverCallbacks) = rememberCalendarServers(serversStore)
     // One answer to where new events go: the quick sheet's, the form's and the calendars list's; a pick being
@@ -291,7 +283,7 @@ fun CalendarsRoute(
     val servers by serversStore.state.collectAsState()
     val saving by manage.saving.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    CalendarScreenMessages(editing, snackbar)
+    CalendarMessages(editing, snackbar, stringResource(R.string.calendar_undo))
     val sheet =
         remember(state, servers) {
             CalendarsSheet.of(
@@ -349,7 +341,7 @@ fun CalendarPageRoute(
     val defaults by settings.state.collectAsState()
     val saving by manage.saving.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    CalendarScreenMessages(editing, snackbar)
+    CalendarMessages(editing, snackbar, stringResource(R.string.calendar_undo))
     val report: (String?) -> Unit = editing::sayRefusal
     val page =
         state.calendar(calendarId)?.let {
@@ -391,7 +383,7 @@ fun CalendarsNotShownRoute(
     val state by calendar.state.collectAsState()
     val saving by manage.saving.collectAsState()
     val snackbar = remember { SnackbarHostState() }
-    CalendarScreenMessages(editing, snackbar)
+    CalendarMessages(editing, snackbar, stringResource(R.string.calendar_undo))
     val rows =
         remember(state.calendars) {
             CalendarsSheet.of(state.calendars.orEmpty(), emptyMap(), null, emptyList(), false).notShown
@@ -437,64 +429,4 @@ fun NewCalendarRoute(
             onClose()
         },
     )
-}
-
-/** A refusal from a calendar write, kept for the calendar screen that shows next, which says it until it is closed. */
-fun CalendarEditing.sayRefusal(refusal: String?) {
-    refusal?.let { say(CalendarEditing.Message(it, refusal = true)) }
-}
-
-/**
- * Says the editing's waiting sentence on [host] while this screen is the one in front: Undo while it can be taken
- * back, a refusal until it is closed. Taken only once shown, so it is never taken down by its own taking.
- */
-@Composable
-fun CalendarScreenMessages(
-    editing: CalendarEditing,
-    host: SnackbarHostState,
-) {
-    val message by editing.message.collectAsState()
-    val undoLabel = stringResource(R.string.calendar_undo)
-    val scope = rememberCoroutineScope()
-    SayOnce(message, editing::took) { shown ->
-        if (shown.refusal) {
-            host.showRefusal(shown.text)
-            return@SayOnce
-        }
-        val undo = shown.undo
-        val result =
-            host.showSnackbar(
-                shown.text,
-                actionLabel = undo?.let { undoLabel },
-                withDismissAction = undo == null,
-                duration = SnackbarDuration.Short,
-            )
-        if (result == SnackbarResult.ActionPerformed && undo != null) scope.launch { undo() }
-    }
-}
-
-/**
- * Says [message] once with [say], while the screen is the one in front (its lifecycle resumed: a screen leaving or
- * still arriving says nothing, so the sentence is for the one that shows). It is taken with [take] only after [say]
- * returned or the screen left, never before: taking it first changes what this effect is keyed on, and the change
- * would cancel the sentence a frame after it appeared.
- */
-@Composable
-fun <T : Any> SayOnce(
-    message: T?,
-    take: (T) -> Unit,
-    say: suspend (T) -> Unit,
-) {
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val stage by lifecycle.currentStateAsState()
-    val inFront = stage.isAtLeast(Lifecycle.State.RESUMED)
-    LaunchedEffect(message, inFront) {
-        val shown = message ?: return@LaunchedEffect
-        if (!inFront) return@LaunchedEffect
-        try {
-            say(shown)
-        } finally {
-            withContext(NonCancellable) { take(shown) }
-        }
-    }
 }
