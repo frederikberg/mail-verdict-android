@@ -42,6 +42,7 @@ import com.frederikberg.mailverdict.kit.calendar.NoCalendarCopy
 import com.frederikberg.mailverdict.kit.fixtures.ContactFixtures
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.kit.session.SessionState
 import com.frederikberg.mailverdict.maillist.serverDirectory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -100,6 +101,22 @@ fun AppGraph.calendarStore(connection: Connection): CalendarStore =
             followBirthdays(it, connection, scope)
         }
     }
+
+/**
+ * The app came to the front: the calendar's copy is read now, so its first frame draws the saved rows and the
+ * invitations line, and a delete held when the app last ended goes out. Only where the calendar shows.
+ */
+fun AppGraph.calendarToFront() {
+    if (!shell.state.value.reachable) return
+    val connection = (session.state.value as? SessionState.SignedIn)?.connection ?: return
+    calendarStore(connection).start()
+}
+
+/** The app left the front: every delete held for its Undo goes now, since nobody is there to press Undo. */
+fun AppGraph.calendarLeftFront() {
+    val connection = (session.state.value as? SessionState.SignedIn)?.connection ?: return
+    connectionStores.find<CalendarStore>(connection, CalendarStore::class)?.sendHeldDeletes()
+}
 
 /**
  * What this phone shows of the calendar (declined events, the Birthdays, week numbers), kept beside its copy and written when it

@@ -751,7 +751,7 @@ class QuickEventStore(
                     val entry = calendar.enqueue(request)
                     calendar.reveal(entry.key, form.startDay)
                     Added(
-                        EventWriteMessage.QUEUED,
+                        EventWriteMessage.queued(what),
                         null,
                         entry.uid,
                         canUndo = true,

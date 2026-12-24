@@ -396,7 +396,9 @@ preferences file of its own, cleared when a fixture run starts afresh.
 ## The calendar
 
 The calendar is kept on the phone by month (`kit/calendar`, `CalendarStore`): it opens from a copy in the app's
-files directory (one per server, removed on sign-out, nothing in fixture mode) and reads again quietly. Months
+files directory (one per server, removed on sign-out, nothing in fixture mode) and reads again quietly. The copy is
+read as the app comes to the front (`CalendarStore.start`), so the calendar's first frame has its rows and its
+invitations line, and a month the List asked for before the copy was read shows the copy while that read is out. Months
 are read in ranges of three around the reader, as far as 24 months either side of the day the List is centred
 on; a day is shown with its events, as free, or as not known (loading, not saved on the phone, failed), never
 as free when its month is not known. A `calendar.object` event reads again only the months it touches (a series
@@ -467,7 +469,10 @@ over the event as it is now when the form opens again. Every write sends `notify
 mail switch and it was on, and the words after it are read from the answer's `mailed`. A create without guests that
 cannot reach the server is queued; one with guests is kept as a draft. Deleting an event outside a series that mails
 nobody asks nothing: the event leaves every view (`CalendarState.heldDeletes`) and the delete goes to the server once the
-Undo's time is over; an app ended meanwhile sends nothing. The sheet and the forms live in
+Undo's time is over, or at once when the app leaves the front (Undo ends there). It is kept with the calendar's copy
+(`held-deletes.json`) from the moment it is made, so an app ended inside the Undo time sends it at its next start; a
+server that cannot be reached then keeps it waiting for the next connection, and an event the server already deleted
+counts as done. The sheet and the forms live in
 `CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were, and every write runs on the
 connection's scope, its outcome read from state by whichever screen shows when it lands; the sheet is one host over every
 screen (`QuickEventSheetHost`), the form a destination (`EventEditorDestination`). A fixture run keeps its calendar

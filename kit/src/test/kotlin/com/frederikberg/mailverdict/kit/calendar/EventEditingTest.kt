@@ -3,6 +3,7 @@
 package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.EventAttendeeOut
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.contract.EventOrganizerOut
@@ -23,9 +24,7 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
-import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -409,7 +408,7 @@ class EventEditingTest {
             sheet.setLine("Collect parcel 18:00")
             sheet.add()
             assertEquals(
-                "Saved on this phone, waiting for a connection",
+                "Saved on this phone, waiting for a connection: Collect parcel, Mon 21 Dec, 18:00",
                 sheet.state.value.added
                     ?.message,
             )
@@ -433,6 +432,76 @@ class EventEditingTest {
             assertEquals("Collect parcel 18:00", sheet.state.value.line)
         }
 
+    /**
+     * Undo pressed while the queue is sending the add: the take-back waits for that send and deletes what the server
+     * made, so the event the person undid does not stay behind.
+     */
+    @Test
+    fun undoOfAQueuedAddWhileItIsBeingSentDeletesTheServersCopy() =
+        runTest {
+            val backend = backend()
+            val store = store(backend)
+            backend.createFailure = ApiError.Transport("unreachable")
+            val sheet = quick(store)
+            sheet.setLine("Collect parcel 18:00")
+            sheet.add()
+            runCurrent()
+            backend.createFailure = null
+            backend.createDelayMs = 1_000
+            val tries = backend.created.size
+            backgroundScope.launch { store.drain() }
+            runCurrent()
+            assertEquals("the send is out", tries + 1, backend.created.size)
+
+            val undo = backgroundScope.launch { sheet.undo() }
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertTrue(undo.isCompleted)
+            assertEquals(listOf("srv-uid-1"), backend.deletes.map { it.first })
+            assertTrue(
+                store.state.value.events.values
+                    .flatten()
+                    .none { it.uid == "uid-1" },
+            )
+            assertEquals("Collect parcel 18:00", sheet.state.value.line)
+        }
+
+    /**
+     * The app ends while a queued add still offers Undo: the add was kept with the copy at once, so it reaches the
+     * server at the next start. Nothing is held back for the Undo, so nothing is lost by leaving.
+     */
+    @Test
+    fun aQueuedAddReachesTheServerWhenTheAppEndsInsideItsUndo() =
+        runTest {
+            val backend = backend()
+            val copy = MemoryCalendarCopy()
+            val ended = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+            val first = CalendarStore(backend, copy, ended, { BERLIN }, { day("2026-12-21") }, { now.toEpochMilli() })
+            first.open()
+            runCurrent()
+            backend.createFailure = ApiError.Transport("unreachable")
+            val sheet =
+                QuickEventStore(QuickEventStore.Context(), first, MemoryEventDrafts(), ended, { now }, { clock }, 1) {
+                    "uid-1"
+                }
+            sheet.open()
+            sheet.setLine("Collect parcel 18:00")
+            sheet.add()
+            runCurrent()
+            assertTrue(sheet.canUndo)
+            ended.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+
+            backend.createFailure = null
+            val next =
+                CalendarStore(backend, copy, backgroundScope, { BERLIN }, { day("2026-12-21") }, {
+                    now.toEpochMilli()
+                })
+            next.open()
+            runCurrent()
+            assertEquals("Collect parcel", backend.created.last().summary)
+            assertTrue(copy.queue.isEmpty())
+        }
+
     @Test
     fun offlineAnEventWithoutGuestsIsQueuedAndOneWithGuestsIsKeptAsADraft() =
         runTest {
@@ -449,7 +518,7 @@ class EventEditingTest {
                     .map { it.request.summary },
             )
             assertEquals(
-                "Saved on this phone, waiting for a connection",
+                "Saved on this phone, waiting for a connection: Collect parcel, Mon 21 Dec, 18:00",
                 sheet.state.value.added
                     ?.message,
             )
@@ -1251,7 +1320,7 @@ class EventEditingTest {
             assertTrue(question?.isDestructive == true)
 
             assertEquals(
-                EventPageEditing.DeleteResult.Deleted("Event deleted"),
+                EventPageEditing.DeleteResult.Deleted("Deleted: Design review, Mon 21 Dec, 11:00"),
                 page.delete(mail = false, wholeSeries = false),
             )
             val request = backend.deletes.first().second
@@ -1277,7 +1346,7 @@ class EventEditingTest {
 
     /**
      * A single event without guests leaves every view at once; the delete goes to the server only once Undo's time
-     * is over, and Undo before that sends nothing and draws it again.
+     * is over, and Undo before that sends nothing and draws it again. The words name the event, as an add's do.
      */
     @Test
     fun aDeleteWithUndoIsSentOnlyAfterItsTimeAndUndoSendsNothing() =
@@ -1288,19 +1357,21 @@ class EventEditingTest {
             val page = page(event, backend, store)
             val id = event.objectId.lowercase()
 
-            val undone = page.deleteWithUndo(Duration.ofSeconds(30), backgroundScope) { fail("nothing was refused") }
+            assertEquals("Deleted: Design review, Mon 21 Dec, 11:00", page.deleteWithUndo(30_000))
             assertTrue("it leaves the views at once", id in store.state.value.heldDeletes)
-            undone!!.undo()
+            assertTrue(store.canUndoDelete(event.objectId))
+            assertTrue(store.undoDelete(event.objectId))
             assertFalse("Undo draws it again", id in store.state.value.heldDeletes)
             advanceTimeBy(60_000)
             runCurrent()
             assertTrue("Undo sends nothing", backend.deletes.isEmpty())
 
-            val kept = page.deleteWithUndo(Duration.ofSeconds(10), backgroundScope) { fail("nothing was refused") }
+            page.deleteWithUndo(10_000)
             advanceTimeBy(9_000)
             runCurrent()
             assertTrue("nothing before its time", backend.deletes.isEmpty())
-            kept!!.sent!!.join()
+            advanceTimeBy(2_000)
+            runCurrent()
             assertEquals(1, backend.deletes.size)
             assertEquals(
                 false,
@@ -1314,12 +1385,7 @@ class EventEditingTest {
                 store.state.value.heldDeletes
                     .isEmpty(),
             )
-            kept.undo()
-            assertTrue(
-                "an Undo after the delete went out does nothing",
-                store.state.value.heldDeletes
-                    .isEmpty(),
-            )
+            assertFalse("an Undo after the delete went out does nothing", store.undoDelete(event.objectId))
         }
 
     /** A delete the server refuses after its Undo's time brings the event back and says why. */
@@ -1330,15 +1396,129 @@ class EventEditingTest {
             val backend = backend(event)
             val store = store(backend)
             val page = page(event, backend, store)
+            val said = mutableListOf<String>()
+            backgroundScope.launch { store.deleteRefusals.collect { said += it } }
             backend.writeFailure = ApiError.Transport("offline")
-            var said: String? = null
-            page.deleteWithUndo(Duration.ofMillis(10), backgroundScope) { said = it }!!.sent!!.join()
+            page.deleteWithUndo(10)
+            advanceTimeBy(20)
+            runCurrent()
             assertNotNull(store.state.value.event(EventKey.of(event)))
             assertTrue(
                 store.state.value.heldDeletes
                     .isEmpty(),
             )
-            assertEquals("Not deleted: the server cannot be reached. Delete again when you are online.", said)
+            assertEquals(listOf("Not deleted: the server cannot be reached. Delete again when you are online."), said)
+        }
+
+    /**
+     * The app leaves the front inside the Undo time: the delete goes at once, and Undo, which nobody is there to
+     * press, ends with it.
+     */
+    @Test
+    fun aHeldDeleteGoesAtOnceWhenTheAppLeavesTheFront() =
+        runTest {
+            val event = review(emptyList(), false)
+            val backend = backend(event)
+            val store = store(backend)
+            page(event, backend, store).deleteWithUndo(10_000)
+            advanceTimeBy(4_000)
+            store.sendHeldDeletes()
+            runCurrent()
+            assertEquals(listOf(event.objectId), backend.deletes.map { it.first })
+            assertFalse("Undo is over", store.canUndoDelete(event.objectId))
+            assertFalse(store.undoDelete(event.objectId))
+            assertNull(store.state.value.event(EventKey.of(event)))
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertEquals("sent once", 1, backend.deletes.size)
+        }
+
+    /**
+     * The app ends inside the Undo time (swiped away, or stopped by the system before it could send): the delete was
+     * kept with the copy, so the next start sends it, and the event is drawn nowhere meanwhile.
+     */
+    @Test
+    fun aHeldDeleteSurvivesTheAppEndingAndGoesAtTheNextStart() =
+        runTest {
+            val event = review(emptyList(), false)
+            val backend = backend(event)
+            val copy = MemoryCalendarCopy()
+            val ended = kotlinx.coroutines.CoroutineScope(coroutineContext + kotlinx.coroutines.Job())
+            val first = CalendarStore(backend, copy, ended, { BERLIN }, { day("2026-12-21") }, { now.toEpochMilli() })
+            first.open()
+            runCurrent()
+            val page =
+                EventPageStore(EventKey.of(event), first, backend, ended, { BERLIN }, { now.toEpochMilli() })
+            EventPageEditing(page, first, { now }, { clock }).deleteWithUndo(10_000)
+            advanceTimeBy(4_000)
+            runCurrent()
+            ended.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+            assertTrue("nothing sent before the app ended", backend.deletes.isEmpty())
+            assertEquals(listOf(event.objectId), copy.heldDeletes.map { it.objectId })
+
+            val next =
+                CalendarStore(backend, copy, backgroundScope, { BERLIN }, { day("2026-12-21") }, {
+                    now.toEpochMilli()
+                })
+            next.start()
+            runCurrent()
+            assertEquals(listOf(event.objectId), backend.deletes.map { it.first })
+            assertEquals(
+                false,
+                backend.deletes
+                    .single()
+                    .second
+                    ?.notify,
+            )
+            assertTrue(copy.heldDeletes.isEmpty())
+            assertTrue(
+                next.state.value.heldDeletes
+                    .isEmpty(),
+            )
+            assertNull(next.state.value.event(EventKey.of(event)))
+        }
+
+    /**
+     * Sent at the next start, a delete the server already made (the request went out before the app ended) is done,
+     * not refused; one the server could not be reached for waits for the next connection, drawn nowhere.
+     */
+    @Test
+    fun aHeldDeleteFromAnEndedAppIsDoneWhenGoneAndWaitsWhenOffline() =
+        runTest {
+            val event = review(emptyList(), false)
+            val copy = MemoryCalendarCopy()
+            copy.heldDeletes = listOf(HeldDelete(event.objectId, null, EventDeleteRequest(notify = false)))
+            val gone = backend(event)
+            gone.writeFailure = ApiError.Http(404, "Event not found")
+            val said = mutableListOf<String>()
+            val first =
+                CalendarStore(gone, copy, backgroundScope, { BERLIN }, { day("2026-12-21") }, { now.toEpochMilli() })
+            backgroundScope.launch { first.deleteRefusals.collect { said += it } }
+            first.start()
+            runCurrent()
+            assertTrue(said.isEmpty())
+            assertTrue(copy.heldDeletes.isEmpty())
+
+            copy.heldDeletes = listOf(HeldDelete(event.objectId, null, EventDeleteRequest(notify = false)))
+            val offline = backend(event)
+            offline.writeFailure = ApiError.Transport("offline")
+            val second =
+                CalendarStore(offline, copy, backgroundScope, { BERLIN }, { day("2026-12-21") }, {
+                    now.toEpochMilli()
+                })
+            backgroundScope.launch { second.deleteRefusals.collect { said += it } }
+            second.open()
+            runCurrent()
+            assertTrue("nothing is said while it waits", said.isEmpty())
+            assertEquals(1, copy.heldDeletes.size)
+            assertTrue(event.objectId.lowercase() in second.state.value.heldDeletes)
+            assertTrue(
+                "drawn nowhere meanwhile",
+                CalendarListModel
+                    .of(second.state.value, now, BERLIN, day("2026-12-21"), false)
+                    .rows
+                    .none { it is CalendarRow.Event && it.event.objectId == event.objectId },
+            )
         }
 
     @Test
@@ -1350,7 +1530,7 @@ class EventEditingTest {
             val told = page(event, backend, store(backend)).delete(mail = true, wholeSeries = false)
             assertEquals(
                 "the server's count, not the three asked",
-                EventPageEditing.DeleteResult.Deleted("Event deleted, 2 guests told"),
+                EventPageEditing.DeleteResult.Deleted("Deleted and told 2 guests: Design review, Mon 21 Dec, 11:00"),
                 told,
             )
 
@@ -1358,7 +1538,11 @@ class EventEditingTest {
             val silent = backend(second)
             silent.mailed = EventMailOut()
             val none = page(second, silent, store(silent)).delete(mail = true, wholeSeries = true)
-            assertEquals(EventPageEditing.DeleteResult.Deleted("Event deleted. The guests were not mailed."), none)
+            assertEquals(
+                "a whole series is named by its title",
+                EventPageEditing.DeleteResult.Deleted("Deleted: Design review. The guests were not mailed."),
+                none,
+            )
             assertEquals(
                 RecurrenceScope.All,
                 silent.deletes

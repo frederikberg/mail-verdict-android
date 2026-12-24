@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.EventCreateRequest
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import kotlinx.serialization.SerialName
@@ -10,6 +11,19 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+
+/**
+ * A delete the person made that waits out its Undo before it is sent. Kept with the copy, so an app that ends
+ * inside that time still sends it at its next start, and the event never comes back by itself.
+ */
+@Serializable
+data class HeldDelete(
+    @SerialName("object_id") val objectId: String,
+    @SerialName("recurrence_id") val recurrenceId: String? = null,
+    val request: EventDeleteRequest,
+) {
+    val key: EventKey get() = EventKey(objectId, recurrenceId)
+}
 
 /**
  * An event created on the phone that the server has not taken yet. Its [request] carries the uid the

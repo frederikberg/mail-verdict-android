@@ -14,12 +14,15 @@ import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -312,14 +315,123 @@ class CalendarStore(
         _state.update { it.copy(keptDeclined = it.keptDeclined + objectId.lowercase()) }
     }
 
-    /** Takes an event off every view while its delete waits for the Undo's time to pass. */
-    fun holdDelete(objectId: String) {
-        _state.update { it.copy(heldDeletes = it.heldDeletes + objectId.lowercase()) }
+    // Deletes held for their Undo: by object id, lower-cased, guarded by [heldLock].
+    private val heldLock = Any()
+    private val heldEntries = LinkedHashMap<String, HeldDelete>()
+
+    /** The Undo time running in this process for each held delete; a held delete without one waits for a send. */
+    private val heldTimers = HashMap<String, Job>()
+
+    /** Held deletes whose request is out: Undo comes too late for them. */
+    private val heldSending = HashSet<String>()
+    private val heldSaves = Mutex()
+    private val refusals = Channel<String>(Channel.UNLIMITED)
+
+    /** Why a held delete was not made, each said once by the calendar screen that shows next; the event is back. */
+    val deleteRefusals: Flow<String> = refusals.receiveAsFlow()
+
+    /**
+     * Takes the event under [key] off every view and sends [request] once [windowMs] has passed, unless [undoDelete]
+     * comes first. The delete is kept with the copy at once, so an app that ends meanwhile sends it at its next start
+     * ([start]) instead of the event coming back; [sendHeldDeletes] sends it earlier, when the app leaves the front.
+     */
+    fun holdDelete(
+        key: EventKey,
+        request: EventDeleteRequest,
+        windowMs: Long,
+    ) {
+        val id = key.objectId.lowercase()
+        synchronized(heldLock) {
+            heldEntries[id] = HeldDelete(key.objectId, key.recurrenceId, request)
+            heldTimers.remove(id)?.cancel()
+            heldTimers[id] =
+                scope.launch {
+                    delay(windowMs)
+                    synchronized(heldLock) { heldTimers.remove(id) }
+                    sendHeld(id, inFront = true)
+                }
+        }
+        _state.update { it.copy(heldDeletes = it.heldDeletes + id) }
+        scope.launch { saveHeld() }
     }
 
-    /** Undo, or the delete was sent: the event is drawn from the copy again (a sent delete has taken it out by then). */
-    fun releaseDelete(objectId: String) {
-        _state.update { it.copy(heldDeletes = it.heldDeletes - objectId.lowercase()) }
+    /** Whether Undo can still take back the held delete of [objectId]: held, and not on its way. */
+    fun canUndoDelete(objectId: String): Boolean =
+        objectId.lowercase().let { id -> synchronized(heldLock) { id in heldEntries && id !in heldSending } }
+
+    /** Undo: the held delete of [objectId] is dropped and the event drawn again. False once it is on its way. */
+    fun undoDelete(objectId: String): Boolean {
+        val id = objectId.lowercase()
+        synchronized(heldLock) {
+            if (id in heldSending || heldEntries.remove(id) == null) return false
+            heldTimers.remove(id)?.cancel()
+        }
+        _state.update { it.copy(heldDeletes = it.heldDeletes - id) }
+        scope.launch { saveHeld() }
+        return true
+    }
+
+    /** The app leaves the front: every held delete goes now, and its Undo ends, since nobody is there to press it. */
+    fun sendHeldDeletes() {
+        val ids = synchronized(heldLock) { heldEntries.keys.filter { it !in heldSending } }
+        for (id in ids) scope.launch { sendHeld(id, inFront = false) }
+    }
+
+    /** Held deletes no Undo time of this process waits for (kept from a process that ended, or not sent yet): sent. */
+    private fun sendWaitingDeletes() {
+        val ids = synchronized(heldLock) { heldEntries.keys.filter { it !in heldSending && it !in heldTimers } }
+        for (id in ids) scope.launch { sendHeld(id, inFront = false) }
+    }
+
+    /**
+     * Sends one held delete. Done, or the event already gone from the server: it leaves the copy. A refusal brings the
+     * event back and is said. A server out of reach: with the person in front ([inFront], the Undo time ran out) that
+     * is said like a refusal; otherwise nobody would read it, and the delete waits for the next connection or start.
+     */
+    private suspend fun sendHeld(
+        id: String,
+        inFront: Boolean,
+    ) {
+        val entry =
+            synchronized(heldLock) {
+                val entry = heldEntries[id] ?: return
+                if (!heldSending.add(id)) return
+                heldTimers.remove(id)?.cancel()
+                entry
+            }
+        val failure =
+            try {
+                delete(entry.key, entry.request)
+                null
+            } catch (e: ApiError) {
+                e
+            }
+        if (failure?.statusCode == 404) removeDeleted(entry.key, entry.request)
+        val waits = failure is ApiError.Transport && !inFront
+        synchronized(heldLock) {
+            heldSending.remove(id)
+            if (!waits) heldEntries.remove(id)
+        }
+        if (waits) return
+        _state.update { it.copy(heldDeletes = it.heldDeletes - id) }
+        saveHeld()
+        if (failure != null && failure.statusCode != 404) refusals.trySend(EventWriteMessage.notDeleted(failure))
+    }
+
+    private suspend fun saveHeld() {
+        heldSaves.withLock { copy.saveHeldDeletes(synchronized(heldLock) { heldEntries.values.toList() }) }
+    }
+
+    /**
+     * The app came to the front: the copy is read (once), without opening the calendar, so the List's rows and line
+     * are known before the calendar's first frame; a delete kept from a process that ended, or one that waited for a
+     * connection, is sent.
+     */
+    fun start() {
+        scope.launch {
+            restore()
+            sendWaitingDeletes()
+        }
     }
 
     /** The person left the calendar: events declined meanwhile are hidden like every declined event. */
@@ -491,26 +603,45 @@ class CalendarStore(
         request: EventDeleteRequest?,
     ): EventMailOut? {
         val mailed = backend.delete(key.objectId, request)
-        val months = monthsHolding(key.objectId)
-        if (request?.scope == RecurrenceScope.This) {
-            forget(key)
-        } else {
-            val id = key.objectId.lowercase()
-            goneSince[EventKey(id, null)] = reads.get()
-            _state.update { state ->
-                state.copy(
-                    events =
-                        state.events.mapValues { (_, events) -> events.filterNot { it.objectId.lowercase() == id } },
-                )
-            }
-            saveMonths(months)
-        }
+        removeDeleted(key, request)
         return mailed
     }
 
-    /** Drops a queued event; the person discarded it. */
+    /** [key], deleted as [request] says, leaves the phone's months. */
+    private suspend fun removeDeleted(
+        key: EventKey,
+        request: EventDeleteRequest?,
+    ) {
+        if (request?.scope == RecurrenceScope.This) return forget(key)
+        val months = monthsHolding(key.objectId)
+        val id = key.objectId.lowercase()
+        goneSince[EventKey(id, null)] = reads.get()
+        _state.update { state ->
+            state.copy(
+                events = state.events.mapValues { (_, events) -> events.filterNot { it.objectId.lowercase() == id } },
+            )
+        }
+        saveMonths(months)
+    }
+
+    /**
+     * Drops a queued event; the person discarded it or took it back. A send already on its way is waited for: when
+     * the server took the event meanwhile, its copy there is deleted (nobody was mailed, so nobody is told), so a
+     * take-back never loses to the queue.
+     */
     suspend fun discard(uid: String) {
-        updateQueue { queue -> queue.filterNot { it.uid == uid } }
+        val delivered =
+            drainLock.withLock {
+                if (_state.value.queued(uid) != null) {
+                    updateQueue { queue -> queue.filterNot { it.uid == uid } }
+                    return
+                }
+                _state.value.events.values
+                    .asSequence()
+                    .flatten()
+                    .firstOrNull { it.uid.equals(uid, ignoreCase = true) }
+            } ?: return
+        delete(EventKey.of(delivered), EventDeleteRequest(notify = false))
     }
 
     /**
@@ -557,13 +688,26 @@ class CalendarStore(
             if (restored) return
             restored = true
             val saved = copy.read()
+            val held =
+                synchronized(heldLock) {
+                    for (entry in saved.heldDeletes) heldEntries.putIfAbsent(entry.objectId.lowercase(), entry)
+                    heldEntries.keys.toSet()
+                }
             _state.update { state ->
-                val unknown = saved.months.filterKeys { state.status(it) == null }
+                // A month whose first read is still under way shows the copy meanwhile: a read asked for before the
+                // copy was read (the List asks as it is first drawn) must not keep its rows away until it answers.
+                val unknown =
+                    saved.months.filterKeys { state.status(it) == null || state.status(it) == MonthStatus.Loading }
                 state.copy(
                     months =
                         state.months +
-                            unknown.mapValues { (_, month) ->
-                                MonthStatus.Loaded(month.savedAtMs, month.truncated, fromCopy = true)
+                            unknown.mapValues { (month, saved) ->
+                                MonthStatus.Loaded(
+                                    saved.savedAtMs,
+                                    saved.truncated,
+                                    fromCopy = true,
+                                    refreshing = state.status(month) == MonthStatus.Loading,
+                                )
                             },
                     events = state.events + unknown.mapValues { it.value.events },
                     calendars = state.calendars ?: saved.directory?.calendars,
@@ -582,8 +726,10 @@ class CalendarStore(
                     lastCalendar = state.lastCalendar ?: saved.directory?.lastCalendar,
                     invitations = state.invitations ?: saved.directory?.invitations,
                     queue = saved.queue + state.queue.filter { entry -> saved.queue.none { it.uid == entry.uid } },
+                    heldDeletes = state.heldDeletes + held,
                 )
             }
+            if (saved.heldDeletes.isNotEmpty()) sendWaitingDeletes()
         }
     }
 
@@ -881,7 +1027,10 @@ class CalendarStore(
         read((if (everything) loaded else months intersect loaded).toList(), force = true)
     }
 
-    /** Back after a gap: every known month read again; months that failed are tried again and the queue is sent. */
+    /**
+     * Back after a gap: every known month read again; months that failed are tried again, the queue and the deletes
+     * that waited for a connection are sent.
+     */
     private suspend fun catchUp() {
         readDirectory()
         readInvitations()
@@ -894,6 +1043,7 @@ class CalendarStore(
             force = true,
         )
         drain()
+        sendWaitingDeletes()
     }
 
     /** The known months' events with [changed] put in every known month they overlap and [removed] taken out. */

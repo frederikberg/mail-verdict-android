@@ -618,6 +618,58 @@ class CalendarStoreTest {
         }
 
     /**
+     * After the app ended, the List asks for its months as it is first drawn, before the copy has been read. The copy's
+     * rows and its count still show at once, while those reads are out: a month only being read is no reason to keep
+     * the saved rows away (they would arrive with the server's answer, seconds later, below a line that came first).
+     */
+    @Test
+    fun theCopyShowsAtOnceAlsoForMonthsTheListAskedForFirst() =
+        runTest {
+            backend.events[dec] =
+                listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dentist"))
+            backend.invitations = 2
+            store().open()
+
+            backend.monthsGate = CompletableDeferred()
+            val second = store()
+            second.need(dec)
+            runCurrent()
+            assertEquals(MonthStatus.Loading, second.state.value.status(dec))
+            second.knowCalendars()
+            runCurrent()
+
+            assertEquals(listOf("2026-12-22 Dentist"), titles(second))
+            assertEquals(2, second.state.value.invitations)
+            val status = second.state.value.status(dec) as MonthStatus.Loaded
+            assertTrue(status.fromCopy && status.refreshing)
+
+            backend.events[dec] =
+                listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dentist at 10"))
+            backend.monthsGate?.complete(Unit)
+            runCurrent()
+            assertEquals("the server's answer replaces the copy", listOf("2026-12-22 Dentist at 10"), titles(second))
+            assertFalse((second.state.value.status(dec) as MonthStatus.Loaded).fromCopy)
+        }
+
+    /** The app coming to the front reads the copy without opening the calendar, so its first frame has the rows. */
+    @Test
+    fun startReadsTheCopyBeforeTheCalendarOpens() =
+        runTest {
+            backend.events[dec] =
+                listOf(event("e1", "2026-12-22T09:00:00Z", "2026-12-22T10:00:00Z", summary = "Dentist"))
+            backend.invitations = 1
+            store().open()
+            val asked = backend.asked.size
+
+            val second = store()
+            second.start()
+            runCurrent()
+            assertEquals(listOf("2026-12-22 Dentist"), titles(second))
+            assertEquals(1, second.state.value.invitations)
+            assertEquals("nothing read from the server for it", asked, backend.asked.size)
+        }
+
+    /**
      * A first start, with no copy: the List asks for its months while the count is still on its way. The rows wait
      * for it, so the line is drawn with them instead of arriving over them and pushing them down; a count that never
      * comes holds them only briefly.

@@ -29,7 +29,6 @@ import com.frederikberg.mailverdict.kit.calendar.EventFormStore
 import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
 import com.frederikberg.mailverdict.kit.calendar.EventPageEditing
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
-import com.frederikberg.mailverdict.kit.calendar.EventWriteMessage
 import com.frederikberg.mailverdict.kit.calendar.FileEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
@@ -90,6 +89,8 @@ class CalendarEditing(
         val at: Instant,
         val undo: (suspend () -> Unit)? = null,
         val refusal: Boolean = false,
+        /** Whether [undo] can still take it back; once not (a held delete already sent), the sentence is not said. */
+        val undoable: () -> Boolean = { true },
     )
 
     private val _quick = MutableStateFlow<QuickEventStore?>(null)
@@ -217,16 +218,29 @@ class CalendarEditing(
 
     /**
      * Delete without a question (an event outside a series that mails nobody): the event leaves every view at once
-     * and "Event deleted" is said with Undo for [windowMs]; the delete reaches the server only once that time is over
-     * and no Undo came, and a refusal then brings the event back and is said. False where Delete asks first.
+     * and "Deleted: <event>" is said with Undo for [windowMs]; the delete reaches the server once that time is over
+     * and no Undo came, or as soon as the app leaves the front, and a refusal then brings the event back and is said
+     * ([CalendarStore.deleteRefusals]). False where Delete asks first.
      */
     fun deleteWithUndo(
         editing: EventPageEditing,
         windowMs: Long,
     ): Boolean {
-        val held = editing.deleteWithUndo(Duration.ofMillis(windowMs), scope, ::sayRefusal) ?: return false
-        say(Message(EventWriteMessage.deleted(null, mailChosen = false, guests = 0), now(), undo = { held.undo() }))
+        val objectId = editing.objectId ?: return false
+        val words = editing.deleteWithUndo(windowMs) ?: return false
+        say(
+            Message(
+                words,
+                now(),
+                undo = { calendar.undoDelete(objectId) },
+                undoable = { calendar.canUndoDelete(objectId) },
+            ),
+        )
         return true
+    }
+
+    init {
+        scope.launch { calendar.deleteRefusals.collect(::sayRefusal) }
     }
 
     /** A refusal from a calendar write, kept for the calendar screen that shows next, which says it until it is closed. */
@@ -263,6 +277,8 @@ fun CalendarMessages(
     val window = rememberUndoWindowMs()
     CalendarMessages(message, { editing.took(it) }, editing::giveBack, { it.refusal }, enabled) { shown ->
         val undo = shown.undo
+        // Its Undo already out of reach (a held delete sent when the app left the front): nothing left to offer.
+        if (undo != null && !shown.undoable()) return@CalendarMessages
         val left = window - Duration.between(shown.at, editing.now()).toMillis()
         if (host.sayCalendarMessage(shown.text, undo?.let { undoLabel }, shown.refusal, left) && undo != null) {
             editing.launchWrite { undo() }

@@ -684,7 +684,12 @@ class EventFormStore(
                                 }
                                 val entry = calendar.enqueue(request)
                                 calendar.reveal(entry.key, state.form.startDay)
-                                Outcome.Queued(entry.uid, EventWriteMessage.QUEUED)
+                                Outcome.Queued(
+                                    entry.uid,
+                                    EventWriteMessage.queued(
+                                        EventWriteMessage.what(state.form, clock(), now().atZone(zone).toLocalDate()),
+                                    ),
+                                )
                             }
                         state.form.calendarId?.let { calendar.calendarPicked(it) }
                         mode.replacesQueued?.let { calendar.discard(it) }
