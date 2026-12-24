@@ -516,6 +516,21 @@ fun CalendarScreen(
                     todayShown = otherTodayShown
                 } else {
                     val heightPx = { row: CalendarRow -> with(density) { metrics.heightOf(row).roundToPx() } }
+                    // A List whose rows all fit at once has no place of the reader's: when rows land that it can no
+                    // longer show at once (a calendar emptied and filled again), it opens on the selected day rather
+                    // than staying on its first row, months before it.
+                    val latestRows by rememberUpdatedState(rows)
+                    var wholeRows by remember { mutableStateOf<List<CalendarRow>?>(null) }
+                    LaunchedEffect(listState) {
+                        snapshotFlow {
+                            val info = listState.layoutInfo
+                            info.totalItemsCount > 0 && info.visibleItemsInfo.size == info.totalItemsCount
+                        }.collect { whole -> wholeRows = if (whole) latestRows else null }
+                    }
+                    if (wholeRows != null && wholeRows !== rows) {
+                        wholeRows = null
+                        if (jumpTo == null && state.reveal == null) jumpTo = state.selectedDay
+                    }
                     HoldPlace(listState, rows, heightPx, jumpTo) { jumpTo = null }
                     FollowFinger(listState, rows, state.today) { day ->
                         fingerDay = day
@@ -556,7 +571,9 @@ fun CalendarScreen(
                             }
                         }
                     }
-                    todayShown = listTodayShown
+                    // On its way to a day (a jump waits while the day's month is read), the List is where it goes: Today
+                    // shows by that day, so it does not show, go and show again while the rows arrive.
+                    todayShown = jumpTo?.let { it == state.today } ?: listTodayShown
                 }
                 if (error == null) {
                     // The slot is as high as the List's bottom inset holds, whatever the text size; at a large one
@@ -574,7 +591,7 @@ fun CalendarScreen(
                                         TodayArrow.Below
                                     }
                                 else ->
-                                    if (listTopDay?.let { state.today < it } != false) {
+                                    if ((jumpTo ?: listTopDay)?.let { state.today < it } != false) {
                                         TodayArrow.Above
                                     } else {
                                         TodayArrow.Below
