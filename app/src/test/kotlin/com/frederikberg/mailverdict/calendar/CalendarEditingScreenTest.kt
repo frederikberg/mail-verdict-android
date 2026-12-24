@@ -4,10 +4,18 @@ import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -177,6 +185,7 @@ class CalendarEditingScreenTest {
     }
 
     /** The List of [store] with [sheet]'s content over it in a sheet-shaped frame: the List dimmed, the sheet at the bottom with its handle. */
+    @OptIn(ExperimentalMaterial3Api::class)
     private fun showSheet(
         store: CalendarStore,
         sheet: QuickEventStore,
@@ -185,8 +194,11 @@ class CalendarEditingScreenTest {
         callbacks: QuickSheetCallbacks = callbacks(sheet),
         /** The height the sheet's content has, as above a keyboard on a phone on its side. */
         room: Dp? = null,
+        /** The platform sheet's own frame: its handle and the window's insets padded, as [sheetOnDevice] sets them. */
+        asOnDevice: Boolean = false,
     ) {
         present(dark, fontScale) {
+            hostView = LocalView.current
             Box(Modifier.fillMaxSize()) {
                 val calendar by store.state.collectAsState()
                 CalendarScreen(
@@ -206,8 +218,23 @@ class CalendarEditingScreenTest {
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     modifier = Modifier.fillMaxWidth().align(Alignment.BottomCenter),
                 ) {
-                    Column(if (room != null) Modifier.height(room) else Modifier) {
-                        SheetHandle()
+                    Column(
+                        when {
+                            asOnDevice ->
+                                Modifier
+                                    .fillMaxHeight()
+                                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
+                            room != null -> Modifier.height(room)
+                            else -> Modifier
+                        },
+                    ) {
+                        if (asOnDevice) {
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                BottomSheetDefaults.DragHandle()
+                            }
+                        } else {
+                            SheetHandle()
+                        }
                         val state by sheet.state.collectAsState()
                         QuickEventContent(
                             QuickSheetView.of(sheet, state) { reminder, allDay ->
@@ -220,10 +247,22 @@ class CalendarEditingScreenTest {
                         )
                     }
                 }
+                // The keyboard the insets stand for, so a picture shows what the person sees above it.
+                if (asOnDevice) {
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .height(keyboardShown)
+                            .background(Color(0xFFD0D3DA)),
+                    )
+                }
             }
         }
         compose.waitForIdle()
     }
+
+    private var keyboardShown by mutableStateOf(0.dp)
 
     private val events = mutableListOf<String>()
 
@@ -307,6 +346,63 @@ class CalendarEditingScreenTest {
         compose.onNodeWithTag(QuickSheetTags.ADDED).assertIsDisplayed()
         compose.onNodeWithTag(QuickSheetTags.ADD).assertIsDisplayed()
         capture("c4-added-landscape-keyboard")
+    }
+
+    /**
+     * The phone the sheet was seen on, on its side with the keyboard up: 914 x 411 dp, a 24 dp status bar, a 24 dp
+     * navigation bar and a 261 dp keyboard, which the platform sheet pads together with its 48 dp handle. That leaves
+     * the content 78 dp, less than the line and an "Added: ..." row above it: the add is said in the line itself.
+     */
+    @Config(qualifiers = "en-rGB-w914dp-h411dp-xxhdpi")
+    @Test
+    fun onAPhoneOnItsSideWithTheKeyboardUpAnAddIsSaidWithItsUndo() {
+        val store = store()
+        val sheet = quick(store, line = "Gym 19:00")
+        showSheet(store, sheet, asOnDevice = true)
+        sheetOnDevice(status = 24.dp, navigation = 24.dp, keyboard = 261.dp)
+        compose.onNodeWithTag(QuickSheetTags.LINE).assertIsDisplayed()
+        compose.onNodeWithTag(QuickSheetTags.ADD).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag(QuickSheetTags.ADDED, useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Added: Gym, Wed 23 Dec, 19:00", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithTag(QuickSheetTags.UNDO).assertIsDisplayed()
+        assertInsideTheSheet(QuickSheetTags.UNDO, keyboard = 261.dp)
+        capture("c4-added-landscape-keyboard-device")
+        compose.onNodeWithTag(QuickSheetTags.UNDO).performClick()
+        compose.waitForIdle()
+        assertEquals("Gym 19:00", sheet.state.value.line)
+    }
+
+    /** The window's insets as a phone hands them over with the keyboard up. */
+    private fun sheetOnDevice(
+        status: Dp,
+        navigation: Dp,
+        keyboard: Dp,
+    ) {
+        fun px(dp: Dp) = with(compose.density) { dp.roundToPx() }
+        val insets =
+            WindowInsetsCompat
+                .Builder()
+                .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, px(status), 0, 0))
+                .setVisible(WindowInsetsCompat.Type.statusBars(), true)
+                .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, px(navigation)))
+                .setVisible(WindowInsetsCompat.Type.navigationBars(), true)
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px(keyboard)))
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+        compose.runOnUiThread { ViewCompat.dispatchApplyWindowInsets(checkNotNull(hostView), insets) }
+        keyboardShown = keyboard
+        compose.waitForIdle()
+    }
+
+    /** [tag] ends above the keyboard: a displayed-assertion does not see what the sheet's height cuts off. */
+    private fun assertInsideTheSheet(
+        tag: String,
+        keyboard: Dp,
+    ) {
+        val bottom = compose.onNodeWithTag(tag, useUnmergedTree = true).getBoundsInRoot().bottom
+        val keyboardTop = compose.onRoot().getBoundsInRoot().bottom - keyboard
+        assertTrue("$tag ends at $bottom, the keyboard starts at $keyboardTop", bottom <= keyboardTop)
     }
 
     /**

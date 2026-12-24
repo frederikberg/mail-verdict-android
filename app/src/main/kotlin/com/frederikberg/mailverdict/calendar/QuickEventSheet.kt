@@ -13,7 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
-import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -203,14 +204,25 @@ fun QuickEventContent(
     val state = view.state
     val keyboard = LocalSoftwareKeyboardController.current
     val more = view.chips.firstOrNull { it.chip == QuickEventStore.Chip.More }
+    // An add said where the empty line stands, when the sheet has no row to spare for it above the line.
+    val added = state.added?.takeIf { state.notice == null && state.line.isEmpty() }
     QuickSheetLayout(
-        modifier.fillMaxWidth().imePadding().testTag(QuickSheetTags.SHEET),
-        top = {
+        modifier
+            .fillMaxWidth()
+            .imePadding()
+            .navigationBarsPadding()
+            .testTag(QuickSheetTags.SHEET),
+        addedCanTakeTheLine = added != null,
+        top = { addedInLine ->
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
-                TopLine(state, colors, callbacks)
+                TopLine(state, colors, callbacks, addedInLine)
             }
         },
-        line = { Box(Modifier.padding(horizontal = 16.dp)) { LineField(view, callbacks, focusOnOpen) } },
+        line = { addedInLine ->
+            Box(Modifier.padding(horizontal = 16.dp)) {
+                LineField(view, callbacks, colors, focusOnOpen, added.takeIf { addedInLine })
+            }
+        },
         preview = {
             Column(
                 Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -255,42 +267,52 @@ fun QuickEventContent(
  * The sheet's parts top to bottom, on any height: the line being typed and its add button are the last to leave
  * the screen, and what happened to the last line ("Added: ...", a notice) stays beside them. The chips go first when
  * those and the chips do not fit together (a phone on its side with the keyboard up); the preview scrolls in
- * whatever height is left.
+ * whatever height is left. Where even the line and an "Added: ..." above it do not fit together, the add is said in
+ * the empty line itself, with its Undo where the add button stands, until the next letter is typed.
  */
 @Composable
 private fun QuickSheetLayout(
     modifier: Modifier,
-    top: @Composable () -> Unit,
-    line: @Composable () -> Unit,
+    /** Whether an "Added: ..." is on show that the empty line could carry. */
+    addedCanTakeTheLine: Boolean,
+    top: @Composable (addedInLine: Boolean) -> Unit,
+    line: @Composable (addedInLine: Boolean) -> Unit,
     preview: @Composable () -> Unit,
     chips: @Composable () -> Unit,
 ) {
-    val navigation = WindowInsets.navigationBars
-    Layout(contents = listOf(top, line, preview, chips), modifier = modifier) { measurables, constraints ->
+    // Heights of the last pass: whether the add goes into the line is decided before either is measured.
+    val last = remember { IntArray(2) }
+    SubcomposeLayout(modifier) { constraints ->
         val loose = constraints.copy(minHeight = 0)
         val gap = 10.dp.roundToPx()
-        val bottom = navigation.getBottom(this)
-        val linePlaced = measurables[1][0].measure(loose)
-        val chipsWanted = measurables[3][0].measure(loose)
         val bounded = constraints.hasBoundedHeight
-        val topWanted = if (bounded) measurables[0][0].maxIntrinsicHeight(constraints.maxWidth) else 0
-        val keepsChips =
-            !bounded || topWanted + linePlaced.height + chipsWanted.height + bottom <= constraints.maxHeight
+        val addedExpected = maxOf(last[0], ADDED_ROW_MIN.roundToPx())
+        val lineExpected = maxOf(last[1], TextFieldDefaults.MinHeight.roundToPx())
+        val addedInLine =
+            addedCanTakeTheLine && bounded && addedExpected + gap + lineExpected > constraints.maxHeight
+        val linePlaced = subcompose(QuickSheetSlot.Line) { line(addedInLine) }.single().measure(loose)
+        last[1] = linePlaced.height
+        val topMeasurable = subcompose(QuickSheetSlot.Top) { top(addedInLine) }.single()
+        val topWanted = if (bounded) topMeasurable.maxIntrinsicHeight(constraints.maxWidth) else 0
+        if (addedCanTakeTheLine && !addedInLine) last[0] = topWanted
+        val chipsWanted = subcompose(QuickSheetSlot.Chips, chips).single().measure(loose)
+        val keepsChips = !bounded || topWanted + linePlaced.height + chipsWanted.height <= constraints.maxHeight
         var room =
             if (bounded) {
-                (constraints.maxHeight - linePlaced.height - bottom - if (keepsChips) chipsWanted.height else 0)
+                (constraints.maxHeight - linePlaced.height - if (keepsChips) chipsWanted.height else 0)
                     .coerceAtLeast(0)
             } else {
                 Constraints.Infinity
             }
-        val topPlaced = measurables[0][0].measure(loose.copy(maxHeight = room))
+        val topPlaced = topMeasurable.measure(loose.copy(maxHeight = room))
         if (bounded) room = (room - topPlaced.height - if (topPlaced.height > 0) gap else 0).coerceAtLeast(0)
-        val previewPlaced = measurables[2][0].measure(loose.copy(maxHeight = room))
+        val previewPlaced =
+            subcompose(QuickSheetSlot.Preview, preview).single().measure(loose.copy(maxHeight = room))
         val topGap = if (topPlaced.height > 0) gap else 0
         val previewGap = if (previewPlaced.height > 0) gap else 0
         val height =
             topPlaced.height + topGap + linePlaced.height + previewGap + previewPlaced.height +
-                (if (keepsChips) chipsWanted.height else 0) + bottom
+                if (keepsChips) chipsWanted.height else 0
         layout(constraints.maxWidth, height.coerceAtMost(if (bounded) constraints.maxHeight else height)) {
             var y = 0
             topPlaced.place(0, y)
@@ -304,16 +326,24 @@ private fun QuickSheetLayout(
     }
 }
 
-/** What happened to the last line, or the earlier draft on offer; nothing when neither. */
+private enum class QuickSheetSlot { Top, Line, Preview, Chips }
+
+/** The least an "Added: ..." row takes: its Undo's touch target. */
+private val ADDED_ROW_MIN = 48.dp
+
+/** What happened to the last line, or the earlier draft on offer; nothing when neither, or when the line says it. */
 @Composable
 private fun TopLine(
     state: QuickEventStore.State,
     colors: CalendarColors,
     callbacks: QuickSheetCallbacks,
+    /** The add is said in the line instead ([LineField]). */
+    addedInLine: Boolean,
 ) {
     val added = state.added
     val notice = state.notice
     when {
+        addedInLine -> Unit
         notice != null ->
             Row(Modifier.testTag(QuickSheetTags.NOTICE), verticalAlignment = Alignment.Top) {
                 Icon(Icons.Default.Warning, null, tint = colors.waits, modifier = Modifier.size(20.dp))
@@ -379,7 +409,10 @@ private fun TopLine(
 private fun LineField(
     view: QuickSheetView,
     callbacks: QuickSheetCallbacks,
+    colors: CalendarColors,
     focusOnOpen: Boolean,
+    /** The last add, said in the empty line in place of its placeholder, its Undo in place of the add button. */
+    added: QuickEventStore.Added?,
 ) {
     val state = view.state
     var field by remember { mutableStateOf(TextFieldValue(state.line, TextRange(state.line.length))) }
@@ -397,7 +430,22 @@ private fun LineField(
                 field = it
                 callbacks.onLine(it.text)
             },
-            placeholder = { Text(view.placeholder) },
+            placeholder = {
+                if (added != null) {
+                    Row(Modifier.testTag(QuickSheetTags.ADDED), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Check, null, tint = colors.accepted, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            added.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Text(view.placeholder)
+                }
+            },
             visualTransformation = ReadingsTint(view.readings, tint, onTint),
             keyboardOptions =
                 KeyboardOptions(
@@ -419,11 +467,17 @@ private fun LineField(
                     .focusRequester(focus)
                     .testTag(QuickSheetTags.LINE),
         )
-        FilledIconButton(
-            onClick = callbacks.onAdd,
-            enabled = view.canAdd,
-            modifier = Modifier.testTag(QuickSheetTags.ADD),
-        ) { Icon(Icons.Default.Check, contentDescription = stringResource(R.string.calendar_add_event)) }
+        if (added?.canUndo == true) {
+            TextButton(onClick = callbacks.onUndo, modifier = Modifier.testTag(QuickSheetTags.UNDO)) {
+                Text(stringResource(R.string.calendar_undo))
+            }
+        } else {
+            FilledIconButton(
+                onClick = callbacks.onAdd,
+                enabled = view.canAdd,
+                modifier = Modifier.testTag(QuickSheetTags.ADD),
+            ) { Icon(Icons.Default.Check, contentDescription = stringResource(R.string.calendar_add_event)) }
+        }
     }
 }
 
