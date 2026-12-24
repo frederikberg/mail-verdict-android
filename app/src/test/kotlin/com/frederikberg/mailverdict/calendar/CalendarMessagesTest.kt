@@ -5,7 +5,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasTestTag
@@ -167,12 +166,12 @@ class CalendarMessagesTest {
 
     private val front = Front()
     private var composed by mutableStateOf(true)
+    private val host = SnackbarHostState()
 
     /** One calendar screen saying [editing]'s messages; [composed] false takes it out as a rotation does. */
     private fun screen(editing: CalendarEditing) {
         compose.setContent {
             CompositionLocalProvider(LocalLifecycleOwner provides front) {
-                val host = remember { SnackbarHostState() }
                 if (composed) CalendarMessages(editing, host, "Undo")
                 SnackbarHost(host)
             }
@@ -256,5 +255,21 @@ class CalendarMessagesTest {
         compose.waitUntil(10_000) { editing.message.value == null }
         compose.waitForIdle()
         assertFalse(shown("Added"))
+    }
+
+    @Test
+    fun aRefusalOnShowIsNotReplacedByALesserSentenceWhichWaitsUntilItIsClosed() {
+        val editing = editing()
+        screen(editing)
+        compose.runOnIdle { editing.sayRefusal("Not renamed: the server is read-only.") }
+        compose.waitUntil(10_000) { shown("Not renamed") }
+
+        compose.runOnIdle { editing.say(CalendarEditing.Message("Only the organizer can move this", clock)) }
+        compose.waitForIdle()
+        assertTrue(shown("Not renamed"))
+        assertFalse(shown("Only the organizer"))
+
+        compose.runOnIdle { host.currentSnackbarData?.dismiss() }
+        compose.waitUntil(10_000) { shown("Only the organizer") }
     }
 }

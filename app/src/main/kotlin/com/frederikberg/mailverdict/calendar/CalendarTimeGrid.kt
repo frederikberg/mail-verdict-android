@@ -686,6 +686,9 @@ private fun TimeGridPages(
 
 private const val NEW_BLOCK = "new-block"
 
+/** A block whose line holds fewer letters than this sets its title word by word in every view. */
+private const val WORD_RULE_LETTERS = 8
+
 /** How far above or below a block a finger still takes it. */
 private val HIT_SLOP = 12.dp
 
@@ -1214,21 +1217,24 @@ private fun GridBlock(
             )
         }
         val words = if (block.dimmed || block.struck) 0.55f else 1f
-        val lineHeight = if (narrow) metrics.hourLine else metrics.titleLine
+        val inner = width.value - (if (strongEdge) BLOCK_EDGE.value + 3f else 4f) - 3f
+        // A block too narrow for a short word sets its title by Week's rule in any view: no word broken by a letter.
+        val byWords = narrow || CalendarBlockTitle.lettersPerLine(inner, metrics.letterWidth) < WORD_RULE_LETTERS
+        val lineHeight = if (byWords) metrics.hourLine else metrics.titleLine
         // Only lines whose whole height is inside the block are drawn; a block too short for a line and its room
         // centres that one line, so a short event keeps its name.
         val fitting = CalendarBlockTitle.linesThatFit(height.value, lineHeight.value)
         val top = CalendarBlockTitle.topPadding(height.value, lineHeight.value).dp
-        // Outside Week a second line only where it fits whole, the title on up to two lines in what is left.
+        // Outside Week a second line only where it fits whole, the title on up to two lines in what is left; a block
+        // too short for one whole line of the title shows none, as in Week.
         val showsSecond = second != null && fitting >= 2 && height >= metrics.titleLine + metrics.hourLine + 4.dp
-        val titleLines = (if (showsSecond) fitting - 1 else maxOf(fitting, 1)).coerceIn(1, 2)
+        val titleLines = (if (showsSecond) fitting - 1 else fitting).coerceAtMost(2)
         Column(
             Modifier
                 .padding(start = if (strongEdge) BLOCK_EDGE + 3.dp else 4.dp, end = 3.dp, top = top)
                 .graphicsLayer { alpha = words },
         ) {
-            if (narrow) {
-                val inner = width.value - (if (strongEdge) BLOCK_EDGE.value + 3f else 4f) - 3f
+            if (byWords) {
                 val lines =
                     CalendarBlockTitle.lines(
                         title,
@@ -1247,7 +1253,7 @@ private fun GridBlock(
                         overflow = TextOverflow.Clip,
                     )
                 }
-            } else {
+            } else if (titleLines > 0) {
                 Text(
                     title,
                     style = MaterialTheme.typography.labelMedium,

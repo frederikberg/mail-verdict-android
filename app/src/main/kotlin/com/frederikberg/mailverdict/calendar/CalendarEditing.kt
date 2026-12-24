@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
@@ -30,11 +31,11 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -218,7 +219,7 @@ fun CalendarMessages(
 ) {
     val message by editing.message.collectAsState()
     val window = rememberUndoWindowMs()
-    CalendarMessages(message, { editing.took(it) }, editing::giveBack, enabled) { shown ->
+    CalendarMessages(message, { editing.took(it) }, editing::giveBack, { it.refusal }, enabled) { shown ->
         val undo = shown.undo
         val left = window - Duration.between(shown.at, editing.now()).toMillis()
         if (host.sayCalendarMessage(shown.text, undo?.let { undoLabel }, shown.refusal, left) && undo != null) {
@@ -249,9 +250,10 @@ private const val UNDO_WINDOW_MS = 10_000L
 /**
  * Says each [message] once, while this screen is the one in front (its lifecycle resumed: a screen leaving or still
  * arriving says nothing, so the sentence is for the one that shows) and [enabled]: [take] takes it out of where it
- * waits and [say] shows it to its end. Taking it does not cut it short, and a newer message replaces one on show. A
- * message cut short because this screen stopped being in front (rotated, left, the phone asleep) goes back to wait
- * through [giveBack], so the screen in front next says it again.
+ * waits and [say] shows it to its end. Taking it does not cut it short. A newer message replaces one on show,
+ * except that a message the person must close ([mustBeClosed], a refusal) is not replaced by one that need not be:
+ * that one waits until it is closed. A message cut short because this screen stopped being in front (rotated,
+ * left, the phone asleep) goes back to wait through [giveBack], so the screen in front next says it again.
  * Every calendar screen that tells the person what a tap did says it through this.
  */
 @Composable
@@ -259,29 +261,48 @@ fun <T : Any> CalendarMessages(
     message: T?,
     take: (T) -> Unit,
     giveBack: (T) -> Unit,
+    mustBeClosed: (T) -> Boolean,
     enabled: Boolean = true,
     say: suspend (T) -> Unit,
 ) {
     val current by rememberUpdatedState(message)
     val taking by rememberUpdatedState(take)
     val givingBack by rememberUpdatedState(giveBack)
+    val closing by rememberUpdatedState(mustBeClosed)
     val saying by rememberUpdatedState(say)
     val stage by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val inFront = enabled && stage.isAtLeast(Lifecycle.State.RESUMED)
+    // Bumped when a message on show ends, so one that waited behind it is looked at again.
+    val ended = remember { mutableIntStateOf(0) }
     // Keyed on whether this screen may speak, never on the message: keyed on the message, taking it would end the
     // effect, and the snackbar with it, a frame after it showed.
     LaunchedEffect(inFront) {
         if (!inFront) return@LaunchedEffect
-        snapshotFlow { current }.filterNotNull().collectLatest { shown ->
-            taking(shown)
-            try {
-                saying(shown)
-            } catch (e: CancellationException) {
-                // A newer message cancels this one on purpose; anything else is this screen leaving the front.
-                val newer = current?.takeIf { it != shown }
-                if (newer == null) givingBack(shown)
-                throw e
+        var onShow: Pair<T, Job>? = null
+        var replaced: T? = null
+        snapshotFlow { current to ended.intValue }.collect { (next, _) ->
+            // Until the next recomposition [current] can still be the message this screen already took.
+            if (next == null || next === onShow?.first) return@collect
+            onShow?.let { (shown, job) ->
+                if (job.isActive) {
+                    if (closing(shown) && !closing(next)) return@collect
+                    replaced = shown
+                    job.cancelAndJoin()
+                }
             }
+            taking(next)
+            val job =
+                launch {
+                    try {
+                        saying(next)
+                    } catch (e: CancellationException) {
+                        // A newer message cancels this one on purpose; anything else is this screen leaving the front.
+                        if (replaced !== next) givingBack(next)
+                        throw e
+                    }
+                    ended.intValue++
+                }
+            onShow = next to job
         }
     }
 }

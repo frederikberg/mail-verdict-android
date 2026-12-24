@@ -96,7 +96,7 @@ fun InvitationsRoute(
     val undoLabel = stringResource(R.string.invitations_undo)
     // What a write did, said once by this screen: Undo while it can be taken back; a refusal stays until closed.
     val window = rememberUndoWindowMs()
-    CalendarMessages(state.message, store::took, store::giveBack) { change ->
+    CalendarMessages(state.message, store::took, store::giveBack, { it.failed }) { change ->
         val undoes = change.undo != null && !change.failed
         val left = window - (store.clockMs() - (change.atMs ?: store.clockMs()))
         if (snackbar.sayCalendarMessage(change.text, undoLabel.takeIf { undoes }, change.failed, left) && undoes) {
