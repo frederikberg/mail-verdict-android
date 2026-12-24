@@ -29,6 +29,9 @@ data class EventQuestion(
     /** Said in place of the mail switch when the guests cannot be told at all. */
     val mailNote: String? = null,
 ) {
+    /** Nothing to choose and nobody to tell: a delete like this goes at once, with Undo instead of a question. */
+    val asksNothing: Boolean get() = scope == null && seriesNote == null && mail == null && mailNote == null
+
     enum class Kind {
         /** A new event with guests, or the first guests added to an event that had none: Save and send, Save without sending, Cancel. */
         SendInvitations,
@@ -209,7 +212,10 @@ data class EventQuestion(
             return "Moves to $day, ${time(clock, form.startMinute)} – ${time(clock, form.endMinute)}"
         }
 
-        /** The question before deleting [event]: always asked, since nothing brings it back. */
+        /**
+         * The question before deleting [event]. Asked only where it has something to ask (which events of a series,
+         * whether the guests are told); otherwise [asksNothing] and the delete waits out its Undo instead.
+         */
         fun forDelete(
             event: EventInstanceOut,
             guests: List<EventForm.Guest>,

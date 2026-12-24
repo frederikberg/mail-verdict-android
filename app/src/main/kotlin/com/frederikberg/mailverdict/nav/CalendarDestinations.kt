@@ -300,6 +300,7 @@ fun NavGraphBuilder.calendarDestinations(
                     onOpenInvitations = { objectId ->
                         navController.openInvitations(graph, connection, InvitationsStore.Target.Event(objectId))
                     },
+                    onOpenPushSettings = { navController.navigate(Route.PushSettings) },
                 ),
         )
     }

@@ -556,7 +556,7 @@ class EventFormStore(
         get() {
             val event = _state.value.event ?: return null
             if (event.allDay) return null
-            val id = event.tz ?: return null
+            val id = event.tz?.takeIf { EventPage.zoneNamesAPlace(it) } ?: return null
             val other = runCatching { ZoneId.of(id) }.getOrNull() ?: return null
             val start =
                 com.frederikberg.mailverdict.kit.format.MailFormat

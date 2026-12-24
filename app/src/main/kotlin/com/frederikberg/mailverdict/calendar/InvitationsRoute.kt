@@ -157,6 +157,7 @@ fun InvitationsRoute(
                 reminderObstacle,
                 current.ownSide.event?.let { calendarState.calendar(it.calendarId) },
                 1,
+                inSheet = true,
             ),
         ),
         initialNote = current.ownSide.note,

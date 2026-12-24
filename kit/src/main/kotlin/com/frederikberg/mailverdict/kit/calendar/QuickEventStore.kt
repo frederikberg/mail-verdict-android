@@ -11,6 +11,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -120,6 +122,8 @@ class QuickEventStore(
         val draft: QuickEventDraft,
         /** When the server took it (or it was queued): an Undo said after the sheet closed counts from here. */
         val at: Instant,
+        /** What an add kept on this phone says once the queue has sent it: "Added: Lunch, Fri 25 Dec, 12:30". */
+        val deliveredMessage: String? = null,
     )
 
     data class State(
@@ -174,6 +178,42 @@ class QuickEventStore(
         _state.update { it.copy(isOpen = true) }
         // Opened from a mail or a person before the calendar was ever shown: its chips and Add need the calendars.
         scope.launch { calendar.knowCalendars() }
+    }
+
+    /**
+     * An add kept on this phone says so only while it waits: once the queue has sent it, the confirmation says it was
+     * added, as an add online does, and its Undo takes back the server's copy. Followed until then, or until the
+     * confirmation is gone.
+     */
+    private fun followQueue(added: Added) {
+        val uid = added.queuedUid ?: return
+        scope.launch {
+            val both = combine(_state, calendar.state) { state, calendarState -> state to calendarState }
+            both.first { (state, calendarState) ->
+                if (state.added != added) return@first true
+                if (calendarState.queued(uid) != null) return@first false
+                val delivered =
+                    calendarState.events.values
+                        .asSequence()
+                        .flatten()
+                        .firstOrNull { it.uid.equals(uid, ignoreCase = true) } ?: return@first false
+                _state.update { current ->
+                    if (current.added != added) {
+                        current
+                    } else {
+                        current.copy(
+                            added =
+                                added.copy(
+                                    message = added.deliveredMessage ?: added.message,
+                                    key = EventKey.of(delivered),
+                                    queuedUid = null,
+                                ),
+                        )
+                    }
+                }
+                true
+            }
+        }
     }
 
     private fun applyContext() {
@@ -710,10 +750,20 @@ class QuickEventStore(
                     }
                     val entry = calendar.enqueue(request)
                     calendar.reveal(entry.key, form.startDay)
-                    Added(EventWriteMessage.QUEUED, null, entry.uid, canUndo = true, draft = sent, at = now())
+                    Added(
+                        EventWriteMessage.QUEUED,
+                        null,
+                        entry.uid,
+                        canUndo = true,
+                        draft = sent,
+                        at = now(),
+                        deliveredMessage = "Added: $what",
+                    )
                 }
             form.calendarId?.let { calendar.calendarPicked(it) }
-            _state.update { it.copy(added = added) }
+            // The next line starts on the day just used: three things for tomorrow name the day once.
+            _state.update { it.copy(added = added, context = it.context.copy(day = form.startDay)) }
+            followQueue(added)
             clearLine(sent.line, sent.choices)
             writeDraft()
         } finally {
@@ -722,7 +772,7 @@ class QuickEventStore(
     }
 
     /**
-     * The line empties for the next event; the day the sheet opened with stays its default. Anything typed after
+     * The line empties for the next event; the day of the last add is its default. Anything typed after
      * [sent] was taken (while the add was on its way) stays in the line: what followed the sent words when they
      * still begin the line, else the whole line.
      */

@@ -86,6 +86,8 @@ data class CalendarState(
     val showDeclined: Boolean = false,
     /** Events (by object id, lower-cased) the person declined here: drawn struck through until they leave the calendar. */
     val keptDeclined: Set<String> = emptySet(),
+    /** Events (by object id, lower-cased) deleted while their Undo is still offered: drawn nowhere, not yet sent. */
+    val heldDeletes: Set<String> = emptySet(),
     /** The address of the identity each calendar is linked to, by calendar id, lower-cased. */
     val calendarAddresses: Map<String, String> = emptyMap(),
     /** What a new event starts from; null until read once. */
@@ -308,6 +310,16 @@ class CalendarStore(
     /** An event the person just declined stays in the List, struck through, until they leave the calendar. */
     fun keepDeclined(objectId: String) {
         _state.update { it.copy(keptDeclined = it.keptDeclined + objectId.lowercase()) }
+    }
+
+    /** Takes an event off every view while its delete waits for the Undo's time to pass. */
+    fun holdDelete(objectId: String) {
+        _state.update { it.copy(heldDeletes = it.heldDeletes + objectId.lowercase()) }
+    }
+
+    /** Undo, or the delete was sent: the event is drawn from the copy again (a sent delete has taken it out by then). */
+    fun releaseDelete(objectId: String) {
+        _state.update { it.copy(heldDeletes = it.heldDeletes - objectId.lowercase()) }
     }
 
     /** The person left the calendar: events declined meanwhile are hidden like every declined event. */

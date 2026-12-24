@@ -286,6 +286,9 @@ data class CalendarNotificationSection(
 
     companion object {
         const val NOTHING_SHOWS = "On, but nothing can show"
+
+        /** An invitation switch that is on while the server cannot push to the phone. */
+        const val NO_PUSH = "On · cannot arrive until the server reaches this phone"
         const val REMINDERS_LINE = "A notification at each reminder's time, also without reception"
         const val INVITATIONS_LINE = "With Accept and Decline. Off: an invitation notifies like any other mail"
 
@@ -328,8 +331,10 @@ fun CalendarNotificationSection(
         CalendarNotificationSection.Row(
             title = "Invitations",
             line =
-                if (invitationsBlocked) {
+                if (invitationsSilenced) {
                     CalendarNotificationSection.NOTHING_SHOWS
+                } else if (invitationsBlocked) {
+                    CalendarNotificationSection.NO_PUSH
                 } else {
                     CalendarNotificationSection.INVITATIONS_LINE
                 },
@@ -351,12 +356,11 @@ fun CalendarNotificationSection(
                 )
             !pushWorks && remindersOn ->
                 CalendarNotificationSection.Warning(
-                    "Only reminders this phone already knows will show;",
+                    "Reminders may come late on this phone:",
                     if (invitationsOn) {
-                        "changes made elsewhere may arrive late, and invitations cannot notify until the server " +
-                            "can reach this phone."
+                        "the server cannot reach it, so invitations cannot notify either."
                     } else {
-                        "changes made elsewhere may arrive late."
+                        "the server cannot reach it."
                     },
                     "Details",
                     CalendarNotificationSection.Warning.Action.PushSettings,

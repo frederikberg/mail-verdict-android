@@ -259,6 +259,21 @@ class CalendarSettingsAndCalendarsTest {
         assertEquals(listOf("Old project"), sheet.notShown.map { it.name })
         assertEquals("1 task list is not shown here: it holds tasks, not events.", sheet.todoLine)
         assertEquals(listOf("Nextcloud: Password rejected"), sheet.serverErrors)
+
+        // One answering calendar is said once too, and a server whose account is its own name is headed by the name.
+        val alone =
+            CalendarsSheet
+                .of(
+                    calendars().map { it.copy(davAccountName = "alice") },
+                    mapOf("personal" to "alice@test.local"),
+                    "personal",
+                    listOf(server.copy(name = "alice", username = "Alice")),
+                    birthdaysShown = true,
+                ).groups
+                .single()
+        assertEquals("alice", alone.title)
+        assertEquals("Personal answers invitations as alice@test.local.", alone.answersLine)
+        assertEquals("New events go here", alone.rows.single { it.id == "personal" }.detail)
     }
 
     /** A calendar's invitation facts read as sentences, the calendar they land in named; the general setting said once. */
