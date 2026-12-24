@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.2] - 2026-12-24
+
+### Fixed
+
+- After the system ended the app in the background, the calendar has its bar from the first moment it shows, so
+  the create button and Today no longer jump up under your finger a moment later.
+- On a first start, before the calendar has been kept on the phone, the line about invitations comes with the first
+  rows instead of appearing over them and pushing them down.
+- Discarding a form brought back after the app was ended throws away the quick sheet's line before the form closes,
+  so a quick sheet opened right away is empty.
+- After an event is dragged to a new time, the hours scroll only once the move is made, never when its question was
+  cancelled, and only as far as needed to keep the event clear of the message with its Undo, never past its start.
+
 ## [0.12.1] - 2026-12-24
 
 ### Fixed
