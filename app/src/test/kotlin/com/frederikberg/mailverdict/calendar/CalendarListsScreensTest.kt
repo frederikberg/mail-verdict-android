@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -183,12 +184,24 @@ class CalendarListsScreensTest {
         )
     }
 
-    /** With the system's notifications off, the card on top says so and both switches say nothing can show. */
+    /** With the system's notifications off, the card says so and both switches say nothing can show. */
     @Test
     fun withNotificationsDeniedTheSettingsSayNothingCanShow() {
         show { CalendarSettingsScreen(settingsState(NotificationPermission.Denied), settingsCallbacks) }
         everyLook("c8-6")
         compose.onNodeWithTag(CalendarNotificationTags.WARNING).assertIsDisplayed()
+    }
+
+    /** The card that comes with a switch's change stands under the switches: the row just turned does not move. */
+    @Test
+    fun aWarningThatComesWithASwitchMovesNoRow() {
+        var state by mutableStateOf(settingsState())
+        show { CalendarSettingsScreen(state, settingsCallbacks) }
+        val before = compose.onNodeWithText("Event reminders").getBoundsInRoot().top
+        state = settingsState(NotificationPermission.Denied)
+        compose.waitForIdle()
+        compose.onNodeWithTag(CalendarNotificationTags.WARNING).assertExists()
+        assertEquals(before, compose.onNodeWithText("Event reminders").getBoundsInRoot().top)
     }
 
     /** Without push the card says only what this phone knows will show, and its action leads to the push settings. */

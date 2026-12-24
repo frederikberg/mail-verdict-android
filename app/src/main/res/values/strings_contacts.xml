@@ -65,6 +65,7 @@
     <string name="person_read_only">From the address book %1$s, which is read-only. You can use this contact, not change it.</string>
     <string name="person_copy_to_my_book">Copy to my address book</string>
     <string name="person_deleted">This contact was deleted.</string>
+    <string name="contact_deleted">Contact deleted</string>
     <string name="person_load_failed">Could not load this person.</string>
     <string name="person_load_retry">Try again</string>
     <string name="person_no_app">No app on this phone can do this.</string>
