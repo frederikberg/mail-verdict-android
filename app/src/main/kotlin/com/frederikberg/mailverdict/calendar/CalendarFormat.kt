@@ -38,6 +38,8 @@ class CalendarFormat(
     private val dayFormat = DateTimeFormatter.ofPattern("EEEE d MMMM", locale)
     private val dayYearFormat = DateTimeFormatter.ofPattern("EEEE d MMMM yyyy", locale)
     private val savedFormat = DateTimeFormatter.ofPattern("d MMM", locale)
+    private val shortDayFormat = DateTimeFormatter.ofPattern("EEE d MMM", locale)
+    private val shortDayYearFormat = DateTimeFormatter.ofPattern("EEE d MMM yyyy", locale)
 
     private val weeks = WeekFields.of(region)
 
@@ -79,6 +81,10 @@ class CalendarFormat(
 
     /** "Monday 21 December", with the year when it is not this one. */
     fun dayTitle(day: LocalDate): String = (if (day.year == today.year) dayFormat else dayYearFormat).format(day)
+
+    /** "Thu 24 Dec", with the year when it is not this one. */
+    fun shortDayTitle(day: LocalDate): String =
+        (if (day.year == today.year) shortDayFormat else shortDayYearFormat).format(day)
 
     /** When a copy was saved: the time today, the day and time before. */
     fun savedAt(ms: Long): String {

@@ -247,6 +247,29 @@ class CalendarScrollTest {
     }
 
     /**
+     * A day at the List's end, in its last month with one event and the months before it not read: it cannot come to the
+     * top, the top row is a month long before, and the title still names the selected day's month, as the strip does.
+     */
+    @Test
+    fun atTheListsEndTheTitleNamesTheSelectedDaysMonth() {
+        val oct = YearMonth.of(2028, 12)
+        val selected = LocalDate.of(2028, 12, 30)
+        val one = monthEvents(oct).first { it.dtstart.startsWith("2028-12-30T09") }
+        val state =
+            state(listOf(dec), selected = selected).let {
+                it.copy(
+                    months = it.months + (oct to MonthStatus.Loaded(0, false, false)),
+                    events = it.events + (oct to listOf(one)),
+                )
+            }
+        val harness = show(state)
+        assertTrue("the List is at its end", !harness.listState.canScrollForward)
+        val top = harness.visible().first().first
+        assertTrue("the top row $top is not the selected day's month", !top.contains("2028-12"))
+        compose.onNodeWithTag(CalendarTags.TITLE).assertTextContains("December", substring = true)
+    }
+
+    /**
      * A cold start: the first month arrives while the List waits on its Loading row, and the List is drawn at the
      * selected day in the frame those rows are first drawn, never at another day's rows in between.
      */

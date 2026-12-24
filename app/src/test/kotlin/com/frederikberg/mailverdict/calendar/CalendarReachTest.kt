@@ -251,6 +251,8 @@ class CalendarReachTest {
                 "the count at $count covers the dots at $dots",
                 count.left >= (dots.left + dots.right) / 2 + 2.dp,
             )
+            val screen = compose.onRoot().getBoundsInRoot()
+            assertTrue("the count at $count touches the screen's edge", count.right <= screen.right - 4.dp)
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-list.png")
             for (view in listOf(CalendarView.Day, CalendarView.ThreeDays, CalendarView.Week, CalendarView.Month)) {
                 compose.onNodeWithTag(CalendarViewTags.MENU).performClick()
@@ -261,6 +263,11 @@ class CalendarReachTest {
                     "no week strip over $view",
                     compose.onAllNodesWithTag(CalendarTags.WEEK_STRIP).fetchSemanticsNodes().isEmpty(),
                 )
+                // With neither strip nor a header of its own, Day names its day in the title ("Thu 24 Dec"); the
+                // views with day headers keep the month there.
+                val title = titleText()
+                val namesADay = Regex("""[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?""").matches(title)
+                assertEquals("the title \"$title\" over $view", view == CalendarView.Day, namesADay)
                 compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-${view.name}.png")
             }
         }
@@ -302,6 +309,14 @@ class CalendarReachTest {
             compose.onRoot().captureRoboImage("build/outputs/roborazzi/calendar-landscape-sentence.png")
         }
     }
+
+    /** The words of the top bar's title. */
+    private fun titleText(): String =
+        compose
+            .onAllNodes(hasAnyAncestor(hasTestTag(CalendarTags.TITLE)), useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }
+            .joinToString(" ") { it.text }
 
     /** The system bars of the phone on its side: a 24 dp status bar and a 24 dp gesture bar. */
     private fun phoneBars(scenario: ActivityScenario<MainActivity>) {
