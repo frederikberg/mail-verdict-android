@@ -20,6 +20,9 @@ class FixtureContactWrites(
 ) : ContactBookSource by canned {
     private val written = LinkedHashMap<String, ContactResponse>()
 
+    /** The contacts made in this run, which the canned routes do not know. */
+    private val made = HashSet<String>()
+
     override suspend fun contact(id: String): ContactResponse? =
         synchronized(this) { written[id] } ?: canned.contact(id)
 
@@ -57,7 +60,10 @@ class FixtureContactWrites(
                 notes = request.notes,
                 categories = request.categories,
             )
-        synchronized(this) { written[made.id] = made }
+        synchronized(this) {
+            written[made.id] = made
+            this.made += made.id
+        }
         return made
     }
 
@@ -65,10 +71,11 @@ class FixtureContactWrites(
         id: String,
         request: ContactUpdateRequest,
     ): ContactResponse {
-        // A contact made in this run is the run's own: the canned routes do not know its id.
-        val made = synchronized(this) { written[id] }
-        val answer = if (made == null) canned.update(id, request) else made
-        val base = made ?: contact(id) ?: return answer
+        // A contact made in this run is the run's own: the canned routes do not know its id. Every edit of a canned
+        // contact, the second as the first, still goes to them.
+        val own = synchronized(this) { id in made }
+        val answer = if (own) null else canned.update(id, request)
+        val base = contact(id) ?: return answer ?: error("no contact $id")
         val changed =
             base.copy(
                 summary = request.summary ?: base.summary,
@@ -88,8 +95,12 @@ class FixtureContactWrites(
     }
 
     override suspend fun delete(id: String) {
-        val made = synchronized(this) { written.remove(id) }
-        if (made == null) canned.delete(id)
+        val own =
+            synchronized(this) {
+                written.remove(id)
+                made.remove(id)
+            }
+        if (!own) canned.delete(id)
     }
 
     /** The name a card is shown by, as the server names it: the person's name, company, address or number. */

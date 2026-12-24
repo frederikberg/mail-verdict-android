@@ -664,8 +664,14 @@ private fun Chips(
                 item.offset + item.size <= layout.viewportEndOffset - layout.afterContentPadding
         if (!inView) listState.scrollToItem(chosen)
     }
-    // The chip's name is already in the grey of an unselected chip: its count is lighter and thinner still.
+    // The chip's name is already in the grey of an unselected chip: its count is lighter and thinner still. On the
+    // selected chip's fill that grey would vanish, so there the count is the chip's own ink, thinner and softer.
     val countStyle = SpanStyle(color = MaterialTheme.colorScheme.outline, fontWeight = FontWeight.Normal)
+    val selectedCountStyle =
+        SpanStyle(
+            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+            fontWeight = FontWeight.Normal,
+        )
     LazyRow(
         state = listState,
         contentPadding = PaddingValues(horizontal = 16.dp),
@@ -678,7 +684,9 @@ private fun Chips(
                 buildAnnotatedString {
                     append(if (chip.filter == ContactFilter.All) all else chip.label)
                     if (counted && chip.filter != ContactFilter.All) {
-                        withStyle(countStyle) { append(" " + count(chip.count)) }
+                        withStyle(if (chip.filter == selected) selectedCountStyle else countStyle) {
+                            append(" " + count(chip.count))
+                        }
                     }
                 }
             val locked = stringResource(R.string.contacts_group_locked, chip.label)

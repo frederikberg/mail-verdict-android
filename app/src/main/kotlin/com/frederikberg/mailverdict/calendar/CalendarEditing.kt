@@ -1,17 +1,22 @@
 package com.frederikberg.mailverdict.calendar
 
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -149,11 +154,15 @@ class CalendarEditing(
         closeQuick()
     }
 
-    /** The form opened from the sheet closed without a save: the sheet comes back as it was, line and choices. */
+    /**
+     * The form opened from the sheet closed without a save: the sheet comes back as it was, line and choices. After
+     * the app's process ended no sheet was handed over; a sheet opens anew and its kept draft brings the line back.
+     */
     fun backToQuick() {
-        val store = handedToForm ?: return
+        val store = handedToForm
         handedToForm = null
-        if (_quick.value == null) _quick.value = store
+        if (_quick.value != null) return
+        if (store != null) _quick.value = store else openQuick(QuickEventStore.Context())
     }
 
     /**
@@ -247,23 +256,44 @@ fun CalendarMessages(
 }
 
 /**
- * How long an Undo is offered, counted from the change it takes back: a long snackbar's ten seconds, stretched as
- * the system's accessibility timeout asks, as a long snackbar is.
+ * How long an Undo is offered, counted from the change it takes back: a long snackbar's ten seconds, three times
+ * that while TalkBack explores the screen by touch (reaching the button by swiping takes far longer than a tap, the
+ * iPhone's rule under VoiceOver), and stretched further where the system's accessibility timeout asks for more. The
+ * snackbar itself is a polite live region, so TalkBack reads the sentence and its Undo as it appears.
  */
 @Composable
 fun rememberUndoWindowMs(): Long {
     val accessibility = LocalAccessibilityManager.current
-    return remember(accessibility) {
+    val exploring = rememberTouchExploration()
+    return remember(accessibility, exploring) {
+        val base = if (exploring) UNDO_WINDOW_MS * ASSISTIVE_STRETCH else UNDO_WINDOW_MS
         accessibility?.calculateRecommendedTimeoutMillis(
-            UNDO_WINDOW_MS,
+            base,
             containsIcons = true,
             containsText = true,
             containsControls = true,
-        ) ?: UNDO_WINDOW_MS
+        ) ?: base
     }
 }
 
+/** Whether a screen reader explores the screen by touch now (TalkBack), followed as it is turned on or off. */
+@Composable
+private fun rememberTouchExploration(): Boolean {
+    val manager = LocalContext.current.getSystemService(AccessibilityManager::class.java) ?: return false
+    var exploring by remember(manager) { mutableStateOf(manager.isTouchExplorationEnabled) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { exploring = it }
+        manager.addTouchExplorationStateChangeListener(listener)
+        exploring = manager.isTouchExplorationEnabled
+        onDispose { manager.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return exploring
+}
+
 private const val UNDO_WINDOW_MS = 10_000L
+
+/** How many times longer an Undo stands while TalkBack explores by touch. */
+private const val ASSISTIVE_STRETCH = 3
 
 /**
  * Says each [message] once, while this screen is the one in front (its lifecycle resumed: a screen leaving or still

@@ -103,6 +103,18 @@ class QuickLineToFormTest {
             )
         }
 
+    /** The form closed unchanged after the process ended under it: the sheet comes back with the line it handed over. */
+    @Test
+    fun afterTheProcessEndedClosingTheFormBringsTheSheetBackWithItsLine() =
+        runBlocking {
+            drafts.saveQuick(QuickEventDrafts(QuickEventDraft("Pottery class", readAtMs = 0, savedAtMs = 0)))
+            val editing = editing()
+            editing.backToQuick()
+            val sheet = withTimeout(5_000) { editing.quick.first { it != null }!! }
+            withTimeout(5_000) { sheet.state.first { it.isOpen } }
+            assertEquals("Pottery class", sheet.state.value.line)
+        }
+
     /**
      * Discard on a form brought back after the process ended, then + at once: the line is gone before the form
      * closes, so the sheet that + opens can never show it again and send it with one tap of Add.
