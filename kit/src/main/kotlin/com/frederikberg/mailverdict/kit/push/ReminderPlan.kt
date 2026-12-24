@@ -277,6 +277,29 @@ object ReminderPlan {
                 ReminderName.isOwn(item.tag) && end != null && end.isBefore(now)
             }.map { it.tag }
 
+    /**
+     * The reminder notifications on screen whose event a read of the whole window no longer holds: deleted (or
+     * declined) elsewhere, which only a push would otherwise take back. A reminder whose event moved keeps its key
+     * (the part before its firing) and stays; one the phone named itself for an event still waiting to be sent is
+     * left to the server's names.
+     */
+    fun gone(
+        delivered: List<ShownNotification>,
+        known: Set<String>,
+        windowIsKnown: Boolean,
+    ): List<String> {
+        if (!windowIsKnown) return emptyList()
+        val keys = known.mapNotNull(ReminderName::key).toSet()
+        return delivered
+            .map { it.tag }
+            .filter { tag ->
+                ReminderName.isOwn(tag) &&
+                    ReminderName.localUid(tag) == null &&
+                    tag !in known &&
+                    ReminderName.key(tag) !in keys
+            }
+    }
+
     private const val PLACE_LIMIT = 200
 }
 

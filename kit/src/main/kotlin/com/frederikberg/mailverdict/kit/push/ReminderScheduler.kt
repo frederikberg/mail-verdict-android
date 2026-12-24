@@ -111,8 +111,9 @@ class ReminderScheduler(
             }
         }
 
-        val ended = ReminderPlan.ended(delivered, now)
-        if (ended.isNotEmpty()) center.removeDelivered(ended)
+        val known = ReminderPlan.known(input.events, input.queue, clock.zone)
+        val ended = ReminderPlan.ended(delivered, now) + ReminderPlan.gone(delivered, known, input.windowIsKnown)
+        if (ended.isNotEmpty()) center.removeDelivered(ended.distinct())
         center.saveShown(ShownReminder.pruned(shown, now))
     }
 
