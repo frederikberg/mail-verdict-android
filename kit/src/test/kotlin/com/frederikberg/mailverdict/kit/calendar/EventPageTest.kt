@@ -23,6 +23,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -281,6 +282,33 @@ class EventPageTest {
             listOf(EventPage.MenuEntry.Kind.ShowInCalendar, EventPage.MenuEntry.Kind.ShareAsText),
             cancelled.menu.map { it.kind },
         )
+    }
+
+    /** A time stored in UTC is how the server or another client keeps it, not a place: no second line for it. */
+    @Test
+    fun anEventStoredInUtcHasNoSecondTimeLine() {
+        for (zone in listOf("UTC", "Etc/UTC", "GMT", "Z")) {
+            assertNull(zone, page(event(start = "2026-12-24T16:00", end = "2026-12-24T16:30", tz = zone)).otherZone)
+        }
+        assertTrue(EventPage.zoneNamesAPlace("Europe/Lisbon"))
+        assertFalse(EventPage.zoneNamesAPlace("Etc/GMT"))
+    }
+
+    /** The person's own guest row without a name says "You" over the address, never the address twice. */
+    @Test
+    fun theOwnGuestRowWithoutANameSaysYouOverTheAddress() {
+        val invited =
+            page(
+                event(
+                    organizer = EventOrganizerOut("dana@example.org", "Dana Whitfield"),
+                    attendees = listOf(guest(sam, Partstat.Accepted)),
+                    partstat = Partstat.Accepted,
+                ),
+            )
+        val own = invited.guests.first { it.isSelf }
+        assertEquals("You", own.name)
+        assertEquals(sam, own.subtitle)
+        assertEquals(sam, own.avatarName)
     }
 
     @Test
@@ -773,7 +801,14 @@ class EventPageTest {
             EventPage.TurnOn.ThisPhone,
             page(reminded, obstacle = ReminderObstacle.OffOnThisPhone).reminders?.obstacle?.turnOn,
         )
-        assertNull(page(reminded, obstacle = ReminderObstacle.NoPush).reminders?.obstacle?.turnOn)
+        // Without push the page says reminders may come late and why, with Details to the phone's settings.
+        val noPush = page(reminded, obstacle = ReminderObstacle.NoPush).reminders?.obstacle
+        assertEquals("Reminders may come late on this phone:", noPush?.lead)
+        assertEquals("the server cannot reach it.", noPush?.text)
+        assertEquals(EventPage.TurnOn.PushSettings, noPush?.turnOn)
+        // The quick sheet and the reply confirmation leave that line out: nothing can be done there.
+        assertNull(EventPage.reminderLine(ReminderObstacle.NoPush, null, 1, inSheet = true))
+        assertNotNull(EventPage.reminderLine(ReminderObstacle.NotificationsOff, null, 1, inSheet = true))
 
         // Late alarms on Android are a grey fact about timing, and the calendar's own switch outranks it.
         val late = page(reminded, obstacle = ReminderObstacle.LateWithoutConnection).reminders?.obstacle

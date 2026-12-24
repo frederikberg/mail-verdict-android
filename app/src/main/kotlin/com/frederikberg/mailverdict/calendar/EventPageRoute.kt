@@ -71,6 +71,8 @@ class EventPageNavigation(
     val onNewEvent: (form: EventForm, replacesQueued: String?) -> Unit = { _, _ -> },
     /** The invitations list, with what waits for the event [String] (its object id) in view. */
     val onOpenInvitations: (objectId: String) -> Unit = {},
+    /** The phone's notification settings, which say why reminders may come late. */
+    val onOpenPushSettings: () -> Unit = {},
 )
 
 /**
@@ -165,6 +167,13 @@ fun EventPageRoute(
         }
     val colors = rememberCalendarColors()
     var showsMove by rememberSaveable { mutableStateOf(false) }
+    val undoWindow = rememberUndoWindowMs()
+    // The page this screen deleted leaves with its words on the screen below; the store dropping the event first must
+    // not flash "no longer in your calendars", which is for an event that went elsewhere.
+    var lastShown by remember { mutableStateOf<EventPageView.Shown?>(null) }
+    (view as? EventPageView.Shown)?.let { if (it != lastShown) lastShown = it }
+    val ownDelete = deleting || deleted is EventPageEditing.DeleteResult.Deleted || leaving
+    val drawn = if (view == EventPageView.Deleted && ownDelete) lastShown ?: view else view
 
     /**
      * What could not be done here, said on the page in its whole sentence (the server's words for a refused
@@ -180,7 +189,7 @@ fun EventPageRoute(
     fun ownSideWrite(write: suspend () -> String?) {
         editingHolder.launchWrite { editingHolder.sayRefusal(write()) }
     }
-    val turnOn = rememberReminderTurnOn(graph, connection) { report(it) }
+    val turnOn = rememberReminderTurnOn(graph, connection, navigation.onOpenPushSettings) { report(it) }
     AnswerFromNotification(
         graph,
         key,
@@ -200,7 +209,7 @@ fun EventPageRoute(
     }
 
     EventPageScreen(
-        view,
+        drawn,
         EventPageCallbacks(
             onBack = navigation.onBack,
             onAction = { action ->
@@ -271,7 +280,12 @@ fun EventPageRoute(
                         }
                     EventPage.MenuEntry.Kind.Delete -> {
                         session.deleted.value = null
-                        deleteAsked = true
+                        if (editingHolder.deleteWithUndo(editing, undoWindow)) {
+                            leaving = true
+                            navigation.onBack()
+                        } else {
+                            deleteAsked = true
+                        }
                     }
                     // Left out of the menu until its action exists.
                     EventPage.MenuEntry.Kind.RemoveFromCalendar -> Unit
@@ -340,6 +354,7 @@ fun EventPageRoute(
                     reminderObstacle,
                     ownSide.event?.let { calendarState.calendar(it.calendarId) },
                     1,
+                    inSheet = true,
                 ),
             ),
             initialNote = ownSide.note,

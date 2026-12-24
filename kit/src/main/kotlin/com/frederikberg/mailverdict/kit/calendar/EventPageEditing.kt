@@ -5,6 +5,11 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Duration
 import java.time.Instant
 
 /** What the event page's Edit, Duplicate and Delete start from. The iPhone kit's `MVEventPageEditing`. */
@@ -67,7 +72,7 @@ class EventPageEditing(
         return if (writable) form else form.copy(calendarId = null)
     }
 
-    /** The question Delete asks; always one, since nothing brings an event back. */
+    /** The question Delete asks, which [deletesWithUndo] skips. */
     val deleteQuestion: EventQuestion?
         get() {
             val event = event ?: return null
@@ -80,6 +85,66 @@ class EventPageEditing(
                 now(),
             )
         }
+
+    /** Delete goes at once with Undo: an event outside a series that mails nobody, where the question would have nothing to ask. */
+    val deletesWithUndo: Boolean get() = deleteQuestion?.asksNothing == true
+
+    /**
+     * Takes the event off every view at once and sends the delete once [window] has passed, on [scope], unless the
+     * answer's [HeldDelete.undo] comes first. A delete the server refuses brings the event back and says why through
+     * [failed]. Null where Delete asks first.
+     */
+    fun deleteWithUndo(
+        window: Duration,
+        scope: CoroutineScope,
+        failed: (String) -> Unit,
+    ): HeldDelete? {
+        if (!deletesWithUndo) return null
+        val event = event ?: return null
+        calendar.holdDelete(event.objectId)
+        val held = HeldDelete(event.objectId, calendar)
+        held.sending =
+            scope.launch {
+                delay(window.toMillis())
+                if (!held.begin()) return@launch
+                val result = delete(mail = false, wholeSeries = false)
+                calendar.releaseDelete(event.objectId)
+                if (result is DeleteResult.Failed) failed(result.message)
+            }
+        return held
+    }
+
+    /** A delete that waits out its Undo. Undo before the time is over sends nothing and draws the event again; the app ending meanwhile sends nothing either, so the event stays. */
+    class HeldDelete internal constructor(
+        private val objectId: String,
+        private val calendar: CalendarStore,
+    ) {
+        var isUndone = false
+            private set
+
+        /** The delete went out: Undo comes too late for it and does nothing. */
+        private var started = false
+
+        internal var sending: Job? = null
+
+        /** The send itself, for whoever must wait for it. */
+        val sent: Job? get() = sending
+
+        @Synchronized
+        internal fun begin(): Boolean {
+            if (isUndone) return false
+            started = true
+            return true
+        }
+
+        @Synchronized
+        fun undo() {
+            if (isUndone || started) return
+            isUndone = true
+            sending?.cancel()
+            calendar.releaseDelete(objectId)
+        }
+    }
 
     sealed interface DeleteResult {
         /** Gone; the message to show. */

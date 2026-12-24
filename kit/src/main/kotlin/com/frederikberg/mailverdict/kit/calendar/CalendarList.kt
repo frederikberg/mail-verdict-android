@@ -229,7 +229,14 @@ data class CalendarListModel(
             val birthdays = state.drawnBirthdays.associateBy { it.key }
             val drawn =
                 known.sorted().flatMap { state.events[it].orEmpty() }.filter {
-                    EventDrawRules.drawn(it, calendars, state.ownAddresses, showDeclined, keepDeclined)
+                    EventDrawRules.drawn(
+                        it,
+                        calendars,
+                        state.ownAddresses,
+                        showDeclined,
+                        keepDeclined,
+                        state.heldDeletes,
+                    )
                 } + state.queue.map { it.instance() } + birthdays.values.map { it.event }
             val events = drawn.associateBy { EventKey.of(it) }
             val days = CalendarDays.bucket(drawn.mapNotNull { CalendarOccurrence.of(it) }, zone)

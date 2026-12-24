@@ -759,7 +759,13 @@ fun ReminderObstacleLine(
         actions =
             listOfNotNull(
                 obstacle.turnOn?.takeIf { onTurnOn != null }?.let { target ->
-                    stringResource(R.string.calendar_event_turn_on) to { onTurnOn?.invoke(target) ?: Unit }
+                    stringResource(
+                        if (target == EventPage.TurnOn.PushSettings) {
+                            R.string.calendar_event_details
+                        } else {
+                            R.string.calendar_event_turn_on
+                        },
+                    ) to { onTurnOn?.invoke(target) ?: Unit }
                 },
             ),
         tag = EventPageTags.OBSTACLE,
@@ -815,7 +821,7 @@ private fun PeopleSection(
                             .testTag(EventPageTags.person(person.email)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Avatar(person.email, person.name, photo = null, size = 36.dp)
+                        Avatar(person.email, person.avatarName, photo = null, size = 36.dp)
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f)) {
                             Text(

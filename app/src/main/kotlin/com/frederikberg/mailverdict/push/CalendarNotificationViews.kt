@@ -407,13 +407,14 @@ private const val ANSWER_POLL_MS = 50L
 
 /**
  * A reminder line's Turn on, for what its sentence names: the system's notification settings for the app, this
- * phone's Event reminders (with the system's permission asked for where it never was), or the reminders of the
- * event's calendar ([calendarId]) on the server. What cannot be done is handed to [report].
+ * phone's Event reminders (with the system's permission asked for where it never was), the reminders of the
+ * event's calendar ([calendarId]) on the server, or (Details) the phone's notification settings in the app. What cannot be done is handed to [report].
  */
 @Composable
 fun rememberReminderTurnOn(
     graph: AppGraph,
     connection: Connection,
+    onOpenPushSettings: () -> Unit,
     report: (String?) -> Unit,
 ): (EventPage.TurnOn, String?) -> Unit {
     val context = LocalContext.current
@@ -441,6 +442,7 @@ fun rememberReminderTurnOn(
                     scope.launch { it.setReminders(true) }
                     ask()
                 }
+            EventPage.TurnOn.PushSettings -> onOpenPushSettings()
             EventPage.TurnOn.Calendar ->
                 calendarId?.let { id ->
                     scope.launch {

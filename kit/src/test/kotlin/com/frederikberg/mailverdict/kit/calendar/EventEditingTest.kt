@@ -19,10 +19,13 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -376,6 +379,58 @@ class EventEditingTest {
 
             withLena.useEarlierDraft()
             assertEquals("Call plumber fri", withLena.state.value.line)
+        }
+
+    /** Three things for tomorrow name the day once: after an add the next line starts on its day. */
+    @Test
+    fun theNextLineStartsOnTheDayJustUsed() =
+        runTest {
+            val sheet = quick(store(backend()))
+            val today = sheet.form().startDay
+            sheet.setLine("Lunch tomorrow 12:30")
+            val tomorrow = sheet.form().startDay
+            assertNotEquals(today, tomorrow)
+            sheet.add()
+            sheet.setLine("Call the landlord 15:00")
+            assertEquals(tomorrow, sheet.form().startDay)
+        }
+
+    /**
+     * An add kept on this phone says so only while it waits: once the queue has sent it, the confirmation says it was
+     * added, and Undo takes back the server's copy.
+     */
+    @Test
+    fun aQueuedAddSaysAddedOnceSentAndUndoTakesBackTheServersCopy() =
+        runTest {
+            val backend = backend()
+            val store = store(backend)
+            backend.createFailure = ApiError.Transport("unreachable")
+            val sheet = quick(store)
+            sheet.setLine("Collect parcel 18:00")
+            sheet.add()
+            assertEquals(
+                "Saved on this phone, waiting for a connection",
+                sheet.state.value.added
+                    ?.message,
+            )
+
+            backend.createFailure = null
+            store.drain()
+            runCurrent()
+            assertTrue(
+                store.state.value.queue
+                    .isEmpty(),
+            )
+            assertEquals(
+                "Added: Collect parcel, Mon 21 Dec, 18:00",
+                sheet.state.value.added
+                    ?.message,
+            )
+            assertTrue(sheet.canUndo)
+
+            sheet.undo()
+            assertEquals("the delivered event is deleted, not a queue entry that is gone", 1, backend.deletes.size)
+            assertEquals("Collect parcel 18:00", sheet.state.value.line)
         }
 
     @Test
@@ -1207,13 +1262,83 @@ class EventEditingTest {
         }
 
     @Test
-    fun aSingleEventWithoutGuestsStillAsksBeforeDeleting() =
+    fun deleteAsksOnlyWhereItHasSomethingToAsk() =
+        runTest {
+            for ((event, asks) in listOf(
+                review(emptyList(), true) to true,
+                review(threeGuests, false) to true,
+                review(emptyList(), false) to false,
+            )) {
+                val backend = backend(event)
+                val page = page(event, backend, store(backend))
+                assertEquals(event.summary + if (event.isRecurring) " series" else "", !asks, page.deletesWithUndo)
+            }
+        }
+
+    /**
+     * A single event without guests leaves every view at once; the delete goes to the server only once Undo's time
+     * is over, and Undo before that sends nothing and draws it again.
+     */
+    @Test
+    fun aDeleteWithUndoIsSentOnlyAfterItsTimeAndUndoSendsNothing() =
         runTest {
             val event = review(emptyList(), false)
             val backend = backend(event)
-            val page = page(event, backend, store(backend))
-            assertEquals("Delete this event?", page.deleteQuestion?.title)
-            assertEquals("Delete event", page.deleteQuestion?.confirmTitle(mail = false, wholeSeries = false))
+            val store = store(backend)
+            val page = page(event, backend, store)
+            val id = event.objectId.lowercase()
+
+            val undone = page.deleteWithUndo(Duration.ofSeconds(30), backgroundScope) { fail("nothing was refused") }
+            assertTrue("it leaves the views at once", id in store.state.value.heldDeletes)
+            undone!!.undo()
+            assertFalse("Undo draws it again", id in store.state.value.heldDeletes)
+            advanceTimeBy(60_000)
+            runCurrent()
+            assertTrue("Undo sends nothing", backend.deletes.isEmpty())
+
+            val kept = page.deleteWithUndo(Duration.ofSeconds(10), backgroundScope) { fail("nothing was refused") }
+            advanceTimeBy(9_000)
+            runCurrent()
+            assertTrue("nothing before its time", backend.deletes.isEmpty())
+            kept!!.sent!!.join()
+            assertEquals(1, backend.deletes.size)
+            assertEquals(
+                false,
+                backend.deletes
+                    .single()
+                    .second
+                    ?.notify,
+            )
+            assertNull(store.state.value.event(EventKey.of(event)))
+            assertTrue(
+                store.state.value.heldDeletes
+                    .isEmpty(),
+            )
+            kept.undo()
+            assertTrue(
+                "an Undo after the delete went out does nothing",
+                store.state.value.heldDeletes
+                    .isEmpty(),
+            )
+        }
+
+    /** A delete the server refuses after its Undo's time brings the event back and says why. */
+    @Test
+    fun aRefusedDeleteWithUndoBringsTheEventBack() =
+        runTest {
+            val event = review(emptyList(), false)
+            val backend = backend(event)
+            val store = store(backend)
+            val page = page(event, backend, store)
+            backend.writeFailure = ApiError.Transport("offline")
+            var said: String? = null
+            page.deleteWithUndo(Duration.ofMillis(10), backgroundScope) { said = it }!!.sent!!.join()
+            assertNotNull(store.state.value.event(EventKey.of(event)))
+            assertTrue(
+                store.state.value.heldDeletes
+                    .isEmpty(),
+            )
+            assertEquals("Not deleted: the server cannot be reached. Delete again when you are online.", said)
         }
 
     @Test

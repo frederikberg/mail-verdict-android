@@ -29,6 +29,7 @@ import com.frederikberg.mailverdict.kit.calendar.EventFormStore
 import com.frederikberg.mailverdict.kit.calendar.EventOwnSideStore
 import com.frederikberg.mailverdict.kit.calendar.EventPageEditing
 import com.frederikberg.mailverdict.kit.calendar.EventPageStore
+import com.frederikberg.mailverdict.kit.calendar.EventWriteMessage
 import com.frederikberg.mailverdict.kit.calendar.FileEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
@@ -212,6 +213,20 @@ class CalendarEditing(
 
     fun say(message: Message) {
         _message.value = message
+    }
+
+    /**
+     * Delete without a question (an event outside a series that mails nobody): the event leaves every view at once
+     * and "Event deleted" is said with Undo for [windowMs]; the delete reaches the server only once that time is over
+     * and no Undo came, and a refusal then brings the event back and is said. False where Delete asks first.
+     */
+    fun deleteWithUndo(
+        editing: EventPageEditing,
+        windowMs: Long,
+    ): Boolean {
+        val held = editing.deleteWithUndo(Duration.ofMillis(windowMs), scope, ::sayRefusal) ?: return false
+        say(Message(EventWriteMessage.deleted(null, mailChosen = false, guests = 0), now(), undo = { held.undo() }))
+        return true
     }
 
     /** A refusal from a calendar write, kept for the calendar screen that shows next, which says it until it is closed. */

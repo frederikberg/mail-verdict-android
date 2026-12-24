@@ -90,18 +90,20 @@ data class CalendarsSheet(
                     .map { (id, members) ->
                         val answering = members.filter { addresses[it.id] != null }
                         val shared = answering.mapNotNull { addresses[it.id] }.toSet()
-                        // Two or more calendars answering as one address: one sentence under the group.
-                        val sharedAddress = shared.singleOrNull()?.takeIf { answering.size > 1 }
+                        // The calendars answering as one address: one sentence under the group, never the address on
+                        // every row.
+                        val sharedAddress = shared.singleOrNull()
                         val name = members.first().davAccountName
                         val user = users[id].orEmpty()
+                        // The server's name and the account on it, said once where they are the same word.
+                        val sameWord = user.isEmpty() || user.equals(name, ignoreCase = true)
                         Group(
                             id,
-                            if (user.isEmpty()) name else "$name · $user",
+                            if (sameWord) name else "$name · $user",
                             members.map { row(it, sharedAddress) },
                             sharedAddress?.let {
-                                "${listed(
-                                    answering.map { it.displayName },
-                                )} answer invitations as $it."
+                                val verb = if (answering.size == 1) "answers" else "answer"
+                                "${listed(answering.map { it.displayName })} $verb invitations as $it."
                             },
                         )
                     }

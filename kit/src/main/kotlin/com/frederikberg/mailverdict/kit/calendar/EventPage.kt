@@ -301,7 +301,7 @@ data class EventPage(
         val text: String?,
         /** Amber when something is wrong, grey for a choice the person made. */
         val isWarning: Boolean,
-        /** What its Turn on turns on; null where there is nothing the person can turn on (no push, late alarms). */
+        /** What its link does; null where there is nothing the person can do there (late alarms). */
         val turnOn: TurnOn?,
     )
 
@@ -315,6 +315,9 @@ data class EventPage(
 
         /** "Reminders from this calendar", on the server, for every device. */
         Calendar,
+
+        /** This phone's notification settings in the app, which say why the server cannot reach it ("Details"). */
+        PushSettings,
     }
 
     data class Person(
@@ -330,6 +333,13 @@ data class EventPage(
         /** The note waits for the person: amber. */
         val replyNoteWarns: Boolean = false,
     ) {
+        /** What the avatar's initials come from: the address where the row says "You" for a name. */
+        val avatarName: String get() = if (isSelf && name == YOU) email else name
+
+        companion object {
+            const val YOU = "You"
+        }
+
         enum class Answer(
             val title: String,
         ) {
@@ -818,6 +828,14 @@ data class EventPage(
             return Pill(CalendarRelativeText.dayHeader(ChronoUnit.DAYS.between(today, first).toInt()), Pill.Tone.Plain)
         }
 
+        /**
+         * Whether an event's zone names a place someone is in. UTC (and its aliases) is how many calendar clients store
+         * a time, not where the event happens, so it is never said as one.
+         */
+        fun zoneNamesAPlace(identifier: String): Boolean =
+            identifier.uppercase().removePrefix("ETC/") !in
+                setOf("UTC", "UCT", "GMT", "GMT0", "GMT+0", "GMT-0", "Z", "ZULU", "UNIVERSAL", "GREENWICH")
+
         private fun otherZone(
             event: EventInstanceOut,
             start: Instant,
@@ -825,7 +843,7 @@ data class EventPage(
             clock: CalendarClock,
         ): String? {
             if (event.allDay) return null
-            val id = event.tz ?: return null
+            val id = event.tz?.takeIf(::zoneNamesAPlace) ?: return null
             val zone = runCatching { ZoneId.of(id) }.getOrNull() ?: return null
             val differs =
                 zone.rules.getOffset(start) != clock.zone.rules.getOffset(start) ||
@@ -982,13 +1000,16 @@ data class EventPage(
         /**
          * Why [count] reminders of an event in [calendar] will not ring on this phone, as the line every place that
          * lists a reminder shows under it (the event's page, the reply confirmation, the form, the quick sheet); null
-         * when nothing keeps them from ringing.
+         * when nothing keeps them from ringing. [inSheet]: the quick sheet and the reply confirmation, where a late
+         * reminder can be done nothing about and the line would take the room of what is being entered, leave it out.
          */
         fun reminderLine(
             obstacle: ReminderObstacle?,
             calendar: CalendarResponse?,
             count: Int,
+            inSheet: Boolean = false,
         ): ObstacleLine? {
+            if (inSheet && obstacle == ReminderObstacle.NoPush) return null
             val them = if (count == 1) "the reminder" else "these reminders"
             return when (obstacle) {
                 ReminderObstacle.NotificationsOff ->
@@ -1007,10 +1028,10 @@ data class EventPage(
                     )
                 ReminderObstacle.NoPush ->
                     ObstacleLine(
-                        "Only reminders this phone already knows will show;",
-                        "changes made elsewhere may arrive late.",
+                        "Reminders may come late on this phone:",
+                        "the server cannot reach it.",
                         isWarning = true,
-                        turnOn = null,
+                        turnOn = TurnOn.PushSettings,
                     )
                 ReminderObstacle.LateWithoutConnection ->
                     calendarOff(calendar) ?: ObstacleLine(
@@ -1075,11 +1096,15 @@ data class EventPage(
                 isOrganizer: Boolean,
             ): Person {
                 val isSelf = email.lowercase() == address
-                val shown = name(cn, email)
+                var shown = name(cn, email)
                 // The organizer stands under a heading of their own ("Invited by", "Organized by"), which says the role.
                 val subtitle = mutableListOf<String>()
-                if (isSelf) {
-                    subtitle += "You"
+                if (isSelf && shown == email) {
+                    // No name on the invitation: "You" over the address, never the address twice.
+                    shown = Person.YOU
+                    if (!isOrganizer) subtitle += email
+                } else if (isSelf) {
+                    subtitle += Person.YOU
                     if (!isOrganizer) subtitle += email
                 } else if (shown != email) {
                     subtitle += email

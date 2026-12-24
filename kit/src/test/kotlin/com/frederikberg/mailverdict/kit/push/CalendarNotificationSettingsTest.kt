@@ -216,6 +216,9 @@ class CalendarNotificationSettingsTest {
         assertFalse(noPush.reminders.lineIsWarning)
         assertTrue(noPush.invitations.lineIsWarning)
         assertEquals(CalendarNotificationSection.Warning.Action.PushSettings, noPush.warning?.action)
+        assertEquals("Reminders may come late on this phone:", noPush.warning?.lead)
+        assertEquals("On · cannot arrive until the server reaches this phone", noPush.invitations.line)
+        assertEquals(CalendarNotificationSection.NOTHING_SHOWS, denied.invitations.line)
 
         // Android without exact alarms: a grey line, a fact about timing, not a fault.
         val inexact = CalendarNotificationSection(NotificationPermission.Allowed, true, true, true, exactAlarms = false)

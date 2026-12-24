@@ -397,7 +397,14 @@ data class CalendarGridInput(
             val known = state.loadedMonths
             val listed =
                 known.sorted().flatMap { state.events[it].orEmpty() }.filter {
-                    EventDrawRules.drawn(it, calendars, state.ownAddresses, state.showDeclined, state.keptDeclined)
+                    EventDrawRules.drawn(
+                        it,
+                        calendars,
+                        state.ownAddresses,
+                        state.showDeclined,
+                        state.keptDeclined,
+                        state.heldDeletes,
+                    )
                 } + state.drawnBirthdays.map { it.event }
             val drawn = listed + state.queue.map { it.instance() }
             return CalendarGridInput(

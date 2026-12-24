@@ -56,6 +56,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -153,6 +158,7 @@ data class QuickSheetView(
                         obstacle,
                         store.writableCalendars.firstOrNull { calendar -> calendar.id == form.calendarId },
                         it.size,
+                        inSheet = true,
                     )
                 },
             )
@@ -427,8 +433,10 @@ private fun LineField(
         TextField(
             value = field,
             onValueChange = {
-                field = it
-                callbacks.onLine(it.text)
+                // A pasted line break joins the words, as in every one-line field.
+                val line = if ('\n' in it.text) it.copy(text = it.text.replace('\n', ' ')) else it
+                field = line
+                callbacks.onLine(line.text)
             },
             placeholder = {
                 if (added != null) {
@@ -465,7 +473,13 @@ private fun LineField(
                 Modifier
                     .weight(1f)
                     .focusRequester(focus)
-                    .testTag(QuickSheetTags.LINE),
+                    // A hardware keyboard's Enter adds, as the on-screen keyboard's Done does: the line wraps but
+                    // never holds a line break.
+                    .onPreviewKeyEvent { event ->
+                        val enter = event.key == Key.Enter || event.key == Key.NumPadEnter
+                        if (enter && event.type == KeyEventType.KeyDown) callbacks.onAdd()
+                        enter
+                    }.testTag(QuickSheetTags.LINE),
         )
         if (added?.canUndo == true) {
             TextButton(onClick = callbacks.onUndo, modifier = Modifier.testTag(QuickSheetTags.UNDO)) {
