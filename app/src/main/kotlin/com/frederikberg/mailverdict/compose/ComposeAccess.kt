@@ -1,21 +1,33 @@
 package com.frederikberg.mailverdict.compose
 
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.kit.compose.ApiComposerBackend
 import com.frederikberg.mailverdict.kit.compose.ComposeArea
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.compose.FileComposeRecovery
+import com.frederikberg.mailverdict.kit.fixtures.FixtureRecipients
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
 import com.frederikberg.mailverdict.nav.Route
 import java.io.File
 
-/** The composer stores of [connection]; unsent work is kept in files per server, none at all in a fixture run. */
+/**
+ * The composer stores of [connection]; unsent work is kept in files per server, none at all in a fixture run, whose
+ * canned address suggestions are narrowed to what was typed as a server's search would.
+ */
 fun AppGraph.composeArea(connection: Connection): ComposeArea =
     connectionStores.get(connection, ComposeArea::class) { scope ->
+        val backend = ApiComposerBackend(connection.api)
         ComposeArea(
             connection,
             scope,
             if (fixtureMode) null else FileComposeRecovery(File(composeRoot, serverDirectory(connection.serverUrl))),
+            backend,
+            if (fixtureMode) {
+                { typed -> FixtureRecipients.matching(backend.searchContacts(typed), typed) }
+            } else {
+                backend::searchContacts
+            },
         )
     }
 
