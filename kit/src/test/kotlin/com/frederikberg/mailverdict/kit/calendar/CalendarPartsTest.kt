@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import kotlinx.coroutines.runBlocking
@@ -156,12 +157,15 @@ class CalendarPartsTest {
             first.saveMonth(month, saved)
             first.saveDirectory(SavedDirectory(listOf(calendar("cal-1")), setOf("alex@example.com")))
             first.saveQueue(listOf(queued))
+            val held = HeldDelete("e1", null, EventDeleteRequest(notify = false))
+            first.saveHeldDeletes(listOf(held))
             root.resolve("months/2026-11.json").writeText("{not json")
 
             val read = FileCalendarCopy(root).read()
 
             assertEquals(mapOf(month to saved), read.months)
             assertEquals(listOf(queued), read.queue)
+            assertEquals(listOf(held), read.heldDeletes)
             assertEquals(setOf("alex@example.com"), read.directory?.ownAddresses)
             assertNull(FileCalendarCopy(folder.newFolder("empty")).read().directory)
         }

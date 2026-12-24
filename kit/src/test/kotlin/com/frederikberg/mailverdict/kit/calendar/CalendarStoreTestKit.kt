@@ -109,6 +109,9 @@ internal class FakeCalendarBackend : CalendarBackend {
     /** Every months request, in order. */
     val asked = mutableListOf<List<YearMonth>>()
 
+    /** Set: month reads answer only once it completes, as a slow server's would. */
+    var monthsGate: CompletableDeferred<Unit>? = null
+
     /** Set: every read fails with it. */
     var readFailure: ApiError? = null
 
@@ -121,6 +124,7 @@ internal class FakeCalendarBackend : CalendarBackend {
         zone: ZoneId,
     ): Map<YearMonth, EventListResponse> {
         asked += months
+        monthsGate?.await()
         readFailure?.let { throw it }
         return months.associateWith { EventListResponse(events[it].orEmpty(), it in truncated) }
     }
@@ -207,8 +211,9 @@ internal class MemoryCalendarCopy : CalendarCopy {
     val months = mutableMapOf<YearMonth, SavedMonth>()
     var directory: SavedDirectory? = null
     var queue: List<QueuedCreate> = emptyList()
+    var heldDeletes: List<HeldDelete> = emptyList()
 
-    override suspend fun read() = SavedCalendar(months.toMap(), directory, queue)
+    override suspend fun read() = SavedCalendar(months.toMap(), directory, queue, heldDeletes)
 
     override suspend fun saveMonth(
         month: YearMonth,
@@ -223,5 +228,9 @@ internal class MemoryCalendarCopy : CalendarCopy {
 
     override suspend fun saveQueue(queue: List<QueuedCreate>) {
         this.queue = queue
+    }
+
+    override suspend fun saveHeldDeletes(deletes: List<HeldDelete>) {
+        heldDeletes = deletes
     }
 }

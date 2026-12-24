@@ -49,12 +49,13 @@ data class SavedCalendar(
     val months: Map<YearMonth, SavedMonth>,
     val directory: SavedDirectory?,
     val queue: List<QueuedCreate>,
+    val heldDeletes: List<HeldDelete> = emptyList(),
 )
 
 /**
- * The calendar kept on the phone: every month read, the calendars, and the events created on the phone
- * that the server has not taken yet. It lives where the system does not clear it on its own, because
- * the queue holds things that exist nowhere else.
+ * The calendar kept on the phone: every month read, the calendars, the events created on the phone that the
+ * server has not taken yet, and the deletes waiting to be sent. It lives where the system does not clear it on
+ * its own, because the queue and the held deletes are things that exist nowhere else.
  */
 interface CalendarCopy {
     suspend fun read(): SavedCalendar
@@ -67,6 +68,8 @@ interface CalendarCopy {
     suspend fun saveDirectory(directory: SavedDirectory)
 
     suspend fun saveQueue(queue: List<QueuedCreate>)
+
+    suspend fun saveHeldDeletes(deletes: List<HeldDelete>)
 }
 
 /** Keeps nothing: a fixture run, and the tests that do not look at the copy. */
@@ -81,10 +84,12 @@ object NoCalendarCopy : CalendarCopy {
     override suspend fun saveDirectory(directory: SavedDirectory) = Unit
 
     override suspend fun saveQueue(queue: List<QueuedCreate>) = Unit
+
+    override suspend fun saveHeldDeletes(deletes: List<HeldDelete>) = Unit
 }
 
 /**
- * The copy as files under [root], one per month, one for the calendars and one for the queue. Each is
+ * The copy as files under [root], one per month, one each for the calendars, the queue and the held deletes. Each is
  * written whole to a temporary file and moved into place, so a process ending mid-write leaves the
  * previous version. A file that cannot be read counts as absent.
  */
@@ -110,6 +115,7 @@ class FileCalendarCopy(
                     months,
                     load(File(root, DIRECTORY), SavedDirectory.serializer()),
                     load(File(root, QUEUE), ListSerializer(QueuedCreate.serializer())).orEmpty(),
+                    load(File(root, HELD_DELETES), ListSerializer(HeldDelete.serializer())).orEmpty(),
                 )
             }
         }
@@ -124,6 +130,9 @@ class FileCalendarCopy(
 
     override suspend fun saveQueue(queue: List<QueuedCreate>) =
         write(File(root, QUEUE), ListSerializer(QueuedCreate.serializer()), queue)
+
+    override suspend fun saveHeldDeletes(deletes: List<HeldDelete>) =
+        write(File(root, HELD_DELETES), ListSerializer(HeldDelete.serializer()), deletes)
 
     private fun <T> load(
         file: File,
@@ -153,5 +162,6 @@ class FileCalendarCopy(
     private companion object {
         const val DIRECTORY = "calendars.json"
         const val QUEUE = "queue.json"
+        const val HELD_DELETES = "held-deletes.json"
     }
 }

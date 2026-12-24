@@ -5,11 +5,6 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.ApiError
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import java.time.Duration
 import java.time.Instant
 
 /** What the event page's Edit, Duplicate and Delete start from. The iPhone kit's `MVEventPageEditing`. */
@@ -90,60 +85,16 @@ class EventPageEditing(
     val deletesWithUndo: Boolean get() = deleteQuestion?.asksNothing == true
 
     /**
-     * Takes the event off every view at once and sends the delete once [window] has passed, on [scope], unless the
-     * answer's [HeldDelete.undo] comes first. A delete the server refuses brings the event back and says why through
-     * [failed]. Null where Delete asks first.
+     * Takes the event off every view at once and sends the delete once [windowMs] has passed, unless
+     * [CalendarStore.undoDelete] comes first; the calendar store holds it from here on, through the app leaving the
+     * front and ending (see [CalendarStore.holdDelete]). Answers the words to say, null where Delete asks first.
      */
-    fun deleteWithUndo(
-        window: Duration,
-        scope: CoroutineScope,
-        failed: (String) -> Unit,
-    ): HeldDelete? {
+    fun deleteWithUndo(windowMs: Long): String? {
         if (!deletesWithUndo) return null
         val event = event ?: return null
-        calendar.holdDelete(event.objectId)
-        val held = HeldDelete(event.objectId, calendar)
-        held.sending =
-            scope.launch {
-                delay(window.toMillis())
-                if (!held.begin()) return@launch
-                val result = delete(mail = false, wholeSeries = false)
-                calendar.releaseDelete(event.objectId)
-                if (result is DeleteResult.Failed) failed(result.message)
-            }
-        return held
-    }
-
-    /** A delete that waits out its Undo. Undo before the time is over sends nothing and draws the event again; the app ending meanwhile sends nothing either, so the event stays. */
-    class HeldDelete internal constructor(
-        private val objectId: String,
-        private val calendar: CalendarStore,
-    ) {
-        var isUndone = false
-            private set
-
-        /** The delete went out: Undo comes too late for it and does nothing. */
-        private var started = false
-
-        internal var sending: Job? = null
-
-        /** The send itself, for whoever must wait for it. */
-        val sent: Job? get() = sending
-
-        @Synchronized
-        internal fun begin(): Boolean {
-            if (isUndone) return false
-            started = true
-            return true
-        }
-
-        @Synchronized
-        fun undo() {
-            if (isUndone || started) return
-            isUndone = true
-            sending?.cancel()
-            calendar.releaseDelete(objectId)
-        }
+        val question = deleteQuestion ?: return null
+        calendar.holdDelete(page.key, request(event, question, mail = false, wholeSeries = false), windowMs)
+        return EventWriteMessage.deleted(null, mailChosen = false, guests = 0, what = what(wholeSeries = false))
     }
 
     sealed interface DeleteResult {
@@ -166,35 +117,50 @@ class EventPageEditing(
         val event = event
         val question = deleteQuestion
         if (event == null || question == null) return DeleteResult.Failed("This event cannot be deleted here.")
-        val occurrence = question.scope != null && !wholeSeries
-        val mails = question.notify(mail)
-        val request =
-            EventDeleteRequest(
-                scope =
-                    if (question.scope ==
-                        null
-                    ) {
-                        null
-                    } else if (occurrence) {
-                        RecurrenceScope.This
-                    } else {
-                        RecurrenceScope.All
-                    },
-                recurrenceId = event.recurrenceId.takeIf { occurrence },
-                notify = mails,
-            )
+        val request = request(event, question, mail, wholeSeries)
         val guests = otherGuests(event).size
+        val what = what(wholeSeries && question.scope != null)
         return try {
             val mailed = calendar.delete(page.key, request)
-            DeleteResult.Deleted(EventWriteMessage.deleted(mailed, mails, guests))
+            DeleteResult.Deleted(EventWriteMessage.deleted(mailed, request.notify == true, guests, what))
         } catch (e: ApiError) {
-            if (e is ApiError.Transport) {
-                DeleteResult.Failed("Not deleted: the server cannot be reached. Delete again when you are online.")
-            } else {
-                DeleteResult.Failed("Not deleted: ${e.userMessage}")
-            }
+            DeleteResult.Failed(EventWriteMessage.notDeleted(e))
         }
     }
+
+    private fun request(
+        event: EventInstanceOut,
+        question: EventQuestion,
+        mail: Boolean,
+        wholeSeries: Boolean,
+    ): EventDeleteRequest {
+        val occurrence = question.scope != null && !wholeSeries
+        return EventDeleteRequest(
+            scope =
+                when {
+                    question.scope == null -> null
+                    occurrence -> RecurrenceScope.This
+                    else -> RecurrenceScope.All
+                },
+            recurrenceId = event.recurrenceId.takeIf { occurrence },
+            notify = question.notify(mail),
+        )
+    }
+
+    /**
+     * What the deleted event is called in the words after it, as an add names its event: its title and when, or for a
+     * whole series its title alone.
+     */
+    private fun what(wholeSeries: Boolean): String? {
+        val event = event ?: return null
+        if (wholeSeries) return EventPage.title(event.summary)
+        val zone = clock().zone
+        val form = EventForm.of(event, zone).copy(title = EventPage.title(event.summary))
+        return EventWriteMessage.what(form, clock(), now().atZone(zone).toLocalDate())
+    }
+
+    /** The object id of the event the page shows, which a held delete and its Undo name. */
+    val objectId: String? get() = event?.objectId
 
     /** The title of the event the page shows, for the words after it was deleted. */
     val title: String? get() = event?.let { EventPage.title(it.summary) }

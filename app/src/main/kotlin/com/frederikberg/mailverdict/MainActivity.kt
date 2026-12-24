@@ -11,6 +11,8 @@ import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import com.frederikberg.mailverdict.calendar.calendarLeftFront
+import com.frederikberg.mailverdict.calendar.calendarToFront
 import com.frederikberg.mailverdict.contacts.rememberConnections
 import com.frederikberg.mailverdict.kit.session.SessionState
 import com.frederikberg.mailverdict.launch.AreaShortcuts
@@ -73,9 +75,12 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         graph.session.onForeground()
         graph.readSyncOnForeground()
+        graph.calendarToFront()
     }
 
     override fun onStop() {
+        // A rotation stops the activity without the app leaving the front: an Undo on show stays.
+        if (!isChangingConfigurations) graph.calendarLeftFront()
         graph.session.onBackground()
         super.onStop()
     }

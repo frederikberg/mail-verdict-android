@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.kit.calendar
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.kit.format.MailFormat
+import com.frederikberg.mailverdict.kit.net.ApiError
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -330,7 +331,7 @@ data class EventQuestion(
 object EventWriteMessage {
     /** Said when the person chose to mail and the server mailed nobody. */
     const val NOT_MAILED = "The guests were not mailed."
-    const val QUEUED = "Saved on this phone, waiting for a connection"
+    private const val QUEUED = "Saved on this phone, waiting for a connection"
     const val GUESTS_NEED_CONNECTION = "Invitations can only be sent with a connection. Your event is kept as a draft."
 
     /**
@@ -394,16 +395,35 @@ object EventWriteMessage {
         return if (mailChosen) "$title moved to $to. $NOT_MAILED" else "$title moved to $to"
     }
 
-    /** "Event deleted, 3 guests told", read from who the server says it sent a cancellation to; with no answer to read, from what the person chose. */
+    /**
+     * "Deleted: [what]", "Deleted and told 3 guests: [what]", read from who the server says it sent a cancellation to;
+     * with no answer to read, from what the person chose. A delete names its event as an add does.
+     */
     fun deleted(
         mailed: EventMailOut?,
         mailChosen: Boolean,
         guests: Int,
+        what: String?,
     ): String {
         val told = mailed?.cancelled?.size ?: if (mailChosen) guests else 0
-        if (told > 0) return "Event deleted, ${EventQuestion.guests(told)} told"
-        return if (mailChosen) "Event deleted. $NOT_MAILED" else "Event deleted"
+        val named = what?.let { ": $it" } ?: ""
+        return when {
+            told > 0 -> "Deleted and told ${EventQuestion.guests(told)}$named"
+            mailChosen -> "Deleted$named. $NOT_MAILED"
+            else -> "Deleted$named"
+        }
     }
+
+    /** A delete that did not happen, and what the person can do about it. */
+    fun notDeleted(error: ApiError): String =
+        if (error is ApiError.Transport) {
+            "Not deleted: the server cannot be reached. Delete again when you are online."
+        } else {
+            "Not deleted: ${error.userMessage}"
+        }
+
+    /** An event kept on the phone until it can be sent, named as an add names it: "Saved on this phone, waiting for a connection: [what]". */
+    fun queued(what: String): String = "$QUEUED: $what"
 }
 
 /** Everyone a write mailed, of any kind. */
