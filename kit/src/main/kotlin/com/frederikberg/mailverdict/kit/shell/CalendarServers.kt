@@ -61,20 +61,22 @@ data class CalendarServerRow(
     enum class Action { SyncNow, ChangePassword }
 
     /** What a server's error text says went wrong, as far as its words tell. */
-    enum class Problem { SignInRefused, Unreachable, Unknown }
+    enum class Problem { SignInRefused, AccountNotFound, Unreachable, Unknown }
 
     companion object {
         /**
          * The server only hands over its error as free text, so the sign-in counts as refused only where the
          * text says so: an HTTP 401 or 403, or the words a refusal is reported in. A network failure is named
-         * by the errors the server's fetch and socket layers write. Anything else is unknown, never a password
-         * problem.
+         * by the errors the server's fetch and socket layers write. A server that answers without showing the
+         * account (no principal found) is what a refused sign-in reads as when no status reaches the text, so it
+         * is its own kind. Anything else is unknown, never a password problem.
          */
         fun problem(error: String?): Problem {
             val text = error?.lowercase() ?: return Problem.Unknown
             return when {
                 REFUSED_STATUS.containsMatchIn(text) || REFUSED_WORDS.any { it in text } -> Problem.SignInRefused
                 UNREACHABLE_WORDS.any { it in text } -> Problem.Unreachable
+                ACCOUNT_NOT_FOUND_WORDS.any { it in text } -> Problem.AccountNotFound
                 else -> Problem.Unknown
             }
         }
@@ -82,6 +84,7 @@ data class CalendarServerRow(
         private val REFUSED_STATUS = Regex("""\b40[13]\b""")
         private val REFUSED_WORDS =
             listOf("unauthorized", "forbidden", "authentication failed", "invalid credentials", "login failed")
+        private val ACCOUNT_NOT_FOUND_WORDS = listOf("current-user-principal")
         private val UNREACHABLE_WORDS =
             listOf(
                 "fetch failed",
@@ -100,7 +103,8 @@ data class CalendarServerRow(
 
         /**
          * The server's state in words. Change password is offered only when the server's error says the sign-in
-         * was refused; a server that cannot be reached says so and offers Sync now, and any other error shows
+         * was refused or the server did not show the account; a server that cannot be reached says so and offers
+         * Sync now, and any other error shows
          * the server's own words with Sync now, never a guessed cause.
          */
         fun of(
@@ -123,6 +127,12 @@ data class CalendarServerRow(
                     when (problem(error)) {
                         Problem.SignInRefused ->
                             row(failing, "The server refused the sign-in: $error", Action.ChangePassword)
+                        Problem.AccountNotFound ->
+                            row(
+                                failing,
+                                "The server did not show this account. A changed password is the usual reason.",
+                                Action.ChangePassword,
+                            )
                         Problem.Unreachable ->
                             row(failing, "The server cannot be reached. It is tried again by itself.", Action.SyncNow)
                         Problem.Unknown ->

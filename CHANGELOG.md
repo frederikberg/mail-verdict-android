@@ -14,7 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Day view on a phone held on its side names its day in the title ("Thu 24 Dec"), where it has neither the week
   strip nor a day header.
 - A calendar server that cannot be reached says so and offers Sync now; Change password is offered only when the
-  server says it refused the sign-in.
+  server says it refused the sign-in or did not show the account.
 - Saving an event that was deleted elsewhere says the event is no longer on the server and keeps what you typed in
   the form, instead of the server's "Event not found". The sign-in screen says once that your sign-in has ended and
   never shows the server's code.
