@@ -8,11 +8,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -412,11 +414,7 @@ internal fun ReplyConfirmationSheet(
     colors: CalendarColors,
     callbacks: ReplySheetCallbacks,
 ) {
-    val sheet =
-        rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
-            confirmValueChange = { it != SheetValue.Hidden || !state.busy },
-        )
+    val sheet = rememberHeldSheetState(state.busy, setOf(SheetValue.Hidden, SheetValue.Expanded))
     ModalBottomSheet(onDismissRequest = callbacks.onCancel, sheetState = sheet) {
         ReplyConfirmationContent(state, initialNote, colors, callbacks)
     }
@@ -432,10 +430,27 @@ private fun RemindersSheet(
     onDone: () -> Unit,
     onClose: () -> Unit,
 ) {
-    val sheet = rememberModalBottomSheetState(confirmValueChange = { it != SheetValue.Hidden || !state.busy })
+    val sheet =
+        rememberHeldSheetState(state.busy, setOf(SheetValue.Hidden, SheetValue.PartiallyExpanded, SheetValue.Expanded))
     ModalBottomSheet(onDismissRequest = onClose, sheetState = sheet) {
         RemindersContent(state, words, onChange, onDone, onClose, Modifier.padding(bottom = 8.dp))
     }
+}
+
+/**
+ * A sheet that cannot be swiped away while [busy]. The state is made once for the sheet's life: one that read
+ * [busy] through a new lambda on every recomposition would be made again each time, and the platform sheet's scrim
+ * keeps following the first one, so after a rotation the page behind showed undimmed.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun rememberHeldSheetState(
+    busy: Boolean,
+    enabledValues: Set<SheetValue>,
+): SheetState {
+    val held by rememberUpdatedState(busy)
+    val confirm = remember { { value: SheetValue -> value != SheetValue.Hidden || !held } }
+    return rememberBottomSheetState(SheetValue.Hidden, enabledValues, confirm)
 }
 
 /** The invitation's mail as answering needs it: read for whether it is unread, marked read through the mail actions' one queue. */
