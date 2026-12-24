@@ -429,7 +429,7 @@ class InvitationsStoreTest {
             assertNotNull(back?.undo)
         }
 
-    /** A waiting row says when, how it repeats, where and from whom, the dot never starting a line; one today says how soon. */
+    /** A waiting row says when, how it repeats and where, then from whom on a line of its own; one today says how soon. */
     @Test
     fun aWaitingRowSaysWhereAndFromWhomAndHowSoon() {
         val item =
@@ -445,7 +445,8 @@ class InvitationsStoreTest {
                 .single()
         val second = row.lines[1].text
         assertTrue(second, second.contains("Lothringerstr. 61"))
-        assertTrue(second, second.endsWith("\u00A0· from Mira Klein"))
+        assertFalse(second, second.contains("from"))
+        assertEquals("from Mira Klein", row.lines[2].text)
         assertEquals(EventPage.Pill.Tone.Soon, row.pill?.tone)
     }
 
@@ -488,6 +489,51 @@ class InvitationsStoreTest {
         assertTrue(text, text.contains("someone@evil.example"))
         assertTrue(text, text.contains("ceo@example.com"))
         assertEquals(InvitationRow.Opens.Event(EventKey("o61", null)), row.opens)
+    }
+
+    /**
+     * The mail's sender comes as a header: the organizer's own mail is no forward and its change no forgery, and a
+     * real forward names its sender by name, never in the raw `"Name" <address>` form.
+     */
+    @Test
+    fun anInvitationNamesItsSenderByNameAndSaysForwardedOnlyWhenSomeoneElseSentIt() {
+        fun unfiled(from: String) =
+            InvitationsList
+                .row(
+                    InvitationItemOut(
+                        item = "mail:a:INBOX:3",
+                        kind = InvitationItemOut.UNFILED,
+                        status = "unlinked",
+                        messageId = "m52",
+                        method = "REQUEST",
+                        uid = "m3",
+                        summary = "Design review",
+                        start = at(24),
+                        end = at(25),
+                        allDay = false,
+                        organizer = EventOrganizerOut("dana.whitfield@example.org", "Dana Whitfield"),
+                        fromAddr = from,
+                        setAside = false,
+                        fromSpam = false,
+                    ),
+                    listOf(calendar("cal-1")),
+                    null,
+                    now,
+                    clock,
+                ).lines
+                .map { it.text }
+        val own = unfiled("\"Dana Whitfield\" <Dana.Whitfield@example.org>")
+        assertEquals(own.toString(), 2, own.size)
+        assertEquals("from Dana Whitfield", own[1])
+        assertEquals("Forwarded by Ben Fischer", unfiled("\"Ben Fischer\" <ben@example.com>").last())
+        assertEquals("Forwarded by ben@example.com", unfiled("<ben@example.com>").last())
+
+        val ownChange = change.copy(fromAddr = "\"Ada\" <ADA@example.org>")
+        val text = InvitationsList.row(ownChange, listOf(calendar("cal-1")), null, now, clock).lines[1].text
+        assertTrue(text, text.startsWith("Sent by Ada, the organizer."))
+        val forged = change.copy(fromAddr = "\"Ada\" <ada@evil.example>")
+        val warned = InvitationsList.row(forged, listOf(calendar("cal-1")), null, now, clock).lines[1].text
+        assertTrue(warned, warned.startsWith("Sent by ada@evil.example; the organizer it names is ada@example.org."))
     }
 
     /** The fixture run's list counts what the calendar's fixture line says, so no picture shows a count that disagrees with its list. */

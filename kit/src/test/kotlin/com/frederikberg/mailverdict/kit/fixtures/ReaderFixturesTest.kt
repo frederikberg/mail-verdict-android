@@ -27,9 +27,15 @@ class ReaderFixturesTest {
             val backend = ApiInvitationBackend(api)
             val unlinked = InvitationStore(ReaderFixtures.UNLINKED_ID, backend).also { it.load() }
             assertNotNull(
-                InvitationCard.from(unlinked.model.value!!).sections.firstOrNull {
-                    it is InvitationCard.Section.AddToCalendar
-                },
+                InvitationCard
+                    .from(
+                        unlinked.model.value!!,
+                        java.time.ZoneOffset.UTC,
+                        clock24 = true,
+                    ).sections
+                    .firstOrNull {
+                        it is InvitationCard.Section.AddToCalendar
+                    },
             )
 
             val imported = InvitationStore(ReaderFixtures.IMPORTED_ID, backend).also { it.load() }

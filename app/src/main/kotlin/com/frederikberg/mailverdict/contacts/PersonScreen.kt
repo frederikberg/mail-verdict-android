@@ -70,6 +70,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -96,6 +97,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.SearchResult
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.calendar.EventNotes
 import com.frederikberg.mailverdict.kit.contacts.ContactBirthday
@@ -107,10 +109,10 @@ import com.frederikberg.mailverdict.kit.contacts.PersonActions
 import com.frederikberg.mailverdict.kit.contacts.PersonEventRow
 import com.frederikberg.mailverdict.kit.contacts.PersonEvents
 import com.frederikberg.mailverdict.kit.contacts.PersonMail
-import com.frederikberg.mailverdict.kit.format.MailFormat
-import com.frederikberg.mailverdict.kit.search.SearchRowFormat
 import com.frederikberg.mailverdict.ui.Avatar
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 object PersonTags {
@@ -380,7 +382,7 @@ fun PersonScreen(
                 }
             }
             val called = calledName(person)
-            mail?.takeIf { it.latest.isNotEmpty() }?.let { MailSection(called, it, callbacks) }
+            mail?.takeIf { it.latest.isNotEmpty() }?.let { MailSection(called, person.addresses(), it, callbacks) }
             if (mailFailed) {
                 SectionTitle(stringResource(R.string.person_mail_with, called))
                 Card {
@@ -1080,6 +1082,13 @@ private fun BirthdayCard(
     }
 }
 
+/** The person's mail addresses, which "Mail with" searched. */
+private fun Person.addresses(): List<String> =
+    when (this) {
+        is Person.Contact -> contact.emails.map { it.email }
+        is Person.Address -> listOf(email)
+    }
+
 @Composable
 private fun SectionTitle(text: String) {
     Text(
@@ -1093,13 +1102,30 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun MailSection(
     called: String,
+    /** The person's addresses: a mail from one of them is "from", any other "to". */
+    addresses: List<String>,
     mail: PersonMail,
     callbacks: PersonCallbacks,
 ) {
     val large = largeText()
+    val clock =
+        CalendarClock(
+            ZoneId.systemDefault(),
+            android.text.format.DateFormat
+                .is24HourFormat(LocalContext.current),
+        )
+    val now = Instant.now()
     SectionTitle(stringResource(R.string.person_mail_with, called))
     Card {
-        mail.latest.forEach { message -> MailRow(message, large, callbacks.onOpenMail) }
+        mail.latest.forEach { message ->
+            MailRow(
+                message,
+                mail.line(message, called, addresses),
+                mail.date(message, now, clock),
+                large,
+                callbacks.onOpenMail,
+            )
+        }
         mail.allMail.forEach { line ->
             AllMailRow(
                 // One line names the person; several are each their address, under the section's own name.
@@ -1113,19 +1139,21 @@ private fun MailSection(
 }
 
 /**
- * One of the latest mails: subject, a line of its text and the date beside them; at the largest text the date
+ * One of the latest mails: subject, which way it went and its first words, and the date beside them; at the largest text the date
  * goes under them and each takes two lines, so the subject still says what the mail is about.
  */
 @Composable
 private fun MailRow(
     message: SearchResult,
+    line: String,
+    dateText: String,
     large: Boolean,
     open: ((SearchResult) -> Unit)?,
 ) {
     val lines = if (large) 2 else 1
     val date: @Composable (Modifier) -> Unit = {
         Text(
-            MailFormat.listDate(message.receivedAt),
+            dateText,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = it,
@@ -1148,7 +1176,7 @@ private fun MailRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                SearchRowFormat.snippetRuns(message.snippet).joinToString("") { it.text },
+                line,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = lines,
@@ -1247,7 +1275,7 @@ private val ALL_MAIL_GAP = 12.dp
  * longer still, before one of its dots ("lena@" / "studio-kaltwasser.example" / ".org"), never inside a name.
  */
 @Composable
-private fun addressLines(
+internal fun addressLines(
     address: String,
     style: TextStyle,
     room: Dp,

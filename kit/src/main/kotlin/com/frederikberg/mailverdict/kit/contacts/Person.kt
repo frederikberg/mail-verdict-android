@@ -6,10 +6,14 @@ import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.api.search
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.search.SearchContext
 import com.frederikberg.mailverdict.kit.search.SearchField
 import com.frederikberg.mailverdict.kit.search.SearchMode
+import com.frederikberg.mailverdict.kit.search.SearchRowFormat
+import java.time.Instant
 
 /**
  * What the four buttons of a person's page hand over to the phone's own apps. Each is every value the
@@ -89,6 +93,29 @@ data class PersonMail(
     /** The address each of [latest] was found under, by message id: the search a row's reader pages through. */
     val foundUnder: Map<String, String> = emptyMap(),
 ) {
+    /**
+     * A row's line under its subject: which way the mail went, by the person's [name] and [addresses], then its first words ("from
+     * Dana · Thanks, see you then", "to Dana"). A snippet that is the matched address header (the search found the
+     * mail by its address) says nothing the direction does not, so it is left out, never printed as `"Name" <addr>`.
+     */
+    fun line(
+        message: SearchResult,
+        name: String,
+        addresses: List<String>,
+    ): String {
+        val fromThem = (addresses + foundUnder.values).any { MailFormat.sameAddress(it, message.fromAddr) }
+        val direction = "${if (fromThem) "from" else "to"} $name"
+        val snippet = SearchRowFormat.snippetRuns(message.snippet).joinToString("") { it.text }.trim()
+        return if (snippet.isEmpty() || '@' in snippet) direction else "$direction · $snippet"
+    }
+
+    /** A row's date as the mail list says it, with today's time on the calendar's [clock], as every time on the page. */
+    fun date(
+        message: SearchResult,
+        now: Instant,
+        clock: CalendarClock,
+    ): String = MailFormat.listDate(message.receivedAt, now, clock.zone, time = clock::time)
+
     /** One line alone is called by the person's name ("All mail with Lena"); several each name their address. */
     val allMailNamesThePerson: Boolean get() = allMail.size == 1
 

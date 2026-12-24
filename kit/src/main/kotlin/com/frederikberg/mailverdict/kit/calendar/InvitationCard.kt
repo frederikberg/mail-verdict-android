@@ -12,8 +12,6 @@ import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** The three answers an attendee can send; `needs-action` is only ever received. */
 enum class Reply(
@@ -238,14 +236,23 @@ data class InvitationCard(
 
         fun from(
             model: InvitationCardModel,
-            zone: ZoneId = ZoneId.systemDefault(),
+            zone: ZoneId,
+            clock24: Boolean,
+            now: Instant = Instant.now(),
         ): InvitationCard {
             val invitation = model.invitation
             val cancelled = invitation.status == InvitationStatus.Cancelled
             val count = invitation.attendees.size
             return InvitationCard(
                 title = invitation.summary.ifEmpty { "(no title)" },
-                time = eventTime(invitation.dtstart, invitation.dtend, invitation.allDay, zone),
+                time =
+                    eventTime(
+                        invitation.dtstart,
+                        invitation.dtend,
+                        invitation.allDay,
+                        CalendarClock(zone, clock24),
+                        now,
+                    ),
                 location = invitation.location?.takeIf { it.isNotEmpty() },
                 organizer =
                     invitation.organizer?.let {
@@ -266,20 +273,20 @@ data class InvitationCard(
             )
         }
 
-        private val day = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.ENGLISH)
-        private val clock = DateTimeFormatter.ofPattern("HH:mm", Locale.ENGLISH)
-
-        /** "Mon, Jan 1 · All day" or "Mon, Jan 1 · 09:00–10:30": the card's and the event sheet's one time format, the web's own. */
+        /**
+         * "Sat 26 Dec · 9:55 PM – 10:55 PM", "Today · all-day": the card's and the event sheet's one time format, the
+         * calendar's own, so an event reads the same in the mail and on its page (day first, the phone's clock).
+         */
         fun eventTime(
             start: String,
             end: String,
             allDay: Boolean,
-            zone: ZoneId = ZoneId.systemDefault(),
+            clock: CalendarClock,
+            now: Instant = Instant.now(),
         ): String {
-            val from = (MailFormat.parseInstant(start) ?: Instant.EPOCH).atZone(zone)
-            val to = (MailFormat.parseInstant(end) ?: Instant.EPOCH).atZone(zone)
-            if (allDay) return "${day.format(from)} · All day"
-            return "${day.format(from)} · ${clock.format(from)}–${clock.format(to)}"
+            val from = MailFormat.parseInstant(start) ?: Instant.EPOCH
+            val to = MailFormat.parseInstant(end) ?: from
+            return EventPage.time(from, to, allDay, now, clock)
         }
 
         private fun sections(model: InvitationCardModel): List<Section> {

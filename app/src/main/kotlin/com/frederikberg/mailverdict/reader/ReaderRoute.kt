@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.text.format.DateFormat
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,6 +78,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.ZoneId
 
 /**
  * The reader wired to its stores. Opened from a list ([source]: a folder, search results, the spam review
@@ -324,7 +326,14 @@ fun ReaderRoute(
                     invitations =
                         models
                             .mapNotNull { (key, model) ->
-                                model?.let { key to InvitationCard.from(it) }
+                                model?.let {
+                                    key to
+                                        InvitationCard.from(
+                                            it,
+                                            ZoneId.systemDefault(),
+                                            DateFormat.is24HourFormat(context),
+                                        )
+                                }
                             }.toMap(),
                     invitationCallbacks = { message -> invitationCallbacks(store, message) },
                     schemes = schemeChoices,

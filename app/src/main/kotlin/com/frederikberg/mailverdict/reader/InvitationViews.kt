@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.reader
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -68,6 +70,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.Partstat
+import com.frederikberg.mailverdict.kit.calendar.CalendarClock
 import com.frederikberg.mailverdict.kit.calendar.CalendarColor
 import com.frederikberg.mailverdict.kit.calendar.CardButton
 import com.frederikberg.mailverdict.kit.calendar.EventLinks
@@ -532,7 +535,12 @@ private fun EventDetails(
     Text(event.summary.ifEmpty { "(no title)" }, style = MaterialTheme.typography.titleMedium)
     Field(
         stringResource(R.string.invitation_when),
-        InvitationCard.eventTime(event.dtstart, event.dtend, event.allDay, zone),
+        InvitationCard.eventTime(
+            event.dtstart,
+            event.dtend,
+            event.allDay,
+            CalendarClock(zone, DateFormat.is24HourFormat(LocalContext.current)),
+        ),
     )
     if (event.tz != null && !event.allDay) Field(stringResource(R.string.invitation_time_zone), event.tz!!)
     EventLinks.meetingLink(listOf(event.location, event.description))?.let { meeting ->

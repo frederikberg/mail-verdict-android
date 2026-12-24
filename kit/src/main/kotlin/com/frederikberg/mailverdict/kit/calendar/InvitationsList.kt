@@ -183,8 +183,9 @@ object InvitationsList {
             InvitationItemOut.NEEDS_ANSWER -> {
                 lines += InvitationLine(whenText)
                 val repeats = RecurrenceSentence.describe(item.rrule, start, clock.zone)
-                val second = listOfNotNull(repeats, place, from?.let { "from $it" }).joinToString(SEPARATOR)
+                val second = listOfNotNull(repeats, place).joinToString(SEPARATOR)
                 if (second.isNotEmpty()) lines += InvitationLine(second)
+                from?.let { lines += InvitationLine("from $it") }
                 buttons = Reply.entries.map { InvitationRow.Button.Answer(it) }.toMutableList()
                 eventKey?.let { opens = InvitationRow.Opens.Event(it) }
             }
@@ -211,7 +212,8 @@ object InvitationsList {
                         ?: InvitationRow.Opens.Nothing
             }
             else -> {
-                lines += InvitationLine(from?.let { "$whenText${SEPARATOR}from $it" } ?: whenText)
+                lines += InvitationLine(whenText)
+                from?.let { lines += InvitationLine("from $it") }
                 forwardedBy(item)?.let { lines += InvitationLine("Forwarded by $it") }
                 if (item.status == "failed") {
                     failure = item.error?.let { "Could not be filed: $it" } ?: "Could not be filed."
@@ -252,27 +254,34 @@ object InvitationsList {
 
     private fun sentences(vararg parts: String) = parts.filter { it.isNotEmpty() }.joinToString(" ")
 
-    /** The organizer's name, else the address the mail came from. */
+    /** The organizer's name, else the name or address the mail came from. */
     private fun sender(item: InvitationItemOut): String? =
-        item.organizer?.let(EventReplyConfirmation::name) ?: item.fromAddr
+        item.organizer?.let(EventReplyConfirmation::name) ?: item.fromAddr?.let(MailFormat::participantShown)
 
-    /** The mail's sender where it is not the organizer the invitation names. */
+    /**
+     * The mail's sender, by name, where it is not the organizer the invitation names. The addresses are compared
+     * bare: the sender comes as a header (`"Dana" <dana@…>`).
+     */
     private fun forwardedBy(item: InvitationItemOut): String? {
         val from = item.fromAddr ?: return null
         val organizer = item.organizer ?: return null
-        return from.takeIf { !it.equals(organizer.email, ignoreCase = true) }
+        return if (MailFormat.sameAddress(from, organizer.email)) null else MailFormat.participantShown(from)
     }
 
     /**
-     * "Sent by ada@example.org, the organizer." A change sent by someone other than the organizer it names says
-     * both, so a forged one is seen before it is applied.
+     * "Sent by Ada Lovelace, the organizer." A change sent by someone other than the organizer it names says both
+     * addresses, so a forged one is seen before it is applied.
      */
     private fun organizerLine(item: InvitationItemOut): String {
         val from =
             item.fromAddr
                 ?: return item.organizer?.let { "Sent by ${EventReplyConfirmation.name(it)}, the organizer." }.orEmpty()
         val organizer = item.organizer
-        if (organizer == null || organizer.email.equals(from, ignoreCase = true)) return "Sent by $from, the organizer."
-        return "Sent by $from; the organizer it names is ${organizer.email}."
+        if (organizer == null || MailFormat.sameAddress(from, organizer.email)) {
+            val name = organizer?.let(EventReplyConfirmation::name) ?: MailFormat.participantShown(from)
+            return "Sent by $name, the organizer."
+        }
+        // Bare addresses on both sides: a display name is what a forged sender would copy.
+        return "Sent by ${MailFormat.email(from).trim()}; the organizer it names is ${organizer.email}."
     }
 }
