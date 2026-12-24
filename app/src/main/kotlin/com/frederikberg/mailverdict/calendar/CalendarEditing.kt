@@ -159,16 +159,19 @@ class CalendarEditing(
     /**
      * The form opened from the sheet was saved, or discarded with its question: the line it came from empties, so
      * the next sheet opens empty. After the app's process ended no sheet holds the line, and its kept draft goes.
+     * Returns once that is done, on the connection's scope whatever happens to the caller: a form that closes only
+     * then leaves no moment for + to open a sheet that reads the line again.
      */
-    fun formFromQuickFinished() {
+    suspend fun formFromQuickFinished() {
         val store = handedToForm
         handedToForm = null
-        scope.launch {
-            when {
-                store != null -> store.formFinished()
-                _quick.value == null -> drafts.dropQuickLine()
-            }
-        }
+        scope
+            .launch {
+                when {
+                    store != null -> store.formFinished()
+                    _quick.value == null -> drafts.dropQuickLine()
+                }
+            }.join()
     }
 
     /**
