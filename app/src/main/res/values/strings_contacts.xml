@@ -74,6 +74,7 @@
     <string name="contact_form_close">Close</string>
     <string name="contact_form_save">Save</string>
     <string name="contact_form_saving">Saving…</string>
+    <string name="contact_form_phone_without_digit">A phone number needs at least one digit.</string>
     <string name="contact_form_save_reason">A contact needs a name, a company, a mail address or a phone number before it can be saved.</string>
     <string name="contact_form_offline">Not saved: the server cannot be reached. What you typed is kept on this phone; save again when you are online.</string>
     <string name="contact_form_refused">Not saved: %1$s. What you typed is kept.</string>

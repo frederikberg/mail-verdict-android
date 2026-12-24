@@ -84,12 +84,23 @@ data class ContactForm(
     val photo: String? = null,
     val addressbookId: String? = null,
 ) {
-    /** The one rule for when a contact can be saved: a name, a company, a mail address or a phone number. */
+    /** The one rule for when a contact can be saved: it is [knownBy] something, and no phone line lacks a digit. */
     val canSave: Boolean
+        get() = knownBy && phonesWithoutDigit.isEmpty()
+
+    /** A name, a company, a mail address or a phone number: what a contact is known by. */
+    val knownBy: Boolean
         get() =
             listOf(given, family, company).any { it.isNotBlank() } ||
                 emails.any { it.value.isNotBlank() } ||
                 phones.any { it.value.isNotBlank() }
+
+    /**
+     * The places of the phone lines holding text but no digit, such as words typed into the wrong field: never
+     * saved as a number. Letters beside digits stay (a vanity number, an extension).
+     */
+    val phonesWithoutDigit: Set<Int>
+        get() = phones.indices.filter { phones[it].value.isNotBlank() && phones[it].value.none(Char::isDigit) }.toSet()
 
     /**
      * What the list and the page will call the contact while no name is typed: its company, else its first mail
