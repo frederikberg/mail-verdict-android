@@ -159,7 +159,7 @@ data class ReminderFacts(
 
     /**
      * "15:00 – 15:45 · Praxis Dr. Weber", "Wed 23 Dec, 08:12 – 10:47 · Aachen Hbf",
-     * "Started 09:00 · Video call", "15:00 – 15:45 · the organizer changed this, not applied yet".
+     * "Started 09:00 · Video call", "15:00 – 15:45 · the organizer sent a change you have not accepted".
      */
     fun body(
         shownAt: Instant,
@@ -217,7 +217,7 @@ data class ReminderFacts(
 
     companion object {
         /** What the server's own reminder text ends with for such an event. */
-        const val HELD_CHANGE_NOTE = "the organizer changed this, not applied yet"
+        const val HELD_CHANGE_NOTE = "the organizer sent a change you have not accepted"
 
         /**
          * A notification shown this long after the start says "Started 09:00": a reminder at the start itself
@@ -324,13 +324,25 @@ data class InvitationFacts(
 object QueueNoticeWords {
     fun title(count: Int): String = if (count == 1) "1 event is not saved yet" else "$count events are not saved yet"
 
+    /**
+     * [sentInBackground]: the phone sends the queue by itself once it is online (the calendar's background refresh,
+     * which runs while reminders are on), so opening the app would add nothing; otherwise opening it is what sends.
+     */
     fun body(
         count: Int,
         firstTitle: String,
+        sentInBackground: Boolean,
     ): String {
-        if (count != 1) return "They are on this phone only. Open MailVerdict to send them."
+        val sent =
+            when {
+                sentInBackground && count == 1 -> "It is sent when the phone is online."
+                sentInBackground -> "They are sent when the phone is online."
+                count == 1 -> "Open MailVerdict to send it."
+                else -> "Open MailVerdict to send them."
+            }
+        if (count != 1) return "They are on this phone only. $sent"
         val name = firstTitle.trim().ifEmpty { null }?.let { "“$it”" } ?: "An event"
-        return "$name is on this phone only. Open MailVerdict to send it."
+        return "$name is on this phone only. $sent"
     }
 }
 

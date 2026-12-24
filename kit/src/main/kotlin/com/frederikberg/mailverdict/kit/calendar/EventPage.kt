@@ -716,9 +716,9 @@ data class EventPage(
             val organizer = event.organizer?.let(EventReplyConfirmation::name) ?: "the organizer"
             val sentences = mutableListOf<String>()
             if (offline) sentences += "Send it again once you are online."
-            // The phone does not know which field the server did not keep, only that it came after the answer.
-            sentences +=
-                "The calendar server did not keep a change you made after answering; this page shows its version."
+            // The server says only that it kept another version, never which field: the sentence names what the
+            // person can know, their last change, as the card without an answer does.
+            sentences += "Your last change was not kept either: the calendar server kept another version, shown here."
             return StatusLine(
                 StatusLine.Kind.AnswerNotSent,
                 "$answered, but $organizer has not been told.",

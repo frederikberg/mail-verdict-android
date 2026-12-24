@@ -97,7 +97,9 @@ class ReminderScheduler(
         // The queue's notice follows the queue, whether or not reminders are on: it is about the person's own
         // events, not a reminder. One already set or on screen with the same words is left as it is, so a
         // rebuild never sounds it again.
-        val wantedNotice = ReminderPlan.queueNotice(input.queue, now, clock.zone)
+        // With reminders on the calendar's background refresh sends the queue itself (the app's job, every few
+        // hours with a connection).
+        val wantedNotice = ReminderPlan.queueNotice(input.queue, now, clock.zone, sentInBackground = input.remindersOn)
         val noticeOnScreen = delivered.firstOrNull { it.tag == ReminderPlan.QUEUE_NOTICE }
         if (wantedNotice == null) {
             if (notice.isNotEmpty()) center.removePending(notice)

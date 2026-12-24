@@ -180,6 +180,7 @@ object ReminderPlan {
         queue: List<QueuedCreate>,
         now: Instant,
         zone: ZoneId,
+        sentInBackground: Boolean,
     ): LocalReminder? {
         val waiting = queue.filter { it.isWaiting }.sortedBy { it.queuedAtMs }
         val first = waiting.firstOrNull() ?: return null
@@ -189,7 +190,7 @@ object ReminderPlan {
             identifier = QUEUE_NOTICE,
             deliverAtMs = maxOf(due, now.plusSeconds(1)).toEpochMilli(),
             title = QueueNoticeWords.title(waiting.size),
-            body = QueueNoticeWords.body(waiting.size, first.request.summary),
+            body = QueueNoticeWords.body(waiting.size, first.request.summary, sentInBackground),
             extras =
                 mapOf(
                     CalendarPushKeys.KIND to CalendarPushKeys.QUEUE_KIND,

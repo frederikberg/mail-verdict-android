@@ -644,7 +644,7 @@ class EventPageTest {
         val card = cards.single { it.isAnswerCard }
         assertEquals("You declined, but Mira Klein has not been told.", card.lead)
         assertEquals(EventPage.StatusAction.SendAgain, card.action)
-        assertTrue(card.text!!.contains("did not keep a change you made after answering"))
+        assertTrue(card.text!!.contains("Your last change was not kept either"))
         assertFalse("not said twice", card.text!!.contains("The reply was not sent."))
         assertEquals(
             EventPage.StatusAction.ShowDeclined,

@@ -106,13 +106,11 @@ class CalendarListsScreensTest {
         pushWorks: Boolean = true,
         exactAlarms: Boolean = true,
         invitations: Boolean = true,
-        notice: String? = null,
     ) = CalendarNotificationSettings.State(
         CalendarNotificationChoice(answered = true, reminders = true, invitations = invitations),
         permission,
         pushWorks,
         exactAlarms,
-        notice,
     )
 
     private fun settingsState(
@@ -219,17 +217,15 @@ class CalendarListsScreensTest {
         assertEquals(listOf("warning:${CalendarNotificationSection.Warning.Action.PushSettings}"), done)
     }
 
-    /** Without exact alarms the reminders' line says they may be late; a switch the server was not told says so. */
+    /** Without exact alarms the reminders' line says they may be late. */
     @Test
     fun withoutExactAlarmsTheRemindersLineSaysTheyMayBeLate() {
-        val state =
-            notifications(exactAlarms = false, invitations = false, notice = CalendarNotificationSettings.NOT_TOLD)
+        val state = notifications(exactAlarms = false, invitations = false)
         show { CalendarSettingsScreen(settingsState(notifications = state), settingsCallbacks) }
         compose.waitForIdle()
         picture("c8-4-inexact")
         compose.onNodeWithText(CalendarNotificationSection.INEXACT_LINE).assertIsDisplayed()
         compose.onNodeWithTag(CalendarNotificationTags.INVITATIONS).assertIsOff()
-        compose.onNodeWithTag(CalendarNotificationTags.NOTICE).assertIsDisplayed()
     }
 
     @Test

@@ -8,7 +8,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import java.time.ZoneId
@@ -139,8 +138,6 @@ class CalendarNotificationSettings(
         /** This phone is registered for push with the server. */
         val pushWorks: Boolean,
         val exactAlarms: Boolean,
-        /** Said once by the screen that shows it, then cleared. */
-        val notice: String? = null,
         val remindersChannelOff: Boolean = false,
         val invitationsChannelOff: Boolean = false,
     ) {
@@ -176,10 +173,7 @@ class CalendarNotificationSettings(
     /** Called after every change of what the phone may show, so its own alarms follow at once. */
     var onChange: () -> Unit = {}
 
-    private fun read(
-        choice: CalendarNotificationChoice,
-        notice: String? = null,
-    ): State {
+    private fun read(choice: CalendarNotificationChoice): State {
         val permission =
             when {
                 platform.notificationsEnabled() -> NotificationPermission.Allowed
@@ -191,7 +185,6 @@ class CalendarNotificationSettings(
             permission,
             subscription() != null,
             platform.exactAlarms(),
-            notice,
             platform.remindersChannelOff(),
             platform.invitationsChannelOff(),
         )
@@ -199,13 +192,13 @@ class CalendarNotificationSettings(
 
     /** Reads the system permission and this phone's registration again. */
     fun refreshState() {
-        _state.value = read(_state.value.choice, _state.value.notice)
+        _state.value = read(_state.value.choice)
     }
 
     private fun choose(change: (CalendarNotificationChoice) -> CalendarNotificationChoice) {
         val choice = change(_state.value.choice)
         choices.write(choice)
-        _state.value = read(choice, _state.value.notice)
+        _state.value = read(choice)
         onChange()
     }
 
@@ -214,29 +207,24 @@ class CalendarNotificationSettings(
 
     suspend fun setReminders(on: Boolean) {
         choose { it.copy(answered = true, reminders = on) }
-        syncServer(calendarShown = true, saying = true)
+        syncServer(calendarShown = true)
     }
 
     suspend fun setInvitations(on: Boolean) {
         choose { it.copy(invitations = on) }
-        syncServer(calendarShown = true, saying = true)
+        syncServer(calendarShown = true)
     }
 
     /** The system's permission dialog was answered, whatever the answer. */
     fun permissionAnswered() = choose { it.copy(permissionAsked = true) }
 
-    fun clearNotice() = _state.update { it.copy(notice = null) }
-
     /**
      * Brings this device's row to the person's choice and the phone's zone; asks nothing while the row already
-     * says so. Only for a phone that shows the calendar and is registered.
-     *
-     * [saying]: a choice the person just made, so a server that cannot be told is said.
+     * says so. Only for a phone that shows the calendar and is registered. A server that cannot be told now is told
+     * on a later pass; nothing is said meanwhile, since the phone already follows the choice (a reminder push for a
+     * switch turned off is dropped here, and the phone's own alarms follow the switch).
      */
-    suspend fun syncServer(
-        calendarShown: Boolean,
-        saying: Boolean = false,
-    ): Boolean {
+    suspend fun syncServer(calendarShown: Boolean): Boolean {
         if (!calendarShown) return false
         val row = subscription() ?: return false
         val state = _state.value
@@ -250,12 +238,11 @@ class CalendarNotificationSettings(
         if (change == PushSubscriptionUpdate()) return true
         return try {
             update(change)
-            _state.value = read(_state.value.choice, _state.value.notice)
+            _state.value = read(_state.value.choice)
             true
         } catch (e: CancellationException) {
             throw e
         } catch (_: ApiError) {
-            if (saying) _state.update { it.copy(notice = NOT_TOLD) }
             false
         }
     }
@@ -264,10 +251,6 @@ class CalendarNotificationSettings(
     fun forget() {
         choices.clear()
         _state.value = read(CalendarNotificationChoice())
-    }
-
-    companion object {
-        const val NOT_TOLD = "Saved on this phone. The server is told once it can be reached."
     }
 }
 
