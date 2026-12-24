@@ -3,10 +3,12 @@ package com.frederikberg.mailverdict.debug
 import android.app.Application
 import android.content.pm.ApplicationInfo
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.calendar.calendarStore
 import com.frederikberg.mailverdict.kit.session.SessionState
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import timber.log.Timber
+import java.time.LocalDate
 
 /** Starts the in-memory log and the debug server; called by name from the main source set. */
 object DebugInstaller {
@@ -29,7 +31,7 @@ object DebugInstaller {
         }
         server?.stop()
         server =
-            DebugServer({ stateOf(graph) }, logs, versionName(app), PORT).also {
+            DebugServer({ stateOf(graph) }, logs, versionName(app), PORT, { day -> select(graph, day) }).also {
                 it.start()
                 Timber.i("debug server on 127.0.0.1:%d", PORT)
             }
@@ -44,6 +46,15 @@ object DebugInstaller {
                 "serverUrl" to JsonPrimitive((session as? SessionState.SignedIn)?.connection?.serverUrl),
             ),
         )
+    }
+
+    private fun select(
+        graph: AppGraph,
+        day: LocalDate,
+    ): Boolean {
+        val connection = (graph.session.state.value as? SessionState.SignedIn)?.connection ?: return false
+        graph.calendarStore(connection).select(day)
+        return true
     }
 
     private fun versionName(app: Application): String =

@@ -10,8 +10,9 @@ import java.util.UUID
 /**
  * A fixture run's contact writes, answered as a server would: a new contact is the one that was sent, under an id
  * of its own, and an edit is the contact with the sent fields changed. Both stay for later reads (the contact by
- * its id, the last page of the list), so the page after a save shows what the person saved. Each write still goes
- * to the canned routes, which answer it with one fixed contact; nothing here is used outside a fixture run.
+ * its id, the last page of the list), so the page after a save shows what the person saved. Each write to a canned
+ * contact still goes to the canned routes, which answer it with one fixed contact; a contact made in the run is
+ * changed and deleted here alone. Nothing here is used outside a fixture run.
  */
 class FixtureContactWrites(
     private val canned: ContactBookSource,
@@ -64,8 +65,10 @@ class FixtureContactWrites(
         id: String,
         request: ContactUpdateRequest,
     ): ContactResponse {
-        val answer = canned.update(id, request)
-        val base = contact(id) ?: return answer
+        // A contact made in this run is the run's own: the canned routes do not know its id.
+        val made = synchronized(this) { written[id] }
+        val answer = if (made == null) canned.update(id, request) else made
+        val base = made ?: contact(id) ?: return answer
         val changed =
             base.copy(
                 summary = request.summary ?: base.summary,
@@ -82,6 +85,11 @@ class FixtureContactWrites(
             )
         synchronized(this) { written[id] = changed }
         return changed
+    }
+
+    override suspend fun delete(id: String) {
+        val made = synchronized(this) { written.remove(id) }
+        if (made == null) canned.delete(id)
     }
 
     /** The name a card is shown by, as the server names it: the person's name, company, address or number. */

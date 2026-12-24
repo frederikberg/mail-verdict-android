@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.kit.calendar
 import com.frederikberg.mailverdict.contract.ContactCreateRequest
 import com.frederikberg.mailverdict.contract.ContactEmailIO
 import com.frederikberg.mailverdict.contract.ContactNameIO
+import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.contract.RespondRequest
@@ -170,6 +171,39 @@ class FixtureRunTest {
             assertEquals(listOf("noor@example.com"), made.emails.map { it.email })
             assertEquals(made, source.contact("new-1"))
             assertFalse(made.summary.contains("Lena"))
+        }
+
+    /** A contact made in the run can be changed and deleted: the canned routes never hear of its id. */
+    @Test
+    fun aContactMadeInTheRunCanBeEditedAndDeleted() =
+        runBlocking {
+            val source = FixtureContactWrites(ApiContactBookSource(api)) { "new-1" }
+            val book = source.addressbooks().first()
+            source.create(ContactCreateRequest(book.id, name = ContactNameIO(given = "Noor", family = "Haddad")))
+            val edited = source.update("new-1", ContactUpdateRequest(title = "Designer"))
+            assertEquals("Designer", edited.title)
+            assertEquals("Designer", source.contact("new-1")?.title)
+            source.delete("new-1")
+            assertEquals(null, source.contact("new-1"))
+        }
+
+    /** The lunch only Lena's page lists is in its month too, so Show in calendar lands on a row a re-read keeps. */
+    @Test
+    fun lenasLunchIsInItsMonthRead() =
+        runBlocking {
+            val listing =
+                FixtureCalendarWrites(
+                    ApiCalendarBackend(api),
+                    alsoListed = ContactFixtures.eventsOnlyWithLena.map { EventKey(it, null) },
+                )
+            val tomorrow = today.plusDays(1)
+            val events =
+                listing
+                    .months(listOf(java.time.YearMonth.from(tomorrow)), zone)
+                    .values
+                    .single()
+                    .events
+            assertTrue(events.map { it.summary }.toString(), events.any { it.summary == "Lunch with Lena" })
         }
 
     /** Search finds an event by its words wherever it is, the lunch only Lena's search lists too, with nothing held. */

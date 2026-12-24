@@ -30,6 +30,11 @@ class FixtureCalendarWrites(
     private val now: () -> Instant = Instant::now,
     /** The address a calendar answers as, whose guest row an answer changes. */
     private val answerAddress: (calendarId: String) -> String? = { null },
+    /**
+     * Events the canned answers hold one by one but no month lists (a person's events, found by a search for their
+     * address): listed in their months too, as a server lists every event of a calendar.
+     */
+    private val alsoListed: List<EventKey> = emptyList(),
 ) : CalendarBackend by fixtures,
     CalendarWriteBackend,
     CalendarMoveBackend {
@@ -89,11 +94,12 @@ class FixtureCalendarWrites(
         zone: ZoneId,
     ): Map<YearMonth, EventListResponse> {
         val answers = fixtures.months(months, zone)
+        val single = alsoListed.mapNotNull { key -> runCatching { fixtures.event(key, zone) }.getOrNull() }
         return synchronized(this) {
             answers.mapValues { (month, answer) ->
                 val listed = overlay(answer.events)
                 val added =
-                    written.values.filter { event ->
+                    (written.values + single.filter { EventKey.of(it) !in written }).filter { event ->
                         listed.none { EventKey.of(it) == EventKey.of(event) } &&
                             !gone(event) &&
                             touches(event, month, zone)

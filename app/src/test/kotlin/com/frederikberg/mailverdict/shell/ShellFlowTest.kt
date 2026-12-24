@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.shell
 
+import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -48,6 +49,7 @@ import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -396,5 +398,28 @@ class ShellRestoreTest {
                 compose.onAllNodes(hasTestTag(MailboxesTags.LIST)).fetchSemanticsNodes().isNotEmpty()
             }
         }
+    }
+}
+
+/**
+ * A fixture run started afresh forgets the shell's memory; the same run brought back after its process ended
+ * keeps it, so a tester sees what a phone shows after a process death.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class FixtureShellMemoryTest {
+    @Test
+    fun aFixtureRunBroughtBackKeepsWhereItWasAndAFreshOneStartsClean() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val first = AndroidShellMemoryStore(context, fixtureMode = true)
+        first.write(first.read().copy(area = RootArea.Contacts, barAnnounced = true))
+
+        val broughtBack = AndroidShellMemoryStore(context, fixtureMode = true, freshRun = false).read()
+        assertEquals(RootArea.Contacts, broughtBack.area)
+        assertTrue(broughtBack.barAnnounced)
+
+        val fresh = AndroidShellMemoryStore(context, fixtureMode = true).read()
+        assertEquals(RootArea.Mail, fresh.area)
+        assertFalse(fresh.barAnnounced)
     }
 }

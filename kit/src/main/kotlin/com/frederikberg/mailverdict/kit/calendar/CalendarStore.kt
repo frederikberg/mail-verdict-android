@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventCreateRequest
 import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
+import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.RecurrenceScope
@@ -166,6 +167,9 @@ class CalendarStore(
     private val reads = AtomicLong()
     private val lastRead = ConcurrentHashMap<YearMonth, Long>()
 
+    /** For an event this phone put into its months (made here, or taken from the server alone), the read count then. */
+    private val heldSince = ConcurrentHashMap<EventKey, Long>()
+
     /**
      * Shows the saved copy, then reads the calendars and the range around the selected day again, and
      * sends what waits in the queue. Calling it again reads again.
@@ -319,6 +323,7 @@ class CalendarStore(
      */
     suspend fun take(event: EventInstanceOut) {
         val key = EventKey.of(event)
+        heldSince[key] = reads.get()
         var touched = emptySet<YearMonth>()
         _state.update { state ->
             val holding = monthsHolding(state, key)
@@ -424,6 +429,7 @@ class CalendarStore(
     /** Creates an event with a connection; its answer goes into the List at once. A failure is the caller's to show. */
     suspend fun create(request: EventCreateRequest): EventInstanceOut {
         val created = backend.create(request)
+        heldSince[EventKey.of(created)] = reads.get()
         _state.update { state -> state.copy(events = state.events + merged(state, listOf(created), emptySet())) }
         saveMonths(monthsOf(created))
         return created
@@ -642,11 +648,29 @@ class CalendarStore(
                         fresh.mapValues { (_, answer) ->
                             MonthStatus.Loaded(now, answer.truncated, fromCopy = false)
                         },
-                events = state.events + fresh.mapValues { it.value.events },
+                events =
+                    state.events +
+                        fresh.mapValues { (month, answer) -> answer.events + heldAfter(ticket, state, month, answer) },
             )
         }
         for ((month, answer) in fresh) copy.saveMonth(month, SavedMonth(answer.events, answer.truncated, now))
     }
+
+    /**
+     * The events of [month] this phone put there after the read [ticket] left, which its answer cannot know yet: an
+     * answer that left before an event was made or taken never takes it out of the List (the row a reveal shows
+     * blinking out and back). The next read, which left after it, decides.
+     */
+    private fun heldAfter(
+        ticket: Long,
+        state: CalendarState,
+        month: YearMonth,
+        answer: EventListResponse,
+    ): List<EventInstanceOut> =
+        state.events[month].orEmpty().filter { held ->
+            val key = EventKey.of(held)
+            (heldSince[key] ?: -1) >= ticket && answer.events.none { EventKey.of(it) == key }
+        }
 
     /**
      * Reads the count of what waits for the person again, without opening the calendar: the Calendar tab's
