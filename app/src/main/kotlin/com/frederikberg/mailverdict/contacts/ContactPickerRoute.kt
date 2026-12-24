@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.contacts
 
+import android.content.res.Resources
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,9 +51,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.calendar.CalendarEditing
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.kit.contacts.ContactAddition
 import com.frederikberg.mailverdict.kit.contacts.ContactNames
+import com.frederikberg.mailverdict.kit.contacts.ContactStore
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
@@ -79,8 +82,8 @@ fun ContactPickerRoute(
     connection: Connection,
     addition: ContactAddition,
     onBack: () -> Unit,
-    /** The contact, and whether anything was written: a contact that had the value already is only opened. */
-    onAdded: (ContactResponse, Boolean) -> Unit,
+    /** The contact's page opens; the contacts sentence says what was added, with Undo, or that the contact had it. */
+    onAdded: (ContactResponse) -> Unit,
 ) {
     val store = remember(connection) { graph.contactStore(connection) }
     LaunchedEffect(store) { store.start() }
@@ -91,6 +94,7 @@ fun ContactPickerRoute(
     // One write at a time: a second tap while the first is out would add the value twice, or to a second person.
     var writing by remember { mutableStateOf<String?>(null) }
     val resources = LocalResources.current
+    val messages = remember(connection) { graph.contactMessages(connection) }
     val writable =
         remember(state.book, query) {
             val all = if (query.isBlank()) state.book.contacts else state.book.search(query).map { it.contact }
@@ -108,8 +112,9 @@ fun ContactPickerRoute(
                             .contact(contact.id) ?: contact
                     val request = addition.request(now)
                     val saved = request?.let { store.update(now.id, it) }
+                    messages.say(added(resources, addition, saved ?: now, written = saved != null, store, messages))
                     // The page opens from the main thread whichever thread the write came back on.
-                    withContext(Dispatchers.Main.immediate) { onAdded(saved ?: now, saved != null) }
+                    withContext(Dispatchers.Main.immediate) { onAdded(saved ?: now) }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: ApiError) {
@@ -119,6 +124,51 @@ fun ContactPickerRoute(
             }
         }
     }
+}
+
+/**
+ * Said once, where the value went (a row tapped one too high gave it to the wrong person): with Undo, counted from
+ * the write, or that [contact] had it already and nothing was written.
+ */
+private fun added(
+    resources: Resources,
+    addition: ContactAddition,
+    contact: ContactResponse,
+    written: Boolean,
+    store: ContactStore,
+    messages: ContactMessages,
+): CalendarEditing.Message {
+    val name = ContactNames.shown(contact)
+    if (!written) {
+        val had =
+            if (addition is ContactAddition.Phone) {
+                resources.getString(R.string.person_already_has_number, name)
+            } else {
+                resources.getString(R.string.person_already_has_address, name, addition.value)
+            }
+        return CalendarEditing.Message(had, messages.now())
+    }
+    return CalendarEditing.Message(
+        resources.getString(R.string.person_added_address, addition.value, name),
+        messages.now(),
+        undo = {
+            try {
+                store.state.value.book
+                    .contact(contact.id)
+                    ?.let { now -> addition.undo(now)?.let { store.update(now.id, it) } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: ApiError) {
+                messages.say(
+                    CalendarEditing.Message(
+                        resources.getString(R.string.person_undo_failed, e.userMessage),
+                        messages.now(),
+                        refusal = true,
+                    ),
+                )
+            }
+        },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
