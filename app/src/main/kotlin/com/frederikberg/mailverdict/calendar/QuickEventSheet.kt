@@ -1,11 +1,11 @@
 package com.frederikberg.mailverdict.calendar
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -90,6 +90,7 @@ object QuickSheetTags {
     const val ADD = "quick-sheet-add"
     const val PREVIEW = "quick-sheet-preview"
     const val ADDED = "quick-sheet-added"
+    const val OPTION_CURRENT = "quick-sheet-option-current"
     const val UNDO = "quick-sheet-undo"
     const val NOTICE = "quick-sheet-notice"
     const val EARLIER = "quick-sheet-earlier"
@@ -224,17 +225,15 @@ fun QuickEventContent(
                 Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // The values scroll; the way to the full form stands at the row's end, where it is always seen.
-                Row(
-                    Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 16.dp),
+                // Every chip whole, on as many lines as the width and text size need, the way to the full form last.
+                FlowRow(
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 16.dp, end = if (WindowInsets.isImeVisible) 0.dp else 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     for (chip in view.chips) if (chip != more) Chip(chip, view, colors, clock24, callbacks)
-                }
-                more?.let {
-                    Box(Modifier.padding(start = 8.dp, end = if (WindowInsets.isImeVisible) 0.dp else 16.dp)) {
-                        Chip(it, view, colors, clock24, callbacks)
-                    }
+                    more?.let { Chip(it, view, colors, clock24, callbacks) }
                 }
                 if (WindowInsets.isImeVisible) {
                     IconButton(
@@ -254,8 +253,9 @@ fun QuickEventContent(
 
 /**
  * The sheet's parts top to bottom, on any height: the line being typed and its add button are the last to leave
- * the screen. The chips row goes first when the line and the chips do not fit together (a phone on its side with
- * the keyboard up); what happened to the last line and the preview scroll in whatever height is left.
+ * the screen, and what happened to the last line ("Added: ...", a notice) stays beside them. The chips go first when
+ * those and the chips do not fit together (a phone on its side with the keyboard up); the preview scrolls in
+ * whatever height is left.
  */
 @Composable
 private fun QuickSheetLayout(
@@ -273,7 +273,9 @@ private fun QuickSheetLayout(
         val linePlaced = measurables[1][0].measure(loose)
         val chipsWanted = measurables[3][0].measure(loose)
         val bounded = constraints.hasBoundedHeight
-        val keepsChips = !bounded || linePlaced.height + chipsWanted.height + bottom <= constraints.maxHeight
+        val topWanted = if (bounded) measurables[0][0].maxIntrinsicHeight(constraints.maxWidth) else 0
+        val keepsChips =
+            !bounded || topWanted + linePlaced.height + chipsWanted.height + bottom <= constraints.maxHeight
         var room =
             if (bounded) {
                 (constraints.maxHeight - linePlaced.height - bottom - if (keepsChips) chipsWanted.height else 0)
@@ -733,22 +735,26 @@ private fun ChipPicker(
                     com.frederikberg.mailverdict.kit.calendar.CalendarRelativeText
                         .duration(it) to it
                 },
+                form.lengthMinutes.takeIf { !form.allDay },
                 callbacks.onCloseChip,
             ) { callbacks.onPickLength(it) }
         QuickEventStore.Chip.Calendar ->
             Options(
                 view.writable.map { it.displayName to it.id },
+                form.calendarId,
                 callbacks.onCloseChip,
             ) { callbacks.onPickCalendar(it) }
         QuickEventStore.Chip.Reminder ->
             Options(
                 view.reminders,
+                form.reminders,
                 callbacks.onCloseChip,
             ) { callbacks.onPickReminders(it) }
         QuickEventStore.Chip.Repeat ->
             Options(
                 listOf(stringResource(R.string.calendar_never) to null as String?) +
                     view.repeats.map { it.label to it.rrule },
+                form.rrule,
                 callbacks.onCloseChip,
             ) { callbacks.onPickRepeat(it) }
         // Guests and More leave the chips: the host shows the guest picker or the form.
@@ -756,9 +762,11 @@ private fun ChipPicker(
     }
 }
 
+/** A chip's short menu, the value the event has now ticked. */
 @Composable
 private fun <T> Options(
     options: List<Pair<String, T>>,
+    current: T?,
     onDismiss: () -> Unit,
     onPick: (T) -> Unit,
 ) {
@@ -766,6 +774,15 @@ private fun <T> Options(
         for ((label, value) in options) {
             DropdownMenuItem(
                 text = { Text(label) },
+                trailingIcon = {
+                    if (value == current) {
+                        Icon(
+                            Icons.Default.Check,
+                            contentDescription = stringResource(R.string.calendar_option_current),
+                            modifier = Modifier.testTag(QuickSheetTags.OPTION_CURRENT),
+                        )
+                    }
+                },
                 onClick = {
                     onPick(value)
                     onDismiss()

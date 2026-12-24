@@ -172,6 +172,8 @@ class QuickEventStore(
         _state.update { it.copy(earlier = earlier) }
         if (_state.value.line.isEmpty()) applyContext()
         _state.update { it.copy(isOpen = true) }
+        // Opened from a mail or a person before the calendar was ever shown: its chips and Add need the calendars.
+        scope.launch { calendar.knowCalendars() }
     }
 
     private fun applyContext() {
@@ -628,13 +630,23 @@ class QuickEventStore(
     suspend fun add() {
         val state = _state.value
         if (state.isAdding || state.question != null) return
-        val form = form(state)
+        var form = form(state)
         if (form.trimmedTitle.isEmpty()) {
             _state.update { it.copy(titleMissing = true) }
             return
         }
         if (form.calendarId == null) {
-            _state.update { it.copy(notice = "There is no calendar this phone can add to.") }
+            calendar.knowCalendars()
+            form = form(_state.value)
+        }
+        if (form.calendarId == null) {
+            val notice =
+                if (calendar.state.value.calendars == null) {
+                    "The calendars could not be read: the server cannot be reached. What you typed is kept."
+                } else {
+                    "There is no calendar this phone can add to."
+                }
+            _state.update { it.copy(notice = notice) }
             return
         }
         EventQuestion.forNew(form.guests, invitationsFrom)?.let { asked ->
@@ -802,7 +814,9 @@ class QuickEventStore(
     // The draft
 
     private fun currentDraft(state: State = _state.value): QuickEventDraft? {
-        if (state.line.isBlank() && state.choices == QuickEventChoices()) return null
+        // Without words there is nothing to come back to: a time or day the sheet was opened at (a pressed slot)
+        // is that opening's, never the next one's.
+        if (state.line.isBlank()) return null
         // A sheet opened for a person holds only her name until something is typed.
         val person = state.context.person
         if (person != null &&
