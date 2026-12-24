@@ -67,7 +67,7 @@ object Fixtures {
                  "thread_id":"00000000-0000-4000-8000-0000000000c1"}
                 """.trimIndent(),
             "GET /api/me" to
-                """{"user_id":"00000000-0000-4000-8000-0000000000e1","email":"alex@example.com","display_name":"Alex Example","role":"user","disabled":false}""",
+                """{"user_id":"00000000-0000-4000-8000-0000000000e1","email":"alex@example.com","display_name":"Alex Example","role":"user","disabled":false,"features":["calendar_contacts"]}""",
             "GET /api/accounts" to
                 "[${account(PRIVATE_ACCOUNT, "Private", "🏠")},${account(WORK_ACCOUNT, "Work", "💼")}]",
             "GET /api/accounts/$PRIVATE_ACCOUNT/sync-status" to syncStatus(PRIVATE_ACCOUNT),

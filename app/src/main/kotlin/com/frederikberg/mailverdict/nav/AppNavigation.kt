@@ -65,6 +65,7 @@ import com.frederikberg.mailverdict.kit.search.place
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.BarTap
 import com.frederikberg.mailverdict.kit.shell.RootArea
+import com.frederikberg.mailverdict.kit.shell.Shell
 import com.frederikberg.mailverdict.kit.shell.ShellPlace
 import com.frederikberg.mailverdict.launch.LaunchTarget
 import com.frederikberg.mailverdict.launch.area
@@ -197,10 +198,11 @@ fun AppNavigation(
     val alertBadge by alerts.badge.collectAsState()
     LaunchedEffect(alerts) { alerts.refreshBadge() }
 
-    // Whether Calendar and Contacts are offered at all is the build's decision, fixed for the process: with the
-    // areas off, the graph below is the mail app's alone, no calendar server is asked for and no bar is drawn.
+    // Whether the graph holds Calendar and Contacts at all is the build's decision, fixed for the process: with the
+    // switch off, the graph below is the mail app's alone, no calendar server is asked for and no bar is drawn.
+    // With it on, the server's word decides whether they are offered, and the bar follows that.
     val shell = graph.shell
-    val offered = shell.offered
+    val mounted = shell.mounted
     val shellState by shell.state.collectAsState()
     val backStack by navController.currentBackStackEntryAsState()
     val currentArea = backStack?.destination?.area() ?: RootArea.Mail
@@ -234,7 +236,7 @@ fun AppNavigation(
     val compose = remember(connection) { graph.composeArea(connection) }
     val openComposer = { intent: ComposeIntent -> navController.navigate(intent.toRoute()) }
 
-    if (offered) {
+    if (mounted) {
         // A cold start reopens the area the person was in; a restored back stack already holds it.
         var coldStartDone by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(Unit) {
@@ -247,7 +249,8 @@ fun AppNavigation(
             // Events declined while looking stay in the List only until the person leaves the calendar.
             if (currentArea != RootArea.Calendar) graph.calendarStore(connection).leftCalendar()
         }
-        ShellFollowsServers(graph, connection, navController)
+        ShellFollowsServer(connection, shell, navController)
+        if (shellState.offered) ShellFollowsServers(graph, connection, navController)
         val announcement = stringResource(R.string.shell_announcement)
         LaunchedEffect(barShows, currentArea, place) {
             if (shell.takeAnnouncement(currentArea, place, selecting)) {
@@ -345,11 +348,11 @@ fun AppNavigation(
             null
         }
 
-    // The mail app's destinations; with the areas offered they are the Mail area's graph.
+    // The mail app's destinations; with the areas mounted they are the Mail area's graph.
     val mailDestinations: androidx.navigation.NavGraphBuilder.() -> Unit = {
         composable<Route.Mailboxes> {
             val listState = rememberLazyListState()
-            if (offered) {
+            if (mounted) {
                 LaunchedEffect(listState) {
                     shell.backToTop.filter { it == RootArea.Mail }.collect { listState.animateScrollToItem(0) }
                 }
@@ -385,7 +388,7 @@ fun AppNavigation(
                     }
                 },
                 snackbarHost = {
-                    if (offered) {
+                    if (mounted) {
                         SnackbarHost(
                             mailboxesSnackbar,
                             Modifier.onSizeChanged { mailboxesSnackbarHeight = with(density) { it.height.toDp() } },
@@ -476,7 +479,7 @@ fun AppNavigation(
         }
         composable<Route.MailList> { entry ->
             val route = entry.toRoute<Route.MailList>()
-            if (offered) {
+            if (mounted) {
                 // The list's own store, the one its route shows: its selection takes the bar away.
                 val store =
                     remember(entry) { graph.mailArea(connection).list(route.toListScope(), route.aroundMessageId) }
@@ -505,7 +508,7 @@ fun AppNavigation(
     }
 
     val content: @Composable BoxScope.() -> Unit = {
-        if (offered) {
+        if (mounted) {
             NavHost(navController, startDestination = MailArea) {
                 navigation<MailArea>(startDestination = Route.Mailboxes) {
                     mailDestinations()
@@ -531,16 +534,50 @@ fun AppNavigation(
         ComposeOverlay(compose, accountNames, onRestore = openComposer)
     }
 
-    if (!offered) {
+    if (!mounted) {
         Box(Modifier.fillMaxSize(), content = content)
         return
     }
     // The bar sits under the screens, so what floats at a screen's bottom (a floating button, a snackbar, the
-    // undo-send capsule) stays above it; the screens are told the system's navigation bar is the bar's.
+    // undo-send capsule) stays above it; the screens are told the system's navigation bar is the bar's. A short window
+    // (a phone on its side) has a rail at the start instead, so the screens keep their height.
     var barHeight by remember { mutableStateOf(0.dp) }
     val today = rememberNow(graph.calendarClock).atZone(ZoneId.systemDefault()).toLocalDate()
     // Asked for only once there is a calendar to ask about.
     val invitations = if (shellState.reachable) rememberInvitationBadge(graph, connection) else null
+    val onTap = { tapped: RootArea ->
+        when (val tap = shell.tap(tapped, currentArea)) {
+            is BarTap.Open -> navController.openArea(tap.area)
+            BarTap.BackToTop ->
+                if (!navController.backToAreaRoot(currentArea)) shell.askBackToTop(currentArea)
+            null -> Unit
+        }
+    }
+    if (LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP) {
+        Row(Modifier.fillMaxSize()) {
+            androidx.compose.animation.AnimatedVisibility(
+                barShows,
+                enter = expandHorizontally(),
+                exit = shrinkHorizontally(),
+            ) {
+                ShellRail(currentArea, today.dayOfMonth, invitations, onTap)
+            }
+            Box(
+                Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .then(
+                        if (barShows) {
+                            Modifier.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                        } else {
+                            Modifier
+                        },
+                    ),
+                content = content,
+            )
+        }
+        return
+    }
     Column(Modifier.fillMaxSize()) {
         Box(
             Modifier
@@ -594,6 +631,23 @@ private fun ShellFollowsServers(
             navController.popBackStack<CalendarServersDestination>(inclusive = true)
             navController.popBackStack<CalendarSettingsDestination>(inclusive = true)
         }
+    }
+}
+
+/**
+ * Takes the server's answer to who is signed in, each time it arrives: whether it offers the two areas. A server
+ * that stops offering them takes them off the screen.
+ */
+@Composable
+private fun ShellFollowsServer(
+    connection: Connection,
+    shell: Shell,
+    navController: NavHostController,
+) {
+    val me by connection.me.me.collectAsState()
+    LaunchedEffect(me) {
+        val features = me?.features ?: return@LaunchedEffect
+        if (shell.serverAnswered(features, navController.currentArea())) navController.leaveAreas()
     }
 }
 

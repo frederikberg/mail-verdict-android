@@ -12,6 +12,8 @@ data class MeResponse(
     val role: UserRole,
     val disabled: Boolean,
     val access: AccessResponse? = null,
+    /** The areas beyond mail the server carries in full; a server older than the list sends none. */
+    val features: List<String> = emptyList(),
 ) {
     val isAdmin: Boolean get() = role == UserRole.Admin
 }

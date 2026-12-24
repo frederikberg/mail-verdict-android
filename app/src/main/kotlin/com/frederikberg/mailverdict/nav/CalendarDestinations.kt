@@ -359,17 +359,20 @@ class PageRelease : ViewModel() {
 
 /**
  * The New event shortcut: the Calendar area with the quick sheet over its List. A cold start does not know yet
- * whether the person has a calendar server, so it waits a moment for the answer; offered to a person without one
- * it opens the set-up page instead. With the areas off, nothing: the app opens where it was.
+ * whether the server offers the areas and the person has a calendar server, so it waits a moment for the answers;
+ * offered to a person without one it opens the set-up page instead. With the areas off or not offered, nothing:
+ * the app opens where it was.
  */
 suspend fun NavHostController.openNewEvent(
     graph: AppGraph,
     connection: Connection,
 ) {
     val shell = graph.shell
-    if (!shell.offered) return
+    if (!shell.mounted) return
     val known =
-        withTimeoutOrNull(SERVERS_WAIT_MS) { shell.state.first { it.hasCalendarServer != null } } ?: shell.state.value
+        withTimeoutOrNull(SERVERS_WAIT_MS) { shell.state.first { it.offered && it.hasCalendarServer != null } }
+            ?: shell.state.value
+    if (!known.offered) return
     if (known.reachable) {
         if (currentBackStackEntry?.destination?.area() != RootArea.Calendar) openArea(RootArea.Calendar)
         val store = graph.calendarStore(connection)
