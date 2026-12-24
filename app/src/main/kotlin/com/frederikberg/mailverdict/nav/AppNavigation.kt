@@ -77,7 +77,6 @@ import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.shell.BarTap
 import com.frederikberg.mailverdict.kit.shell.RootArea
 import com.frederikberg.mailverdict.kit.shell.Shell
-import com.frederikberg.mailverdict.kit.shell.ShellPlace
 import com.frederikberg.mailverdict.launch.LaunchTarget
 import com.frederikberg.mailverdict.launch.area
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
@@ -217,8 +216,7 @@ fun AppNavigation(
     val mounted = shell.mounted
     val shellState by shell.state.collectAsState()
     val backStack by navController.currentBackStackEntryAsState()
-    val currentArea = backStack?.destination?.area() ?: RootArea.Mail
-    val place = backStack?.destination?.shellPlace() ?: ShellPlace.Pushed
+    val (currentArea, place) = rememberShellLocation(navController)
     // Which entries are selecting several things right now; the bar leaves while the one on show is.
     val selections = remember { mutableStateMapOf<String, Boolean>() }
     val selecting = backStack?.id?.let { selections[it] } == true
@@ -569,8 +567,8 @@ fun AppNavigation(
             null -> Unit
         }
     }
-    // Until the navigation names the screen on show (its back stack is read a frame after a restore) the bar is not
-    // decided; once it is, the bar is there or not without growing in, and only a later change animates.
+    // The first frame's answer, and the navigation's first naming of the screen on show, put the bar there or not
+    // without growing in; only a later change animates.
     val barVisibility = remember(backStack != null) { MutableTransitionState(barShows) }
     barVisibility.targetState = barShows
     if (LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP) {
