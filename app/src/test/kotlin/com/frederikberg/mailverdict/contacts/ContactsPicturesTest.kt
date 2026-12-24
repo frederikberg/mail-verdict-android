@@ -4,6 +4,8 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
@@ -22,6 +24,7 @@ import com.frederikberg.mailverdict.kit.contacts.ContactsState
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -226,14 +229,19 @@ class ContactsPicturesTest {
      * screen, with its spaces or no-break spaces, ends every line but its last at a space.
      */
     private fun assertBreaksOnlyBetweenGroups(number: String) {
+        // The number's own text in its line: not the row it is merged into (whose layout is its label's), nor a title.
         val node =
             compose
-                .onAllNodes(hasText(number) or hasText(number.replace(' ', '\u00A0')))
-                .onFirst()
+                .onAllNodes(
+                    (hasText(number) or hasText(number.replace(' ', '\u00A0'))) and
+                        hasAnyAncestor(hasTestTag(PersonTags.line(number))),
+                    useUnmergedTree = true,
+                ).onFirst()
         val layouts = mutableListOf<TextLayoutResult>()
         node.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         val layout = layouts.single()
         val text = layout.layoutInput.text.text
+        assertEquals(number, text.replace('\u00A0', ' '))
         for (line in 0 until layout.lineCount - 1) {
             val end = layout.getLineEnd(line)
             assertTrue("$number breaks after \"${text.substring(0, end)}\"", text[end - 1].isWhitespace())
