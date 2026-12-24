@@ -85,12 +85,16 @@ data class CalendarMonthWeek(
 }
 
 object CalendarMonthBuilder {
-    /** The week [index], with [focus] the month in view (its days in ink, the rest grey). */
+    /**
+     * The week [index], with [focus] the month in view (its days in ink, the rest grey), its events in up to [lanes]
+     * lanes and the rest counted per day.
+     */
     fun week(
         index: Int,
         monthIndex: CalendarMonthIndex,
         focus: YearMonth,
         input: CalendarGridInput,
+        lanes: Int = CalendarMonthWeek.LANES,
     ): CalendarMonthWeek {
         val start = monthIndex.weekStart(index)
         val weekDays = (0L until 7L).map { start.plusDays(it) }
@@ -121,10 +125,10 @@ object CalendarMonthBuilder {
                     )
             }
         }
-        val lanes = CalendarGridLayout.lanes(spans.values.toList(), start, start.plusDays(6), CalendarMonthWeek.LANES)
+        val placed = CalendarGridLayout.lanes(spans.values.toList(), start, start.plusDays(6), lanes)
         val items =
             spans.values
-                .mapNotNull { span -> lanes.lanes[span.key]?.let { item(span, it, start, input) } }
+                .mapNotNull { span -> placed.lanes[span.key]?.let { item(span, it, start, input) } }
                 .sortedWith(compareBy({ it.lane }, { it.startColumn }, { it.key }))
         val days =
             weekDays.map { day ->
@@ -134,7 +138,7 @@ object CalendarMonthBuilder {
                     isSelected = day == input.selectedDay,
                     isOtherMonth = YearMonth.from(day) != focus,
                     isNotKnown = YearMonth.from(day) !in input.knownMonths,
-                    more = lanes.hiddenPerDay[day] ?: 0,
+                    more = placed.hiddenPerDay[day] ?: 0,
                     count = countPerDay[day] ?: 0,
                 )
             }

@@ -44,6 +44,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -129,12 +130,15 @@ fun CalendarMonthView(
         if (selectedWeek !in visible.dropLast(1)) latestState.scrollToItem(maxOf(selectedWeek - 1, 0))
     }
     val today = input.today
+    // A short window (a phone on its side) shows two lanes a week, so three weeks stay in sight.
+    val lanes =
+        if (LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP) SHORT_WINDOW_LANES else CalendarMonthWeek.LANES
     CappedFontScale {
         val density = LocalDensity.current
         val measurer = rememberTextMeasurer()
         val typography = MaterialTheme.typography
         val rowMetrics =
-            remember(density, typography) {
+            remember(density, typography, lanes) {
                 with(density) {
                     val number =
                         measurer
@@ -154,7 +158,8 @@ fun CalendarMonthView(
                     MonthRowMetrics(
                         number = number,
                         chip = chip,
-                        height = number + (chip + CHIP_GAP) * CalendarMonthWeek.LANES + more + 6.dp,
+                        lanes = lanes,
+                        height = number + (chip + CHIP_GAP) * lanes + more + 6.dp,
                     )
                 }
             }
@@ -199,7 +204,10 @@ fun CalendarMonthView(
             ) {
                 items(index.weekCount, key = { it }) { week ->
                     val focus = monthInView
-                    val model = remember(input, week, focus) { CalendarMonthBuilder.week(week, index, focus, input) }
+                    val model =
+                        remember(input, week, focus, lanes) {
+                            CalendarMonthBuilder.week(week, index, focus, input, lanes)
+                        }
                     WeekRow(model, rowMetrics, format, colors, input.showsWeekNumbers, callbacks)
                 }
             }
@@ -213,10 +221,14 @@ private val YearMonthSaver =
         restore = { it.takeIf(String::isNotEmpty)?.let(YearMonth::parse) },
     )
 
+private const val SHORT_WINDOW_LANES = 2
+
 private class MonthRowMetrics(
     val number: Dp,
     val chip: Dp,
     val height: Dp,
+    /** Event lanes a week shows: fewer in a short window, so three weeks stay in sight; the rest is "+n". */
+    val lanes: Int,
 )
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -336,7 +348,7 @@ private fun DayCell(
                         .align(Alignment.TopStart)
                         .padding(
                             start = 4.dp,
-                            top = metrics.number + (metrics.chip + CHIP_GAP) * CalendarMonthWeek.LANES,
+                            top = metrics.number + (metrics.chip + CHIP_GAP) * metrics.lanes,
                         ),
             )
         }

@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.shell
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -13,6 +14,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -56,35 +59,70 @@ fun ShellBar(
 ) {
     NavigationBar(modifier.testTag(ShellTags.BAR)) {
         RootArea.entries.forEach { area ->
-            val isSelected = area == selected
-            val label =
-                stringResource(
-                    when (area) {
-                        RootArea.Mail -> R.string.shell_mail
-                        RootArea.Calendar -> R.string.calendar_title
-                        RootArea.Contacts -> R.string.contacts_title
-                    },
-                )
             NavigationBarItem(
-                selected = isSelected,
+                selected = area == selected,
                 onClick = { onTap(area) },
-                icon = {
-                    when (area) {
-                        RootArea.Mail ->
-                            Icon(
-                                if (isSelected) Icons.Filled.Email else Icons.Outlined.Email,
-                                contentDescription = null,
-                            )
-                        RootArea.Calendar -> CalendarTabIcon(dayOfMonth, invitations)
-                        RootArea.Contacts ->
-                            Icon(painterResource(R.drawable.ic_contact_people), contentDescription = null)
-                    }
-                },
+                icon = { AreaIcon(area, area == selected, dayOfMonth, invitations) },
                 // The bar is chrome of a fixed height: its words stop growing where the calendar's header does.
-                label = { CappedFontScale { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) } },
+                label = { AreaLabel(area) },
                 modifier = Modifier.testTag(ShellTags.tab(area)),
             )
         }
+    }
+}
+
+/**
+ * The same three areas as a rail at the start, for a short window (a phone on its side), where a bar under the
+ * screen would take the height the calendar's views need.
+ */
+@Composable
+fun ShellRail(
+    selected: RootArea,
+    dayOfMonth: Int,
+    invitations: Int?,
+    onTap: (RootArea) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    NavigationRail(modifier.testTag(ShellTags.BAR)) {
+        Spacer(Modifier.weight(1f))
+        RootArea.entries.forEach { area ->
+            NavigationRailItem(
+                selected = area == selected,
+                onClick = { onTap(area) },
+                icon = { AreaIcon(area, area == selected, dayOfMonth, invitations) },
+                label = { AreaLabel(area) },
+                modifier = Modifier.testTag(ShellTags.tab(area)),
+            )
+        }
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun AreaLabel(area: RootArea) {
+    val label =
+        stringResource(
+            when (area) {
+                RootArea.Mail -> R.string.shell_mail
+                RootArea.Calendar -> R.string.calendar_title
+                RootArea.Contacts -> R.string.contacts_title
+            },
+        )
+    CappedFontScale { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+}
+
+@Composable
+private fun AreaIcon(
+    area: RootArea,
+    isSelected: Boolean,
+    dayOfMonth: Int,
+    invitations: Int?,
+) {
+    when (area) {
+        RootArea.Mail ->
+            Icon(if (isSelected) Icons.Filled.Email else Icons.Outlined.Email, contentDescription = null)
+        RootArea.Calendar -> CalendarTabIcon(dayOfMonth, invitations)
+        RootArea.Contacts -> Icon(painterResource(R.drawable.ic_contact_people), contentDescription = null)
     }
 }
 
