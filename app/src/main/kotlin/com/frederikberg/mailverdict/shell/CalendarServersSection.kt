@@ -91,7 +91,7 @@ fun rememberCalendarServers(store: CalendarServersStore): Pair<CalendarServersSt
 
 /**
  * The person's calendar servers with their state, each with the one thing the phone can do about it: Sync now,
- * or Change password when the server reports an error. Adding, pausing and removing a server happen on the web,
+ * or Change password when the server says it refused the sign-in (`CalendarServerRow.problem`). Adding, pausing and removing a server happen on the web,
  * which the header says. Drawn as a part of a scrolling settings screen.
  */
 @Composable

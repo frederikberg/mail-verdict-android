@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -189,6 +190,7 @@ class ShellScreensTest {
             servers =
                 listOf(
                     server("climbing", "Climbing club", DavAccountState.Error, "401 Unauthorized: sign-in refused"),
+                    server("home", "Home server", DavAccountState.Error, "fetch failed"),
                     server("nextcloud", "Nextcloud", DavAccountState.Active),
                 ),
         )
@@ -211,14 +213,17 @@ class ShellScreensTest {
     }
 
     @Test
-    fun theServersShowTheirStateWithSyncNowForAHealthyOneAndChangePasswordForAFailingOne() {
+    fun theServersShowTheirStateWithChangePasswordOnlyWhereTheSignInWasRefused() {
         showServers()
         everyLook("c8-4-servers")
         compose.onNodeWithText("2 calendars", substring = true).assertDoesNotExist()
         compose.onNodeWithText("7 calendars, 2 address books · synced 2 min ago").assertIsDisplayed()
-        compose.onNodeWithText("Reconnecting after: 401 Unauthorized: sign-in refused").assertIsDisplayed()
+        compose.onNodeWithText("The server refused the sign-in: 401 Unauthorized: sign-in refused").assertIsDisplayed()
+        compose.onNodeWithText("The server cannot be reached. It is tried again by itself.").assertIsDisplayed()
+        compose.onNodeWithText("Change password").assertIsDisplayed()
+        compose.onNodeWithTag(CalendarServersTags.action("home")).assertTextEquals("Sync now").performClick()
         compose.onNodeWithTag(CalendarServersTags.action("nextcloud")).performClick()
-        assertEquals(listOf("sync:nextcloud"), done)
+        assertEquals(listOf("sync:home", "sync:nextcloud"), done)
     }
 
     @Test

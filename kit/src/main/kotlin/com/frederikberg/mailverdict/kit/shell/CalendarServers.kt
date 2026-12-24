@@ -60,11 +60,48 @@ data class CalendarServerRow(
 
     enum class Action { SyncNow, ChangePassword }
 
+    /** What a server's error text says went wrong, as far as its words tell. */
+    enum class Problem { SignInRefused, Unreachable, Unknown }
+
     companion object {
         /**
-         * The server's state in words. A failing server shows the server's own error, never a guessed cause:
-         * the server does not say whether it was the sign-in, so Change password is offered for any error,
-         * being the one repair the phone can make.
+         * The server only hands over its error as free text, so the sign-in counts as refused only where the
+         * text says so: an HTTP 401 or 403, or the words a refusal is reported in. A network failure is named
+         * by the errors the server's fetch and socket layers write. Anything else is unknown, never a password
+         * problem.
+         */
+        fun problem(error: String?): Problem {
+            val text = error?.lowercase() ?: return Problem.Unknown
+            return when {
+                REFUSED_STATUS.containsMatchIn(text) || REFUSED_WORDS.any { it in text } -> Problem.SignInRefused
+                UNREACHABLE_WORDS.any { it in text } -> Problem.Unreachable
+                else -> Problem.Unknown
+            }
+        }
+
+        private val REFUSED_STATUS = Regex("""\b40[13]\b""")
+        private val REFUSED_WORDS =
+            listOf("unauthorized", "forbidden", "authentication failed", "invalid credentials", "login failed")
+        private val UNREACHABLE_WORDS =
+            listOf(
+                "fetch failed",
+                "econnrefused",
+                "econnreset",
+                "enotfound",
+                "eai_again",
+                "getaddrinfo",
+                "ehostunreach",
+                "enetunreach",
+                "etimedout",
+                "timed out",
+                "timeout",
+                "socket hang up",
+            )
+
+        /**
+         * The server's state in words. Change password is offered only when the server's error says the sign-in
+         * was refused; a server that cannot be reached says so and offers Sync now, and any other error shows
+         * the server's own words with Sync now, never a guessed cause.
          */
         fun of(
             account: DavAccountResponse,
@@ -79,13 +116,21 @@ data class CalendarServerRow(
                 detail: String,
                 action: Action?,
             ) = CalendarServerRow(account.id, account.name, status, detail, action)
+            val failing = if (syncedBefore) Status.Retrying else Status.Failing
             return when (state) {
                 DavAccountState.Disabled -> row(Status.Paused, "Paused. It is resumed on the web.", null)
                 DavAccountState.Error ->
-                    if (syncedBefore) {
-                        row(Status.Retrying, "Reconnecting after: ${error ?: "an error"}", Action.ChangePassword)
-                    } else {
-                        row(Status.Failing, error ?: "Could not connect.", Action.ChangePassword)
+                    when (problem(error)) {
+                        Problem.SignInRefused ->
+                            row(failing, "The server refused the sign-in: $error", Action.ChangePassword)
+                        Problem.Unreachable ->
+                            row(failing, "The server cannot be reached. It is tried again by itself.", Action.SyncNow)
+                        Problem.Unknown ->
+                            if (syncedBefore) {
+                                row(failing, "Reconnecting after: ${error ?: "an error"}", Action.SyncNow)
+                            } else {
+                                row(failing, error ?: "Could not connect.", Action.SyncNow)
+                            }
                     }
                 DavAccountState.Created, DavAccountState.Syncing ->
                     row(

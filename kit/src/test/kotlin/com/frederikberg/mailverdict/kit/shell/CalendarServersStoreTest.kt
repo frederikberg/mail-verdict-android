@@ -89,17 +89,44 @@ class CalendarServersStoreTest {
 
         val refused = CalendarServerRow.of(server("b", "Climbing club", DavAccountState.Error, "401 Unauthorized"), now)
         assertEquals(CalendarServerRow.Status.Retrying, refused.status)
-        assertEquals("Reconnecting after: 401 Unauthorized", refused.detail)
+        assertEquals("The server refused the sign-in: 401 Unauthorized", refused.detail)
         assertEquals(CalendarServerRow.Action.ChangePassword, refused.action)
+
+        val down = CalendarServerRow.of(server("e", "Home", DavAccountState.Error, "fetch failed"), now)
+        assertEquals(CalendarServerRow.Status.Retrying, down.status)
+        assertEquals("The server cannot be reached. It is tried again by itself.", down.detail)
+        assertEquals(CalendarServerRow.Action.SyncNow, down.action)
 
         val never = CalendarServerRow.of(server("c", "Office", DavAccountState.Error, " ", synced = false), now)
         assertEquals(CalendarServerRow.Status.Failing, never.status)
         assertEquals("Could not connect.", never.detail)
-        assertEquals(CalendarServerRow.Action.ChangePassword, never.action)
+        assertEquals("an unexplained error is no password problem", CalendarServerRow.Action.SyncNow, never.action)
 
         val paused = CalendarServerRow.of(server("d", "Old", active = false), now)
         assertEquals(CalendarServerRow.Status.Paused, paused.status)
         assertNull(paused.action)
+    }
+
+    @Test
+    fun onlyAnErrorThatSaysTheSignInWasRefusedIsAPasswordProblem() {
+        val cases =
+            mapOf(
+                "401 Unauthorized" to CalendarServerRow.Problem.SignInRefused,
+                "PROPFIND returned 403" to CalendarServerRow.Problem.SignInRefused,
+                "Forbidden" to CalendarServerRow.Problem.SignInRefused,
+                "Authentication failed for alex" to CalendarServerRow.Problem.SignInRefused,
+                "fetch failed" to CalendarServerRow.Problem.Unreachable,
+                "connect ECONNREFUSED 10.0.0.4:443" to CalendarServerRow.Problem.Unreachable,
+                "getaddrinfo ENOTFOUND dav.example.org" to CalendarServerRow.Problem.Unreachable,
+                "The operation timed out" to CalendarServerRow.Problem.Unreachable,
+                // A wrong password is one of several things this can mean (a wrong address, a server that is no
+                // calendar server), so it is not offered as one.
+                "Could not discover current-user-principal" to CalendarServerRow.Problem.Unknown,
+                "Request failed with 4011 items pending" to CalendarServerRow.Problem.Unknown,
+                "500 Internal Server Error" to CalendarServerRow.Problem.Unknown,
+            )
+        cases.forEach { (error, expected) -> assertEquals(error, expected, CalendarServerRow.problem(error)) }
+        assertEquals(CalendarServerRow.Problem.Unknown, CalendarServerRow.problem(null))
     }
 
     @Test
