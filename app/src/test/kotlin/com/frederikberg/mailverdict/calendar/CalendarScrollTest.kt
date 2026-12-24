@@ -17,6 +17,7 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.kit.calendar.CalendarRow
 import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarWindow
+import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.calendar.MonthStatus
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
@@ -105,6 +106,7 @@ class CalendarScrollTest {
         val scrolledTo = mutableListOf<LocalDate>()
         val selected = mutableListOf<LocalDate>()
         var newDays = 0
+        var onRevealed: (CalendarState.Reveal) -> Unit = {}
     }
 
     private fun show(state: CalendarState): Harness {
@@ -132,6 +134,7 @@ class CalendarScrollTest {
                         onRefresh = {},
                         onViewport = {},
                         onNewDay = { harness.newDays++ },
+                        onRevealed = { harness.onRevealed(it) },
                     ),
                     listState,
                 )
@@ -341,5 +344,25 @@ class CalendarScrollTest {
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
         assertEquals("the top row once the months settled", "day:2026-12-23" to 0, harness.visible().first())
+    }
+
+    /**
+     * An event brought into view ("Show in calendar", an add) while a month lands: the month arriving in the frame the
+     * List was asked to go to the event does not take the List back to where the reader had left it.
+     */
+    @Test
+    fun aRevealIsNotUndoneByAMonthLandingBeforeTheListMoved() {
+        val harness = show(state(listOf(dec, jan), selected = LocalDate.of(2027, 1, 20)))
+        harness.scrollTo(harness.rows().indexOfFirst { it.key == "day:2027-01-20" })
+        val event = EventKey("e-2026-12-10-9", null)
+        harness.onRevealed =
+            { harness.screen = CalendarTestData.screenState(state(listOf(nov, dec, jan)), Reachability.Online) }
+
+        harness.update(
+            state(listOf(dec, jan), selected = LocalDate.of(2027, 1, 20))
+                .copy(reveal = CalendarState.Reveal(event, LocalDate.of(2026, 12, 10), 1)),
+        )
+
+        assertEquals("the top row after the reveal and the month", "day:2026-12-10" to 0, harness.visible().first())
     }
 }

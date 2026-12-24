@@ -66,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -95,6 +96,8 @@ import com.frederikberg.mailverdict.kit.calendar.EventKey
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.shell.ShellSlot
 import com.frederikberg.mailverdict.ui.CreateButton
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -429,7 +432,9 @@ fun CalendarScreen(
                     todayShown = otherTodayShown
                 } else {
                     val heightPx = { row: CalendarRow -> with(density) { metrics.heightOf(row).roundToPx() } }
-                    HoldPlace(listState, rows, heightPx, jumpTo) { jumpTo = null }
+                    // An event waiting for its month to be read leaves the place held; once listed, the List goes to it.
+                    val revealing = state.reveal?.let { reveal -> rows.any { reveal.isRow(it) } } == true
+                    HoldPlace(listState, rows, heightPx, jumpTo, revealing) { jumpTo = null }
                     FollowFinger(listState, rows, state.today, callbacks.onScrolledToDay)
                     ReadAhead(listState, rows, callbacks.onNeedMonth)
                     ReportPlace(listState, callbacks.onViewport)
@@ -507,10 +512,16 @@ fun CalendarScreen(
     }
 }
 
+/** [row] is the event this reveal brings into view, on its first day. */
+private fun CalendarState.Reveal.isRow(row: CalendarRow): Boolean =
+    row is CalendarRow.Event && row.day == day && EventKey.of(row.event) == key
+
 /**
  * Brings an event just added to the List's top, the one strip of the List a sheet over it leaves in sight, from
- * above or from below alike; the selected day stays. Waits while the event's month is read.
+ * above or from below alike; the selected day stays. Waits while the event's month is read, and stays pending
+ * until a layout has drawn the List there: rows landing in between restart it with the event's new index.
  */
+
 @Composable
 private fun RevealRow(
     listState: LazyListState,
@@ -520,8 +531,7 @@ private fun RevealRow(
 ) {
     LaunchedEffect(reveal, rows) {
         val target = reveal ?: return@LaunchedEffect
-        val index =
-            rows.indexOfFirst { it is CalendarRow.Event && it.day == target.day && EventKey.of(it.event) == target.key }
+        val index = rows.indexOfFirst { target.isRow(it) }
         if (index < 0) return@LaunchedEffect
         val title = rows.getOrNull(index - 1)
         listState.requestScrollToItem(
@@ -533,6 +543,7 @@ private fun RevealRow(
                 index
             },
         )
+        snapshotFlow { listState.layoutInfo }.drop(1).first()
         onRevealed(target)
     }
 }
