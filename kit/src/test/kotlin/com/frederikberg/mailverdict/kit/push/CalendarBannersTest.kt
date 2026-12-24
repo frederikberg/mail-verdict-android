@@ -269,12 +269,21 @@ class CalendarBannersTest {
 
     @Test
     fun theQueuesNoticeNamesTheEventItWaitsFor() {
-        say(QueueNoticeWords.title(1), QueueNoticeWords.body(1, "Call the landlord"))
+        say(QueueNoticeWords.title(1), QueueNoticeWords.body(1, "Call the landlord", sentInBackground = true))
+        // With reminders on, the background refresh sends it: opening the app would add nothing.
+        assertEquals(
+            "“Call the landlord” is on this phone only. It is sent when the phone is online.",
+            QueueNoticeWords.body(1, "Call the landlord", sentInBackground = true),
+        )
         assertEquals(
             "“Call the landlord” is on this phone only. Open MailVerdict to send it.",
-            QueueNoticeWords.body(1, "Call the landlord"),
+            QueueNoticeWords.body(1, "Call the landlord", sentInBackground = false),
         )
-        say(QueueNoticeWords.title(3), QueueNoticeWords.body(3, "x"))
+        assertEquals(
+            "They are on this phone only. They are sent when the phone is online.",
+            QueueNoticeWords.body(3, "x", sentInBackground = true),
+        )
+        say(QueueNoticeWords.title(3), QueueNoticeWords.body(3, "x", sentInBackground = false))
         assertEquals("3 events are not saved yet", QueueNoticeWords.title(3))
     }
 

@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -85,7 +86,6 @@ object CalendarNotificationTags {
     const val INVITATIONS = "calendar-notifications-invitations"
     const val WARNING = "calendar-notifications-warning"
     const val WARNING_ACTION = "calendar-notifications-warning-action"
-    const val NOTICE = "calendar-notifications-notice"
     const val QUESTION = "calendar-reminder-question"
     const val QUESTION_YES = "calendar-reminder-question-yes"
     const val QUESTION_NO = "calendar-reminder-question-no"
@@ -101,7 +101,7 @@ class CalendarNotificationCallbacks(
 
 /**
  * This phone's two calendar switches, Event reminders and Invitations, each with the line that says what it
- * does or, amber, that it is on and nothing it promises can show; then what the server could not be told.
+ * does or, amber, that it is on and nothing it promises can show.
  * The section Calendar settings embeds under "This phone".
  */
 @Composable
@@ -114,14 +114,6 @@ fun CalendarNotificationsSection(
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SwitchRow(section.reminders, CalendarNotificationTags.REMINDERS, callbacks.onReminders)
         SwitchRow(section.invitations, CalendarNotificationTags.INVITATIONS, callbacks.onInvitations)
-        state.notice?.let {
-            Text(
-                it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.testTag(CalendarNotificationTags.NOTICE),
-            )
-        }
     }
 }
 
@@ -213,12 +205,10 @@ fun rememberCalendarNotifications(
         remember(current) {
             CalendarNotificationCallbacks(
                 onReminders = { on ->
-                    current.clearNotice()
                     scope.launch { current.setReminders(on) }
                     if (on) ask()
                 },
                 onInvitations = { on ->
-                    current.clearNotice()
                     scope.launch { current.setInvitations(on) }
                     if (on) ask()
                 },
@@ -308,11 +298,11 @@ fun ReminderQuestionContent(
             Button(
                 onClick = { onAnswer(true) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(CalendarNotificationTags.QUESTION_YES),
-            ) { Text(stringResource(R.string.notify_question_yes)) }
+            ) { Text(stringResource(R.string.notify_question_yes), textAlign = TextAlign.Center) }
             FilledTonalButton(
                 onClick = { onAnswer(false) },
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag(CalendarNotificationTags.QUESTION_NO),
-            ) { Text(stringResource(R.string.notify_question_no)) }
+            ) { Text(stringResource(R.string.notify_question_no), textAlign = TextAlign.Center) }
         }
     }
 }

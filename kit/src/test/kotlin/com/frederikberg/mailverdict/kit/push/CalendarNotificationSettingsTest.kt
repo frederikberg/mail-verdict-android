@@ -111,8 +111,7 @@ class CalendarNotificationSettingsTest {
             val row = FakeRow().apply { refuse = true }
             val settings = make(row)
             settings.setReminders(true)
-            assertTrue(settings.state.value.remindersOn)
-            assertEquals(CalendarNotificationSettings.NOT_TOLD, settings.state.value.notice)
+            assertTrue("the phone follows the choice at once", settings.state.value.remindersOn)
             row.refuse = false
             assertTrue(settings.syncServer(calendarShown = true))
             assertEquals(

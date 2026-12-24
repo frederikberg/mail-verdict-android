@@ -399,10 +399,10 @@ class HeldByMailReminderTest {
 
     /** The phone's own copy, the push and a snooze of either end the way the server's text does. */
     @Test
-    fun aHeldChangeRemindsAtTheStoredTimeAndSaysTheChangeIsNotAppliedYet() {
+    fun aHeldChangeRemindsAtTheStoredTimeAndSaysTheChangeIsNotAccepted() {
         val own = ReminderPlan.wanted(listOf(lunch(HeldChange.Change, true)), emptyList(), now, CLOCK_24).first()
         assertEquals(instant("2026-12-21T13:45:00Z"), own.deliverAt)
-        assertEquals("15:00 – 15:45 · Mensa · the organizer changed this, not applied yet", own.body)
+        assertEquals("15:00 – 15:45 · Mensa · the organizer sent a change you have not accepted", own.body)
 
         val pushed =
             NativeAlert
@@ -421,7 +421,7 @@ class HeldByMailReminderTest {
                 instant("2026-12-21T13:46:00Z"),
                 CLOCK_24,
             )
-        assertTrue(again.body, again.body.endsWith(" · the organizer changed this, not applied yet"))
+        assertTrue(again.body, again.body.endsWith(" · the organizer sent a change you have not accepted"))
 
         val plain = ReminderPlan.wanted(listOf(lunch(null, true)), emptyList(), now, CLOCK_24).first()
         assertEquals("15:00 – 15:45 · Mensa", plain.body)
@@ -651,6 +651,8 @@ class ReminderSchedulerTest {
             val notice = center.alarms[ReminderPlan.QUEUE_NOTICE]!!
             assertEquals(instant("2026-12-21T14:00:00Z"), notice.deliverAt)
             assertEquals("2026-12-22", notice.extras[CalendarPushKeys.DAY])
+            // Reminders off: no background refresh sends it, opening the app does.
+            assertTrue(notice.body, notice.body.endsWith("Open MailVerdict to send it."))
 
             // It shows and is swiped away: the next rebuild does not set it again while its words are the same.
             assertEquals(
