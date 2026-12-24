@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- The calendar and contacts, not reachable yet outside a fixture run: they are offered only when the server lists
+  `calendar_contacts` in `features` of who is signed in (beside the build's switch and a calendar server); an older
+  server keeps the mail app as it is, and the last answer is kept for the next start. On a phone on its side the bar
+  becomes a rail at the start and the calendar's chrome gives way to its content: no invitations band (the menu's
+  button and the Calendar tab carry the count), no week strip over Day, 3 Days, Week and Month, no month strip, two
+  lanes a week in Month. The selected day, the week strip, the title and the List's place are one state: a day
+  selected anywhere (Show in calendar, a day kept when the app was closed by the system, another view, Today) moves
+  the List to it, an added or revealed event selects its day with its day's heading above it where both fit, and a
+  first month arriving is drawn at the selected day at once, never at another day's rows. The quick sheet reads the
+  calendars before it could say there is none, so an event from a mail or a person adds as the first thing the app
+  does, and says when the calendars cannot be read; its chips wrap so each is whole, its menus tick the current
+  value, an add on a short window with the keyboard up still says "Added", and a slot pressed and closed without
+  words leaves nothing for the next sheet. The event form's Guests page sits below the status bar; Custom repeat
+  shows the rule it starts from at once and writes its last day as every other date. The whole row of a switch in
+  Calendar settings toggles it.
+- Fixture runs answer what was sent: a new or changed contact, an answer's time and the person's own guest row, an
+  overlap after the overlapped event moved, a calendar hidden or changed when the calendars are read again, address
+  suggestions narrowed to what was typed, and event search over every fixture event, also after the app was closed
+  by the system. Search without a server reads the phone's saved months before it answers.
 - The calendar's lists and settings after their first review, not reachable yet outside a fixture run: Search is a
   magnifier in the calendar's bar and a rounded search field, with a sign while new words are searched over the last
   hits, the weekday in every date, the phone's Birthdays among the hits and the words searched again after the app
