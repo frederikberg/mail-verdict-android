@@ -54,7 +54,11 @@ fun EventFormRoute(
     LaunchedEffect(state.outcome) {
         val outcome = state.outcome ?: return@LaunchedEffect
         if (fromQuick) editing.formFromQuickSaved()
-        finish(outcome.message)
+        editing.releaseForm(id)
+        // A new event is said as the quick sheet says it, with its Undo while nobody was mailed about it.
+        val undo: (suspend () -> Unit)? = if (outcome.canUndo) ({ store.undoAdded(outcome) }) else null
+        editing.say(CalendarEditing.Message(outcome.message, editing.now(), undo = undo))
+        onClose()
     }
     val form = state.form
     val view =

@@ -1040,6 +1040,38 @@ class EventEditingTest {
             )
         }
 
+    /** An event added from the full form is said as the quick sheet says one, and its Undo takes it back unmailed. */
+    @Test
+    fun anAddFromTheFormIsSaidAsTheQuickSheetSaysItWithUndo() =
+        runTest {
+            val backend = backend()
+            val store = store(backend)
+            val sheet = quick(store)
+            sheet.setLine("Gym tue 19:00")
+            sheet.add()
+            val sheetSaid =
+                sheet.state.value.added
+                    ?.message
+
+            val editor =
+                form(
+                    store,
+                    EventFormStore.Mode.New(
+                        EventForm(title = "Gym", startDay = day("2026-12-22"), allDay = false)
+                            .withStart(day("2026-12-22"), 19 * 60),
+                    ),
+                )
+            val outcome = editor.save()
+            assertEquals("Added: Gym, Tue 22 Dec, 19:00", outcome?.message)
+            assertEquals(sheetSaid, outcome?.message)
+            assertTrue(outcome!!.canUndo)
+
+            editor.undoAdded(outcome)
+            val deleted = backend.deletes.single()
+            assertEquals((outcome as EventFormStore.Outcome.Saved).key.objectId, deleted.first)
+            assertEquals(false, deleted.second?.notify)
+        }
+
     @Test
     fun mailChosenAndNobodyMailedIsSaidSo() =
         runTest {

@@ -685,20 +685,14 @@ class QuickEventStore(
                     state.readAtMs,
                     now().toEpochMilli(),
                 )
-            val what = "${form.trimmedTitle}, ${addedWhen(form)}"
+            val what = EventWriteMessage.what(form, clock(), today)
             val added =
                 try {
                     val created = calendar.create(request)
-                    val invited = created.mailed?.invited?.size ?: 0
-                    val message =
-                        when {
-                            invited > 0 -> "Added and invited ${EventQuestion.guests(invited)}: $what"
-                            notify -> "Added: $what. ${EventWriteMessage.NOT_MAILED}"
-                            else -> "Added: $what"
-                        }
+                    val message = EventWriteMessage.added(created, notify, what)
                     val key = EventKey.of(created)
                     calendar.reveal(key, form.startDay)
-                    Added(message, key, null, canUndo = invited == 0, draft = sent, at = now())
+                    Added(message, key, null, canUndo = EventWriteMessage.canUndoAdd(created), draft = sent, at = now())
                 } catch (e: ApiError) {
                     if (e !is ApiError.Transport) {
                         _state.update {
@@ -725,12 +719,6 @@ class QuickEventStore(
         } finally {
             _state.update { it.copy(isAdding = false) }
         }
-    }
-
-    /** "Tue 22 Dec, 12:30", the day always named. */
-    private fun addedWhen(form: EventForm): String {
-        val day = clock().shortDay(form.startDay, today)
-        return if (form.allDay) day else "$day, ${EventQuestion.time(clock(), form.startMinute)}"
     }
 
     /**

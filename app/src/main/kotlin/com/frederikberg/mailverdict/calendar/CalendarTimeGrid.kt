@@ -110,6 +110,7 @@ import com.frederikberg.mailverdict.kit.calendar.CalendarGridPage
 import com.frederikberg.mailverdict.kit.calendar.CalendarGutter
 import com.frederikberg.mailverdict.kit.calendar.CalendarGutterLabel
 import com.frederikberg.mailverdict.kit.calendar.CalendarLift
+import com.frederikberg.mailverdict.kit.calendar.CalendarState
 import com.frederikberg.mailverdict.kit.calendar.CalendarTimeRules
 import com.frederikberg.mailverdict.kit.calendar.CalendarUnknownRun
 import com.frederikberg.mailverdict.kit.calendar.CalendarView
@@ -165,6 +166,8 @@ class CalendarGridCallbacks(
     val onRefused: (String) -> Unit,
     /** Whether the page in view holds today, for the slot's Today. */
     val onTodayShown: (Boolean) -> Unit,
+    /** The event brought into view is in view. */
+    val onRevealed: (CalendarState.Reveal) -> Unit = {},
 )
 
 private const val PAGES = 20_000
@@ -217,6 +220,8 @@ fun CalendarTimeGrid(
     bottomInset: Dp,
     callbacks: CalendarGridCallbacks,
     modifier: Modifier = Modifier,
+    /** An event to bring into view (just added, or shown from elsewhere), on its day's page. */
+    reveal: CalendarState.Reveal? = null,
 ) {
     val columns = view.gridColumns ?: return
     val firstDayOfWeek = format.firstDayOfWeek
@@ -241,6 +246,7 @@ fun CalendarTimeGrid(
             bottomInset,
             callbacks,
             modifier,
+            reveal,
         )
     }
 }
@@ -258,6 +264,7 @@ private fun TimeGridPages(
     bottomInset: Dp,
     callbacks: CalendarGridCallbacks,
     modifier: Modifier,
+    reveal: CalendarState.Reveal?,
 ) {
     val density = LocalDensity.current
     val haptics = LocalHapticFeedback.current
@@ -416,6 +423,20 @@ private fun TimeGridPages(
                 }
                 opened = selectedPage
                 swiped = false
+            }
+            // An event brought into view opens its page an hour above it, clear of the top and bottom edges, as a
+            // page opens above its first event; an all-day one is in view with its page.
+            LaunchedEffect(reveal, built) {
+                val target = reveal ?: return@LaunchedEffect
+                val model = pageModel(pageOf(target.day))
+                val block = model.columns.flatMap { it.blocks }.firstOrNull { it.key == target.key }
+                if (block == null && model.allDay.none { it.key == target.key }) return@LaunchedEffect
+                if (block != null) {
+                    val viewport = with(density) { gridHeight.toDp().value }
+                    val dp = CalendarGridGeometry.opening(false, 0, block.startMinute, viewport, bottomInset.value)
+                    offset = with(density) { dp.dp.toPx() }.coerceIn(0f, maxOffset)
+                }
+                callbacks.onRevealed(target)
             }
 
             // While an event is lifted: the finger, the edge it holds, the shake of a refused one.
@@ -1233,7 +1254,11 @@ private fun GridBlock(
         // Outside Week a second line only where it fits whole, the title on up to two lines in what is left; a block
         // too short for one whole line of the title shows none, as in Week.
         val showsSecond = second != null && fitting >= 2 && height >= metrics.titleLine + metrics.hourLine + 4.dp
-        val titleLines = (if (showsSecond) fitting - 1 else fitting).coerceAtMost(2)
+        // At the standard text size a block wider than Week's keeps one line of its title however short it is, its
+        // first letters being the event's name (the iPhone's rule); at a larger size only whole lines are drawn.
+        val oneLineAlways = !byWords && LocalDensity.current.fontScale <= 1f
+        val titleLines =
+            (if (showsSecond) fitting - 1 else fitting).coerceAtMost(2).let { if (oneLineAlways) maxOf(it, 1) else it }
         Column(
             Modifier
                 .padding(start = if (strongEdge) BLOCK_EDGE + 3.dp else 4.dp, end = 3.dp, top = top)

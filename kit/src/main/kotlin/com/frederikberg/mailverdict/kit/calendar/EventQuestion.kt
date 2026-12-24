@@ -327,15 +327,39 @@ object EventWriteMessage {
     const val QUEUED = "Saved on this phone, waiting for a connection"
     const val GUESTS_NEED_CONNECTION = "Invitations can only be sent with a connection. Your event is kept as a draft."
 
-    /** "Event added", "Event added, 3 guests invited"; with mail chosen and none sent, "Event added. The guests were not mailed." */
+    /**
+     * What an added event is called in the sentence after it, the day always named: "Gym, Thu 24 Dec, 19:00", or
+     * the day alone for an all-day event. The same however the event was made.
+     */
+    fun what(
+        form: EventForm,
+        clock: CalendarClock,
+        today: LocalDate,
+    ): String {
+        val day = clock.shortDay(form.startDay, today)
+        val time = if (form.allDay) day else "$day, ${EventQuestion.time(clock, form.startMinute)}"
+        return "${form.trimmedTitle}, $time"
+    }
+
+    /**
+     * "Added: [what]", "Added and invited 3 guests: [what]"; with mail chosen and none sent, "Added: [what]. The
+     * guests were not mailed." The quick sheet and the form say an add alike.
+     */
     fun added(
         event: EventInstanceOut,
         mailChosen: Boolean,
+        what: String,
     ): String {
         val invited = event.mailed?.invited?.size ?: 0
-        if (invited > 0) return "Event added, ${EventQuestion.guests(invited)} invited"
-        return if (mailChosen) "Event added. $NOT_MAILED" else "Event added"
+        return when {
+            invited > 0 -> "Added and invited ${EventQuestion.guests(invited)}: $what"
+            mailChosen -> "Added: $what. $NOT_MAILED"
+            else -> "Added: $what"
+        }
     }
+
+    /** An add can be taken back while nobody was mailed about it. */
+    fun canUndoAdd(event: EventInstanceOut): Boolean = (event.mailed?.invited?.size ?: 0) == 0
 
     /** "Saved", "Moved, 3 guests told"; with mail chosen and none sent, "Moved. The guests were not mailed." */
     fun changed(
