@@ -7,8 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
@@ -26,6 +28,7 @@ import com.frederikberg.mailverdict.kit.calendar.MemoryEventDrafts
 import com.frederikberg.mailverdict.kit.calendar.QuickEventStore
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.serverDirectory
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +36,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import java.time.Duration
 import java.time.Instant
 import java.time.ZoneId
 
@@ -48,7 +53,7 @@ class CalendarEditing(
     val calendar: CalendarStore,
     val drafts: EventDraftStorage,
     private val scope: CoroutineScope,
-    private val now: () -> Instant,
+    val now: () -> Instant,
 ) {
     /**
      * One event page on the back stack: what it shows, the answer or own-side change the person is making there, and
@@ -69,11 +74,12 @@ class CalendarEditing(
     val clock: () -> CalendarClock = { CalendarClock(ZoneId.systemDefault(), clock24) }
 
     /**
-     * What a closed sheet or form leaves to say, with Undo while it can still be taken back; a [refusal] the person
-     * must read stays until they close it.
+     * What a closed sheet or form leaves to say, with Undo for a while counted from [at], when the thing it tells of
+     * happened; a [refusal] the person must read stays until they close it, however long it waited.
      */
     data class Message(
         val text: String,
+        val at: Instant,
         val undo: (suspend () -> Unit)? = null,
         val refusal: Boolean = false,
     )
@@ -90,6 +96,11 @@ class CalendarEditing(
 
     /** The screen on show took [message] to say it; false when another screen took it first. */
     fun took(message: Message): Boolean = _message.compareAndSet(message, null)
+
+    /** The screen saying [message] stopped being in front before the person saw it through: it waits again, unless a newer one came. */
+    fun giveBack(message: Message) {
+        _message.compareAndSet(null, message)
+    }
 
     private val forms = HashMap<String, EventFormStore>()
 
@@ -123,7 +134,7 @@ class CalendarEditing(
         scope.launch {
             store.flushDraft()
             val added = store.state.value.added
-            if (added != null && added.canUndo) _message.value = Message(added.message, undo = { store.undo() })
+            if (added != null && added.canUndo) say(Message(added.message, added.at, undo = { store.undo() }))
         }
     }
 
@@ -177,7 +188,7 @@ class CalendarEditing(
 
     /** A refusal from a calendar write, kept for the calendar screen that shows next, which says it until it is closed. */
     fun sayRefusal(refusal: String?) {
-        refusal?.let { say(Message(it, refusal = true)) }
+        refusal?.let { say(Message(it, now(), refusal = true)) }
     }
 }
 
@@ -206,29 +217,54 @@ fun CalendarMessages(
     enabled: Boolean = true,
 ) {
     val message by editing.message.collectAsState()
-    CalendarMessages(message, { editing.took(it) }, enabled) { shown ->
+    val window = rememberUndoWindowMs()
+    CalendarMessages(message, { editing.took(it) }, editing::giveBack, enabled) { shown ->
         val undo = shown.undo
-        if (host.sayCalendarMessage(shown.text, undo?.let { undoLabel }, shown.refusal) && undo != null) {
+        val left = window - Duration.between(shown.at, editing.now()).toMillis()
+        if (host.sayCalendarMessage(shown.text, undo?.let { undoLabel }, shown.refusal, left) && undo != null) {
             editing.launchWrite { undo() }
         }
     }
 }
 
 /**
+ * How long an Undo is offered, counted from the change it takes back: a long snackbar's ten seconds, stretched as
+ * the system's accessibility timeout asks, as a long snackbar is.
+ */
+@Composable
+fun rememberUndoWindowMs(): Long {
+    val accessibility = LocalAccessibilityManager.current
+    return remember(accessibility) {
+        accessibility?.calculateRecommendedTimeoutMillis(
+            UNDO_WINDOW_MS,
+            containsIcons = true,
+            containsText = true,
+            containsControls = true,
+        ) ?: UNDO_WINDOW_MS
+    }
+}
+
+private const val UNDO_WINDOW_MS = 10_000L
+
+/**
  * Says each [message] once, while this screen is the one in front (its lifecycle resumed: a screen leaving or still
  * arriving says nothing, so the sentence is for the one that shows) and [enabled]: [take] takes it out of where it
- * waits and [say] shows it to its end. Taking it does not cut it short, and a newer message replaces one on show.
+ * waits and [say] shows it to its end. Taking it does not cut it short, and a newer message replaces one on show. A
+ * message cut short because this screen stopped being in front (rotated, left, the phone asleep) goes back to wait
+ * through [giveBack], so the screen in front next says it again.
  * Every calendar screen that tells the person what a tap did says it through this.
  */
 @Composable
 fun <T : Any> CalendarMessages(
     message: T?,
     take: (T) -> Unit,
+    giveBack: (T) -> Unit,
     enabled: Boolean = true,
     say: suspend (T) -> Unit,
 ) {
     val current by rememberUpdatedState(message)
     val taking by rememberUpdatedState(take)
+    val givingBack by rememberUpdatedState(giveBack)
     val saying by rememberUpdatedState(say)
     val stage by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val inFront = enabled && stage.isAtLeast(Lifecycle.State.RESUMED)
@@ -238,31 +274,46 @@ fun <T : Any> CalendarMessages(
         if (!inFront) return@LaunchedEffect
         snapshotFlow { current }.filterNotNull().collectLatest { shown ->
             taking(shown)
-            saying(shown)
+            try {
+                saying(shown)
+            } catch (e: CancellationException) {
+                // A newer message cancels this one on purpose; anything else is this screen leaving the front.
+                val newer = current?.takeIf { it != shown }
+                if (newer == null) givingBack(shown)
+                throw e
+            }
         }
     }
 }
 
 /**
  * Shows one calendar sentence on this host and answers whether its Undo was pressed: with Undo it stays, with its X,
- * until the person presses one of them, so it is there to be read and taken back; a [refusal] the person must read
- * stays until closed; anything else goes by itself.
+ * for the [undoLeftMs] left of its window and is not said at all once that has passed (whatever it took back is
+ * then past taking back); a [refusal] the person must read stays until closed; anything else goes by itself.
  */
 suspend fun SnackbarHostState.sayCalendarMessage(
     text: String,
     undoLabel: String?,
     refusal: Boolean = false,
+    undoLeftMs: Long = 0,
 ): Boolean {
     if (refusal) {
         showRefusal(text)
         return false
     }
+    if (undoLabel == null) {
+        showSnackbar(text, withDismissAction = true, duration = SnackbarDuration.Short)
+        return false
+    }
+    if (undoLeftMs <= 0) return false
     val result =
-        showSnackbar(
-            text,
-            actionLabel = undoLabel,
-            withDismissAction = true,
-            duration = if (undoLabel != null) SnackbarDuration.Indefinite else SnackbarDuration.Short,
-        )
+        withTimeoutOrNull(undoLeftMs) {
+            showSnackbar(
+                text,
+                actionLabel = undoLabel,
+                withDismissAction = true,
+                duration = SnackbarDuration.Indefinite,
+            )
+        }
     return result == SnackbarResult.ActionPerformed
 }

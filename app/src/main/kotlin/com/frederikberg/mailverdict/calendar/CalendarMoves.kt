@@ -123,7 +123,7 @@ class CalendarMoves(
 
     /** Why a lift did not happen: nothing failed and nothing was lost, so the sentence goes by itself. */
     fun refuse(text: String) {
-        editing.say(CalendarEditing.Message(text))
+        editing.say(CalendarEditing.Message(text, editing.now()))
     }
 
     private fun say(outcome: CalendarMoveOutcome) {
@@ -131,6 +131,7 @@ class CalendarMoves(
         editing.say(
             CalendarEditing.Message(
                 outcome.message,
+                editing.now(),
                 undo = record?.let { moved -> suspend { editing.launchWrite { say(store.undo(moved)) } } },
                 refusal = outcome.failed,
             ),

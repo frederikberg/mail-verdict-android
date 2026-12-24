@@ -95,9 +95,11 @@ fun InvitationsRoute(
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.invitations_undo)
     // What a write did, said once by this screen: Undo while it can be taken back; a refusal stays until closed.
-    CalendarMessages(state.message, store::took) { change ->
+    val window = rememberUndoWindowMs()
+    CalendarMessages(state.message, store::took, store::giveBack) { change ->
         val undoes = change.undo != null && !change.failed
-        if (snackbar.sayCalendarMessage(change.text, undoLabel.takeIf { undoes }, change.failed) && undoes) {
+        val left = window - (store.clockMs() - (change.atMs ?: store.clockMs()))
+        if (snackbar.sayCalendarMessage(change.text, undoLabel.takeIf { undoes }, change.failed, left) && undoes) {
             store.launch { undo(change) }
         }
     }

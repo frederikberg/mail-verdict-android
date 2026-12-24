@@ -48,7 +48,7 @@ fun EventFormRoute(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { scope.launch { store.flushDraft() } }
     val finish = { message: String? ->
         editing.releaseForm(id)
-        message?.let { editing.say(CalendarEditing.Message(it)) }
+        message?.let { editing.say(CalendarEditing.Message(it, editing.now())) }
         onClose()
     }
     LaunchedEffect(state.outcome) {

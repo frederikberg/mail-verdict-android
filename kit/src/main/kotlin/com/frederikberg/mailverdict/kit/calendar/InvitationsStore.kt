@@ -133,7 +133,7 @@ class InvitationsStore(
     private val copy: InvitationsCopy,
     private val scope: CoroutineScope,
     private val countChanged: (Int) -> Unit,
-    private val clockMs: () -> Long = System::currentTimeMillis,
+    val clockMs: () -> Long = System::currentTimeMillis,
 ) {
     sealed interface Failure {
         data object Unreachable : Failure
@@ -163,6 +163,8 @@ class InvitationsStore(
         val text: String,
         val failed: Boolean,
         val undo: Undo? = null,
+        /** When the write landed, set by [launch]: its Undo is offered for a while counted from here. */
+        val atMs: Long? = null,
     ) {
         data class Undo(
             val items: List<String>,
@@ -342,12 +344,19 @@ class InvitationsStore(
         _state.update { if (it.message == message) it.copy(message = null) else it }
     }
 
+    /** The screen saying [message] stopped being in front before the person saw it through: it waits again, unless a newer one came. */
+    fun giveBack(message: Change) {
+        _state.update { if (it.message == null) it.copy(message = message) else it }
+    }
+
     /**
      * Runs [write] on the connection's scope: it lands whatever happens to the screen, and what it did waits in
      * [State.message] for the screen that shows.
      */
     fun launch(write: suspend InvitationsStore.() -> Change?) {
-        scope.launch { write()?.let { change -> _state.update { it.copy(message = change) } } }
+        scope.launch {
+            write()?.let { change -> _state.update { it.copy(message = change.copy(atMs = clockMs())) } }
+        }
     }
 
     // Answered here

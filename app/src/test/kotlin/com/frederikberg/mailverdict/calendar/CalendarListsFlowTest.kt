@@ -89,9 +89,9 @@ class CalendarListsFlowTest {
             waitForText("3 invitations wait for you")
         }
 
-    /** "Not now" says what it did with Undo, the sentence stays until closed, and Undo brings the row back. */
+    /** "Not now" says what it did with Undo, still there once the screen settled, and Undo brings the row back. */
     @Test
-    fun notNowSaysWhatItDidAndItsUndoStaysUntilPressed() =
+    fun notNowSaysWhatItDidAndItsUndoCanBePressed() =
         inCalendar {
             waitFor(CalendarTags.INVITATIONS)
             compose.onNodeWithTag(CalendarTags.INVITATIONS).performClick()
@@ -99,8 +99,6 @@ class CalendarListsFlowTest {
             val housewarming = "event:${EventFixtures.HOUSEWARMING}"
             compose.onNodeWithTag(InvitationsTags.aside(housewarming)).performScrollTo().performClick()
             waitForText("set aside ·")
-            // A moment later the sentence and its Undo are still there: nothing takes them down but the person.
-            compose.mainClock.advanceTimeBy(10_000)
             compose.waitForIdle()
             compose.onNode(hasText("set aside ·", substring = true)).assertIsDisplayed()
             compose.onNodeWithText("Undo").assertIsDisplayed().performClick()
