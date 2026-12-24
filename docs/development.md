@@ -454,8 +454,8 @@ this phone's notification switches; where new events go is the one answer the qu
 calendars list and a calendar's page write one `PATCH /calendars/{id}` key each, shown at once and put back with a
 sentence when refused. Birthdays are drawn by the phone from the contacts it holds (`BirthdayCalendar`), shown or hidden
 on this phone, as are declined events and week numbers (`phone.json` beside the calendar's copy). Above the time grids
-and in the strips a birthday is a cake beside its day's number rather than a row of the all-day area; Day on a short
-window, which has no strip, keeps the row.
+(on the day name's line) and in the strips (in the row of dots under the number) a birthday is a cake rather than a row
+of the all-day area, its target clear of the day's number; Day on a short window, which has no strip, keeps the row.
 
 Creating and changing events is the kit's `QuickEventStore` (the quick sheet), `EventFormStore` (the full form) and
 `EventQuestion` (the one question before mail goes out or a whole series changes), with the iPhone kit's cases in
@@ -465,7 +465,9 @@ saved; a chip's pick wins over the line for its kind until a newer reading is ty
 whole form with the uid its create goes out under, an edit's only the changed fields and a fingerprint of the event, laid
 over the event as it is now when the form opens again. Every write sends `notify`, false unless the question showed the
 mail switch and it was on, and the words after it are read from the answer's `mailed`. A create without guests that
-cannot reach the server is queued; one with guests is kept as a draft. The sheet and the forms live in
+cannot reach the server is queued; one with guests is kept as a draft. Deleting an event outside a series that mails
+nobody asks nothing: the event leaves every view (`CalendarState.heldDeletes`) and the delete goes to the server once the
+Undo's time is over; an app ended meanwhile sends nothing. The sheet and the forms live in
 `CalendarEditing` (`:app`), the connection's, so a rotation finds them as they were, and every write runs on the
 connection's scope, its outcome read from state by whichever screen shows when it lands; the sheet is one host over every
 screen (`QuickEventSheetHost`), the form a destination (`EventEditorDestination`). A fixture run keeps its calendar
@@ -473,7 +475,10 @@ writes and answers in memory over the canned answers (`FixtureCalendarWrites`), 
 
 Day, 3 Days, Week and the month view are drawn from `CalendarGridInput` (the store's months by the List's draw rules, with
 the queue and the moves under way) by `CalendarGridBuilder` and `CalendarMonthBuilder` in `kit/calendar`, with the
-iPhone kit's cases in `CalendarGridTest`. The view chosen is kept on the phone (`CalendarViewChoice`); the selected day is
+iPhone kit's cases in `CalendarGridTest`. A timed block's title is set by `CalendarBlockTitle` in every grid: word
+wrapping in the whole lines the block holds, a word wider than a line cut at its last whole letter, a one-word title
+running on, no hyphen, an ellipsis only from 96 dp; its cases are `calendar-cases/block-titles.json`, shared with the
+iPhone. The view chosen is kept on the phone (`CalendarViewChoice`); the selected day is
 the store's whatever the view, and a day opened from Week, 3 Days or Month keeps the chosen view and has one way back. A
 grid is a pager over a fixed day index with one vertical offset for every page; its all-day area shows up to three lanes
 and a half and scrolls the rest, its height changing only when a page is turned. Moving an event by dragging it is

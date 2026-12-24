@@ -92,7 +92,7 @@ fun rememberCalendarServers(store: CalendarServersStore): Pair<CalendarServersSt
 /**
  * The person's calendar servers with their state, each with the one thing the phone can do about it: Sync now,
  * or Change password when the server says it refused the sign-in (`CalendarServerRow.problem`). Adding, pausing and removing a server happen on the web,
- * which the header says. Drawn as a part of a scrolling settings screen.
+ * which the section's last line says. Drawn as a part of a scrolling settings screen.
  */
 @Composable
 fun CalendarServersSection(
@@ -136,6 +136,12 @@ fun CalendarServersSection(
                     ServerRow(row, state.working == row.id, state.actionFailure[row.id], callbacks)
                 }
         }
+        Text(
+            stringResource(R.string.calendar_servers_footer),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

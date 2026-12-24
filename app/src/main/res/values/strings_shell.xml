@@ -23,7 +23,8 @@
     <string name="areas_setup_not_interested">Not interested</string>
     <string name="areas_setup_not_interested_text">Takes the row off Mailboxes. This page stays under Settings.</string>
 
-    <string name="calendar_servers_header">Calendar servers · added and removed on the web</string>
+    <string name="calendar_servers_header">Calendar servers</string>
+    <string name="calendar_servers_footer">Servers are added and removed on the web.</string>
     <string name="calendar_servers_sync_now">Sync now</string>
     <string name="calendar_servers_change_password">Change password</string>
     <string name="calendar_servers_new_password">New password</string>
