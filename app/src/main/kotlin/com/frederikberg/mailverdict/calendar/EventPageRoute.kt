@@ -300,7 +300,7 @@ fun EventPageRoute(
         session.deleted.value = null
         deleteAsked = false
         leaving = true
-        editingHolder.say(CalendarEditing.Message(done.message))
+        editingHolder.say(CalendarEditing.Message(done.message, editingHolder.now()))
         navigation.onBack()
     }
     val question = if (deleteAsked) editing.deleteQuestion else null

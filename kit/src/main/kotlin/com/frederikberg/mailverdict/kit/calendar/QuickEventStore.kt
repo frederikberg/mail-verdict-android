@@ -118,6 +118,8 @@ class QuickEventStore(
         val canUndo: Boolean,
         /** Everything the event was made from, which Undo puts back. */
         val draft: QuickEventDraft,
+        /** When the server took it (or it was queued): an Undo said after the sheet closed counts from here. */
+        val at: Instant,
     )
 
     data class State(
@@ -684,7 +686,7 @@ class QuickEventStore(
                         }
                     val key = EventKey.of(created)
                     calendar.reveal(key, form.startDay)
-                    Added(message, key, null, canUndo = invited == 0, draft = sent)
+                    Added(message, key, null, canUndo = invited == 0, draft = sent, at = now())
                 } catch (e: ApiError) {
                     if (e !is ApiError.Transport) {
                         _state.update {
@@ -702,7 +704,7 @@ class QuickEventStore(
                     }
                     val entry = calendar.enqueue(request)
                     calendar.reveal(entry.key, form.startDay)
-                    Added(EventWriteMessage.QUEUED, null, entry.uid, canUndo = true, draft = sent)
+                    Added(EventWriteMessage.QUEUED, null, entry.uid, canUndo = true, draft = sent, at = now())
                 }
             form.calendarId?.let { calendar.calendarPicked(it) }
             _state.update { it.copy(added = added) }
