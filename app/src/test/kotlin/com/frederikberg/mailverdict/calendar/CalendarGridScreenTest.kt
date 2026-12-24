@@ -7,9 +7,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -21,6 +27,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
@@ -265,6 +272,52 @@ class CalendarGridScreenTest {
         assertTrue(events.toString(), events.contains("day:${today.plusDays(1)}"))
         capture("c3-4")
     }
+
+    /**
+     * An event brought into view in Day (an add from the form, Show in calendar) opens its day with the event an hour
+     * below the top, whole: never at the bottom edge where the day's first event would have put the hours.
+     */
+    @Test
+    @Config(qualifiers = "en-rGB-w390dp-h600dp-xxhdpi")
+    fun anEventBroughtIntoViewInDayIsWholeWithRoomAboveIt() {
+        val store = store()
+        // The day opens at its train at 08:12, and the haircut at 17:30 lies below what the hours show.
+        val day = today.plusDays(2)
+        val haircut = EventKey(EventFixtures.HAIRCUT.lowercase(), null)
+        store.select(day)
+        store.reveal(haircut, day)
+        show(store, CalendarView.Day, selected = day)
+        compose.waitForIdle()
+        val grid = compose.onNodeWithTag(CalendarGridTags.GRID).getBoundsInRoot()
+        val block = compose.onNodeWithTag(CalendarGridTags.block(day, haircut)).getBoundsInRoot()
+        assertTrue("the haircut at $block lies inside $grid", block.top >= grid.top && block.bottom <= grid.bottom)
+        assertTrue("the haircut at $block has room above it in $grid", block.top - grid.top >= 40.dp)
+        capture("c3-revealed-late")
+    }
+
+    /** A 15-minute event (the Standup) shows its title in Day at the standard text size, the iPhone's rule. */
+    @Test
+    fun aQuarterHourEventShowsItsTitleAtTheStandardTextSize() {
+        val day = today.plusDays(1)
+        show(store(), CalendarView.Day, selected = day, fontScale = 1f)
+        val standup = hasText("Standup") and hasAnyAncestor(hasTestTagStarting("calendar-block:$day"))
+        compose.onNode(standup, useUnmergedTree = true).assertIsDisplayed()
+        capture("c3-quarter-hour")
+    }
+
+    /** Above the standard size the block keeps to whole lines: too short for one, it shows its colour alone. */
+    @Test
+    fun aQuarterHourEventAtALargerTextKeepsToWholeLines() {
+        val day = today.plusDays(1)
+        show(store(), CalendarView.Day, selected = day, fontScale = 1.3f)
+        val standup = hasText("Standup") and hasAnyAncestor(hasTestTagStarting("calendar-block:$day"))
+        compose.onAllNodes(standup, useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    private fun hasTestTagStarting(prefix: String) =
+        SemanticsMatcher("test tag starting with $prefix") {
+            it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith(prefix) == true
+        }
 
     /** Day to 3 Days on the same day and the same events: the pages are three days wide from the first frame. */
     @Test

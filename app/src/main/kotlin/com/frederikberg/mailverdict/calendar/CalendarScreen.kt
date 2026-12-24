@@ -457,7 +457,9 @@ fun CalendarScreen(
                                 onCreateAt = views.grid.onCreateAt,
                                 onRefused = views.grid.onRefused,
                                 onTodayShown = { otherTodayShown = it },
+                                onRevealed = callbacks.onRevealed,
                             ),
+                        reveal = state.reveal,
                     )
                     todayShown = otherTodayShown
                 } else {

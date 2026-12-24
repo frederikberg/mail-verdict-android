@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.calendar
 
 import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventAttendeeIn
+import com.frederikberg.mailverdict.contract.EventDeleteRequest
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
@@ -56,16 +57,22 @@ class EventFormStore(
     sealed interface Outcome {
         val message: String
 
+        /** A new event nobody was mailed about, which the message offers to take back ([undoAdded]). */
+        val canUndo: Boolean
+
         data class Saved(
             val key: EventKey,
             override val message: String,
+            override val canUndo: Boolean = false,
         ) : Outcome
 
         /** Made on this phone without a connection; sent when there is one. */
         data class Queued(
             val uid: String,
             override val message: String,
-        ) : Outcome
+        ) : Outcome {
+            override val canUndo: Boolean get() = true
+        }
     }
 
     /** A reminder or a guest taken out of the form and where it stood; the restored draft discarded; or the reminders swapped for all-day ones. */
@@ -615,6 +622,15 @@ class EventFormStore(
         return commit(notify = false, wholeSeries = false)
     }
 
+    /** Takes back the new event of [outcome] (offered while [Outcome.canUndo]): nobody was mailed, so nobody is told. */
+    suspend fun undoAdded(outcome: Outcome) {
+        if (!outcome.canUndo) return
+        when (outcome) {
+            is Outcome.Saved -> calendar.delete(outcome.key, EventDeleteRequest(notify = false))
+            is Outcome.Queued -> calendar.discard(outcome.uid)
+        }
+    }
+
     /** The question's answer: [mail] the guests or not, for this occurrence or the whole series. Mail goes only where the question offered the switch. */
     suspend fun answer(
         mail: Boolean,
@@ -647,7 +663,15 @@ class EventFormStore(
                             try {
                                 val created = calendar.create(request)
                                 calendar.reveal(EventKey.of(created), state.form.startDay)
-                                Outcome.Saved(EventKey.of(created), EventWriteMessage.added(created, notify))
+                                Outcome.Saved(
+                                    EventKey.of(created),
+                                    EventWriteMessage.added(
+                                        created,
+                                        notify,
+                                        EventWriteMessage.what(state.form, clock(), now().atZone(zone).toLocalDate()),
+                                    ),
+                                    canUndo = EventWriteMessage.canUndoAdd(created),
+                                )
                             } catch (e: ApiError.Transport) {
                                 if (state.form.guests.isNotEmpty()) {
                                     _state.update { it.copy(saveFailure = EventWriteMessage.GUESTS_NEED_CONNECTION) }
