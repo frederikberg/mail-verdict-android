@@ -61,6 +61,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -234,8 +235,11 @@ fun CalendarScreen(
     var jumpTo by remember(state.window) {
         mutableStateOf(state.selectedDay.takeIf { state.viewport == null && state.reveal == null })
     }
+    // The invitations count came after the rows were drawn: its line waits for a jump (see the lines below).
+    var countLate by remember { mutableStateOf(false) }
     val jump = { day: LocalDate ->
         jumpTo = day
+        if (state.invitations != null) countLate = false
         callbacks.onSelectDay(day)
     }
     // The selected day, the strip's week, the title and the List's place are one state. The List's own scrolling
@@ -245,7 +249,10 @@ fun CalendarScreen(
     var seenSelected by remember { mutableStateOf(state.selectedDay) }
     if (state.selectedDay != seenSelected) {
         seenSelected = state.selectedDay
-        if (state.selectedDay != fingerDay && state.reveal == null) jumpTo = state.selectedDay
+        if (state.selectedDay != fingerDay && state.reveal == null) {
+            jumpTo = state.selectedDay
+            if (state.invitations != null) countLate = false
+        }
     }
     // The grids and the month view come back to now on Today, also when the day shown is today already.
     var nowJumps by remember { mutableIntStateOf(0) }
@@ -307,11 +314,23 @@ fun CalendarScreen(
     // A day turning while the reader's finger moves the List leaves them where they are; the next opening
     // starts on the new day.
     LaunchedEffect(state.today) { if (!listState.isScrollInProgress) callbacks.onNewDay() }
-    // The lines above the List change only while it is at rest, so nothing moves under the reader's finger.
-    val lines = HeaderLines(state.invitations ?: 0, state.refreshFailed, state.notRefreshedSince, state.model.firstSync)
-    var shownLines by remember { mutableStateOf(lines) }
+    // The count's first answer arriving after the rows are drawn (a first start, with no saved copy) would push them
+    // down: the invitations line then waits for the List's next jump or the screen's next opening, while the tab's
+    // badge and the menu say the number.
+    if (state.invitations == null && state.model.isKnown(state.selectedDay)) countLate = true
+    // The lines above the List change only while it is at rest, so nothing moves under the reader's finger, and in
+    // the frame the rows change, never one after them.
+    val lines =
+        HeaderLines(
+            if (countLate) 0 else state.invitations ?: 0,
+            state.refreshFailed,
+            state.notRefreshedSince,
+            state.model.firstSync,
+        )
+    var restingLines by remember { mutableStateOf(lines) }
     val scrolling = listState.isScrollInProgress
-    LaunchedEffect(lines, scrolling) { if (!scrolling) shownLines = lines }
+    val shownLines = if (scrolling) restingLines else lines
+    SideEffect { if (!scrolling) restingLines = lines }
     val stripToggle =
         stringResource(if (monthStripOpen) R.string.calendar_month_strip_close else R.string.calendar_month_strip_open)
 

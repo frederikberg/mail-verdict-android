@@ -11,6 +11,7 @@ import com.frederikberg.mailverdict.contract.EventOrganizerOut
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.kit.net.ApiError
+import kotlinx.coroutines.CompletableDeferred
 import java.time.YearMonth
 import java.time.ZoneId
 
@@ -151,8 +152,12 @@ internal class FakeCalendarBackend : CalendarBackend {
         return single[key] ?: throw ApiError.Http(404, "Event not found")
     }
 
+    /** Set: the count answers only once it completes, as a slow server's would. */
+    var invitationsGate: CompletableDeferred<Unit>? = null
+
     override suspend fun invitationCount(): Int {
         invitationsAsked++
+        invitationsGate?.await()
         readFailure?.let { throw it }
         return invitations
     }

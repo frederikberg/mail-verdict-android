@@ -14,6 +14,7 @@ import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -167,6 +169,10 @@ class CalendarStore(
     private val reads = AtomicLong()
     private val lastRead = ConcurrentHashMap<YearMonth, Long>()
 
+    /** The first read of the invitations count, while no count is known: a month read landing meanwhile waits for it. */
+    @Volatile
+    private var firstCount: Job? = null
+
     /** For an event this phone put into its months (made here, or taken from the server alone), the read count then. */
     private val heldSince = ConcurrentHashMap<EventKey, Long>()
 
@@ -176,8 +182,11 @@ class CalendarStore(
      */
     suspend fun open() {
         restore()
+        // Asked first, beside the calendars: the List's line comes with its first rows, never over them.
+        val count = scope.launch { readInvitations() }
+        if (_state.value.invitations == null) firstCount = count
         readDirectory()
-        readInvitations()
+        count.join()
         val around = state.value.window.rangeOf(YearMonth.from(state.value.selectedDay))
         read(around, force = true)
         // Offline, the current month and the two after it are always on the phone.
@@ -641,6 +650,11 @@ class CalendarStore(
                 }
                 return
             }
+        // Rows landing before the first count would have the List's line arrive over them a moment later: they wait
+        // for it, briefly.
+        firstCount?.takeIf { it.isActive && _state.value.invitations == null }?.let { count ->
+            withTimeoutOrNull(FIRST_COUNT_WAIT_MS) { count.join() }
+        }
         val now = clockMs()
         val fresh = answers.filterKeys(latest)
         _state.update { state ->
@@ -905,3 +919,6 @@ class CalendarStore(
         copy.saveQueue(_state.value.queue)
     }
 }
+
+/** How long a month read waits for the first invitations count before its rows are shown without it. */
+private const val FIRST_COUNT_WAIT_MS = 3_000L
