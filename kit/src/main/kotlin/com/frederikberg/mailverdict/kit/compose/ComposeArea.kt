@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.compose
 
+import com.frederikberg.mailverdict.contract.ContactSearchHitOut
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,6 +17,8 @@ class ComposeArea(
     /** Null in a run that keeps nothing on the device. */
     private val recovery: ComposeRecovery?,
     private val backend: ApiComposerBackend = ApiComposerBackend(connection.api),
+    /** Who an address typed so far may be: the server's match, or a fixture run's canned people narrowed to it. */
+    private val searchContacts: suspend (String) -> List<ContactSearchHitOut> = backend::searchContacts,
 ) {
     private val composers = HashMap<String, ComposerStore>()
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
@@ -43,7 +46,7 @@ class ComposeArea(
     /** Suggestions live in the screen's own [screenScope], so they end with it. */
     fun suggestions(
         screenScope: CoroutineScope,
-    ): RecipientSuggestions = RecipientSuggestions(backend::searchContacts, screenScope)
+    ): RecipientSuggestions = RecipientSuggestions(searchContacts, screenScope)
 
     /** Drops a closed composer, and the files a restored send was holding for it. */
     @Synchronized
