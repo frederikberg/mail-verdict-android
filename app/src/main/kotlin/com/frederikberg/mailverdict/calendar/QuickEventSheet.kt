@@ -526,8 +526,15 @@ private fun PartsRow(
     callbacks: QuickSheetCallbacks,
     dot: String? = null,
 ) {
+    // The icon stands beside the first line: a line holding a take-back mark is as high as its 48 dp target.
+    val iconBox =
+        if (parts.any { it.takeBack != null }) {
+            Modifier.width(18.dp).height(48.dp)
+        } else {
+            Modifier.size(18.dp).padding(top = 2.dp)
+        }
     Row(verticalAlignment = Alignment.Top) {
-        Box(Modifier.size(18.dp).padding(top = 2.dp), contentAlignment = Alignment.Center) {
+        Box(iconBox, contentAlignment = Alignment.Center) {
             if (dot != null) {
                 Box(Modifier.size(10.dp).background(Color(CalendarColor.argb(dot)), CircleShape))
             } else if (icon != null) {

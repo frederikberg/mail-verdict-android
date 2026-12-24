@@ -358,7 +358,7 @@ object EventFixtures {
             ),
             Item(PAYDAY, PERSONAL, "Payday", day = payday, rrule = "FREQ=MONTHLY"),
             Item(PUBLIC_HOLIDAY, SHARED, "Public holiday", day = first.plusDays(2), readOnly = true),
-            Item(PICK_UP_BIKE, TODOS, "✓ Pick up the bike", day = first.plusDays(2), transparency = "transparent"),
+            Item(PICK_UP_BIKE, TODOS, "Pick up the bike", day = first.plusDays(2), transparency = "transparent"),
         )
     }
 
@@ -537,7 +537,7 @@ object EventFixtures {
                 Item(
                     BOOK_TRAIN,
                     TODOS,
-                    "✓ Book train to Utrecht",
+                    "Book train to Utrecht",
                     day = today.plusDays(3),
                     transparency = "transparent",
                 ),
