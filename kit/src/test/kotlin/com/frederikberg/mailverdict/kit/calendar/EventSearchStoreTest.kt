@@ -332,4 +332,42 @@ class EventSearchStoreTest {
                 .startsWith("Praxis Dr. Weber · "),
         )
     }
+
+    /** A series says how often in a few words on a line of its own, above the detail that matched. */
+    @Test
+    fun aSeriesSaysHowOftenInAFewWords() {
+        val breakfast =
+            hit(50, "Team breakfast", upcoming = false, field = "guest").copy(
+                rrule = "FREQ=MONTHLY;BYMONTHDAY=3;COUNT=6",
+                isRecurring = true,
+                match = EventSearchMatchOut("guest", "A. Dentist"),
+            )
+        val row = EventSearchList.row(breakfast, "dentist", null, now, clock)
+        assertEquals(listOf("repeats monthly", "guest: A. Dentist"), row.details.map { it.text.plain })
+        val cases =
+            mapOf(
+                "FREQ=DAILY" to "repeats daily",
+                "FREQ=WEEKLY;BYDAY=MO,WE" to "repeats weekly",
+                "FREQ=WEEKLY;INTERVAL=2" to "repeats every 2 weeks",
+                "FREQ=YEARLY;UNTIL=20300101T000000Z" to "repeats yearly",
+                "RRULE:FREQ=MONTHLY;INTERVAL=3" to "repeats every 3 months",
+                "X-NOTHING=1" to "repeats",
+            )
+        for ((rule, words) in cases) assertEquals(rule, words, RecurrenceSentence.short(rule))
+        assertEquals(null, RecurrenceSentence.short(null))
+        // Alone, it is the line, and a hit of another year ends it with its time.
+        val alone =
+            hit(400, "Team breakfast", upcoming = false).copy(
+                rrule = "FREQ=MONTHLY;BYMONTHDAY=3;COUNT=6",
+                isRecurring = true,
+                location = null,
+            )
+        val line =
+            EventSearchList
+                .row(alone, "team", null, now, clock)
+                .details
+                .single()
+                .text.plain
+        assertTrue(line, line.startsWith("repeats monthly · "))
+    }
 }
