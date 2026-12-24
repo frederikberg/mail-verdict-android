@@ -115,8 +115,6 @@ internal class FakeCalendarBackend : CalendarBackend {
     /** Set: every create fails with it. */
     var createFailure: ApiError? = null
     val created = mutableListOf<EventCreateRequest>()
-    var changes: CalendarChanges? = null
-    val changesAsked = mutableListOf<String?>()
 
     override suspend fun months(
         months: List<YearMonth>,
@@ -201,11 +199,6 @@ internal class FakeCalendarBackend : CalendarBackend {
         deletes += objectId to request
         writeFailure?.let { throw it }
         return mailed
-    }
-
-    override suspend fun changesSince(token: String?): CalendarChanges? {
-        changesAsked += token
-        return changes
     }
 }
 

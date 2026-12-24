@@ -71,21 +71,7 @@ interface CalendarBackend {
         objectId: String,
         request: EventDeleteRequest?,
     ): EventMailOut?
-
-    /**
-     * What changed since [token] (null: since nothing), or null when the server cannot say, and every
-     * loaded month is read again instead. The server has no such feed yet, so [ApiCalendarBackend]
-     * answers null; the feed fills this in.
-     */
-    suspend fun changesSince(token: String?): CalendarChanges?
 }
-
-/** The answer of a changes feed: events new or changed, events gone, and where to ask from next time. */
-data class CalendarChanges(
-    val changed: List<EventInstanceOut>,
-    val removed: Set<EventKey>,
-    val token: String,
-)
 
 class ApiCalendarBackend(
     private val api: ApiClient,
@@ -137,8 +123,6 @@ class ApiCalendarBackend(
         objectId: String,
         request: EventDeleteRequest?,
     ): EventMailOut? = api.deleteEvent(objectId, request)
-
-    override suspend fun changesSince(token: String?): CalendarChanges? = null
 }
 
 /**
