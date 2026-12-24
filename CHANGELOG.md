@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.4] - 2026-12-24
+
 ### Added
 
 - The Mail tab at the bottom (and in the rail when the phone is on its side) shows a small amber dot while
