@@ -1,5 +1,8 @@
 package com.frederikberg.mailverdict.calendar
 
+import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.calendar.ApiCalendarBackend
 import com.frederikberg.mailverdict.kit.calendar.CalendarBackend
@@ -107,4 +110,14 @@ object CalendarTestData {
             today,
             reachability,
         )
+}
+
+/**
+ * The calendar bar's title is one line: at the bar's capped text size one line of it is shorter than the 48 dp
+ * touch height the title keeps, so a title any taller has wrapped. A displayed-assertion does not see a wrap.
+ */
+internal fun ComposeContentTestRule.assertBarTitleIsOneLine() {
+    val height = onNodeWithTag(CalendarTags.TITLE).fetchSemanticsNode().size.height
+    val oneLine = with(density) { 48.dp.roundToPx() }
+    org.junit.Assert.assertTrue("the bar's title is $height px high, one line is $oneLine px", height <= oneLine)
 }

@@ -575,7 +575,8 @@ class CalendarGridScreenTest {
             drillFrom = CalendarView.Week,
         )
         compose.onNodeWithTag(CalendarViewTags.BACK).assertIsDisplayed()
-        compose.onNodeWithTag(CalendarTags.TITLE).assertIsDisplayed()
+        compose.assertBarTitleIsOneLine()
+        compose.onNodeWithText("2027").assertIsDisplayed()
         capture("c3-drilled-360-130")
     }
 
