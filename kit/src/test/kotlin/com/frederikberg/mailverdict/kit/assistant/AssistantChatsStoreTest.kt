@@ -79,4 +79,21 @@ class AssistantChatsStoreTest {
             )
             assertEquals(2, server.requestsTo("/api/assistant").size)
         }
+
+    @Test
+    fun aResyncReadsTheWaitingCountAgainBeforeTheListWasEverOpened() =
+        runBlocking {
+            val waiting = AssistantFixtures.routes.getValue("GET /api/assistant")
+            assertTrue(waiting.contains(""""waiting_chats":1"""))
+            server.script("/api/assistant", TestServer.json(waiting))
+            store.refreshState()
+            assertEquals(1, store.state.value.waitingChats)
+
+            server.script(
+                "/api/assistant",
+                TestServer.json(waiting.replace(""""waiting_chats":1""", """"waiting_chats":0""")),
+            )
+            store.apply(AssistantBatch.of(listOf(LiveEvent(LiveInvalidation.Resync, 0))))
+            assertEquals(0, store.state.value.waitingChats)
+        }
 }

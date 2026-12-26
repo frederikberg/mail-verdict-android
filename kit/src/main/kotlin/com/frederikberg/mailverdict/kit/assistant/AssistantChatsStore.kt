@@ -161,7 +161,8 @@ class AssistantChatsStore(
         }
         when {
             stale && _state.value.hasLoaded -> load()
-            rowsChanged -> refreshState()
+            // The list was never opened, but the badge is still shown.
+            stale || rowsChanged -> refreshState()
         }
     }
 
