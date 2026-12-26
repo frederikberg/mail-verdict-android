@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.12.6] - 2026-12-26
+
+### Fixed
+
+- The number beside Assistant is read again after a longer time without a connection even when the chats were never
+  opened, so it no longer counts a chat that was answered on another device in the meantime.
+
 ## [0.12.5] - 2026-12-24
 
 ### Changed
