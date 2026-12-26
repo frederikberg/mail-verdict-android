@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- The app is built with Kotlin 2.5.0 and Compose 1.13.1, and uses Firebase Messaging 26.0.3.
+
 ## [0.12.6] - 2026-12-26
 
 ### Fixed
