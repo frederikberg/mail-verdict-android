@@ -49,6 +49,8 @@ data class SecurityState(
     val isBusy: Boolean = false,
     /** One sentence about the last thing the person tried. */
     val problem: String? = null,
+    /** What was done, where the page itself does not show it. */
+    val notice: String? = null,
 )
 
 /**
@@ -171,7 +173,9 @@ class SecurityStore(
 
     /** For when somebody may have got hold of a copy of the server or of a key: every key is replaced, every device stays. */
     suspend fun changeLocks() {
-        busy { prover.prove("Change all locks") { api.changeAllLocks(ChangeLocksRequest(emptyList(), it)) } }
+        val changed =
+            busy { prover.prove("Change all locks") { api.changeAllLocks(ChangeLocksRequest(emptyList(), it)) } }
+        if (changed) _state.update { it.copy(notice = "All locks are changed") }
     }
 
     suspend fun remove(key: AgentKeyResponse) {
@@ -195,7 +199,8 @@ class SecurityStore(
 
     private suspend fun busy(work: suspend () -> Unit): Boolean {
         val taken = _state.value
-        if (taken.isBusy || !_state.compareAndSet(taken, taken.copy(isBusy = true, problem = null))) return false
+        val started = taken.copy(isBusy = true, problem = null, notice = null)
+        if (taken.isBusy || !_state.compareAndSet(taken, started)) return false
         try {
             work()
         } catch (_: NotConfirmed) {
