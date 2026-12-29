@@ -135,7 +135,7 @@
     <string name="operator_title">What the operator can see</string>
     <string name="operator_row_text">What is encrypted, and what whoever runs this server can still see of your mailbox</string>
     <string name="operator_who">The operator is whoever runs this server.</string>
-    <string name="operator_ai">The text of your mail also goes to the AI provider the operator chose, whenever MailVerdict sorts, searches or answers with AI.</string>
+    <string name="operator_ai">Once you have agreed, the text of your mail also goes to the AI provider the operator chose, whenever MailVerdict sorts, searches or answers with AI.</string>
     <string name="operator_locked">Encrypted</string>
     <string name="operator_seen">Can be seen</string>
     <string name="operator_details">Every single thing</string>
