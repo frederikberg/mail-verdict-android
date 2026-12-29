@@ -10,6 +10,7 @@ import com.frederikberg.mailverdict.contract.AttachmentInfo
 import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatDetail
 import com.frederikberg.mailverdict.contract.ChatList
+import com.frederikberg.mailverdict.contract.ChatListRequest
 import com.frederikberg.mailverdict.contract.ChatSecret
 import com.frederikberg.mailverdict.contract.ChatSummary
 import com.frederikberg.mailverdict.contract.ChatUpdateRequest
@@ -19,13 +20,13 @@ import com.frederikberg.mailverdict.contract.ItemUndoRequest
 import com.frederikberg.mailverdict.contract.ItemsPage
 import com.frederikberg.mailverdict.contract.MessageAccepted
 import com.frederikberg.mailverdict.contract.MessageCreateRequest
+import com.frederikberg.mailverdict.contract.SecretRemoveRequest
 import com.frederikberg.mailverdict.contract.SecretSetRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.FormFile
 import com.frederikberg.mailverdict.kit.net.MultipartForm
 import com.frederikberg.mailverdict.kit.net.RawBody
 import com.frederikberg.mailverdict.kit.net.sendForm
-import java.net.URLEncoder
 
 /** Whether the assistant can answer the caller, their allowance, and how many chats wait for them. */
 suspend fun ApiClient.getAssistantState(): AssistantState = send(AssistantState.serializer(), "/assistant")
@@ -34,7 +35,14 @@ suspend fun ApiClient.getAssistantState(): AssistantState = send(AssistantState.
 suspend fun ApiClient.listAssistantChats(
     cursor: String? = null,
     limit: Int? = null,
-): ChatList = send(ChatList.serializer(), "/assistant/chats", query = query("cursor" to cursor, "limit" to limit))
+): ChatList =
+    send(
+        ChatList.serializer(),
+        "/assistant/chats/list",
+        method = "POST",
+        body = encode(ChatListRequest.serializer(), ChatListRequest(cursor, limit)),
+        isRead = true,
+    )
 
 /** Opens a chat; with text the assistant starts at once, and secrets are stored before it does. */
 suspend fun ApiClient.createAssistantChat(request: ChatCreateRequest): ChatDetail =
@@ -156,9 +164,9 @@ suspend fun ApiClient.setAssistantSecret(
 ): ChatSecret =
     send(
         ChatSecret.serializer(),
-        "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}",
+        "/assistant/chats/$chatId/secrets",
         method = "PUT",
-        body = encode(SecretSetRequest.serializer(), SecretSetRequest(value)),
+        body = encode(SecretSetRequest.serializer(), SecretSetRequest(name, value)),
     )
 
 /** Forgets a chat secret's value; the secret then reads `removed`. An account already using it keeps its own copy. */
@@ -166,8 +174,9 @@ suspend fun ApiClient.deleteAssistantSecret(
     chatId: String,
     name: String,
 ) = sendNoContent(
-    "/assistant/chats/$chatId/secrets/${URLEncoder.encode(name, "UTF-8").replace("+", "%20")}",
-    "DELETE",
+    "/assistant/chats/$chatId/secrets/remove",
+    "POST",
+    body = encode(SecretRemoveRequest.serializer(), SecretRemoveRequest(name)),
 )
 
 /** Stores the person's own Anthropic key after the provider accepted it; their chats are billed to it from then on. */

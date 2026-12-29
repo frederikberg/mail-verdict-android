@@ -6,6 +6,7 @@ import com.frederikberg.mailverdict.contract.OrderCodeOut
 import com.frederikberg.mailverdict.contract.OrderDetachRequest
 import com.frederikberg.mailverdict.contract.OrderDetail
 import com.frederikberg.mailverdict.contract.OrderFileStatus
+import com.frederikberg.mailverdict.contract.OrderListRequest
 import com.frederikberg.mailverdict.contract.OrderListResponse
 import com.frederikberg.mailverdict.contract.OrderUpdateRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -31,17 +32,24 @@ suspend fun ApiClient.listOrders(
 ): OrderListResponse =
     send(
         OrderListResponse.serializer(),
-        "/orders",
-        query =
-            query(
-                "state" to state,
-                "limit" to limit,
-                "kind" to kind,
-                "sort" to sort,
-                "favorites" to favorites.takeIf { it },
-                "q" to query?.takeIf { it.isNotBlank() },
-                "before" to before,
+        "/orders/list",
+        method = "POST",
+        body =
+            encode(
+                OrderListRequest.serializer(),
+                OrderListRequest(
+                    state,
+                    favorites.takeIf {
+                        it
+                    },
+                    kind,
+                    sort,
+                    query?.takeIf { it.isNotBlank() },
+                    before,
+                    limit,
+                ),
             ),
+        isRead = true,
     )
 
 suspend fun ApiClient.getOrder(orderId: String): OrderDetail = send(OrderDetail.serializer(), "/orders/$orderId")

@@ -2,11 +2,9 @@ package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.SignInResponse
 import com.frederikberg.mailverdict.kit.net.ApiClient
-import kotlinx.serialization.builtins.ListSerializer
 
-/** The caller's sign-ins, live ones first. */
-suspend fun ApiClient.listOwnSignIns(): List<SignInResponse> =
-    send(ListSerializer(SignInResponse.serializer()), "/me/sign-ins")
+/** Signs this phone out on the server, its push subscriptions included; a sign-in alone may ask it, without a device session. */
+suspend fun ApiClient.revokeCurrentSignIn() = sendNoContent("/me/sign-ins/current/revoke", "POST")
 
 /** Revokes one of the caller's sign-ins; the current one included, whose next request is then refused. */
 suspend fun ApiClient.revokeOwnSignIn(signInId: String): SignInResponse =

@@ -22,7 +22,8 @@ import java.util.Base64
  * `"METHOD /path?name=value"`, which wins over the bare path when the request carries it. A body written as
  * a `data:` URL (`data:image/png;base64,...`) is answered as its bytes with its type, for the routes that
  * serve pictures. An unknown route answers 404 with a JSON body, which is what an unmocked request to the
- * real server looks like. A search's words travel in its body, whose fields are matched the same way.
+ * real server looks like. A question asked in a body
+ * (a search, a list) has its fields matched the same way.
  */
 class FixtureInterceptor(
     private val routes: Map<String, String>,
@@ -51,7 +52,7 @@ class FixtureInterceptor(
         synchronized(seen) { seen += Recorded(key, request.body?.contentType()?.toString(), body) }
 
         val named =
-            request.url.queryParameterNames.map { it to request.url.queryParameter(it) } + searchedFor(key, body)
+            request.url.queryParameterNames.map { it to request.url.queryParameter(it) } + askedFor(key, body)
         val answer = named.firstNotNullOfOrNull { (name, value) -> routes["$key?$name=$value"] } ?: routes[key]
         return Response
             .Builder()
@@ -63,12 +64,12 @@ class FixtureInterceptor(
             .build()
     }
 
-    /** A search names what it looks for in its body, one JSON object: its fields count like query parameters. */
-    private fun searchedFor(
+    /** The fields of a question asked in a JSON body count like query parameters. */
+    private fun askedFor(
         key: String,
         body: ByteArray,
     ): List<Pair<String, String?>> {
-        if (!key.endsWith("/search") || body.isEmpty()) return emptyList()
+        if (QUESTIONS.none(key::endsWith) || body.isEmpty()) return emptyList()
         return ContractJson.parseToJsonElement(body.decodeToString()).jsonObject.flatMap { (name, value) ->
             val values = value as? JsonArray ?: listOf(value)
             values.map { name to it.jsonPrimitive.contentOrNull }
@@ -85,5 +86,6 @@ class FixtureInterceptor(
         val JSON = "application/json".toMediaType()
         const val NOT_FOUND_BODY = """{"detail":"Not Found"}"""
         const val DATA = "data:"
+        val QUESTIONS = listOf("/search", "/list", "/resolve", "/unified/mails")
     }
 }

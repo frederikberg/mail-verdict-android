@@ -15,6 +15,7 @@ import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventListResponse
 import com.frederikberg.mailverdict.contract.EventMailOut
 import com.frederikberg.mailverdict.contract.EventRevertRequest
+import com.frederikberg.mailverdict.contract.EventSearchRequest
 import com.frederikberg.mailverdict.contract.EventSearchResponse
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
 import com.frederikberg.mailverdict.contract.ImportInvitationRequest
@@ -115,7 +116,13 @@ suspend fun ApiClient.searchEvents(
     send(
         EventSearchResponse.serializer(),
         "/calendar/events/search",
-        query = repeated("attendee", attendees) + query("tz" to zone.id, "limit" to limit),
+        method = "POST",
+        body =
+            encode(
+                EventSearchRequest.serializer(),
+                EventSearchRequest(attendee = attendees.toList(), tz = zone.id, limit = limit),
+            ),
+        isRead = true,
     )
 
 /**
@@ -131,7 +138,13 @@ suspend fun ApiClient.searchEvents(
     send(
         EventSearchResponse.serializer(),
         "/calendar/events/search",
-        query = query("q" to text, "tz" to zone.id, "limit" to limit, "cursor" to cursor),
+        method = "POST",
+        body =
+            encode(
+                EventSearchRequest.serializer(),
+                EventSearchRequest(q = text, tz = zone.id, limit = limit, cursor = cursor),
+            ),
+        isRead = true,
     )
 
 /** Everything that waits for the person, the items set aside and from mail marked as spam included and flagged. */

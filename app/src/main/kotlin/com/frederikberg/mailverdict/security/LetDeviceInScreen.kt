@@ -72,7 +72,8 @@ fun LetDeviceInScreen(
     onLater: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
-    LaunchedEffect(state.over) { if (!state.over) focus.requestFocus() }
+    // The field is off while the server is asked and loses the keyboard with it: wrong digits are typed again at once.
+    LaunchedEffect(state.over, state.isBusy) { if (!state.over && !state.isBusy) focus.requestFocus() }
     BackHandler(enabled = !state.isBusy, onBack = onLater)
     Scaffold(
         topBar = {

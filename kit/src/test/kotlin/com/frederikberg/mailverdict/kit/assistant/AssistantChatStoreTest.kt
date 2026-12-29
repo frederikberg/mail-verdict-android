@@ -489,11 +489,11 @@ class AssistantChatStoreTest {
             server.script(base, TestServer.json(withSecrets))
             server.script("$base/items", TestServer.json(page(2)))
             val store = store().also { it.load() }
-            server.script("$base/secrets/password", TestServer.status(204))
+            server.script("$base/secrets/remove", TestServer.status(204))
 
             assertEquals(WriteOutcome.Done, store.removeSecret("password"))
 
-            assertEquals("DELETE", server.requestsTo("$base/secrets/password").single().method)
+            assertEquals("POST", server.requestsTo("$base/secrets/remove").single().method)
             assertEquals(
                 listOf(ChatSecretState.Removed, ChatSecretState.Set),
                 store.state.value.chat!!

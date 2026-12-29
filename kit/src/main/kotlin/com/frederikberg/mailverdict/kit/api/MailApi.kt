@@ -18,6 +18,7 @@ import com.frederikberg.mailverdict.contract.MessageQuoteResponse
 import com.frederikberg.mailverdict.contract.SyncStatusResponse
 import com.frederikberg.mailverdict.contract.ThreadResponse
 import com.frederikberg.mailverdict.contract.UnifiedFolderResponse
+import com.frederikberg.mailverdict.contract.UnifiedMessagesRequest
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.RawBody
 import kotlinx.serialization.builtins.ListSerializer
@@ -83,16 +84,13 @@ suspend fun ApiClient.listUnifiedMessages(
     send(
         MessageListResponse.serializer(),
         "/unified/mails",
-        query =
-            query(
-                "folder_name" to folderName,
-                "threaded" to threaded,
-                "is_seen" to isSeen,
-                "before" to before,
-                "after" to after,
-                "around" to around,
-                "limit" to limit,
+        method = "POST",
+        body =
+            encode(
+                UnifiedMessagesRequest.serializer(),
+                UnifiedMessagesRequest(folderName, threaded, isSeen, before, after, around, limit),
             ),
+        isRead = true,
     )
 
 /** Where a message is now: its account, folder and conversation. */

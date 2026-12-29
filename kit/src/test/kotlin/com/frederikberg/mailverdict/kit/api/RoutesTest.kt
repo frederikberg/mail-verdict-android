@@ -219,7 +219,7 @@ class RoutesTest {
         call { api.listNotifications(unacknowledgedOnly = true, limit = 500) }
         call { api.acknowledgeNotification(id, 7) }
         call { api.acknowledgeAllNotifications(id) }
-        call { api.listOwnSignIns() }
+        call { api.revokeCurrentSignIn() }
         call { api.revokeOwnSignIn(id) }
         val sealed = SealedFields(id, "0123456789abcdef", "c2VhbGVk", false)
         val newDevice = NewDeviceRequest("Phone", id, sealed.copy, sealed.secret, false, "KEY")

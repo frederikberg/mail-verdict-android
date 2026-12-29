@@ -29,7 +29,7 @@ class AssistantFixturesTest {
     @Test
     fun everyOtherRouteDecodes() {
         ContractJson.decodeFromString(AssistantState.serializer(), routes.getValue("GET /api/assistant"))
-        ContractJson.decodeFromString(ChatList.serializer(), routes.getValue("GET /api/assistant/chats"))
+        ContractJson.decodeFromString(ChatList.serializer(), routes.getValue("POST /api/assistant/chats/list"))
         ContractJson.decodeFromString(
             ChatDetail.serializer(),
             routes.getValue("GET /api/assistant/chats/${AssistantFixtures.CHAT}"),

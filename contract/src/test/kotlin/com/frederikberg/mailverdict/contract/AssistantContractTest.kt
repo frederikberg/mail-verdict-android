@@ -308,7 +308,7 @@ class AssistantContractTest {
     @Test
     fun aSecretIsNeverPrintedByItsModel() {
         assertFalse("hunter2" in SecretInput("password", "hunter2").toString())
-        assertFalse("hunter2" in SecretSetRequest("hunter2").toString())
+        assertFalse("hunter2" in SecretSetRequest("password", "hunter2").toString())
     }
 
     /** The fields every item has, plus what each kind requires, with the smallest values its schema allows. */

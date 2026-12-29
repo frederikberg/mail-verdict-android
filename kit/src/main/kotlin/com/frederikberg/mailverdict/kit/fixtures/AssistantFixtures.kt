@@ -265,7 +265,7 @@ object AssistantFixtures {
                 |"waiting_chats":1,"attachment_content_types":["image/png","image/jpeg","application/pdf"],
                 |"max_attachment_bytes":10000000}
                 """.trimMargin(),
-            "GET /api/assistant/chats" to """{"chats":[${chats.joinToString(",")}],"next_cursor":null}""",
+            "POST /api/assistant/chats/list" to """{"chats":[${chats.joinToString(",")}],"next_cursor":null}""",
             "GET /api/assistant/chats/$CHAT" to detail,
             "GET /api/assistant/chats/$CHAT/items" to itemsPage,
             "GET /api/assistant/notes" to

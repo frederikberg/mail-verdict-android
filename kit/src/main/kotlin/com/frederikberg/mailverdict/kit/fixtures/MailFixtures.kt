@@ -260,7 +260,7 @@ object MailFixtures {
                     "total_count":1204,"unread_count":12}]""",
             )
             put(
-                "GET /api/unified/mails",
+                "POST /api/unified/mails",
                 """{"messages":[${mails.joinToString(",") { it.summary }}],"has_more":false}""",
             )
             mails.drop(1).forEach { put("GET /api/messages/${id(it.n)}/thread", """{"messages":[${it.detail}]}""") }

@@ -96,7 +96,7 @@ object Fixtures {
                  {"id":"00000000-0000-4000-8000-0000000004a2","account_id":"$PRIVATE_ACCOUNT","address":"alex@team.example.com",
                   "display_name":"Alex Example","is_default":false,"created_at":"2026-01-01T00:00:00+00:00"}]
                 """.trimIndent(),
-            "GET /api/contacts/search" to
+            "POST /api/contacts/search" to
                 """
                 [{"contact_id":"00000000-0000-4000-8000-0000000005a1","name":"Ada Lovelace","email":"ada@example.com","source":"contact"},
                  {"contact_id":null,"name":"Grace Hopper","email":"grace@example.com","source":"recent",

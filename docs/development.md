@@ -270,7 +270,13 @@ Account order, Security and Access keys, and for an administrator an Administrat
 
 Search keeps its logic in `:kit` (`search/`): `SearchStore` debounces typing, cancels what a newer
 query supersedes, asks twice in semantic mode (the text list shows until the answer by meaning
-replaces it) and falls back to the text list when the server answers `503` to a semantic query.
+replaces it) and falls back to the text list when the server answers `503` to a semantic query. An answer
+with `catching_up` is said beside the results and asked again until the server is through; it never reads as
+"nothing matches".
+
+A question that carries typed words, an address, a name or a cursor made of them is a `POST` with a JSON body
+(`contract/ListRequests.kt`, `contract/Search.kt`), sent with `isRead = true`: it changes nothing, so it keeps a
+read's retries. Fixtures match its fields like query parameters (`FixtureInterceptor`).
 `SearchBackend` is the seam the store's timing tests run against in virtual time.
 
 Notifications reach the phone one of two ways, decided once at start by `PushBackendChoice`: through
@@ -481,7 +487,7 @@ calendar's; its count, the number of rows it draws, is handed to the calendar af
 List, the tab's badge and the list agree. "Not now" and its Undo go through `POST /calendar/invitations/set-aside` and
 move the row at once; a read that left before a write is never applied over it; an answer given from a row uses the
 event page's own answering and takes the row away until the next read. Search (`EventSearchStore`) asks
-`GET /calendar/events/search` after a pause in the typing, drops answers for older text, and offline searches the months
+`POST /calendar/events/search` after a pause in the typing, drops answers for older text, and offline searches the months
 the phone holds, saying so; both add the phone's own Birthdays, which no server holds; the sections count only a list
 holding every hit. The last searches are kept beside the calendar's copy, so they go at sign-out. Calendar settings write the new-event defaults one key at a time (`PUT /settings/calendar`) and hold
 this phone's notification switches; where new events go is the one answer the quick sheet uses
@@ -592,7 +598,7 @@ address, copy every recipient), a phone number in a message opens one too (call,
 contact's number or add to a contact for any other, the number shown and added as the mail writes it) and an
 invitation's event details open the event's page; in the composer a recipient's long-press menu shows their page;
 in an assistant chat an event, contact or calendar server chip opens its page. A person's page lists their next
-events (`PersonEvents`, `GET /calendar/events/search` with each of their addresses as `attendee`) and opens their
+events (`PersonEvents`, `POST /calendar/events/search` with each of their addresses as `attendee`) and opens their
 latest mails in the reader, paging through the search from or to the address each was found under; the search
 takes one address, so "All mail with ..." is a line per address with mail, each with that address's count. The New
 contact launcher shortcut is published at runtime (`AreaShortcuts`) only while the contacts area is there.

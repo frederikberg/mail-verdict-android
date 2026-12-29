@@ -25,7 +25,7 @@ class ApiContactBookSourceTest {
     fun theFirstPageCarriesTheTotalAndTheTokenTheChangesAreAskedWith() =
         runBlocking {
             server.script(
-                "/api/contacts",
+                "/api/contacts/list",
                 TestServer.json(
                     """{"contacts":[],"has_more":true,"next_cursor":"k1","total":1180,"sync_token":"t1"}""",
                 ),

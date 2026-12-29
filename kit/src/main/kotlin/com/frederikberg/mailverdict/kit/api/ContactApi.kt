@@ -5,9 +5,12 @@ import com.frederikberg.mailverdict.contract.AddressbookSummaryResponse
 import com.frederikberg.mailverdict.contract.ContactChangesResponse
 import com.frederikberg.mailverdict.contract.ContactCreateRequest
 import com.frederikberg.mailverdict.contract.ContactGroupsResponse
+import com.frederikberg.mailverdict.contract.ContactListRequest
 import com.frederikberg.mailverdict.contract.ContactListResponse
+import com.frederikberg.mailverdict.contract.ContactResolveRequest
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
+import com.frederikberg.mailverdict.contract.ContactSearchRequest
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.contract.RecentContactsResponse
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -19,7 +22,9 @@ suspend fun ApiClient.searchContacts(query: String): List<ContactSearchHitOut> =
     send(
         ListSerializer(ContactSearchHitOut.serializer()),
         "/contacts/search",
-        query = query("q" to query, "recent" to true),
+        method = "POST",
+        body = encode(ContactSearchRequest.serializer(), ContactSearchRequest(query, recent = true)),
+        isRead = true,
     )
 
 /**
@@ -35,15 +40,22 @@ suspend fun ApiClient.listContacts(
 ): ContactListResponse =
     send(
         ContactListResponse.serializer(),
-        "/contacts",
-        query =
-            query(
-                "addressbook_id" to addressbookId,
-                "q" to query?.takeIf { it.isNotBlank() },
-                "group" to group,
-                "limit" to limit,
-                "cursor" to cursor,
+        "/contacts/list",
+        method = "POST",
+        body =
+            encode(
+                ContactListRequest.serializer(),
+                ContactListRequest(
+                    addressbookId,
+                    query?.takeIf {
+                        it.isNotBlank()
+                    },
+                    group,
+                    limit,
+                    cursor,
+                ),
             ),
+        isRead = true,
     )
 
 /**
@@ -64,7 +76,13 @@ suspend fun ApiClient.getContact(contactId: String): ContactResponse =
 
 /** The first contact carrying [email], or null when none does. */
 suspend fun ApiClient.resolveContact(email: String): ContactResponse? =
-    send(ContactResponse.serializer().nullable, "/contacts/resolve", query = query("email" to email))
+    send(
+        ContactResponse.serializer().nullable,
+        "/contacts/resolve",
+        method = "POST",
+        body = encode(ContactResolveRequest.serializer(), ContactResolveRequest(email)),
+        isRead = true,
+    )
 
 suspend fun ApiClient.createContact(request: ContactCreateRequest): ContactResponse =
     send(
