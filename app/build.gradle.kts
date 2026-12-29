@@ -109,6 +109,11 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
 dependencies {
     implementation(project(":kit"))
 
+    constraints {
+        // Google's libraries bring one too old for the results of other screens to arrive in.
+        implementation(libs.androidx.fragment)
+    }
+
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)

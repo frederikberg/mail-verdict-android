@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -55,6 +56,7 @@ import com.frederikberg.mailverdict.kit.unlock.SecurityWords
 import com.frederikberg.mailverdict.kit.unlock.shownName
 import com.frederikberg.mailverdict.ui.NavigationRow
 import com.frederikberg.mailverdict.ui.SectionTitle
+import com.frederikberg.mailverdict.ui.StatusChip
 
 object SecurityTags {
     const val PAGE = "security-page"
@@ -62,6 +64,8 @@ object SecurityTags {
     const val CHECK_KEY = "security-check-key"
     const val NEW_KEY = "security-new-key"
     const val OPERATOR = "security-operator"
+    const val CHANGE_LOCKS = "security-change-locks"
+    const val CONFIRM = "security-confirm"
     const val REMOVE = "security-remove"
     const val REMOVE_LOST = "security-remove-lost"
     const val RENAME_FIELD = "security-rename-field"
@@ -84,6 +88,7 @@ class SecurityCallbacks(
     val onRename: (PersonDevice, String) -> Unit = { _, _ -> },
     val onRemove: (PersonDevice) -> Unit = {},
     val onRemoveLost: (PersonDevice) -> Unit = {},
+    val onChangeLocks: () -> Unit = {},
     val onRemoveAgent: (AgentKeyResponse) -> Unit = {},
     val onOpenEarlier: (ParkedMailbox) -> Unit = {},
     val onOpenOperatorView: () -> Unit = {},
@@ -138,6 +143,8 @@ private fun Page(
 ) {
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
+    var replacing by rememberSaveable { mutableStateOf(false) }
+    var changingLocks by rememberSaveable { mutableStateOf(false) }
     var removingAgent by rememberSaveable { mutableStateOf<String?>(null) }
     val enabled = !state.isBusy
     Column(
@@ -149,7 +156,7 @@ private fun Page(
                 .padding(horizontal = 16.dp, vertical = 8.dp)
                 .testTag(SecurityTags.PAGE),
     ) {
-        Section(R.string.security_ways_back, stringResource(R.string.security_new_key_text)) {
+        Section(R.string.security_ways_back) {
             Text(
                 SecurityWords.waysBack(state.unlock),
                 style = MaterialTheme.typography.bodyLarge,
@@ -171,7 +178,7 @@ private fun Page(
             ActionRow(
                 stringResource(R.string.security_new_key),
                 RowIcon.Drawable(R.drawable.ic_calendar_repeat),
-                callbacks.onNewKey,
+                { replacing = true },
                 Modifier.testTag(SecurityTags.NEW_KEY),
                 enabled,
             )
@@ -195,6 +202,30 @@ private fun Page(
                 }
             }
         }
+        Section(R.string.operator_title) {
+            NavigationRow(
+                stringResource(R.string.operator_row_text),
+                null,
+                callbacks.onOpenOperatorView,
+                Modifier.testTag(SecurityTags.OPERATOR),
+            )
+        }
+        Section(R.string.security_restarts, stringResource(R.string.security_restarts_text)) {
+            if (state.restarts.isEmpty()) Line(stringResource(R.string.security_restarts_none))
+            state.restarts.take(RESTARTS_SHOWN).forEachIndexed { index, entry ->
+                if (index > 0) HorizontalDivider()
+                Line(SecurityWords.unlockedBy(entry, state.devices))
+            }
+        }
+        Section(R.string.security_locks, stringResource(R.string.security_locks_text)) {
+            ActionRow(
+                stringResource(R.string.security_locks),
+                RowIcon.Vector(Icons.Default.Lock),
+                { changingLocks = true },
+                Modifier.testTag(SecurityTags.CHANGE_LOCKS),
+                enabled,
+            )
+        }
         val parked = state.unlock?.parked.orEmpty()
         if (parked.isNotEmpty()) {
             Section(R.string.security_earlier, stringResource(R.string.security_earlier_text)) {
@@ -202,29 +233,11 @@ private fun Page(
                     if (index > 0) HorizontalDivider()
                     NavigationRow(
                         stringResource(R.string.security_earlier_row, MailFormat.day(mailbox.parkedAt)),
-                        null,
+                        stringResource(R.string.security_earlier_bring),
                         { callbacks.onOpenEarlier(mailbox) },
                     )
                 }
             }
-        }
-        if (state.restarts.isNotEmpty()) {
-            Section(R.string.security_restarts, stringResource(R.string.security_restarts_text)) {
-                state.restarts.take(RESTARTS_SHOWN).forEachIndexed { index, entry ->
-                    if (index > 0) HorizontalDivider()
-                    val at = MailFormat.parseInstant(entry.at)?.let(MailFormat::moment).orEmpty()
-                    ValueRow(SecurityWords.unlockedBy(entry, state.devices), at)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Card {
-            NavigationRow(
-                stringResource(R.string.operator_title),
-                stringResource(R.string.operator_row_text),
-                callbacks.onOpenOperatorView,
-                Modifier.testTag(SecurityTags.OPERATOR),
-            )
         }
         Spacer(Modifier.height(24.dp))
     }
@@ -249,33 +262,75 @@ private fun Page(
         )
     }
     state.agentKeys.firstOrNull { it.id == removingAgent }?.let { key ->
-        AlertDialog(
-            onDismissRequest = { removingAgent = null },
-            title = { Text(stringResource(R.string.security_agent_remove_title)) },
-            text = { Text(stringResource(R.string.security_agent_remove_text)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    removingAgent = null
-                    callbacks.onRemoveAgent(key)
-                }) { Text(stringResource(R.string.security_remove), color = MaterialTheme.colorScheme.error) }
-            },
-            dismissButton = {
-                TextButton(onClick = { removingAgent = null }) { Text(stringResource(R.string.cancel)) }
-            },
+        Question(
+            R.string.security_agent_remove_title,
+            R.string.security_agent_remove_text,
+            R.string.security_remove,
+            destructive = true,
+            onDismiss = { removingAgent = null },
+        ) { callbacks.onRemoveAgent(key) }
+    }
+    if (replacing) {
+        Question(
+            R.string.security_new_key_confirm,
+            R.string.security_new_key_text,
+            R.string.security_new_key,
+            onDismiss = { replacing = false },
+            onConfirm = callbacks.onNewKey,
+        )
+    }
+    if (changingLocks) {
+        Question(
+            R.string.security_locks_confirm,
+            R.string.security_locks_confirm_text,
+            R.string.security_locks,
+            onDismiss = { changingLocks = false },
+            onConfirm = callbacks.onChangeLocks,
         )
     }
 }
 
 @Composable
+private fun Question(
+    title: Int,
+    text: Int,
+    confirm: Int,
+    onDismiss: () -> Unit,
+    destructive: Boolean = false,
+    onConfirm: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(title)) },
+        text = { Text(stringResource(text)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    onConfirm()
+                },
+                modifier = Modifier.testTag(SecurityTags.CONFIRM),
+            ) {
+                Text(
+                    stringResource(confirm),
+                    color = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
+    )
+}
+
+@Composable
 private fun Section(
     title: Int,
-    note: String,
+    note: String? = null,
     content: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 12.dp)) {
         SectionTitle(stringResource(title))
         Card { content() }
-        Note(note)
+        note?.let { Note(it) }
     }
 }
 
@@ -333,7 +388,14 @@ private fun DeviceRow(
             modifier = Modifier.size(24.dp),
         )
         Column(Modifier.weight(1f)) {
-            Text(device.shownName, style = MaterialTheme.typography.bodyLarge)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    device.shownName,
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (device.current) StatusChip(stringResource(R.string.security_this_phone), error = false)
+            }
             Text(
                 SecurityWords.activity(device),
                 style = MaterialTheme.typography.bodyMedium,
@@ -361,17 +423,13 @@ private fun DeviceRow(
                         },
                     )
                 }
-                if (!device.current) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(stringResource(R.string.security_remove), color = MaterialTheme.colorScheme.error)
-                        },
-                        onClick = {
-                            menu = false
-                            onRemove()
-                        },
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.security_remove), color = MaterialTheme.colorScheme.error) },
+                    onClick = {
+                        menu = false
+                        onRemove()
+                    },
+                )
             }
         }
     }
@@ -410,7 +468,7 @@ private fun RenameDialog(
     var name by rememberSaveable(device.id) { mutableStateOf(device.label.orEmpty()) }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.security_rename)) },
+        title = { Text(stringResource(R.string.security_rename_title)) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -425,7 +483,7 @@ private fun RenameDialog(
                 onClick = { onSave(name) },
                 enabled = name.isNotBlank(),
                 modifier = Modifier.testTag(SecurityTags.RENAME_SAVE),
-            ) { Text(stringResource(R.string.security_save)) }
+            ) { Text(stringResource(R.string.security_rename)) }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
@@ -439,32 +497,31 @@ private fun RemoveDialog(
     onRemove: () -> Unit,
     onRemoveLost: () -> Unit,
 ) {
+    val mayBeLost = device.setUp && !device.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.security_remove_title, device.shownName)) },
         text = {
-            Text(
-                stringResource(
-                    if (device.setUp) R.string.security_remove_text else R.string.security_remove_signed_in_text,
-                ),
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    stringResource(
+                        if (device.current) R.string.security_remove_this_text else R.string.security_remove_text,
+                    ),
+                )
+                if (mayBeLost) Text(stringResource(R.string.security_remove_lost_text))
+            }
         },
         confirmButton = {
             Column(horizontalAlignment = Alignment.End) {
                 TextButton(onClick = onRemove, modifier = Modifier.testTag(SecurityTags.REMOVE)) {
                     Text(
-                        stringResource(
-                            if (device.setUp) R.string.security_remove_have else R.string.security_remove,
-                        ),
+                        stringResource(if (mayBeLost) R.string.security_remove_have else R.string.security_remove),
                         color = MaterialTheme.colorScheme.error,
                     )
                 }
-                if (device.setUp) {
+                if (mayBeLost) {
                     TextButton(onClick = onRemoveLost, modifier = Modifier.testTag(SecurityTags.REMOVE_LOST)) {
-                        Text(
-                            stringResource(R.string.security_remove_lost),
-                            color = MaterialTheme.colorScheme.error,
-                        )
+                        Text(stringResource(R.string.security_remove_lost), color = MaterialTheme.colorScheme.error)
                     }
                 }
                 TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) }
@@ -494,6 +551,7 @@ fun CheckMailKeyScreen(
                 enabled = typing.text.isNotBlank(),
                 busy = state.isBusy,
             )
+            Note(stringResource(R.string.security_check_key_lost))
         }
     }
 }
@@ -511,7 +569,8 @@ fun NewMailKeyScreen(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.security_new_key_title)) }) },
     ) { padding ->
         FormColumn(Modifier.padding(padding)) {
-            Text(stringResource(R.string.security_new_key_intro), style = MaterialTheme.typography.bodyLarge)
+            Text(stringResource(R.string.mail_key_intro), style = MaterialTheme.typography.bodyLarge)
+            Note(stringResource(R.string.security_new_key_intro))
             MailKeyCard(mailKey, keeping)
             MainButton(
                 stringResource(R.string.let_in_done),

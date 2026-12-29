@@ -84,11 +84,9 @@ fun NavGraphBuilder.accountDestinations(
         )
     }
     composable<Route.AddAccount> {
-        val assistant = rememberAssistantState(graph, connection)
         AddAccountRoute(
             store = graph.accountsStore(connection),
             onBack = back,
-            notice = assistant?.setupUnavailable?.text,
         )
     }
     composable<Route.Account> { entry ->

@@ -215,6 +215,42 @@ class SearchStoreTest {
             )
         }
 
+    /** An empty answer of a server that is still reading the mail is no "nothing matches", and it is asked again by itself. */
+    @Test
+    fun whileTheServerCatchesUpNobodyIsToldThatNothingMatches() =
+        runTest {
+            var through = false
+            val backend =
+                FakeBackend {
+                    _,
+                    _,
+                    ->
+                    if (through) page("1") else SearchOutcome.Page(emptyList(), false, null, 0, true)
+                }
+            val store = SearchStore(backend, this, initial = SearchContext(query = "contract"))
+            store.runSearch()
+            advanceTimeBy(SearchStore.CATCHING_UP_MS - 1)
+            assertEquals(SearchResultsState.CatchingUp, store.state.value.resultsState)
+
+            through = true
+            advanceUntilIdle()
+            assertEquals(SearchResultsState.Results, store.state.value.resultsState)
+            assertEquals(false, store.state.value.catchingUp)
+        }
+
+    /** A locked server is no failed search. */
+    @Test
+    fun aLockedServerReadsAsCatchingUpNotAsAFailedSearch() {
+        val state =
+            SearchState(
+                SearchContext(query = "contract"),
+                errorMessage = "locked",
+                hasSearched = true,
+                catchingUp = true,
+            )
+        assertEquals(SearchResultsState.CatchingUp, state.resultsState)
+    }
+
     @Test
     fun whenTheServerCannotAnswerByMeaningTheTextListStaysAndTheStateSaysSo() =
         runTest {

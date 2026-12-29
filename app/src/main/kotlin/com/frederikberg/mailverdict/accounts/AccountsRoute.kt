@@ -41,12 +41,10 @@ fun AccountsRoute(
 
 /**
  * The add form: a created account leaves the form, a refusal stays under the button with everything typed kept.
- * [notice] is why the assistant is not offered for it, when the server says so.
  */
 @Composable
 fun AddAccountRoute(
     store: AccountsStore,
-    notice: String? = null,
     onBack: () -> Unit,
 ) {
     var submitting by remember { mutableStateOf(false) }
@@ -57,7 +55,6 @@ fun AddAccountRoute(
         initial = AccountFormInput(),
         submitting = submitting,
         serverError = serverError,
-        notice = notice,
         onBack = onBack,
         onCreate = { request ->
             scope.launch {

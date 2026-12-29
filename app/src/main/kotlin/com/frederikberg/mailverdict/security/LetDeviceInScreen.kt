@@ -30,7 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -167,7 +167,7 @@ fun LetDeviceInOverlay(
     var state by remember { mutableStateOf<LetDeviceInState?>(null) }
     var digits by rememberSaveable { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val resources = LocalResources.current
 
     // The question keeps the device itself, so a request that ends elsewhere does not pull it away from under the person.
     LaunchedEffect(waysIn.asking, busyWriting, state == null) {
@@ -196,10 +196,10 @@ fun LetDeviceInOverlay(
                 val outcome = store.letIn(shown.device, digits)
                 state = shown.copy(isBusy = false, problem = null)
                 when (outcome) {
-                    LettingIn.LetIn -> close(context.getString(R.string.let_in_is_in, shown.device.shownName))
+                    LettingIn.LetIn -> close(resources.getString(R.string.let_in_is_in, shown.device.shownName))
                     LettingIn.WrongDigits -> {
                         digits = ""
-                        state = shown.copy(problem = context.getString(R.string.let_in_wrong))
+                        state = shown.copy(problem = resources.getString(R.string.let_in_wrong))
                     }
                     LettingIn.Over -> state = shown.copy(problem = null, over = true)
                     LettingIn.NotConfirmed -> Unit
@@ -211,9 +211,9 @@ fun LetDeviceInOverlay(
             state = shown.copy(isBusy = true, problem = null)
             scope.launch {
                 if (store.refuse(shown.device)) {
-                    close(context.getString(R.string.let_in_not_in))
+                    close(resources.getString(R.string.let_in_not_in))
                 } else {
-                    state = shown.copy(problem = context.getString(R.string.let_in_refuse_failed))
+                    state = shown.copy(problem = resources.getString(R.string.let_in_refuse_failed))
                 }
             }
         },

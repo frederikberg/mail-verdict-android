@@ -1,5 +1,10 @@
 package com.frederikberg.mailverdict.kit.fixtures
 
+import com.frederikberg.mailverdict.contract.ContractJson
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
@@ -17,7 +22,7 @@ import java.util.Base64
  * `"METHOD /path?name=value"`, which wins over the bare path when the request carries it. A body written as
  * a `data:` URL (`data:image/png;base64,...`) is answered as its bytes with its type, for the routes that
  * serve pictures. An unknown route answers 404 with a JSON body, which is what an unmocked request to the
- * real server looks like.
+ * real server looks like. A search's words travel in its body, whose fields are matched the same way.
  */
 class FixtureInterceptor(
     private val routes: Map<String, String>,
@@ -45,10 +50,9 @@ class FixtureInterceptor(
         val body = request.body?.let { Buffer().also(it::writeTo).readByteArray() } ?: ByteArray(0)
         synchronized(seen) { seen += Recorded(key, request.body?.contentType()?.toString(), body) }
 
-        val answer =
-            request.url.queryParameterNames.firstNotNullOfOrNull { name ->
-                routes["$key?$name=${request.url.queryParameter(name)}"]
-            } ?: routes[key]
+        val named =
+            request.url.queryParameterNames.map { it to request.url.queryParameter(it) } + searchedFor(key, body)
+        val answer = named.firstNotNullOfOrNull { (name, value) -> routes["$key?$name=$value"] } ?: routes[key]
         return Response
             .Builder()
             .request(request)
@@ -57,6 +61,18 @@ class FixtureInterceptor(
             .message(if (answer == null) "Not Found" else "OK")
             .body(answer?.let(::bodyOf) ?: NOT_FOUND_BODY.toResponseBody(JSON))
             .build()
+    }
+
+    /** A search names what it looks for in its body, one JSON object: its fields count like query parameters. */
+    private fun searchedFor(
+        key: String,
+        body: ByteArray,
+    ): List<Pair<String, String?>> {
+        if (!key.endsWith("/search") || body.isEmpty()) return emptyList()
+        return ContractJson.parseToJsonElement(body.decodeToString()).jsonObject.flatMap { (name, value) ->
+            val values = value as? JsonArray ?: listOf(value)
+            values.map { name to it.jsonPrimitive.contentOrNull }
+        }
     }
 
     private fun bodyOf(answer: String): ResponseBody {

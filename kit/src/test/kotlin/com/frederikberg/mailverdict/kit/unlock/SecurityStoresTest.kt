@@ -224,7 +224,7 @@ class SecurityStoresTest {
             )
             assertFalse(security.prove("M6SC7-N75YR-3HGA9-T9DE6-TZMF3"))
             assertTrue(
-                "not your current Mail Key" in
+                "Only the newest one counts" in
                     security.state.value.problem
                         .orEmpty(),
             )
@@ -242,13 +242,13 @@ class SecurityStoresTest {
             UnlockState("u", PersonStanding.SetUp, waysIn = WaysIn(1, MailKeyStanding.Unproven, 0, proven, custody)),
         )
         assertTrue(line(1, true).startsWith("Not protected yet. Whoever runs this server can still open"))
-        assertTrue(line(1, false).startsWith("If you lose this phone now"))
+        assertTrue(line(1, false).startsWith("If this phone is lost"))
         assertEquals("You have 3 ways in. Losing one of them loses nothing.", line(3, false))
     }
 
     @Test
     fun aDeviceThatWasNeverLetInIsSaidToReadNothing() {
         val device = PersonDevice("1", "phone", "Old phone", setUp = false, createdAt = "2026-01-01T00:00:00Z")
-        assertEquals("Signed in, not let in. It reads nothing.", SecurityWords.activity(device))
+        assertEquals("Not used yet. Signed in, not let in: it reads nothing", SecurityWords.activity(device))
     }
 }

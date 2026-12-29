@@ -79,6 +79,8 @@ class ContractTest {
             "NativeSubscriptionCreate" to NativeSubscriptionCreate.serializer(),
             "AlertLookupRequest" to AlertLookupRequest.serializer(),
             "NotificationResponse" to NotificationResponse.serializer(),
+            "SearchRequest" to SearchRequest.serializer(),
+            "SemanticSearchRequest" to SemanticSearchRequest.serializer(),
             "SignInResponse" to SignInResponse.serializer(),
             "ContactSearchHitOut" to ContactSearchHitOut.serializer(),
             "ContactPhotoIndexEntry" to ContactPhotoIndexEntry.serializer(),

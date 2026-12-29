@@ -24,6 +24,8 @@ data class SearchState(
     val hasSearched: Boolean = false,
     val hasMore: Boolean = false,
     val semanticState: SemanticState = SemanticState.Settled,
+    /** The server is still reading the person's mail for the search; it is asked again until that is through. */
+    val catchingUp: Boolean = false,
 ) {
     val resultsState: SearchResultsState get() = SearchSupport.resultsState(this)
 
@@ -162,7 +164,13 @@ class SearchStore(
             debounceJob?.cancel()
             runJob?.cancel()
             generation++
-            runJob = scope.launch { perform(_state.value.context, includeFullText) }
+            runJob =
+                scope.launch {
+                    perform(_state.value.context, includeFullText)
+                    if (!_state.value.catchingUp) return@launch
+                    delay(CATCHING_UP_MS)
+                    start(includeFullText = _state.value.context.mode != SearchMode.Semantic)
+                }
         }
     }
 
@@ -182,6 +190,7 @@ class SearchStore(
                     errorMessage = null,
                     total = null,
                     semanticState = SemanticState.Settled,
+                    catchingUp = false,
                 )
             }
             return
@@ -220,7 +229,13 @@ class SearchStore(
             if (it.semanticState != SemanticState.Pending) {
                 it
             } else {
-                it.copy(results = page.hits, hasMore = false, total = page.total, hasSearched = true)
+                it.copy(
+                    results = page.hits,
+                    hasMore = false,
+                    total = page.total,
+                    hasSearched = true,
+                    catchingUp = page.catchingUp,
+                )
             }
         }
     }
@@ -240,6 +255,7 @@ class SearchStore(
                         isLoading = false,
                         hasSearched = true,
                         semanticState = semanticState,
+                        catchingUp = outcome.catchingUp,
                     )
                 }
             }
@@ -254,6 +270,7 @@ class SearchStore(
                         isLoading = false,
                         hasSearched = true,
                         semanticState = semanticState,
+                        catchingUp = outcome.catchingUp,
                     )
                 }
             }
@@ -262,5 +279,8 @@ class SearchStore(
 
     companion object {
         const val DEBOUNCE_MS = 300L
+
+        /** How soon the same search is asked again while the server is still reading the mail. */
+        const val CATCHING_UP_MS = 10_000L
     }
 }

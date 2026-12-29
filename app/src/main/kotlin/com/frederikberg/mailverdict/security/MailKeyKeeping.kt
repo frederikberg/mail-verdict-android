@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.credentials.CreatePasswordRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -67,6 +68,7 @@ fun rememberMailKeyKeeping(
     onKept: (MailKeyKept) -> Unit,
 ): MailKeyKeeping {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val kept by rememberUpdatedState(onKept)
@@ -77,8 +79,8 @@ fun rememberMailKeyKeeping(
     fun pdf(key: MailKey) =
         MailKeyPdf.render(
             key,
-            context.getString(R.string.mail_key_title),
-            context.getString(R.string.mail_key_pdf_text, serverUrl, account),
+            resources.getString(R.string.mail_key_title),
+            resources.getString(R.string.mail_key_pdf_text, serverUrl, account),
         )
     val createFile =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { place ->
@@ -88,7 +90,7 @@ fun rememberMailKeyKeeping(
                     saved = MailKeyKeeping.Saved.Pdf
                     kept(MailKeyKept.OnPaper)
                 } else {
-                    problem = context.getString(R.string.mail_key_pdf_failed)
+                    problem = resources.getString(R.string.mail_key_pdf_failed)
                 }
             }
         }
@@ -105,21 +107,21 @@ fun rememberMailKeyKeeping(
                         saved = MailKeyKeeping.Saved.Password
                         kept(MailKeyKept.InPasswordManager)
                     }
-                    false -> problem = context.getString(R.string.mail_key_password_refused)
+                    false -> problem = resources.getString(R.string.mail_key_password_refused)
                     null -> Unit
                 }
             }
         },
         onSavePdf = {
             problem = null
-            createFile.launch("${context.getString(R.string.mail_key_pdf_name)}.pdf")
+            createFile.launch("${resources.getString(R.string.mail_key_pdf_name)}.pdf")
         },
         onPrint = {
             problem = null
             activity?.let { print(it, pdf(mailKey)) { kept(MailKeyKept.OnPaper) } }
         },
         onCopy = {
-            copy(context, mailKey)
+            copy(context, resources.getString(R.string.mail_key_label), mailKey)
             copied = true
         },
     )
@@ -172,9 +174,10 @@ private fun print(
 /** Marked as a secret, so the keyboard and the clipboard's preview do not show it. */
 private fun copy(
     context: Context,
+    label: String,
     mailKey: MailKey,
 ) {
-    val clip = ClipData.newPlainText(context.getString(R.string.mail_key_label), mailKey.text)
+    val clip = ClipData.newPlainText(label, mailKey.text)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         clip.description.extras =
             PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
@@ -193,6 +196,7 @@ class MailKeyFilling(
 @Composable
 fun rememberMailKeyFilling(onFound: (String) -> Unit): MailKeyFilling {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val activity = LocalActivity.current
     val scope: CoroutineScope = rememberCoroutineScope()
     val found by rememberUpdatedState(onFound)
@@ -201,7 +205,7 @@ fun rememberMailKeyFilling(onFound: (String) -> Unit): MailKeyFilling {
 
     fun take(text: String?) {
         val key = MailKey.orNull(text)
-        if (key == null) problem = context.getString(R.string.mail_key_scan_other) else found(key.text)
+        if (key == null) problem = resources.getString(R.string.mail_key_scan_other) else found(key.text)
     }
     return MailKeyFilling(
         problem = problem,
@@ -214,7 +218,7 @@ fun rememberMailKeyFilling(onFound: (String) -> Unit): MailKeyFilling {
                     } catch (_: GetCredentialCancellationException) {
                         // Closed without choosing one.
                     } catch (_: GetCredentialException) {
-                        problem = context.getString(R.string.mail_key_fill_none)
+                        problem = resources.getString(R.string.mail_key_fill_none)
                     }
                 }
             }
@@ -227,7 +231,7 @@ fun rememberMailKeyFilling(onFound: (String) -> Unit): MailKeyFilling {
                     .getClient(activity ?: context, options)
                     .startScan()
                     .addOnSuccessListener { take(it.rawValue) }
-                    .addOnFailureListener { problem = context.getString(R.string.mail_key_scan_unavailable) }
+                    .addOnFailureListener { problem = resources.getString(R.string.mail_key_scan_unavailable) }
                 Unit
             }.takeIf { canScan },
     )

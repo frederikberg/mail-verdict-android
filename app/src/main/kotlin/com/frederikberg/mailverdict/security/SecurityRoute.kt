@@ -96,6 +96,7 @@ fun SecurityRoute(
                 onRename = { device, name -> run { rename(device, name) } },
                 onRemove = { run { remove(it) } },
                 onRemoveLost = { run { removeLost(it) } },
+                onChangeLocks = { run { changeLocks() } },
                 onRemoveAgent = { run { remove(it) } },
                 onOpenEarlier = graph.session::openEarlierMailbox,
                 onOpenOperatorView = onOpenOperatorView,

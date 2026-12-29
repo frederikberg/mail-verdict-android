@@ -86,6 +86,7 @@ class SecurityScreensTest {
             DeviceSetupCallbacks(
                 onSignOut = { taps += "sign-out" },
                 onContinue = { taps += "continue" },
+                onSetUpHere = { taps += "set-up-here" },
                 onAskAnotherDevice = { taps += "ask" },
                 onUseMailKey = { taps += "use-key" },
                 onNothingLeft = { taps += "neither" },
@@ -156,6 +157,14 @@ class SecurityScreensTest {
     }
 
     @Test
+    fun aSetUpNobodyFinishedIsOfferedHere() {
+        setup(SetupStep.Unfinished)
+        compose.onNodeWithTag(DeviceSetupTags.SET_UP_HERE).performClick()
+        assertEquals(listOf("set-up-here"), taps)
+        picture("setup-unfinished")
+    }
+
+    @Test
     fun theDigitsAreShownWhileItWaits() {
         val until = today(15, 12)
         setup(SetupStep.Waiting(DeviceApprovalRequest("a", "47", until.toString())))
@@ -198,7 +207,7 @@ class SecurityScreensTest {
                 StartOverSummary(2, StartOverSummary.AtProvider(18_234), StartOverSummary.OnlyHere(412, 37, 9, 14)),
             ),
         )
-        compose.onNodeWithText("18,234 mails in 2 accounts").assertIsDisplayed()
+        compose.onNodeWithText("18,234 mails in 2 accounts, from your mail provider").assertIsDisplayed()
         picture("setup-nothing-left")
         compose.onNodeWithTag(DeviceSetupTags.START_OVER).performScrollTo().performClick()
         assertTrue(taps.isEmpty())
@@ -244,7 +253,14 @@ class SecurityScreensTest {
             ),
         devices =
             listOf(
-                PersonDevice("me", "phone", "Mum's phone", current = true, createdAt = "2026-10-01T00:00:00Z"),
+                PersonDevice(
+                    "me",
+                    "phone",
+                    "Mum's phone",
+                    current = true,
+                    createdAt = "2026-10-01T00:00:00Z",
+                    lastUsedAt = today(9, 41).toString(),
+                ),
                 PersonDevice(
                     "laptop",
                     "browser",
@@ -269,7 +285,10 @@ class SecurityScreensTest {
                 ),
             ),
         agentKeys = listOf(AgentKeyResponse("k", "Home assistant", true)),
-        restarts = listOf(UnlockHistoryEntry(today(3, 4).toString(), "cold_start", "phone", "me")),
+        restarts =
+            listOf(
+                UnlockHistoryEntry(today(3, 4).toString(), "cold_start", "phone", "me", today(3, 2).toString()),
+            ),
     )
 
     private fun show(
@@ -282,6 +301,8 @@ class SecurityScreensTest {
             waiting,
             SecurityCallbacks(
                 onCheckKey = { taps += "check" },
+                onNewKey = { taps += "new-key" },
+                onChangeLocks = { taps += "locks" },
                 onLetIn = { taps += "let-in:${it.id}" },
                 onRemove = { taps += "remove:${it.id}" },
                 onRemoveLost = { taps += "lost:${it.id}" },
@@ -309,6 +330,18 @@ class SecurityScreensTest {
         show(security(MailKeyStanding.Proven, proven = 4), dark = true)
         compose.onNodeWithTag(SecurityTags.OPERATOR).performScrollTo()
         picture("security-lower")
+    }
+
+    /** Replacing the Mail Key and changing every lock are asked about before anything happens. */
+    @Test
+    fun whatReplacesKeysAsksFirst() {
+        show(security(MailKeyStanding.Proven, proven = 4))
+        compose.onNodeWithTag(SecurityTags.NEW_KEY).performClick()
+        assertTrue(taps.isEmpty())
+        compose.onNodeWithTag(SecurityTags.CONFIRM).performClick()
+        compose.onNodeWithTag(SecurityTags.CHANGE_LOCKS).performScrollTo().performClick()
+        compose.onNodeWithTag(SecurityTags.CONFIRM).performClick()
+        assertEquals(listOf("new-key", "locks"), taps)
     }
 
     @Test

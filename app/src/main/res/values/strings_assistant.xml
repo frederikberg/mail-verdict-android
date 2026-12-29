@@ -17,7 +17,6 @@
     <string name="assistant_unavailable_no_key">The assistant cannot answer: this server has no AI provider key.</string>
     <string name="assistant_unavailable_provider">The assistant cannot answer: this server\'s AI provider does not support it.</string>
     <string name="assistant_unavailable_disabled">The assistant is switched off for you.</string>
-    <string name="assistant_unavailable_own_key">Your own Anthropic key can no longer be read on this server. Enter it again under Settings, Assistant, or remove it to use the shared one.</string>
     <string name="assistant_unavailable_other">The assistant cannot answer right now.</string>
     <string name="assistant_allowance_used_up">This month\'s allowance is used up. It starts again on %1$s. You can use your own key under Settings, Assistant.</string>
 

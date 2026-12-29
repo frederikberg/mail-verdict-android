@@ -44,7 +44,7 @@ object OperatorViewTags {
     fun details(id: String) = "operator-details:$id"
 }
 
-/** The server's own sentences, shown as they come: the app writes none, so the page can never promise more than the server says. */
+/** The server's own sentences, shown as they come. Beside them stands what holds of every server: who the operator is, and that mail text goes to the AI provider they chose. */
 @Composable
 fun OperatorViewScreen(
     view: OperatorView?,
@@ -76,6 +76,7 @@ private fun Parts(view: OperatorView) {
                 .PaddingValues(16.dp),
         modifier = Modifier.fillMaxSize().testTag(OperatorViewTags.LIST),
     ) {
+        item(key = "who") { Note(stringResource(R.string.operator_who)) }
         item(key = "summary") { Text(view.summary, style = MaterialTheme.typography.bodyLarge) }
         view.now?.let {
             item(key = "now") {
@@ -87,6 +88,7 @@ private fun Parts(view: OperatorView) {
                 ) { Text(it, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(16.dp)) }
             }
         }
+        item(key = "ai") { Text(stringResource(R.string.operator_ai), style = MaterialTheme.typography.bodyLarge) }
         items(view.parts, key = { "part:${it.id}" }) { Part(it, view) }
         if (view.beyond.isNotEmpty()) {
             item(key = "beyond") {

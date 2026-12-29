@@ -23,4 +23,6 @@
     <string name="search_no_results">Nothing matches.</string>
     <string name="search_less_likely">Less likely matches</string>
     <string name="search_semantic_unavailable">This server cannot search by meaning right now, so these are text matches.</string>
+    <string name="search_catching_up">Catching up: some mail can be missing here for a moment.</string>
+    <string name="search_catching_up_empty">Catching up. What matches shows here as soon as your mail has been read again.</string>
 </resources>

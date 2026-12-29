@@ -28,6 +28,7 @@ import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesState
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesStore
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesSupport
+import com.frederikberg.mailverdict.security.WaysInCardState
 import com.frederikberg.mailverdict.security.WaysInCardTags
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -214,11 +215,11 @@ class MailboxesScreenTest {
                     onOpenFolder = {},
                     onOpenUnified = {},
                     onOpenSettings = {},
-                    waysInCard = Pair({ taps += "open" }, { taps += "later" }),
+                    waysInCard = WaysInCardState(custody = false, { taps += "open" }, { taps += "later" }),
                 )
             }
         }
-        compose.onNodeWithText("One way in so far").assertIsDisplayed()
+        compose.onNodeWithText("This phone is your only sure way", substring = true).assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-ways-in-card.png")
         compose.onNodeWithTag(WaysInCardTags.OPEN).performClick()
         compose.onNodeWithTag(WaysInCardTags.LATER).performClick()

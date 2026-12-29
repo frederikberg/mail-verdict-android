@@ -52,6 +52,8 @@ import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
 import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.contract.RespondRequest
 import com.frederikberg.mailverdict.contract.SealedFields
+import com.frederikberg.mailverdict.contract.SearchRequest
+import com.frederikberg.mailverdict.contract.SemanticSearchRequest
 import com.frederikberg.mailverdict.contract.StageReorderRequest
 import com.frederikberg.mailverdict.contract.StageUpdateRequest
 import com.frederikberg.mailverdict.contract.UnifiedViewCreate
@@ -164,18 +166,24 @@ class RoutesTest {
         call { api.sendSpamFeedback(id, id, isSpam = true) }
         call {
             api.search(
-                "a+b",
-                id,
-                listOf(id, id),
-                listOf("subject"),
-                id,
-                50,
-                "2026-01-01T00:00:00Z",
-                "2026-02-01T00:00:00Z",
-                false,
+                SearchRequest(
+                    "a+b",
+                    id,
+                    listOf(id, id),
+                    listOf("subject"),
+                    "2026-01-01T00:00:00Z",
+                    "2026-02-01T00:00:00Z",
+                    false,
+                    id,
+                    50,
+                ),
             )
         }
-        call { api.semanticSearch("invoice", id, listOf(id), "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z") }
+        call {
+            api.semanticSearch(
+                SemanticSearchRequest("invoice", id, listOf(id), "2026-01-01T00:00:00Z", "2026-02-01T00:00:00Z"),
+            )
+        }
         call { api.listAlerts(20, unseenOnly = true) }
         call { api.getUnseenCount() }
         call { api.getAlertBadge(id) }

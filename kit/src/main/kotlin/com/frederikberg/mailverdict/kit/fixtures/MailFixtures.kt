@@ -295,7 +295,7 @@ object MailFixtures {
             }
             // Every search answers with the inbox, so the reader has results to page through.
             put(
-                "GET /api/search",
+                "POST /api/search",
                 """{"query":"fixture","results":[${mails.joinToString(",") { it.summary }}],
                     "total":${mails.size},"has_more":false}""",
             )

@@ -15,6 +15,9 @@ sealed interface SearchResultsState {
         val message: String,
     ) : SearchResultsState
 
+    /** Nothing to show, and the server is still reading the mail: a match may be missing, so nobody is told there is none. */
+    data object CatchingUp : SearchResultsState
+
     data object NoResults : SearchResultsState
 
     data object Results : SearchResultsState
@@ -58,6 +61,7 @@ object SearchSupport {
                 .trim()
                 .length < SearchContext.MIN_QUERY_LENGTH -> SearchResultsState.EnterQuery
             state.isLoading && !state.hasSearched -> SearchResultsState.Loading
+            state.catchingUp && state.results.isEmpty() -> SearchResultsState.CatchingUp
             state.errorMessage != null -> SearchResultsState.Error(state.errorMessage)
             state.semanticState == SemanticState.Pending && state.results.isEmpty() ->
                 SearchResultsState.SearchingByMeaning
