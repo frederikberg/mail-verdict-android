@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
@@ -66,6 +67,8 @@ fun SettingsScreen(
     serverUrl: String,
     me: MeResponse?,
     versionName: String,
+    /** Mails begun and not sent, which signing out leaves on the phone. */
+    unsentMails: Int = 0,
     onTheme: (ThemeChoice) -> Unit,
     onDarkensMail: (Boolean) -> Unit,
     onSignOut: () -> Unit,
@@ -240,7 +243,7 @@ fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { confirming = false },
             title = { Text(stringResource(R.string.settings_sign_out_title)) },
-            text = { Text(stringResource(R.string.settings_sign_out_text)) },
+            text = { Text(signOutText(unsentMails)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -256,6 +259,15 @@ fun SettingsScreen(
         )
     }
 }
+
+/** What goes with a sign-out, and that the way back in does not. */
+@Composable
+fun signOutText(unsentMails: Int): String =
+    listOfNotNull(
+        stringResource(R.string.settings_sign_out_text),
+        unsentMails.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.settings_sign_out_unsent, it, it) },
+        stringResource(R.string.settings_sign_out_lost),
+    ).joinToString(" ")
 
 @Composable
 private fun Section(

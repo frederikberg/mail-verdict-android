@@ -1,6 +1,5 @@
 package com.frederikberg.mailverdict.nav
 
-import android.widget.Toast
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -44,7 +43,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -391,6 +389,8 @@ fun AppNavigation(
                 entries = mailboxesEntries,
                 onSetupChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
                 onAddByHand = { navController.navigate(Route.AddAccount) },
+                unsent = compose.unsent,
+                onOpenUnsent = { openComposer(ComposeIntent(ComposeIntent.Kind.Unsent, it.id)) },
                 listState = listState,
                 // With the bar, the round create button makes the area's thing here too, as on every root.
                 floatingActionButton = {
@@ -428,6 +428,10 @@ fun AppNavigation(
                 serverUrl = connection.serverUrl,
                 me = me,
                 versionName = versionName,
+                unsentMails =
+                    compose.unsent.mails
+                        .collectAsState()
+                        .value.size,
                 onTheme = graph.preferences::setTheme,
                 onDarkensMail = graph.preferences::setDarkensMail,
                 onSignOut = onSignOut,
@@ -554,14 +558,19 @@ fun AppNavigation(
                 popEnterTransition = popEnterPastReader,
             ) { mailDestinations() }
         }
-        ComposeOverlay(compose, accountNames, onRestore = openComposer)
+        ComposeOverlay(
+            compose,
+            accountNames,
+            onOpen = openComposer,
+            onShowUnsent = { navController.popBackStack<Route.Mailboxes>(inclusive = false) },
+            clearance = if (backStack?.destination?.hasCreateButton() == true) CREATE_BUTTON_ROOM else 0.dp,
+        )
     }
-    val letInContext = LocalContext.current
     val letDeviceIn: @Composable () -> Unit = {
         LetDeviceInOverlay(
             connection.waysIn,
             busyWriting = backStack?.destination?.isWriting() == true,
-            onSaid = { Toast.makeText(letInContext, it, Toast.LENGTH_LONG).show() },
+            onSaid = compose::notify,
         )
     }
 
@@ -701,6 +710,15 @@ private val FAB_ROOM = 88.dp
 /** Whether something is being written here that a question must not cover. */
 private fun NavDestination.isWriting(): Boolean =
     hasRoute<Route.Compose>() || hasRoute<EventEditorDestination>() || hasRoute<ContactEditorDestination>()
+
+/** Whether the screen has the round or wide create button at its bottom end. */
+private fun NavDestination.hasCreateButton(): Boolean =
+    hasRoute<Route.Mailboxes>() ||
+        hasRoute<Route.MailList>() ||
+        hasRoute<CalendarDestination>() ||
+        hasRoute<ContactsDestination>()
+
+private val CREATE_BUTTON_ROOM = 72.dp
 
 /** The area of the screen on show. */
 private fun NavHostController.currentArea(): RootArea = currentBackStackEntry?.destination?.area() ?: RootArea.Mail

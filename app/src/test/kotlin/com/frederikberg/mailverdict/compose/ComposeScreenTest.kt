@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteractionsProvider
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -26,12 +28,17 @@ import com.frederikberg.mailverdict.contract.PendingSendResponse
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.compose.ApiComposerBackend
 import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
+import com.frederikberg.mailverdict.kit.compose.ComposeDocument
 import com.frederikberg.mailverdict.kit.compose.ComposeFormatItem
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
+import com.frederikberg.mailverdict.kit.compose.ComposeOrigin
+import com.frederikberg.mailverdict.kit.compose.ComposeRecovery
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerStore
+import com.frederikberg.mailverdict.kit.compose.FileComposeRecovery
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.compose.RecipientSuggestions
+import com.frederikberg.mailverdict.kit.compose.RecoveryContent
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
@@ -56,6 +63,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
@@ -87,11 +95,25 @@ class ComposeScreenTest {
 
     private val pages = mutableListOf<ConnectionPage>()
 
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private var network = true
+
     private fun open(
         kind: ComposeIntent.Kind,
         areasOn: Boolean = false,
+        recovery: ComposeRecovery? = null,
     ): ComposerStore {
-        val store = ComposerStore(ComposeIntent(kind), ApiComposerBackend(api), scope, zone = ZoneOffset.UTC)
+        val store =
+            ComposerStore(
+                ComposeIntent(kind),
+                ApiComposerBackend(api),
+                scope,
+                recovery,
+                zone = ZoneOffset.UTC,
+                hasNetwork = { network },
+            )
         compose.setContent {
             MailVerdictTheme(dynamicColor = false) {
                 val screenScope = rememberCoroutineScope()
@@ -200,6 +222,54 @@ class ComposeScreenTest {
         assertEquals(JsonPrimitive("draft"), body["kind"])
         assertEquals(JsonPrimitive("<fixture-1@example.com>"), body["in_reply_to"])
         assertEquals("Draft saved", closings.single().notice)
+    }
+
+    @Test
+    fun leavingWithoutAConnectionKeepsTheMailAndSaysWhere() {
+        val recovery = FileComposeRecovery(folder.root)
+        open(ComposeIntent.Kind.Reply(MESSAGE), recovery = recovery)
+        typeBody("Written on a train")
+        network = false
+        compose.onNodeWithTag(ComposeTags.SEND).performClick()
+        compose.waitFor("Your mail stays on this phone", substring = true)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-not-sent.png")
+        assertEquals("Written on a train", bodyText())
+
+        compose.onNodeWithTag(ComposeTags.CLOSE).performClick()
+        compose.waitUntil(10_000) { closings.isNotEmpty() }
+        assertEquals("Kept on this phone, on Mailboxes", closings.single().notice)
+        assertEquals("Reply to Ada Lovelace", recovery.all().single().title)
+        assertTrue(outbox().isEmpty())
+    }
+
+    @Test
+    fun aReplyBegunEarlierIsOnScreenAgainWithTheCaretAfterIt() {
+        val recovery = FileComposeRecovery(folder.root)
+        recovery.write(
+            "earlier",
+            RecoveryContent(
+                to = listOf("ada@example.com"),
+                subject = "Re: Quarterly planning",
+                document = ComposeDocument.fromText("Half a thought"),
+                origin = ComposeOrigin(ComposeOrigin.Kind.Reply, MESSAGE),
+                accountId = Fixtures.PRIVATE_ACCOUNT,
+            ),
+        )
+        open(ComposeIntent.Kind.Reply(MESSAGE), recovery = recovery)
+        compose.waitUntil(10_000) { bodyText() == "Half a thought" }
+        compose.waitFor("This is your unsent reply to this mail", substring = true)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-kept.png")
+        typeBody(" and the rest")
+        assertEquals("Half a thought and the rest", bodyText())
+    }
+
+    @Test
+    fun aTapOnTheWordSubjectWritesInTheSubject() {
+        open(ComposeIntent.Kind.New(Fixtures.PRIVATE_ACCOUNT))
+        compose.onNodeWithText("Subject").performClick()
+        compose.onNodeWithTag(ComposeTags.SUBJECT).assertIsFocused()
+        compose.onNodeWithText("To").performClick()
+        compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).assertIsFocused()
     }
 
     @Test

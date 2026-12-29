@@ -50,8 +50,13 @@
     <string name="settings_role_admin">Administrator</string>
     <string name="settings_role_user">User</string>
     <string name="settings_sign_out">Sign out</string>
-    <string name="settings_sign_out_title">Sign out?</string>
-    <string name="settings_sign_out_text">This removes your sign-in from this phone. Your mail stays on the server.</string>
+    <string name="settings_sign_out_title">Sign out on this phone?</string>
+    <string name="settings_sign_out_text">You will not need your Mail Key to come back, only your sign-in.</string>
+    <plurals name="settings_sign_out_unsent">
+        <item quantity="one">%1$d message not sent stays on this phone until you do.</item>
+        <item quantity="other">%1$d messages not sent stay on this phone until you do.</item>
+    </plurals>
+    <string name="settings_sign_out_lost">Events and contacts you have not finished, and changes still waiting for a connection, are lost.</string>
     <string name="settings_about">About</string>
     <string name="settings_version">Version</string>
 </resources>

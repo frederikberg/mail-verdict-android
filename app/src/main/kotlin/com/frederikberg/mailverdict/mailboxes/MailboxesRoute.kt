@@ -16,6 +16,8 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.kit.actions.FolderActions
+import com.frederikberg.mailverdict.kit.compose.UnsentMail
+import com.frederikberg.mailverdict.kit.compose.UnsentMailStore
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
@@ -46,6 +48,8 @@ fun MailboxesRoute(
     entries: List<MailboxesEntry> = emptyList(),
     onSetupChat: (chatId: String) -> Unit = {},
     onAddByHand: () -> Unit = {},
+    unsent: UnsentMailStore? = null,
+    onOpenUnsent: (UnsentMail) -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
@@ -69,7 +73,15 @@ fun MailboxesRoute(
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
+    val unsentMails =
+        unsent
+            ?.mails
+            ?.collectAsState()
+            ?.value
+            .orEmpty()
+
     LaunchedEffect(store) { store.load() }
+    LaunchedEffect(unsent) { unsent?.refresh() }
     DisposableEffect(store) {
         store.startSyncStatusPolling()
         onDispose { store.stopSyncStatusPolling() }
@@ -99,6 +111,9 @@ fun MailboxesRoute(
         onOpenAlerts = onOpenAlerts,
         onOpenAccounts = onOpenAccounts,
         entries = entries,
+        unsent = unsentMails,
+        onOpenUnsent = onOpenUnsent,
+        onRemoveUnsent = { unsent?.remove(it) },
         waysInCard =
             if (waysIn.showsCard) {
                 val custody = waysIn.unlock?.waysIn?.custody == true

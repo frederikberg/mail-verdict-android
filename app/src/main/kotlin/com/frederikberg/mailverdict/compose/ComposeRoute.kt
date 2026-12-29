@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
@@ -59,6 +60,13 @@ fun ComposeRoute(
         }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { store.saveRecoverySnapshot() }
+    // Also when another screen takes the whole window (this phone was removed, the sign-in ended): what is written stays.
+    DisposableEffect(store) {
+        onDispose {
+            store.saveRecoverySnapshot()
+            area.unsent.refresh()
+        }
+    }
 
     ComposeStoreScreen(
         store = store,

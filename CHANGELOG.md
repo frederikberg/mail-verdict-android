@@ -16,13 +16,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   scanned. Letting another device in asks for your fingerprint, your face or the screen lock.
 - Settings, Security: your ways back in, your devices, the Mail Key, agent keys, who unlocked the server after a restart,
   and what the operator can see. A lost device is removed with all locks changed.
-- While the server catches up, lists show what is saved on the phone and say since when.
+- While the server catches up, lists show what is saved on the phone and say so: "Mail since 03:02 is still
+  arriving".
 - New mail that came in during such a pause is announced in one line per account, and a device that asks to be let in
   raises a notification.
 - A search says when the server is still reading your mail, and is asked again by itself until it is through.
 - Mail goes to the server's AI provider only once you said yes: one question above the mail, one switch at set-up and
   a switch per provider in Security. After a no, the assistant and search by meaning say they are off.
 - Settings, Security, *Change all locks*, for when somebody may have got hold of a copy of the server or of a key.
+- Mail you began and did not send is listed on Mailboxes by name, replies and forwards too, until you send, save or
+  remove it. A reply you began is there again when you press Reply. It belongs to you, not to the phone: nobody else
+  who signs in here sees it, and signing out leaves it for your next sign-in.
+- A mail can be written, and a mail answered, without a connection, and stays on the phone.
+- A Mail Key counts as kept once you fill it in, wherever you put it, and the field shows what is typed if you want it to.
+  A key you saved is your key, also when the app is closed before *Continue*; where a new one is shown, it is said that the
+  one before opens nothing.
 
 ### Changed
 
@@ -32,6 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A message that may have been sent although no answer came back is no longer called failed.
 - An event is offered only the calendars of its own calendar account to move to.
 - Signing out ends this phone's sign-in on the server in one request.
+- In a new mail *Next* leads from field to field, a tap on a field's name writes in it, and a draft opened again has the
+  cursor after its text. The keyboard goes with *Send*, so *Undo* is in sight.
+- A sign-in that ran out keeps what waits for a connection and what is half written.
 
 ## [0.12.7] - 2026-12-26
 

@@ -32,9 +32,23 @@ class FakeComposerBackend : ComposerBackend {
     var gate: CompletableDeferred<Unit>? = null
     var answer: (OutboxCreateRequest) -> OutboxCreateResult = { sent(it) }
 
-    override suspend fun accounts() = accounts
+    /** While set, nothing reaches the server; the mails and addresses saved on the phone still answer. */
+    var offline = false
+    private var saved: AddressBook? = null
 
-    override suspend fun identities() = identities
+    private fun reach() {
+        if (offline) throw ApiError.Transport("The server cannot be reached.")
+    }
+
+    override suspend fun accounts() = reach().let { accounts }
+
+    override suspend fun identities() = reach().let { identities }
+
+    override suspend fun savedAddresses() = saved
+
+    override suspend fun saveAddresses(book: AddressBook) {
+        saved = AddressBook(book.accounts.toList(), book.identities.toList())
+    }
 
     override suspend fun message(id: String) = messages[id] ?: throw ApiError.Http(404, "no message $id")
 
@@ -45,6 +59,7 @@ class FakeComposerBackend : ComposerBackend {
         id: String,
         keepInlineImages: Boolean,
     ): String {
+        reach()
         if (keepInlineImages) quotesKeepingImages += id
         return quotes[id] ?: "<p>${messages[id]?.bodyText}</p>"
     }
@@ -60,6 +75,7 @@ class FakeComposerBackend : ComposerBackend {
     ): OutboxCreateResult {
         submitted += request to uploads
         gate?.await()
+        reach()
         return answer(request)
     }
 
@@ -125,22 +141,18 @@ class FakeComposerBackend : ComposerBackend {
     }
 }
 
-/** Recovery kept in memory, counting writes. */
-class MemoryRecovery : ComposeRecovery {
-    val stored = HashMap<String, RecoveryContent>()
+/** Recovery kept in files, counting writes. */
+class CountingRecovery(
+    private val files: FileComposeRecovery,
+) : ComposeRecovery by files {
     var writes = 0
 
-    override fun read(key: String) = stored[key]
-
     override fun write(
-        key: String,
+        id: String,
         content: RecoveryContent,
+        isKnown: Boolean,
     ) {
         writes++
-        stored[key] = content
-    }
-
-    override fun clear(key: String) {
-        stored.remove(key)
+        files.write(id, content, isKnown)
     }
 }

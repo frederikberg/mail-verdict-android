@@ -61,7 +61,7 @@ internal fun IOException.toApiError(): ApiError =
         when (this) {
             is SocketTimeoutException -> "The server took too long to answer."
             is UnknownHostException, is ConnectException -> "Could not reach the server."
-            else -> message?.takeIf { it.isNotBlank() } ?: "The connection failed."
+            else -> "The connection to the server broke off."
         },
         this,
     )

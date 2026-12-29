@@ -137,7 +137,7 @@ class SettingsScreenTest {
 
         compose.onNodeWithTag(SettingsTags.SIGN_OUT).performScrollTo().performClick()
         assertEquals(emptyList<String>(), calls)
-        compose.onNodeWithText("Sign out?").assertExists()
+        compose.onNodeWithText("Sign out on this phone?").assertExists()
         compose.onNodeWithTag(SettingsTags.CONFIRM_SIGN_OUT).performClick()
 
         assertEquals(listOf("sign-out"), calls)
@@ -151,7 +151,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("Cancel").performClick()
 
         assertEquals(emptyList<String>(), calls)
-        compose.onNodeWithText("Sign out?").assertDoesNotExist()
+        compose.onNodeWithText("Sign out on this phone?").assertDoesNotExist()
     }
 
     @Test

@@ -33,6 +33,7 @@ import com.frederikberg.mailverdict.kit.shell.Shell
 import com.frederikberg.mailverdict.kit.unlock.DeviceKey
 import com.frederikberg.mailverdict.kit.unlock.DeviceKeyRing
 import com.frederikberg.mailverdict.kit.unlock.DeviceKeyStore
+import com.frederikberg.mailverdict.kit.unlock.DeviceKeyStoreException
 import com.frederikberg.mailverdict.kit.unlock.InMemoryDeviceKeyStore
 import com.frederikberg.mailverdict.kit.unlock.KeyUnlocker
 import com.frederikberg.mailverdict.kit.unlock.SealedFileDeviceKeyStore
@@ -89,7 +90,7 @@ class AppGraph private constructor(
     val mailCacheRoot: File,
     /** Actions not yet delivered, one file per server; removed on sign-out. */
     val actionsRoot: File,
-    /** Unsent messages kept against the process ending, one directory per server; removed on sign-out. */
+    /** Unsent messages, one directory per server and in it one per person; they stay on sign-out, for that person's next sign-in. */
     val composeRoot: File,
     /** The address book kept on the phone, one directory per server; outside the cache, removed on sign-out. */
     val contactsRoot: File,
@@ -128,6 +129,14 @@ class AppGraph private constructor(
     /** Reminders and invitations as notifications; only in a build whose calendar switch is on. */
     var calendarNotifications: CalendarNotifications? = null
         private set
+
+    /** Whose mailbox this phone holds a way into on [serverUrl]; null where it cannot say. */
+    fun mailboxOwner(serverUrl: String): String? =
+        try {
+            deviceKeys.ring(ServerOrigin.of(serverUrl)).current?.userId
+        } catch (_: DeviceKeyStoreException) {
+            null
+        }
 
     /** Withdraws the notifications of alerts the server says were read or dismissed elsewhere. */
     suspend fun readSync(notifier: PushNotifier) {
@@ -241,7 +250,6 @@ class AppGraph private constructor(
                 if (!fixtureMode) {
                     FileOfflineCache(mailCacheRoot).clear()
                     actionsRoot.deleteRecursively()
-                    composeRoot.deleteRecursively()
                     contactsRoot.deleteRecursively()
                     calendarRoot.deleteRecursively()
                 }
@@ -281,9 +289,15 @@ class AppGraph private constructor(
             session.restore()
             val shell = Shell(AndroidShellMemoryStore(context, fixtureMode, freshRun), calendarContactsSwitch)
             val connectionStores =
-                ConnectionStores(scope, session.state) {
+                ConnectionStores(scope, session.state) { end ->
                     shell.signedOut()
-                    forgetMailbox()
+                    // A sign-in that ran out is not a wish to leave: what waits for a connection or is half written stays
+                    // for the next sign-in, and goes then if that opens another mailbox.
+                    if (end.rejection == null) {
+                        forgetMailbox()
+                    } else if (!fixtureMode) {
+                        FileOfflineCache(mailCacheRoot).clear()
+                    }
                 }
             val wiring = createPush(context, fixtureMode, client, session, scope)
             val calendarNotifications = AtomicReference<CalendarNotifications?>(null)

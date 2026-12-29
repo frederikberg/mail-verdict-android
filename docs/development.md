@@ -194,9 +194,11 @@ attachments (matched by `content_id`) come back as the body's inline images, eve
 ordinary attachment. Files go as the multipart form of `POST /outbox`.
 
 `ComposerStore` holds one composer from its intent to its submit: leaving with unsaved changes saves
-a draft, Discard asks first, and every second while something is unsaved a snapshot goes to a file
-per server under the app's files directory (removed on sign-out, nothing in fixture mode), offered
-back the next time the same composer opens. A send the server holds for its undo window lands in
+a draft, or keeps the mail on the phone while the server cannot be reached, and deleting asks first.
+Every second while something is unsaved a copy goes to a folder of that mail's own, under a directory
+per server and person in the app's files (`UnsentMailFolders`; kept on sign-out, nothing in fixture
+mode). It leaves only when the mail is sent, saved as a draft or deleted on purpose; Mailboxes lists
+what is left (`UnsentMailStore`), and answering the same mail again goes on with it. A send the server holds for its undo window lands in
 `UndoSendStore`, which the capsule over the navigation shows until the window passes; Undo cancels it
 and reopens the composer with what it held. Tests drive both in virtual time.
 

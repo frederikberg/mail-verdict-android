@@ -18,7 +18,10 @@ import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.api.listIdentities
 import com.frederikberg.mailverdict.kit.api.listPendingSends
 import com.frederikberg.mailverdict.kit.api.searchContacts
+import com.frederikberg.mailverdict.kit.cache.NoOfflineCache
+import com.frederikberg.mailverdict.kit.cache.OfflineCache
 import com.frederikberg.mailverdict.kit.net.ApiClient
+import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.net.RawBody
 
 /** Everything the composer reaches outside itself; the app's is the API, a test's canned answers. */
@@ -26,6 +29,11 @@ interface ComposerBackend {
     suspend fun accounts(): List<AccountResponse>
 
     suspend fun identities(): List<IdentityResponse>
+
+    /** The sending addresses as last read, for writing without a connection. */
+    suspend fun savedAddresses(): AddressBook? = null
+
+    suspend fun saveAddresses(book: AddressBook) = Unit
 
     suspend fun message(id: String): MessageDetail
 
@@ -63,15 +71,27 @@ interface UndoSendBackend {
     ): RawBody
 }
 
+/** [cache] stands in while the server cannot be reached: for the mail being answered and the addresses to send from. */
 class ApiComposerBackend(
     private val api: ApiClient,
+    private val cache: OfflineCache = NoOfflineCache,
 ) : ComposerBackend,
     UndoSendBackend {
     override suspend fun accounts() = api.listAccounts()
 
     override suspend fun identities() = api.listIdentities()
 
-    override suspend fun message(id: String) = api.getMessage(id)
+    override suspend fun savedAddresses() = cache.addresses()
+
+    override suspend fun saveAddresses(book: AddressBook) = cache.saveAddresses(book)
+
+    override suspend fun message(id: String) =
+        try {
+            api.getMessage(id)
+        } catch (e: ApiError) {
+            if (!e.isServerUnreachable) throw e
+            cache.message(id) ?: throw e
+        }
 
     override suspend fun quote(
         id: String,
