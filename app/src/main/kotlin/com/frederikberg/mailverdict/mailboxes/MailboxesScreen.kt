@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -57,6 +59,8 @@ import com.frederikberg.mailverdict.ai.AiProvidersUi
 import com.frederikberg.mailverdict.alerts.AlertBell
 import com.frederikberg.mailverdict.contract.FolderKind
 import com.frederikberg.mailverdict.kit.actions.FolderActions
+import com.frederikberg.mailverdict.kit.compose.UnsentMail
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.stores.mailboxes.AccountConnectionState
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesAccountSection
@@ -69,6 +73,7 @@ import com.frederikberg.mailverdict.security.WaysInCardState
 import com.frederikberg.mailverdict.security.WaysInCardTags
 import com.frederikberg.mailverdict.ui.NavigationRow
 import com.frederikberg.mailverdict.ui.OfflineCapsule
+import java.time.Instant
 
 /** What a long press on a folder row or an account header offers; null where the screen offers none. */
 class FolderCommands(
@@ -85,6 +90,12 @@ object MailboxesTags {
     const val SEARCH = "mailboxes-search"
     const val ACCOUNTS = "mailboxes-accounts"
     const val TOTAL = "mailboxes-total"
+
+    fun unsent(id: String) = "unsent:$id"
+
+    fun removeUnsent(id: String) = "unsent-remove:$id"
+
+    const val CONFIRM_REMOVE_UNSENT = "unsent-remove-confirm"
 
     fun entry(id: String) = "entry:$id"
 
@@ -120,6 +131,10 @@ fun MailboxesScreen(
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     entries: List<MailboxesEntry> = emptyList(),
+    /** Mail begun on this phone and never sent, each by name until it is opened or removed. */
+    unsent: List<UnsentMail> = emptyList(),
+    onOpenUnsent: (UnsentMail) -> Unit = {},
+    onRemoveUnsent: (UnsentMail) -> Unit = {},
     /** The card about ways back in; null while it does not show. */
     waysInCard: WaysInCardState? = null,
     /** The question about AI providers; nothing shows while none is open. */
@@ -131,6 +146,26 @@ fun MailboxesScreen(
     /** Room at the list's end, so its last rows scroll clear of what floats over its bottom. */
     bottomInset: Dp = 0.dp,
 ) {
+    var removing by remember { mutableStateOf<UnsentMail?>(null) }
+    removing?.let { mail ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text(stringResource(R.string.unsent_remove_title)) },
+            text = { Text(stringResource(R.string.unsent_remove_text, mail.title)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        removing = null
+                        onRemoveUnsent(mail)
+                    },
+                    modifier = Modifier.testTag(MailboxesTags.CONFIRM_REMOVE_UNSENT),
+                ) { Text(stringResource(R.string.unsent_delete), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { removing = null }) { Text(stringResource(R.string.compose_cancel)) }
+            },
+        )
+    }
     Scaffold(
         topBar = {
             CenterAlignedTopAppBar(
@@ -165,6 +200,7 @@ fun MailboxesScreen(
                             item(key = WaysInCardTags.CARD) { WaysInCard(it.custody, it.onOpen, it.onLater) }
                         }
                     }
+                    unsentSection(unsent, onOpenUnsent) { removing = it }
                     unifiedSection(state, onToggleCollapsed, onOpenUnified)
                     state.accountSections.forEach {
                         accountSection(
@@ -230,6 +266,55 @@ private fun LazyListScope.banner(
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(onClick = onRetry) { Text(stringResource(R.string.mailboxes_retry)) }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.unsentSection(
+    mails: List<UnsentMail>,
+    onOpen: (UnsentMail) -> Unit,
+    onRemove: (UnsentMail) -> Unit,
+) {
+    if (mails.isEmpty()) return
+    item(key = "unsent-header") {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
+            Text(stringResource(R.string.unsent_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                stringResource(R.string.unsent_footer),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+    items(mails, key = { MailboxesTags.unsent(it.id) }) { mail ->
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .testTag(MailboxesTags.unsent(mail.id))
+                    .fillMaxWidth()
+                    .clickable { onOpen(mail) }
+                    .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    mail.title,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                val saved = MailFormat.listDate(Instant.ofEpochMilli(mail.savedAtMs).toString())
+                Text(
+                    listOf(mail.detail, saved).filter { it.isNotEmpty() }.joinToString(" · "),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { onRemove(mail) }, modifier = Modifier.testTag(MailboxesTags.removeUnsent(mail.id))) {
+                Icon(Icons.Default.Close, contentDescription = stringResource(R.string.unsent_remove))
             }
         }
     }

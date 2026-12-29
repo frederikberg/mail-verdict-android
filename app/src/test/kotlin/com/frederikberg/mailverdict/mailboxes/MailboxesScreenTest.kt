@@ -21,6 +21,8 @@ import com.frederikberg.mailverdict.contract.AiProvider
 import com.frederikberg.mailverdict.contract.AiPurpose
 import com.frederikberg.mailverdict.kit.ai.AiProvidersState
 import com.frederikberg.mailverdict.kit.auth.AuthMode
+import com.frederikberg.mailverdict.kit.compose.ComposeOrigin
+import com.frederikberg.mailverdict.kit.compose.UnsentMail
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
@@ -187,6 +189,48 @@ class MailboxesScreenTest {
 
         compose.onNodeWithText("Login failed").assertIsDisplayed()
         compose.onNodeWithText("Error").assertIsDisplayed()
+    }
+
+    /** Mail that was begun and never sent stands above everything else, by name, and goes only after a yes. */
+    @Test
+    fun unsentMailIsListedByNameAndRemovedOnlyAfterAYes() {
+        val saved = System.currentTimeMillis()
+        val reply =
+            UnsentMail(
+                "a",
+                ComposeOrigin(ComposeOrigin.Kind.Reply, "m"),
+                listOf("Jonas"),
+                "Re: Friday",
+                "",
+                saved,
+                isKnown = true,
+            )
+        val fresh = UnsentMail("b", ComposeOrigin(), listOf("Ann", "Bob"), "", "I wanted to tell you", saved, true)
+        val state = fixtureState()
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                MailboxesScreen(
+                    state = state,
+                    refreshing = false,
+                    offline = null,
+                    onRefresh = {},
+                    onToggleCollapsed = {},
+                    onOpenFolder = {},
+                    onOpenUnified = {},
+                    onOpenSettings = {},
+                    unsent = listOf(reply, fresh),
+                    onOpenUnsent = { opened += "open:${it.id}" },
+                    onRemoveUnsent = { opened += "remove:${it.id}" },
+                )
+            }
+        }
+        compose.onNodeWithText("Reply to Jonas").performClick()
+        compose.onNodeWithText("Message to Ann and 1 more").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-unsent.png")
+        compose.onNodeWithTag(MailboxesTags.removeUnsent("b")).performClick()
+        assertEquals(listOf("open:a"), opened)
+        compose.onNodeWithTag(MailboxesTags.CONFIRM_REMOVE_UNSENT).performClick()
+        assertEquals(listOf("open:a", "remove:b"), opened)
     }
 
     @Test

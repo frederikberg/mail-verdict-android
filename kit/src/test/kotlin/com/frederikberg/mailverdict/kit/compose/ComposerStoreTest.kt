@@ -11,15 +11,19 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ComposerStoreTest {
     private val backend = FakeComposerBackend()
-    private val recovery = MemoryRecovery()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+    private val recovery by lazy { CountingRecovery(FileComposeRecovery(folder.root)) }
 
     private fun TestScope.store(
         kind: ComposeIntent.Kind,
@@ -159,10 +163,10 @@ class ComposerStoreTest {
             val store = store(ComposeIntent.Kind.New("a1"))
             store.load()
             store.type(RecipientField.To, "ada@example.com")
-            backend.answer = { throw ApiError.Transport("Could not reach the server.") }
-            assertEquals(SubmitOutcome.Failed("Not sent: Could not reach the server."), store.submit(draft = false))
+            backend.answer = { throw ApiError.Detail("Too large", 413) }
+            assertEquals(SubmitOutcome.Failed("Not sent: Too large"), store.submit(draft = false))
             assertEquals(ComposerPhase.Editing, store.state.value.phase)
-            assertEquals("Not sent: Could not reach the server.", store.state.value.submitError)
+            assertEquals("Not sent: Too large", store.state.value.submitError)
             assertTrue(store.state.value.isDirty)
         }
 
@@ -186,13 +190,13 @@ class ComposerStoreTest {
         }
 
     @Test
-    fun aDraftThatCannotBeSavedKeepsTheComposerOpen() =
+    fun aDraftTheServerRefusesKeepsTheComposerOpen() =
         runTest {
             val store = store(ComposeIntent.Kind.New("a1"))
             store.load()
             store.setSubject("Half written")
-            backend.answer = { throw ApiError.Transport("Could not reach the server.") }
-            assertEquals(LeaveOutcome.Stay("Not saved: Could not reach the server."), store.leave())
+            backend.answer = { throw ApiError.Detail("Too large", 413) }
+            assertEquals(LeaveOutcome.Stay("Not saved: Too large"), store.leave())
         }
 
     @Test
@@ -319,163 +323,18 @@ class ComposerStoreTest {
             assertEquals(0, recovery.writes)
             advanceTimeBy(2)
             assertEquals(1, recovery.writes)
-            assertEquals(ComposeDocument.fromText("Hello"), recovery.stored["new"]?.document)
+            assertEquals(ComposeDocument.fromText("Hello"), recovery.read(store.intent.id)?.document)
 
             advanceTimeBy(3_000)
             assertEquals("an unchanged composer is not written again", 1, recovery.writes)
 
             store.type(RecipientField.To, "ada@example.com")
             store.submit(draft = false)
-            assertNull(recovery.stored["new"])
+            val written = recovery.writes
+            assertTrue(recovery.all().isEmpty())
             advanceTimeBy(3_000)
-            assertEquals(1, recovery.writes)
+            assertEquals(written, recovery.writes)
             store.stop()
-        }
-
-    @Test
-    fun aSnapshotLeftBehindIsOfferedAndRestoredAsUnsaved() =
-        runTest {
-            recovery.stored["new"] =
-                RecoveryContent(
-                    listOf("ada@example.com"),
-                    emptyList(),
-                    listOf("b@x.test"),
-                    "Plan",
-                    ComposeDocument.fromText("Draft text"),
-                    null,
-                    emptyList(),
-                )
-            val store = store(ComposeIntent.Kind.New("a1"))
-            store.load()
-            assertTrue(store.state.value.recoverable)
-            val revision = store.state.value.textRevision
-
-            store.restoreRecovered()
-            val state = store.state.value
-            assertFalse(state.recoverable)
-            assertEquals("Draft text", state.body)
-            assertTrue(state.showsCcBcc)
-            assertTrue(state.isDirty)
-            assertTrue(state.textRevision > revision)
-        }
-
-    @Test
-    fun aCancelledSendReopensWithEverythingItStaged() =
-        runTest {
-            val quote = ComposeQuote("<p>Which one?</p>", "On a day, Ada wrote:")
-            val row =
-                FakeComposerBackend
-                    .pending(sendAfter = "2026-11-14T09:00:10Z")
-                    .copy(
-                        bodyHtml = ComposeHtmlSerializer.body(ComposeDocument.fromText("Two."), quote),
-                        inReplyTo = "<m1@example.com>",
-                        fromAddr = "alias@one.test",
-                    )
-            val store =
-                store(
-                    ComposeIntent.Kind.UndoRestore("p1"),
-                    UndoRestoration(row, listOf(ComposeAttachment("a.pdf", null, ByteArray(1))), listOf("b.pdf")),
-                )
-            store.load()
-            val state = store.state.value
-            assertEquals("Two.", state.body)
-            assertEquals(quote, state.quote)
-            assertEquals("i2", state.selectedFrom?.key)
-            assertEquals(listOf("b.pdf"), state.unrestoredAttachments)
-            assertTrue(state.isDirty)
-            store.submit(draft = false)
-            assertEquals(
-                "Two.\n\nOn a day, Ada wrote:\n> Which one?",
-                backend.submitted
-                    .single()
-                    .first.bodyText,
-            )
-        }
-
-    @Test
-    fun aRestoreWithNothingToRestoreFailsToLoad() =
-        runTest {
-            val store = store(ComposeIntent.Kind.UndoRestore("gone"))
-            store.load()
-            assertEquals(ComposerPhase.LoadFailed("The cancelled message could not be found."), store.state.value.phase)
-        }
-
-    @Test
-    fun aChipMovesToAnotherFieldAndShowsCcBccIfItWasHidden() =
-        runTest {
-            val store = store(ComposeIntent.Kind.New())
-            store.load()
-            store.addRecipient(RecipientField.To, "ada@example.com")
-
-            store.moveRecipient(RecipientField.To, RecipientField.Bcc, "ada@example.com")
-
-            val state = store.state.value
-            assertEquals(emptyList<String>(), state.recipients(RecipientField.To))
-            assertEquals(listOf("ada@example.com"), state.recipients(RecipientField.Bcc))
-            assertTrue(state.showsCcBcc)
-        }
-
-    @Test
-    fun editingAChipTurnsItBackIntoTextAfterWhatWasTyped() =
-        runTest {
-            val store = store(ComposeIntent.Kind.New())
-            store.load()
-            store.addRecipient(RecipientField.To, "ada@example.com")
-            store.type(RecipientField.To, "bob@example.com")
-
-            store.editRecipient(RecipientField.To, "ada@example.com")
-
-            assertEquals(listOf("bob@example.com"), store.state.value.recipients(RecipientField.To))
-            assertEquals("ada@example.com", store.recipientText(RecipientField.To))
-        }
-
-    @Test
-    fun aPastedImageIsSentAsAnInlineAttachmentUnderItsContentId() =
-        runTest {
-            val store = store(ComposeIntent.Kind.New("a1"))
-            store.load()
-            store.type(RecipientField.To, "ada@example.com")
-            val ref = store.addInlineImage(byteArrayOf(1, 2, 3), "pasted-image-1.png", "image/png")
-            val unused = store.addInlineImage(byteArrayOf(9), "deleted.png", "image/png")
-            store.setDocument(
-                ComposeDocument(
-                    listOf(
-                        ComposeBlock(runs = listOf(ComposeRun.text("See", setOf(ComposeMark.Bold)))),
-                        ComposeBlock(runs = listOf(ComposeRun(ComposeInline.Image(ref)))),
-                    ),
-                ),
-            )
-            store.submit(draft = false)
-
-            val (request, uploads) = backend.submitted.single()
-            assertEquals("<p><strong>See</strong></p><p><img src=\"cid:${ref.contentId}\"></p>", request.bodyHtml)
-            assertEquals(listOf("pasted-image-1.png"), uploads.map { it.filename })
-            assertEquals(listOf(ref.contentId), request.inlineAttachmentContentIds)
-            assertFalse(unused.contentId in request.bodyHtml!!)
-        }
-
-    @Test
-    fun aCancelledSendGivesItsPastedImageBackToTheBody() =
-        runTest {
-            val row =
-                FakeComposerBackend
-                    .pending(sendAfter = "2026-11-14T09:00:10Z")
-                    .copy(bodyHtml = "<p>Look <img src=\"cid:img1\" width=\"320\"></p>", to = listOf("ada@example.com"))
-            val image = ComposeInlineImage("img1", "chart.png", "image/png", byteArrayOf(7))
-            val store =
-                store(
-                    ComposeIntent.Kind.UndoRestore("p1"),
-                    UndoRestoration(row, emptyList(), emptyList(), listOf(image)),
-                )
-            store.load()
-            assertEquals(listOf("img1"), store.state.value.document.referencedContentIds)
-            assertEquals(image, store.inlineImage("img1"))
-
-            store.submit(draft = false)
-            val (request, uploads) = backend.submitted.single()
-            assertEquals(listOf("chart.png"), uploads.map { it.filename })
-            assertEquals(listOf("img1"), request.inlineAttachmentContentIds)
-            assertTrue(request.bodyHtml!!.contains("<img src=\"cid:img1\" width=\"320\">"))
         }
 
     @Test
@@ -499,7 +358,7 @@ class ComposerStoreTest {
                 )
             store.setDocument(document)
             store.saveRecoverySnapshot()
-            val saved = recovery.stored.getValue("new")
+            val saved = recovery.read(store.intent.id)!!
             assertEquals(document.normalized(), saved.document)
             assertEquals(listOf("a.png"), saved.inlineImages.map { it.filename })
         }

@@ -2,12 +2,14 @@ package com.frederikberg.mailverdict.kit.compose
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.IdentityResponse
+import kotlinx.serialization.Serializable
 
 /**
  * One address the From menu offers: a sending identity, or for an account that has none a stand-in
  * for the address it sends with anyway (`imap_user`, the server's own fallback). The stand-in has no
  * [identityId] and is never sent as `identity_id`, since it names no row that exists.
  */
+@Serializable
 data class FromAddress(
     val key: String,
     val accountId: String,
@@ -19,6 +21,13 @@ data class FromAddress(
     /** "Name <address>", or the bare address; never the name alone, since several identities may share one. */
     val label: String get() = if (displayName.isNullOrEmpty()) address else "$displayName <$address>"
 }
+
+/** The accounts and identities to send from, as last read from the server. */
+@Serializable
+data class AddressBook(
+    val accounts: List<AccountResponse>,
+    val identities: List<IdentityResponse>,
+)
 
 /** The web's `matchIdentity` (`lib/identities.ts`) and the compose dialog's address choices. */
 object IdentityRules {

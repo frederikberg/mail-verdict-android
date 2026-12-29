@@ -49,6 +49,9 @@ data class ComposeIntent(
         data class UndoRestore(
             val pendingSendId: String,
         ) : Kind
+
+        /** A mail kept on this phone, opened again; the intent's [id] names which. */
+        data object Unsent : Kind
     }
 
     companion object {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,6 +67,8 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -84,14 +87,17 @@ import com.frederikberg.mailverdict.kit.compose.ComposeAttachment
 import com.frederikberg.mailverdict.kit.compose.ComposeDocument
 import com.frederikberg.mailverdict.kit.compose.ComposeImageRef
 import com.frederikberg.mailverdict.kit.compose.ComposeInlineImage
+import com.frederikberg.mailverdict.kit.compose.ComposeOrigin
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerState
+import com.frederikberg.mailverdict.kit.compose.KeptNotice
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
 import com.frederikberg.mailverdict.kit.contacts.Connections
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
+import java.time.Instant
 
 object ComposeTags {
     const val CLOSE = "compose-close"
@@ -107,7 +113,10 @@ object ComposeTags {
     const val BODY = "compose-body"
     const val QUOTE_TOGGLE = "compose-quote-toggle"
     const val SENDING = "compose-sending"
-    const val RESTORE = "compose-restore"
+    const val KEPT = "compose-kept"
+    const val GO_ON = "compose-go-on"
+    const val START_ANEW = "compose-start-anew"
+    const val KEEP_ON_PHONE = "compose-keep-on-phone"
     const val RETRY = "compose-retry"
     const val ERROR = "compose-error"
     const val CHIP_SHOW_PERSON = "compose-chip-show-person"
@@ -168,6 +177,7 @@ interface ComposeEditing {
     fun onPick(
         field: RecipientField,
         address: String,
+        name: String,
     )
 
     fun onRemove(
@@ -194,9 +204,13 @@ interface ComposeEditing {
 
     fun onRemoveQuote()
 
-    fun onRestore()
+    /** Goes on with the mail on offer. */
+    fun onGoOnWithKept()
 
-    fun onDismissRestore()
+    fun onDismissKept()
+
+    /** Leaves the text that came back on the phone and begins afresh. */
+    fun onStartAnew()
 }
 
 /** The composer: From, recipients, subject, the body, the quoted original and the files, with Send and the rest of what a message can do. */
@@ -273,9 +287,13 @@ fun ComposeScreen(
                             Text(stringResource(R.string.compose_retry))
                         }
                     }
-                ComposerPhase.Editing, ComposerPhase.Sending -> {
+                ComposerPhase.Editing, ComposerPhase.Sending, ComposerPhase.Saving -> {
                     Form(state, editing, suggestions, focusRecipients, onFocusRecipientField, personOf)
-                    if (phase == ComposerPhase.Sending) Sending()
+                    when (phase) {
+                        ComposerPhase.Sending -> OnItsWay(R.string.compose_sending)
+                        ComposerPhase.Saving -> OnItsWay(R.string.compose_saving)
+                        else -> Unit
+                    }
                 }
             }
         }
@@ -341,6 +359,9 @@ private fun Form(
     var panelOpen by remember { mutableStateOf(false) }
     var editingLink by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(body.focused) { if (!body.focused) panelOpen = false }
+    val fields = if (state.showsCcBcc) RecipientField.entries else listOf(RecipientField.To)
+    val recipientFocus = remember { RecipientField.entries.associateWith { FocusRequester() } }
+    val subjectFocus = remember { FocusRequester() }
     Column(Modifier.fillMaxSize()) {
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             if (state.unrestoredAttachments.isNotEmpty()) {
@@ -349,9 +370,8 @@ private fun Form(
                     error = true,
                 )
             }
-            if (state.recoverable) RecoveryBanner(editing)
+            state.kept?.let { KeptBanner(it, editing) }
             if (state.showsFromPicker) FromRow(state, editing)
-            val fields = if (state.showsCcBcc) RecipientField.entries else listOf(RecipientField.To)
             fields.forEach { field ->
                 RecipientRow(
                     field = field,
@@ -359,6 +379,11 @@ private fun Form(
                     editing = editing,
                     personOf = personOf,
                     requestFocus = focusRecipients && field == RecipientField.To,
+                    focus = recipientFocus.getValue(field),
+                    onNext = {
+                        val next = fields.getOrNull(fields.indexOf(field) + 1)
+                        (next?.let(recipientFocus::getValue) ?: subjectFocus).requestFocus()
+                    },
                     onFocus = { has ->
                         if (has) {
                             focused = field
@@ -381,24 +406,32 @@ private fun Form(
                     },
                 )
                 state.recipientNotes[field]?.let { Notice(it, error = true) }
-                if (field == focused && suggestions.isNotEmpty()) Suggestions(suggestions) { editing.onPick(field, it) }
+                if (field == focused &&
+                    suggestions.isNotEmpty()
+                ) {
+                    Suggestions(suggestions) { editing.onPick(field, it.email, it.name) }
+                }
                 if (field == RecipientField.To) state.sendHint?.let { Notice(it, error = true) }
                 HorizontalDivider()
             }
-            SubjectRow(state, editing)
+            SubjectRow(state, editing, subjectFocus, onNext = { body.showKeyboard(true) })
             HorizontalDivider()
             BodyField(state, editing, body, focus = !focusRecipients)
             state.quote?.let { quote -> QuoteCard(quote.attribution, state.quotePreview) }
+            if (state.owesQuote) Notice(stringResource(R.string.compose_owed_quote), error = false)
             if (state.attachments.isNotEmpty()) Attachments(state.attachments, editing)
-            state.submitError?.let {
+            Spacer(Modifier.height(24.dp))
+        }
+        // Outside the scroll and above the format bar, so it is read whatever part of the mail is on screen.
+        state.submitError?.let {
+            Surface(color = colors.errorContainer, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     it,
-                    color = colors.error,
+                    color = colors.onErrorContainer,
                     style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp).testTag(ComposeTags.ERROR),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag(ComposeTags.ERROR),
                 )
             }
-            Spacer(Modifier.height(24.dp))
         }
         if (body.focused || panelOpen) {
             ComposeFormatBar(
@@ -441,22 +474,53 @@ private fun Notice(
     )
 }
 
+/** What became of a mail begun earlier: it is on screen again, or on offer beside this one. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RecoveryBanner(editing: ComposeEditing) {
+private fun KeptBanner(
+    kept: KeptNotice,
+    editing: ComposeEditing,
+) {
+    val from = MailFormat.listDate(Instant.ofEpochMilli(kept.savedAtMs).toString())
+    val noun =
+        stringResource(
+            when (kept.origin.kind) {
+                ComposeOrigin.Kind.New -> R.string.compose_kept_message
+                ComposeOrigin.Kind.Reply, ComposeOrigin.Kind.ReplyAll -> R.string.compose_kept_reply
+                ComposeOrigin.Kind.Forward -> R.string.compose_kept_forward
+                ComposeOrigin.Kind.Draft -> R.string.compose_kept_draft
+            },
+        )
     Surface(
         color = MaterialTheme.colorScheme.secondaryContainer,
         shape = MaterialTheme.shapes.small,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .testTag(ComposeTags.KEPT),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 12.dp)) {
-            Text(
-                stringResource(R.string.compose_recovered),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = editing::onDismissRestore) { Text(stringResource(R.string.compose_dismiss)) }
-            TextButton(onClick = editing::onRestore, modifier = Modifier.testTag(ComposeTags.RESTORE)) {
-                Text(stringResource(R.string.compose_restore))
+        Column(Modifier.padding(start = 12.dp, top = 8.dp)) {
+            val text = if (kept is KeptNotice.Back) R.string.compose_kept_back else R.string.compose_kept_offered
+            Text(stringResource(text, noun, from), style = MaterialTheme.typography.bodySmall)
+            FlowRow(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                if (kept is KeptNotice.Back) {
+                    TextButton(onClick = editing::onStartAnew, modifier = Modifier.testTag(ComposeTags.START_ANEW)) {
+                        val anew =
+                            if (kept.origin.kind == ComposeOrigin.Kind.Draft) {
+                                R.string.compose_kept_saved_draft
+                            } else {
+                                R.string.compose_kept_anew
+                            }
+                        Text(stringResource(anew))
+                    }
+                    TextButton(onClick = editing::onDismissKept) { Text(stringResource(R.string.compose_ok)) }
+                } else {
+                    TextButton(onClick = editing::onDismissKept) { Text(stringResource(R.string.compose_kept_not_now)) }
+                    TextButton(onClick = editing::onGoOnWithKept, modifier = Modifier.testTag(ComposeTags.GO_ON)) {
+                        Text(stringResource(R.string.compose_kept_go_on))
+                    }
+                }
             }
         }
     }
@@ -527,6 +591,9 @@ private fun RecipientRow(
     state: ComposerState,
     editing: ComposeEditing,
     requestFocus: Boolean,
+    focus: FocusRequester,
+    /** Next pressed with nothing typed that could become a recipient. */
+    onNext: () -> Unit,
     onFocus: (Boolean) -> Unit,
     trailing: @Composable () -> Unit,
     personOf: (String) -> ShowPerson?,
@@ -536,15 +603,15 @@ private fun RecipientRow(
         val stored = editing.recipientText(field)
         if (value.text != stored) value = TextFieldValue(stored, TextRange(stored.length))
     }
-    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     if (requestFocus) LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     Row(
         verticalAlignment = Alignment.Top,
         modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
     ) {
-        Box(Modifier.padding(top = 12.dp)) { Label(field.label) }
+        Box(Modifier.leadsTo(focus, keyboard).padding(vertical = 12.dp)) { Label(field.label) }
         FlowRow(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).leadsTo(focus, keyboard),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalArrangement = Arrangement.Center,
         ) {
@@ -565,7 +632,10 @@ private fun RecipientRow(
                         autoCorrectEnabled = false,
                         capitalization = KeyboardCapitalization.None,
                     ),
-                keyboardActions = KeyboardActions(onNext = { editing.onCommit(field) }),
+                keyboardActions =
+                    KeyboardActions(
+                        onNext = { if (value.text.isBlank()) onNext() else editing.onCommit(field) },
+                    ),
                 modifier =
                     Modifier
                         .widthIn(min = 140.dp)
@@ -578,6 +648,17 @@ private fun RecipientRow(
         trailing()
     }
 }
+
+/** The empty part of a row and its label belong to the row's field: a tap there starts writing in it. */
+@Composable
+private fun Modifier.leadsTo(
+    focus: FocusRequester,
+    keyboard: SoftwareKeyboardController?,
+): Modifier =
+    clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+        focus.requestFocus()
+        keyboard?.show()
+    }
 
 /** A chip's line to the person's page, named as the reader names it: "Show Lena Hofmann". */
 private class ShowPerson(
@@ -661,7 +742,7 @@ private suspend fun PointerInputScope.detectLongPress(onLongPress: () -> Unit) {
 @Composable
 private fun Suggestions(
     hits: List<ContactSearchHitOut>,
-    onPick: (String) -> Unit,
+    onPick: (ContactSearchHitOut) -> Unit,
 ) {
     Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column {
@@ -669,7 +750,7 @@ private fun Suggestions(
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .clickable { onPick(hit.email) }
+                        .clickable { onPick(hit) }
                         .padding(horizontal = 12.dp, vertical = 8.dp)
                         .testTag(ComposeTags.suggestion(hit.email)),
                 ) {
@@ -706,6 +787,8 @@ private fun Suggestions(
 private fun SubjectRow(
     state: ComposerState,
     editing: ComposeEditing,
+    focus: FocusRequester,
+    onNext: () -> Unit,
 ) {
     var value by remember { mutableStateOf(TextFieldValue(editing.subject())) }
     LaunchedEffect(state.textRevision) {
@@ -714,7 +797,11 @@ private fun SubjectRow(
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .leadsTo(focus, LocalSoftwareKeyboardController.current)
+                .padding(horizontal = 16.dp, vertical = 4.dp),
     ) {
         Label(stringResource(R.string.compose_subject))
         BasicTextField(
@@ -731,7 +818,13 @@ private fun SubjectRow(
                     capitalization = KeyboardCapitalization.Sentences,
                     imeAction = ImeAction.Next,
                 ),
-            modifier = Modifier.weight(1f).padding(vertical = 12.dp).testTag(ComposeTags.SUBJECT),
+            keyboardActions = KeyboardActions(onNext = { onNext() }),
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .padding(vertical = 12.dp)
+                    .focusRequester(focus)
+                    .testTag(ComposeTags.SUBJECT),
         )
     }
 }
@@ -838,10 +931,11 @@ private fun Attachments(
                 selected = false,
                 onClick = {},
                 label = {
+                    // Cut in the middle: the end of a name says what kind of file it is.
                     Text(
                         "📎 ${file.filename} · ${MailFormat.size(file.sizeBytes.toLong())}",
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                        overflow = TextOverflow.MiddleEllipsis,
                     )
                 },
                 trailingIcon = {
@@ -857,13 +951,13 @@ private fun Attachments(
     }
 }
 
-/** Covers the form while a send is on its way, so nothing is left to press twice; the form underneath comes back if it fails. */
+/** Covers the form while a send or a save is on its way, so nothing is left to press twice; the form underneath comes back if it fails. */
 @Composable
-private fun Sending() {
+private fun OnItsWay(text: Int) {
     Surface(color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxSize().testTag(ComposeTags.SENDING)) {
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            Text(stringResource(R.string.compose_sending), modifier = Modifier.padding(start = 12.dp))
+            Text(stringResource(text), modifier = Modifier.padding(start = 12.dp))
         }
     }
 }

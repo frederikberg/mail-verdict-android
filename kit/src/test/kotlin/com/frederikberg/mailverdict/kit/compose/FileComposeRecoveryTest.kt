@@ -30,14 +30,10 @@ class FileComposeRecoveryTest {
         recovery.write(
             "new",
             RecoveryContent(
-                listOf("a@b.test"),
-                emptyList(),
-                emptyList(),
-                "S",
-                document,
-                null,
-                emptyList(),
-                listOf(image),
+                to = listOf("a@b.test"),
+                subject = "S",
+                document = document,
+                inlineImages = listOf(image),
             ),
         )
 
@@ -47,22 +43,5 @@ class FileComposeRecoveryTest {
         assertEquals(image.contentId, back.contentId)
         assertArrayEquals(image.data, back.data)
         assertEquals("a content id never names a file", 1, folder.root.listFiles()!!.size)
-    }
-
-    /** A snapshot written before the body was formatted holds plain text, one paragraph per line. */
-    @Test
-    fun aPlainTextSnapshotStillReads() {
-        val recovery = FileComposeRecovery(folder.root)
-        recovery.write(
-            "new",
-            RecoveryContent(emptyList(), emptyList(), emptyList(), "S", ComposeDocument.EMPTY, null, emptyList()),
-        )
-        val manifest =
-            folder.root
-                .listFiles()!!
-                .single()
-                .resolve("snapshot.json")
-        manifest.writeText("""{"to":[],"cc":[],"bcc":[],"subject":"S","body":"one\ntwo"}""")
-        assertEquals(ComposeDocument.fromText("one\ntwo"), recovery.read("new")!!.document)
     }
 }

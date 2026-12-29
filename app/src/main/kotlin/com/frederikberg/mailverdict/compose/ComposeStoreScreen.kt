@@ -13,7 +13,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.PendingSendResponse
 import com.frederikberg.mailverdict.kit.compose.ComposeDocument
@@ -96,8 +101,9 @@ fun ComposeStoreScreen(
                 override fun onPick(
                     field: RecipientField,
                     address: String,
+                    name: String,
                 ) {
-                    store.addRecipient(field, address)
+                    store.addRecipient(field, address, name)
                     suggestions.clear()
                 }
 
@@ -125,17 +131,32 @@ fun ComposeStoreScreen(
 
                 override fun onRemoveQuote() = store.removeQuote()
 
-                override fun onRestore() = store.restoreRecovered()
+                override fun onGoOnWithKept() = store.restoreOffered()
 
-                override fun onDismissRestore() = store.dismissRecovered()
+                override fun onDismissKept() = store.dismissKept()
+
+                override fun onStartAnew() {
+                    scope.launch { store.startAnew() }
+                }
             }
         }
 
+    // The body is a platform field of its own: leaving the composer does not close its keyboard, which would then lie
+    // over the list, the Undo and "Draft saved".
+    val view = LocalView.current
+
+    fun hideKeyboard() {
+        view.rootView.findFocus()?.clearFocus()
+        ViewCompat.getWindowInsetsController(view)?.hide(WindowInsetsCompat.Type.ime())
+    }
+
     fun submit(draft: Boolean) {
+        hideKeyboard()
         scope.launch {
             when (val outcome = store.submit(draft)) {
                 SubmitOutcome.Sent -> onClosed(ComposeClosing(queued))
                 SubmitOutcome.DraftSaved -> onClosed(ComposeClosing(ComposerStore.DRAFT_SAVED))
+                SubmitOutcome.KeptOnPhone -> onClosed(ComposeClosing(ComposerStore.KEPT_ON_PHONE))
                 is SubmitOutcome.Pending -> onClosed(ComposeClosing(null, outcome.send))
                 else -> Unit
             }
@@ -143,6 +164,7 @@ fun ComposeStoreScreen(
     }
 
     fun leave() {
+        hideKeyboard()
         scope.launch {
             when (val outcome = store.leave()) {
                 is LeaveOutcome.Close -> onClosed(ComposeClosing(outcome.notice))
@@ -151,7 +173,7 @@ fun ComposeStoreScreen(
         }
     }
 
-    BackHandler(enabled = state.phase != ComposerPhase.Sending) { leave() }
+    BackHandler { if (state.phase != ComposerPhase.Sending && state.phase != ComposerPhase.Saving) leave() }
 
     ComposeScreen(
         state = state,
@@ -201,13 +223,19 @@ fun ComposeStoreScreen(
             title = { Text(stringResource(R.string.compose_not_saved_title)) },
             text = { Text(message) },
             confirmButton = {
-                TextButton(onClick = { leaveError = null }) { Text(stringResource(R.string.compose_keep_editing)) }
+                TextButton(
+                    onClick = {
+                        leaveError = null
+                        if (store.keepOnPhone()) onClosed(ComposeClosing(ComposerStore.KEPT_ON_PHONE))
+                    },
+                    modifier = Modifier.testTag(ComposeTags.KEEP_ON_PHONE),
+                ) { Text(stringResource(R.string.compose_keep_on_phone)) }
             },
             dismissButton = {
+                TextButton(onClick = { leaveError = null }) { Text(stringResource(R.string.compose_keep_editing)) }
                 TextButton(onClick = {
                     leaveError = null
-                    store.discard()
-                    onClosed(ComposeClosing(null))
+                    confirmingDiscard = true
                 }) { Text(stringResource(R.string.compose_discard), color = MaterialTheme.colorScheme.error) }
             },
         )

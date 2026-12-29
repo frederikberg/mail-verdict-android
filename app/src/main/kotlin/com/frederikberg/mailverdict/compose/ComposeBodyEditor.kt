@@ -115,7 +115,7 @@ class ComposeBodyEditor(
     /** The document the field shows now. */
     fun document(): ComposeDocument = text.toDocument()
 
-    /** Shows [document] in place of whatever the field held, the caret at the top. */
+    /** Shows [document] in place of whatever the field held, the caret after its last word, where writing goes on. */
     fun load(document: ComposeDocument) {
         val field = view ?: return
         applying = true
@@ -123,7 +123,7 @@ class ComposeBodyEditor(
         typing = null
         images.clear()
         field.setText(text.text)
-        field.setSelection(0)
+        field.setSelection(field.text.length)
         applying = false
         render()
         selectionMoved()

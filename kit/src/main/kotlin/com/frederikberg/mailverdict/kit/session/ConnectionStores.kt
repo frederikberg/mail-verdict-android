@@ -15,8 +15,8 @@ import kotlinx.coroutines.launch
 class ConnectionStores(
     private val parent: CoroutineScope,
     state: StateFlow<SessionState>,
-    /** Runs when the session ends: nothing of a signed-out account stays on the device. */
-    private val onSignedOut: suspend () -> Unit = {},
+    /** Runs when the session ends; told whether the person signed out or the server refused the sign-in. */
+    private val onSignedOut: suspend (SessionState.SignedOut) -> Unit = {},
 ) {
     private var owner: Connection? = null
     private var scope: CoroutineScope? = null
@@ -31,7 +31,7 @@ class ConnectionStores(
                 if (before == null) return@collect
                 if (before is SessionState.SignedIn && before != current) release()
                 // A phone that has to be let in again keeps what it holds: it is still that person's.
-                if (current is SessionState.SignedOut && before !is SessionState.SignedOut) onSignedOut()
+                if (current is SessionState.SignedOut && before !is SessionState.SignedOut) onSignedOut(current)
             }
         }
     }

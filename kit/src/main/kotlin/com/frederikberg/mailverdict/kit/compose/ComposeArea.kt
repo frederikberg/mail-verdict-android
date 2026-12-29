@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.compose
 
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
+import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,8 +20,12 @@ class ComposeArea(
     private val backend: ApiComposerBackend = ApiComposerBackend(connection.api),
     /** Who an address typed so far may be: the server's match, or a fixture run's canned people narrowed to it. */
     private val searchContacts: suspend (String) -> List<ContactSearchHitOut> = backend::searchContacts,
+    private val hasNetwork: () -> Boolean = { connection.reachability.value != Reachability.Offline },
 ) {
     private val composers = HashMap<String, ComposerStore>()
+
+    /** What the person began to write and has not sent. */
+    val unsent = UnsentMailStore(recovery)
     private val _notices = MutableSharedFlow<String>(extraBufferCapacity = 4)
 
     /** What a closed composer tells the person ("Draft saved", "Send cancelled"), shown wherever they are. */
@@ -31,17 +36,34 @@ class ComposeArea(
             it.follow(connection.liveEventHub.events)
         }
 
+    /** A kept mail that is open under another composer already is that composer: two of them would write one text. */
     @Synchronized
     fun composer(intent: ComposeIntent): ComposerStore =
-        composers.getOrPut(intent.id) {
-            val restoration =
-                (intent.kind as? ComposeIntent.Kind.UndoRestore)?.let {
-                    undoSend.restoration(
-                        it.pendingSendId,
-                    )
-                }
-            ComposerStore(intent, backend, scope, recovery, restoration).also { it.startRecovery() }
-        }
+        composers[intent.id] ?: writerOf(intent) ?: open(intent).also { composers[intent.id] = it }
+
+    private fun writerOf(intent: ComposeIntent): ComposerStore? =
+        if (intent.kind == ComposeIntent.Kind.Unsent) composers.values.firstOrNull { it.keptId == intent.id } else null
+
+    @Synchronized
+    private fun isOpen(keptId: String): Boolean = composers.values.any { it.keptId == keptId }
+
+    private fun open(intent: ComposeIntent): ComposerStore {
+        val restoration =
+            (intent.kind as? ComposeIntent.Kind.UndoRestore)?.let {
+                undoSend.restoration(
+                    it.pendingSendId,
+                )
+            }
+        return ComposerStore(
+            intent,
+            backend,
+            scope,
+            recovery,
+            restoration,
+            hasNetwork = hasNetwork,
+            isOpenElsewhere = ::isOpen,
+        ).also { it.startRecovery() }
+    }
 
     /** Suggestions live in the screen's own [screenScope], so they end with it. */
     fun suggestions(
@@ -51,9 +73,16 @@ class ComposeArea(
     /** Drops a closed composer, and the files a restored send was holding for it. */
     @Synchronized
     fun close(intent: ComposeIntent) {
-        composers.remove(intent.id)?.stop()
+        (composers[intent.id] ?: writerOf(intent))?.let { closed ->
+            closed.stop()
+            composers.values.removeAll { it === closed }
+        }
+        unsent.refresh()
         (intent.kind as? ComposeIntent.Kind.UndoRestore)?.let { undoSend.forget(it.pendingSendId) }
     }
+
+    /** What a start of the app has to say about mails that were cut off. */
+    fun takeUnsentNews(): UnsentMailStore.News? = unsent.takeNews(::isOpen)
 
     fun notify(message: String) {
         _notices.tryEmit(message)

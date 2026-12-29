@@ -1,8 +1,10 @@
 package com.frederikberg.mailverdict.kit.cache
 
 import com.frederikberg.mailverdict.contract.ContractJson
+import com.frederikberg.mailverdict.contract.MessageDetail
 import com.frederikberg.mailverdict.contract.MessageSummary
 import com.frederikberg.mailverdict.contract.ThreadResponse
+import com.frederikberg.mailverdict.kit.compose.AddressBook
 import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesAccountSection
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
@@ -72,6 +74,14 @@ interface OfflineCache {
 
     suspend fun conversation(openedMessageId: String): SavedConversation?
 
+    /** One mail out of any saved conversation. */
+    suspend fun message(id: String): MessageDetail?
+
+    /** The addresses to send from, for writing without a connection. */
+    suspend fun saveAddresses(book: AddressBook)
+
+    suspend fun addresses(): AddressBook?
+
     suspend fun saveMailboxes(
         unifiedRows: List<MailboxesUnifiedRow>,
         accountSections: List<MailboxesAccountSection>,
@@ -107,6 +117,12 @@ object NoOfflineCache : OfflineCache {
     ) = Unit
 
     override suspend fun conversation(openedMessageId: String): SavedConversation? = null
+
+    override suspend fun message(id: String): MessageDetail? = null
+
+    override suspend fun saveAddresses(book: AddressBook) = Unit
+
+    override suspend fun addresses(): AddressBook? = null
 
     override suspend fun saveMailboxes(
         unifiedRows: List<MailboxesUnifiedRow>,
@@ -175,6 +191,7 @@ class FileOfflineCache(
     private val conversations = File(directory, "conversations")
     private val resources = File(directory, "resources")
     private val mailboxesFile = File(directory, "mailboxes.json")
+    private val addressesFile = File(directory, "addresses.json")
 
     override suspend fun saveList(
         key: OfflineListKey,
@@ -221,6 +238,37 @@ class FileOfflineCache(
                     }
             }
         }
+
+    override suspend fun message(id: String): MessageDetail? {
+        conversation(id)
+            ?.thread
+            ?.messages
+            ?.firstOrNull { it.id == id }
+            ?.let { return it }
+        return io {
+            conversations.listFiles { file -> file.name.endsWith(".json") }.orEmpty().firstNotNullOfOrNull { file ->
+                // Looked for by its text first: decoding a hundred conversations for one mail is slow.
+                val text = runCatching { file.readText() }.getOrNull()?.takeIf { id in it }
+                text
+                    ?.let {
+                        runCatching {
+                            ContractJson.decodeFromString(
+                                ConversationFile.serializer(),
+                                it,
+                            )
+                        }.getOrNull()
+                    }?.thread
+                    ?.messages
+                    ?.firstOrNull { it.id == id }
+            }
+        }
+    }
+
+    override suspend fun saveAddresses(book: AddressBook) =
+        io { write(addressesFile, ContractJson.encodeToString(AddressBook.serializer(), book).toByteArray()) }
+
+    override suspend fun addresses(): AddressBook? =
+        io { readJson(addressesFile) { ContractJson.decodeFromString(AddressBook.serializer(), it) } }
 
     override suspend fun saveMailboxes(
         unifiedRows: List<MailboxesUnifiedRow>,

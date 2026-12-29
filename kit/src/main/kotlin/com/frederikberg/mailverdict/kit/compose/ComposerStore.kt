@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.IdentityResponse
 import com.frederikberg.mailverdict.contract.PendingSendResponse
 import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.io.IOException
 import java.time.ZoneId
 import java.util.UUID
 
@@ -26,6 +28,9 @@ sealed interface ComposerPhase {
     /** A send is on its way; the form stays as it was underneath and comes back if it fails. */
     data object Sending : ComposerPhase
 
+    /** The same for a draft on its way to the server. */
+    data object Saving : ComposerPhase
+
     data class LoadFailed(
         val message: String,
     ) : ComposerPhase
@@ -35,6 +40,9 @@ sealed interface SubmitOutcome {
     data object Sent : SubmitOutcome
 
     data object DraftSaved : SubmitOutcome
+
+    /** No working server answered a save, so the mail stays on this phone, listed on Mailboxes. */
+    data object KeptOnPhone : SubmitOutcome
 
     /** Held inside the undo window: the undo-send capsule reports it, not a notice. */
     data class Pending(
@@ -58,10 +66,29 @@ sealed interface LeaveOutcome {
         val notice: String?,
     ) : LeaveOutcome
 
-    /** Saving the draft failed: the composer stays open with the reason on screen. */
+    /** The server refused the draft: the composer stays open with the reason, and the person says what becomes of it. */
     data class Stay(
         val message: String,
     ) : LeaveOutcome
+}
+
+/** What the composer says about a mail kept on this phone. */
+sealed interface KeptNotice {
+    val origin: ComposeOrigin
+    val savedAtMs: Long
+
+    /** The text on screen was begun earlier and never sent. */
+    data class Back(
+        override val origin: ComposeOrigin,
+        override val savedAtMs: Long,
+    ) : KeptNotice
+
+    /** Another answer to the same mail waits; waving it away leaves it on Mailboxes. */
+    data class Offered(
+        override val origin: ComposeOrigin,
+        override val savedAtMs: Long,
+        val id: String,
+    ) : KeptNotice
 }
 
 data class ComposerState(
@@ -83,8 +110,9 @@ data class ComposerState(
     val unrestoredAttachments: List<String> = emptyList(),
     val submitError: String? = null,
     val sendHint: String? = null,
-    /** A recovery snapshot of this same composer is on offer until restored or dismissed. */
-    val recoverable: Boolean = false,
+    val kept: KeptNotice? = null,
+    /** The original's quote could not be read without a connection; it is added when the mail is sent. */
+    val owesQuote: Boolean = false,
     val isDirty: Boolean = false,
     /** Bumped when the store replaces subject and body wholesale; the subject field and the editor read the store again only then. */
     val textRevision: Int = 0,
@@ -118,6 +146,10 @@ class ComposerStore(
     private val restoration: UndoRestoration? = null,
     private val zone: ZoneId = ZoneId.systemDefault(),
     private val recoveryIntervalMs: Long = RECOVERY_INTERVAL_MS,
+    /** False while the phone has no network at all: nothing is asked of the server and nothing waits for a timeout. */
+    private val hasNetwork: () -> Boolean = { true },
+    /** Whether another open composer writes the kept mail named, which is then not taken up a second time. */
+    private val isOpenElsewhere: (id: String) -> Boolean = { false },
 ) {
     private val lock = Any()
     private val _state = MutableStateFlow(ComposerState())
@@ -145,7 +177,14 @@ class ComposerStore(
     private var loadedBody: Pair<ComposeDocument, String>? = null
     private var submitError: String? = null
     private var sendHint: String? = null
-    private var recoverable: RecoveryContent? = null
+    private var kept: KeptNotice? = null
+    private var origin = intent.kind.origin()
+    private val names = HashMap<String, String>()
+    private var owedQuote: OwedQuote? = null
+    private var fromRule: FromRule = FromRule.Any(emptyList())
+
+    /** The addresses to send from are the last known ones, or none: read again before anything is sent. */
+    private var owesAddresses = false
     private var holdsUnsavedRestore = false
     private var submitting = false
     private var completed = false
@@ -154,9 +193,19 @@ class ComposerStore(
     private var baseline = Snapshot()
     private var lastRecoveryWrite: Snapshot? = null
 
-    // One per kind for the composer's lifetime: the server answers a repeat with the row the first created.
-    private val sendKey = UUID.randomUUID().toString()
-    private val draftKey = UUID.randomUUID().toString()
+    /** Which of the mails kept on the phone this composer writes. */
+    @Volatile
+    var keptId: String = intent.id
+        private set
+    private var hasKept = false
+
+    // One for the mail's lifetime: the server answers a repeat with the row the first created.
+    private var sendKey = UUID.randomUUID().toString()
+
+    // One per content: a repeated save of the same text is one draft, and a save of a changed text is never answered
+    // with the draft from before the change.
+    private var draftKey = UUID.randomUUID().toString()
+    private var lastDraft: Snapshot? = null
 
     private data class Snapshot(
         val recipients: Map<RecipientField, List<String>> = emptyMap(),
@@ -164,26 +213,80 @@ class ComposerStore(
         val document: ComposeDocument = ComposeDocument.EMPTY,
         val attachmentIds: List<String> = emptyList(),
         val quote: ComposeQuote? = null,
+        val recipientText: Map<RecipientField, String> = emptyMap(),
+        val owedQuote: OwedQuote? = null,
     )
 
-    val recoveryKey: String get() = synchronized(lock) { ComposeRecovery.key(replacesMessageId, inReplyTo) }
+    /** Which addresses a mail may be sent from, and which one of them unless the person picks. */
+    private sealed interface FromRule {
+        data class Any(
+            val preferring: List<String?>,
+        ) : FromRule
 
-    /** Reads what the intent names. Safe to call again after a failure. */
+        data class Account(
+            val accountId: String,
+            val addressedTo: List<String?>,
+        ) : FromRule
+    }
+
+    /**
+     * Reads what the intent names. The composer's own text on this phone goes first, then an answer begun earlier to
+     * the same mail: what was written is simply there again. Safe to call again after a failure.
+     */
     suspend fun load() {
         update { phase = ComposerPhase.Loading }
+        val own = recovery?.read(keptId)
+        if (own != null) return goOnWith(keptId, own, null)
+        if (intent.kind == ComposeIntent.Kind.Unsent) {
+            update { phase = ComposerPhase.LoadFailed(NOT_KEPT) }
+            return
+        }
+        val earlier = keptAnswers().firstOrNull { it.origin == origin }
+        val content = earlier?.let { recovery?.read(it.id) }
+        if (earlier != null && content != null) {
+            return goOnWith(earlier.id, content, KeptNotice.Back(earlier.origin, earlier.savedAtMs))
+        }
+        loadAnew()
+    }
+
+    /** Leaves the mail that came back where it is, listed on Mailboxes, and begins this one from its original. */
+    suspend fun startAnew() {
+        saveRecoverySnapshot()
+        update {
+            keptId = UUID.randomUUID().toString()
+            hasKept = false
+            lastRecoveryWrite = null
+            sendKey = UUID.randomUUID().toString()
+            origin = intent.kind.origin()
+            holdsUnsavedRestore = false
+            kept = null
+            recipients = mutableMapOf()
+            recipientText = mutableMapOf()
+            recipientNotes = mutableMapOf()
+            subject = ""
+            document = ComposeDocument.EMPTY
+            quote = null
+            quotedText = ""
+            owedQuote = null
+            attachments = emptyList()
+            unrestored = emptyList()
+            submitError = null
+            sendHint = null
+            phase = ComposerPhase.Loading
+        }
+        loadAnew()
+    }
+
+    private suspend fun loadAnew() {
         try {
-            val (accounts, identities) =
-                coroutineScope {
-                    val a = async { backend.accounts() }
-                    val i = async { backend.identities() }
-                    a.await() to i.await()
-                }
-            apply(accounts, identities)
-            val offered = recovery?.read(ComposeRecovery.key(replacesMessageId, inReplyTo))
+            val book = readAddresses()
+            apply(book.accounts, book.identities)
+            val offered = keptAnswers().firstOrNull()
             update {
+                resolveFrom(book)
                 showsCcBcc = recipients(RecipientField.Cc).isNotEmpty() || recipients(RecipientField.Bcc).isNotEmpty()
                 baseline = snapshot()
-                recoverable = offered
+                kept = offered?.let { KeptNotice.Offered(it.origin, it.savedAtMs, it.id) }
                 textRevision++
                 recipientRevision++
                 phase = ComposerPhase.Editing
@@ -195,23 +298,91 @@ class ComposerStore(
         }
     }
 
+    /** Other mails kept on this phone that answer the same mail as this one. */
+    private fun keptAnswers(): List<UnsentMail> =
+        recovery?.all().orEmpty().filter {
+            it.id != keptId && it.origin.answersLike(origin) && !isOpenElsewhere(it.id)
+        }
+
+    /** For a mail that is on this phone already: failing to read the addresses never closes it. */
+    private suspend fun goOnWith(
+        id: String,
+        content: RecoveryContent,
+        notice: KeptNotice?,
+    ) {
+        update { adopt(id, content, notice) }
+        val book =
+            try {
+                readAddresses()
+            } catch (_: ApiError) {
+                null
+            }
+        update {
+            if (book == null) {
+                owesAddresses = true
+            } else if (book.accounts.isNotEmpty()) {
+                resolveFrom(book)
+            }
+            phase = ComposerPhase.Editing
+        }
+    }
+
+    /**
+     * The server's list, or the last known one while it cannot be reached. With neither the mail can still be written:
+     * what it is sent from is settled when it is sent.
+     */
+    private suspend fun readAddresses(): AddressBook {
+        if (!hasNetwork()) return savedAddresses()
+        return try {
+            freshAddresses().also { owesAddresses = false }
+        } catch (e: ApiError) {
+            if (!e.isServerUnreachable) throw e
+            savedAddresses()
+        }
+    }
+
+    private suspend fun savedAddresses(): AddressBook {
+        owesAddresses = true
+        return backend.savedAddresses() ?: AddressBook(emptyList(), emptyList())
+    }
+
+    private suspend fun freshAddresses(): AddressBook =
+        coroutineScope {
+            val accounts = async { backend.accounts() }
+            val identities = async { backend.identities() }
+            AddressBook(accounts.await(), identities.await()).also { backend.saveAddresses(it) }
+        }
+
+    /** Fills the From menu by [fromRule], keeping the address already chosen while it still exists. */
+    private fun resolveFrom(book: AddressBook) {
+        val every = IdentityRules.pickable(book.accounts, book.identities)
+        val chosen = selectedFromKey
+        when (val rule = fromRule) {
+            is FromRule.Any -> {
+                fromOptions = every
+                selectedFromKey = IdentityRules.resolve(every, rule.preferring + book.accounts.firstOrNull()?.id)?.key
+            }
+            is FromRule.Account -> {
+                val own = book.identities.filter { it.accountId == rule.accountId }
+                fromOptions = every.filter { it.accountId == rule.accountId }
+                selectedFromKey =
+                    IdentityRules.matchIdentity(rule.addressedTo, own)
+                        ?: IdentityRules.defaultAddress(fromOptions, rule.accountId)?.key
+            }
+        }
+        if (chosen != null && fromOptions.any { it.key == chosen }) selectedFromKey = chosen
+    }
+
     private suspend fun apply(
         accounts: List<AccountResponse>,
         identities: List<IdentityResponse>,
     ) {
-        val every = IdentityRules.pickable(accounts, identities)
         when (val kind = intent.kind) {
-            is ComposeIntent.Kind.New ->
-                update {
-                    fromOptions = every
-                    selectedFromKey =
-                        IdentityRules.resolve(every, listOf(kind.accountId, accounts.firstOrNull()?.id))?.key
-                }
+            is ComposeIntent.Kind.New -> update { fromRule = FromRule.Any(listOf(kind.accountId)) }
             is ComposeIntent.Kind.Mailto -> {
                 val link = kind.link
                 update {
-                    fromOptions = every
-                    selectedFromKey = IdentityRules.resolve(every, listOfNotNull(kind.accountId))?.key
+                    fromRule = FromRule.Any(listOf(kind.accountId))
                     recipients[RecipientField.To] = link.to
                     recipients[RecipientField.Cc] = link.cc
                     recipients[RecipientField.Bcc] = link.bcc
@@ -219,11 +390,12 @@ class ComposerStore(
                     document = ComposeDocument.fromText(link.body.orEmpty())
                 }
             }
-            is ComposeIntent.Kind.Reply -> loadReply(kind.messageId, ReplyMode.Reply, accounts, identities, every)
-            is ComposeIntent.Kind.ReplyAll -> loadReply(kind.messageId, ReplyMode.ReplyAll, accounts, identities, every)
-            is ComposeIntent.Kind.Forward -> loadForward(kind.messageId, identities, every)
-            is ComposeIntent.Kind.Draft -> loadDraft(kind.messageId, identities, every)
-            is ComposeIntent.Kind.UndoRestore -> applyRestoration(identities, every)
+            is ComposeIntent.Kind.Reply -> loadReply(kind.messageId, ReplyMode.Reply, accounts, identities)
+            is ComposeIntent.Kind.ReplyAll -> loadReply(kind.messageId, ReplyMode.ReplyAll, accounts, identities)
+            is ComposeIntent.Kind.Forward -> loadForward(kind.messageId)
+            is ComposeIntent.Kind.Draft -> loadDraft(kind.messageId)
+            is ComposeIntent.Kind.UndoRestore -> applyRestoration()
+            ComposeIntent.Kind.Unsent -> throw ComposerError(NOT_KEPT)
         }
     }
 
@@ -232,9 +404,15 @@ class ComposerStore(
         mode: ReplyMode,
         accounts: List<AccountResponse>,
         identities: List<IdentityResponse>,
-        every: List<FromAddress>,
     ) {
-        val (message, quoteHtml) = messageAndQuote(messageId)
+        val message = backend.message(messageId)
+        val quoteHtml =
+            try {
+                backend.quote(messageId)
+            } catch (e: ApiError) {
+                if (!e.isServerUnreachable) throw e
+                null
+            }
         val own = identities.filter { it.accountId == message.accountId }
         val ownAddresses = accounts.filter { it.id == message.accountId }.map { it.imapUser } + own.map { it.address }
         val draft = ComposeReply.reply(message, ownAddresses, mode, zone)
@@ -242,31 +420,31 @@ class ComposerStore(
             recipients[RecipientField.To] = draft.to
             recipients[RecipientField.Cc] = draft.cc
             subject = draft.subject
-            quote = ComposeQuote(quoteHtml, draft.attribution)
+            if (quoteHtml != null) {
+                quote = ComposeQuote(quoteHtml, draft.attribution)
+            } else {
+                owedQuote = OwedQuote(messageId, draft.attribution)
+            }
             quotedText = draft.quotedText
             inReplyTo = draft.inReplyTo
             references = draft.references
-            scopeFrom(message.accountId, every, IdentityRules.matchIdentity(addressed(message), own))
+            noteNames(listOf(message.fromAddr, message.replyTo) + addressed(message))
+            fromRule = FromRule.Account(message.accountId, addressed(message))
         }
     }
 
     /** The original's attachments come along; one that cannot be downloaded is named rather than silently missing. */
-    private suspend fun loadForward(
-        messageId: String,
-        identities: List<IdentityResponse>,
-        every: List<FromAddress>,
-    ) {
+    private suspend fun loadForward(messageId: String) {
         val (message, quoteHtml) = messageAndQuote(messageId)
         val forward = ComposeReply.forward(message, zone)
         val (carried, missing) = download(message.id, message.attachments)
-        val own = identities.filter { it.accountId == message.accountId }
         update {
             subject = forward.subject
             quote = ComposeQuote(quoteHtml, forward.attribution)
             quotedText = forward.quotedText
             attachments = carried
             unrestored = missing
-            scopeFrom(message.accountId, every, IdentityRules.matchIdentity(addressed(message), own))
+            fromRule = FromRule.Account(message.accountId, addressed(message))
         }
     }
 
@@ -276,11 +454,7 @@ class ComposerStore(
      * keeps them: an image the body shows goes back into the body as an inline image, every other file
      * becomes an attachment again.
      */
-    private suspend fun loadDraft(
-        messageId: String,
-        identities: List<IdentityResponse>,
-        every: List<FromAddress>,
-    ) {
+    private suspend fun loadDraft(messageId: String) {
         val (message, quoteHtml) = messageAndQuote(messageId, keepInlineImages = true)
         val (authored, splitQuote) = ComposeHtml.split(quoteHtml)
         val shown =
@@ -292,7 +466,6 @@ class ComposerStore(
         val (carried, missingFiles) = download(message.id, files)
         val (images, missingImages) = downloadInline(message.id, inline)
         val missing = missingFiles + missingImages
-        val own = identities.filter { it.accountId == message.accountId }
         update {
             images.forEach { inlineImages[it.contentId] = it }
             loadBody(authored)
@@ -307,19 +480,16 @@ class ComposerStore(
             replacesMessageId = message.id
             attachments = carried
             unrestored = missing
-            scopeFrom(message.accountId, every, IdentityRules.matchIdentity(listOf(message.fromAddr), own))
+            noteNames(addressed(message))
+            fromRule = FromRule.Account(message.accountId, listOf(message.fromAddr))
         }
     }
 
     /** Everything the cancelled send staged comes back; it counts as unsaved from the start, since the staged row is gone. */
-    private fun applyRestoration(
-        identities: List<IdentityResponse>,
-        every: List<FromAddress>,
-    ) {
+    private fun applyRestoration() {
         val restored = restoration ?: throw ComposerError("The cancelled message could not be found.")
         val row = restored.row
         val (authored, splitQuote) = ComposeHtml.split(row.bodyHtml.orEmpty())
-        val own = identities.filter { it.accountId == row.accountId }
         update {
             restored.inlineImages.forEach { inlineImages[it.contentId] = it }
             recipients[RecipientField.To] = row.to
@@ -334,7 +504,8 @@ class ComposerStore(
             inReplyTo = row.inReplyTo
             references = row.references
             replacesMessageId = row.replacesMessageId
-            scopeFrom(row.accountId, every, IdentityRules.matchIdentity(listOf(row.fromAddr), own))
+            row.replacesMessageId?.let { origin = ComposeOrigin(ComposeOrigin.Kind.Draft, it) }
+            fromRule = FromRule.Account(row.accountId, listOf(row.fromAddr))
             holdsUnsavedRestore = true
         }
     }
@@ -389,14 +560,13 @@ class ComposerStore(
     private fun addressed(message: com.frederikberg.mailverdict.contract.MessageDetail): List<String?> =
         message.toAddrs?.addresses.orEmpty() + message.ccAddrs?.addresses.orEmpty()
 
-    /** A reply, forward, draft or restore sends from its own account, as whichever identity the message was addressed to. */
-    private fun scopeFrom(
-        accountId: String,
-        every: List<FromAddress>,
-        matched: String?,
-    ) {
-        fromOptions = every.filter { it.accountId == accountId }
-        selectedFromKey = matched ?: IdentityRules.defaultAddress(fromOptions, accountId)?.key
+    /** Whom an address belongs to, wherever a header says so. */
+    private fun noteNames(headers: List<String?>) {
+        headers.filterNotNull().filter { '<' in it }.forEach { header ->
+            val address = ComposeAddresses.email(header).lowercase()
+            val name = MailFormat.senderName(header)
+            if (address.isNotEmpty() && name.isNotEmpty()) names[address] = name
+        }
     }
 
     /** An unchanged body goes out as the HTML it came in as, unless that HTML carried images the parse turned into attachments. */
@@ -469,7 +639,9 @@ class ComposerStore(
     fun addRecipient(
         field: RecipientField,
         address: String,
+        name: String? = null,
     ) = update {
+        if (!name.isNullOrBlank()) names[address.lowercase()] = name
         val existing = recipients(field)
         if (existing.none { it.equals(address, ignoreCase = true) }) recipients[field] = existing + address
         recipientText[field] = ""
@@ -522,6 +694,7 @@ class ComposerStore(
         update {
             quote = null
             quotedText = ""
+            owedQuote = null
         }
 
     // Submitting
@@ -531,87 +704,144 @@ class ComposerStore(
      * reaching this before the first request returns does nothing.
      */
     suspend fun submit(draft: Boolean): SubmitOutcome {
-        val input =
-            synchronized(lock) {
-                if (submitting || completed || phase != ComposerPhase.Editing) return SubmitOutcome.Ignored
-                RecipientField.entries.forEach(::commitLocked)
-                if (!draft) {
-                    if (recipientNotes.isNotEmpty()) return blocked()
-                    if (recipients(RecipientField.To).isEmpty()) {
-                        sendHint = "Add at least one recipient"
-                        return blocked()
-                    }
+        synchronized(lock) {
+            if (submitting || completed || phase != ComposerPhase.Editing) return SubmitOutcome.Ignored
+            RecipientField.entries.forEach(::commitLocked)
+            if (!draft) {
+                if (recipientNotes.isNotEmpty()) return blocked()
+                if (recipients(RecipientField.To).isEmpty()) {
+                    sendHint = "Add at least one recipient"
+                    return blocked()
                 }
-                val from =
-                    selectedFrom() ?: run {
-                        submitError = "Add an account before writing a message."
-                        return blocked()
-                    }
-                submitting = true
-                submitError = null
-                if (!draft) phase = ComposerPhase.Sending
-                SubmissionInput(
-                    accountId = from.accountId,
-                    kind = if (draft) "draft" else "send",
-                    to = recipients(RecipientField.To),
-                    cc = recipients(RecipientField.Cc),
-                    bcc = recipients(RecipientField.Bcc),
-                    subject = subject,
-                    document = document,
-                    authoredHtml = loadedBody?.takeIf { it.first == document }?.second,
-                    quote = quote,
-                    quotedText = quotedText,
-                    inReplyTo = inReplyTo,
-                    references = references,
-                    identityId = from.identityId,
-                    replacesMessageId = replacesMessageId,
-                    attachments = attachments,
-                    inlineImages = inlineImages.toMap(),
-                    idempotencyKey = if (draft) draftKey else sendKey,
-                )
             }
+            submitting = true
+            submitError = null
+            phase = if (draft) ComposerPhase.Saving else ComposerPhase.Sending
+        }
         publish()
-        val (request, uploads) = ComposeSubmission.build(input)
+        // On the phone before it leaves, its key with it: the answer may never come.
+        saveRecoverySnapshot()
         return try {
+            if (!hasNetwork()) throw ApiError.Transport("The server cannot be reached.")
+            settleWhatIsOwed()
+            val input =
+                synchronized(lock) { submission(draft) } ?: run {
+                    val message = "Add an account before writing a message."
+                    update { backToEditing(message) }
+                    return SubmitOutcome.Blocked
+                }
+            val (request, uploads) = ComposeSubmission.build(input)
             val result = backend.submit(request, uploads)
-            val key = recoveryKey
             update { completed = true }
-            recovery?.clear(key)
+            forgetKept()
             when (result) {
                 is OutboxCreateResult.Pending -> SubmitOutcome.Pending(result.send)
                 is OutboxCreateResult.Sent -> if (draft) SubmitOutcome.DraftSaved else SubmitOutcome.Sent
             }
         } catch (e: ApiError) {
-            val message = "${if (draft) "Not saved" else "Not sent"}: ${e.userMessage}"
-            update {
-                submitting = false
-                phase = ComposerPhase.Editing
-                submitError = message
-            }
+            val unreachable = e.isServerUnreachable
+            if (draft && unreachable && keepOnPhone()) return SubmitOutcome.KeptOnPhone
+            val message =
+                when {
+                    draft -> "Not saved: ${e.userMessage}"
+                    unreachable && recovery != null ->
+                        "Not sent. ${e.userMessage} Your mail stays on this phone; send it again later."
+                    else -> "Not sent: ${e.userMessage}"
+                }
+            update { backToEditing(message) }
             SubmitOutcome.Failed(message)
         }
     }
 
-    /** Leaving keeps what was written: unsaved work is saved as a draft, an untouched composer just closes. */
+    private fun backToEditing(message: String) {
+        submitting = false
+        phase = ComposerPhase.Editing
+        submitError = message
+    }
+
+    /** What could not be read without a connection and has to be right before the mail goes out. */
+    private suspend fun settleWhatIsOwed() {
+        if (owesAddresses) {
+            val book = freshAddresses()
+            update {
+                resolveFrom(book)
+                owesAddresses = false
+            }
+        }
+        val owed = synchronized(lock) { owedQuote } ?: return
+        val html = backend.quote(owed.messageId)
+        update {
+            quote = ComposeQuote(html, owed.attribution)
+            owedQuote = null
+        }
+    }
+
+    /** Null while there is no address to send from. */
+    private fun submission(draft: Boolean): SubmissionInput? {
+        val from = selectedFrom() ?: return null
+        if (draft) {
+            val content = snapshot()
+            if (lastDraft != null && lastDraft != content) draftKey = UUID.randomUUID().toString()
+            lastDraft = content
+        }
+        return SubmissionInput(
+            accountId = from.accountId,
+            kind = if (draft) "draft" else "send",
+            to = recipients(RecipientField.To),
+            cc = recipients(RecipientField.Cc),
+            bcc = recipients(RecipientField.Bcc),
+            subject = subject,
+            document = document,
+            authoredHtml = loadedBody?.takeIf { it.first == document }?.second,
+            quote = quote,
+            quotedText = quotedText,
+            inReplyTo = inReplyTo,
+            references = references,
+            identityId = from.identityId,
+            replacesMessageId = replacesMessageId,
+            attachments = attachments,
+            inlineImages = inlineImages.toMap(),
+            idempotencyKey = if (draft) draftKey else sendKey,
+        )
+    }
+
+    /**
+     * Leaving keeps what was written: unsaved work is saved as a draft, or stays on this phone while the server cannot
+     * be reached. An untouched composer just closes, and touches no other mail kept on the phone.
+     */
     suspend fun leave(): LeaveOutcome {
         val dirty = synchronized(lock) { dirtyLocked() }
-        if (!dirty || phase is ComposerPhase.LoadFailed) {
-            discard()
+        if (!dirty) {
+            saveRecoverySnapshot()
+            update { completed = true }
             return LeaveOutcome.Close(null)
         }
         return when (val outcome = submit(draft = true)) {
             SubmitOutcome.DraftSaved, SubmitOutcome.Sent, is SubmitOutcome.Pending -> LeaveOutcome.Close(DRAFT_SAVED)
+            SubmitOutcome.KeptOnPhone -> LeaveOutcome.Close(KEPT_ON_PHONE)
             is SubmitOutcome.Failed -> LeaveOutcome.Stay(outcome.message)
             SubmitOutcome.Blocked -> LeaveOutcome.Stay(_state.value.submitError ?: "Not saved")
             SubmitOutcome.Ignored -> LeaveOutcome.Close(null)
         }
     }
 
-    /** A deliberate discard: the one way out that sends nothing and keeps nothing. */
+    /** The person said to throw this mail away: the one way out that sends nothing and keeps nothing. */
     fun discard() {
-        val key = recoveryKey
         update { completed = true }
-        recovery?.clear(key)
+        forgetKept()
+    }
+
+    /** Closes with the text kept on this phone. False where it could not be written: the composer then holds the only copy. */
+    fun keepOnPhone(): Boolean {
+        val recovery = recovery ?: return false
+        return try {
+            recovery.write(keptId, synchronized(lock) { content() }, isKnown = true)
+            update { completed = true }
+            true
+        } catch (_: IOException) {
+            update { submitError = NO_ROOM }
+            false
+        }
     }
 
     // Recovery
@@ -634,52 +864,114 @@ class ComposerStore(
         recoveryJob?.cancel()
     }
 
-    /** Also called when the app goes to the background. Writes only what changed since the last write. */
+    /**
+     * Also called when the app goes to the background and when the composer leaves the screen for whatever reason. Writes
+     * only what changed since the last write; a mail the person emptied again leaves nothing.
+     */
     fun saveRecoverySnapshot() {
         val recovery = recovery ?: return
-        val (key, content) =
+        val content =
             synchronized(lock) {
-                if (!dirtyLocked()) return
+                if (completed || !isOpenForWriting()) return
+                if (!dirtyLocked()) return forgetKept()
                 val now = snapshot()
                 if (now == lastRecoveryWrite) return
                 lastRecoveryWrite = now
-                ComposeRecovery.key(replacesMessageId, inReplyTo) to
-                    RecoveryContent(
-                        recipients(RecipientField.To),
-                        recipients(RecipientField.Cc),
-                        recipients(RecipientField.Bcc),
-                        subject,
-                        document,
-                        quote,
-                        attachments,
-                        document.referencedContentIds.mapNotNull { inlineImages[it] },
-                    )
+                hasKept = true
+                content()
             }
-        recovery.write(key, content)
+        try {
+            recovery.write(keptId, content)
+        } catch (_: IOException) {
+            // Tried again a second later.
+            synchronized(lock) { lastRecoveryWrite = null }
+        }
     }
 
-    fun restoreRecovered() =
-        update {
-            val content = recoverable ?: return@update
-            recipients[RecipientField.To] = content.to
-            recipients[RecipientField.Cc] = content.cc
-            recipients[RecipientField.Bcc] = content.bcc
-            subject = content.subject
-            content.inlineImages.forEach { inlineImages[it.contentId] = it }
-            document = content.document
-            if (content.quote != quote) {
-                quote = content.quote
-                quotedText = content.quote?.let(ComposeReply::quotedPlainText).orEmpty()
-            }
-            attachments = content.attachments
-            showsCcBcc = showsCcBcc || content.cc.isNotEmpty() || content.bcc.isNotEmpty()
-            holdsUnsavedRestore = true
-            recoverable = null
-            textRevision++
-            recipientRevision++
-        }
+    private fun forgetKept() {
+        if (!hasKept) return
+        recovery?.clear(keptId)
+        hasKept = false
+        lastRecoveryWrite = null
+    }
 
-    fun dismissRecovered() = update { recoverable = null }
+    private fun content() =
+        RecoveryContent(
+            to = recipients(RecipientField.To),
+            cc = recipients(RecipientField.Cc),
+            bcc = recipients(RecipientField.Bcc),
+            recipientText = snapshot().recipientText,
+            names = names.toMap(),
+            subject = subject,
+            document = document,
+            quote = quote,
+            quotedText = quotedText,
+            owedQuote = owedQuote,
+            attachments = attachments,
+            inlineImages = document.referencedContentIds.mapNotNull { inlineImages[it] },
+            unrestored = unrestored,
+            origin = origin,
+            from = selectedFrom(),
+            accountId = (fromRule as? FromRule.Account)?.accountId,
+            inReplyTo = inReplyTo,
+            references = references,
+            replacesMessageId = replacesMessageId,
+            sendKey = sendKey,
+        )
+
+    /** Goes on with the mail on offer. Whatever was typed here meanwhile stays on the phone as a mail of its own. */
+    fun restoreOffered() {
+        val offer = _state.value.kept as? KeptNotice.Offered ?: return
+        val content = recovery?.read(offer.id)
+        if (content == null) {
+            dismissKept()
+            return
+        }
+        saveRecoverySnapshot()
+        update { adopt(offer.id, content, null) }
+    }
+
+    fun dismissKept() = update { kept = null }
+
+    private fun adopt(
+        id: String,
+        content: RecoveryContent,
+        notice: KeptNotice?,
+    ) {
+        keptId = id
+        hasKept = true
+        recipients[RecipientField.To] = content.to
+        recipients[RecipientField.Cc] = content.cc
+        recipients[RecipientField.Bcc] = content.bcc
+        recipientText = content.recipientText.toMutableMap()
+        recipientNotes = mutableMapOf()
+        names += content.names
+        subject = content.subject
+        content.inlineImages.forEach { inlineImages[it.contentId] = it }
+        document = content.document.normalized()
+        loadedBody = null
+        quote = content.quote
+        quotedText = content.quotedText
+        owedQuote = content.owedQuote
+        attachments = content.attachments
+        unrestored = content.unrestored
+        origin = content.origin
+        inReplyTo = content.inReplyTo
+        references = content.references
+        replacesMessageId = content.replacesMessageId
+        content.sendKey?.let { sendKey = it }
+        content.from?.let { from -> if (fromOptions.none { it.key == from.key }) fromOptions = listOf(from) }
+        selectedFromKey = content.from?.key ?: selectedFromKey
+        fromRule =
+            content.accountId?.let { FromRule.Account(it, listOf(content.from?.address)) }
+                ?: FromRule.Any(listOf(content.from?.accountId))
+        showsCcBcc = showsCcBcc || content.cc.isNotEmpty() || content.bcc.isNotEmpty()
+        holdsUnsavedRestore = true
+        kept = notice
+        lastRecoveryWrite = snapshot()
+        textRevision++
+        recipientRevision++
+    }
 
     // State
 
@@ -689,11 +981,22 @@ class ComposerStore(
         fromOptions.firstOrNull { it.key == selectedFromKey } ?: fromOptions.firstOrNull()
 
     private fun snapshot() =
-        Snapshot(recipients.filterValues { it.isNotEmpty() }, subject, document, attachments.map { it.id }, quote)
+        Snapshot(
+            recipients.filterValues { it.isNotEmpty() },
+            subject,
+            document,
+            attachments.map { it.id },
+            quote,
+            recipientText.mapValues { it.value.trim() }.filterValues { it.isNotEmpty() },
+            owedQuote,
+        )
+
+    private fun isOpenForWriting() =
+        phase == ComposerPhase.Editing || phase == ComposerPhase.Sending || phase == ComposerPhase.Saving
 
     private fun dirtyLocked(): Boolean {
-        if (completed || (phase != ComposerPhase.Editing && phase != ComposerPhase.Sending)) return false
-        return holdsUnsavedRestore || snapshot() != baseline || recipientText.values.any { it.isNotBlank() }
+        if (completed || !isOpenForWriting()) return false
+        return holdsUnsavedRestore || snapshot() != baseline
     }
 
     private fun commitLocked(field: RecipientField) {
@@ -728,7 +1031,7 @@ class ComposerStore(
                 phase = phase,
                 title =
                     when {
-                        intent.kind is ComposeIntent.Kind.Draft -> DRAFT_TITLE
+                        origin.kind == ComposeOrigin.Kind.Draft -> DRAFT_TITLE
                         trimmed.isEmpty() -> NEW_TITLE
                         else -> trimmed
                     },
@@ -752,7 +1055,8 @@ class ComposerStore(
                 unrestoredAttachments = unrestored,
                 submitError = submitError,
                 sendHint = sendHint,
-                recoverable = recoverable != null,
+                kept = kept,
+                owesQuote = owedQuote != null,
                 isDirty = dirtyLocked(),
                 textRevision = textRevision,
                 recipientRevision = recipientRevision,
@@ -763,9 +1067,21 @@ class ComposerStore(
         const val NEW_TITLE = "New message"
         const val DRAFT_TITLE = "Draft"
         const val DRAFT_SAVED = "Draft saved"
+        const val KEPT_ON_PHONE = "Kept on this phone, on Mailboxes"
+        private const val NOT_KEPT = "This message is no longer kept on this phone."
+        private const val NO_ROOM = "This phone could not keep the message. Free some space and try again."
         const val RECOVERY_INTERVAL_MS = 1_000L
     }
 }
+
+private fun ComposeIntent.Kind.origin(): ComposeOrigin =
+    when (this) {
+        is ComposeIntent.Kind.Reply -> ComposeOrigin(ComposeOrigin.Kind.Reply, messageId)
+        is ComposeIntent.Kind.ReplyAll -> ComposeOrigin(ComposeOrigin.Kind.ReplyAll, messageId)
+        is ComposeIntent.Kind.Forward -> ComposeOrigin(ComposeOrigin.Kind.Forward, messageId)
+        is ComposeIntent.Kind.Draft -> ComposeOrigin(ComposeOrigin.Kind.Draft, messageId)
+        else -> ComposeOrigin()
+    }
 
 class ComposerError(
     message: String,
