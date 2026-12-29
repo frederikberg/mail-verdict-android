@@ -1,11 +1,16 @@
 package com.frederikberg.mailverdict.kit.session
 
+import com.frederikberg.mailverdict.kit.live.CatchingUpWatch
 import com.frederikberg.mailverdict.kit.live.LiveEventHub
 import com.frederikberg.mailverdict.kit.live.NetworkStatus
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.stores.MeStore
+import com.frederikberg.mailverdict.kit.unlock.DeviceAccess
+import com.frederikberg.mailverdict.kit.unlock.DeviceProver
+import com.frederikberg.mailverdict.kit.unlock.DeviceSetupStore
+import com.frederikberg.mailverdict.kit.unlock.WaysInStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +35,15 @@ sealed interface SessionState {
     /** [rejection] is set when a stored credential was refused, so the screen can say so instead of reading as a first launch. */
     data class SignedOut(
         val rejection: Rejection? = null,
+    ) : SessionState
+
+    /**
+     * Signed in, but this phone has no way into the mailbox yet, or lost it. What is kept on the phone stays: saved
+     * mail and waiting actions are the person's again as soon as it is let in.
+     */
+    data class SettingUp(
+        val setup: DeviceSetupStore,
+        val serverUrl: String,
     ) : SessionState
 
     data class SignedIn(
@@ -67,11 +81,22 @@ class Connection(
     val liveEventHub: LiveEventHub,
     val me: MeStore,
     networkStatus: NetworkStatus,
+    /** This phone's device session, and the unlocking behind every request. */
+    val access: DeviceAccess,
+    /** Shows this phone's secret again, after the person confirmed, for the steps that could let somebody in. */
+    val prover: DeviceProver,
+    val waysIn: WaysInStore,
+    /** The "Catching up since" line. */
+    val catchingUp: CatchingUpWatch,
     scope: CoroutineScope,
 ) {
     /** Whether the server can be reached, as every screen shows it. */
     val reachability: StateFlow<Reachability> =
-        combine(networkStatus.pathAvailable, liveEventHub.visibleConnectionState) { path, stream ->
-            Reachability.of(path, stream)
+        combine(
+            networkStatus.pathAvailable,
+            liveEventHub.visibleConnectionState,
+            catchingUp.shown,
+        ) { path, stream, behind ->
+            Reachability.of(path, stream, behind)
         }.stateIn(scope, SharingStarted.Eagerly, Reachability.Online)
 }

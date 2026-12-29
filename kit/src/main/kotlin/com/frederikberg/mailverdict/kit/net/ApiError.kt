@@ -81,6 +81,34 @@ sealed class ApiError(
      */
     val isDeviceRevoked: Boolean get() = this is Detail && detail in DEVICE_REMOVED_DETAILS
 
+    /**
+     * The server holds no keys of this person until one of their devices unlocks it, which this app does by itself
+     * (`DeviceAccess`). Nothing is lost and nothing was refused.
+     */
+    val isLocked: Boolean get() = this is Detail && statusCode == 423 && detail == LOCKED_DETAIL
+
+    /** The sign-in is fine, but the request carried no device session that counts. */
+    val isDeviceRequired: Boolean get() = this is Detail && statusCode == 403 && detail == DEVICE_REQUIRED_DETAIL
+
+    /** The server's own word that a way in or a Mail Key opens nothing. A proxy's 403 never says it. */
+    val isRefusedKey: Boolean get() = this is Detail && statusCode == 403 && detail == REFUSED_DETAIL
+
+    /** The key service restarted between fetching its key and using it: seal again. */
+    val isTransportChanged: Boolean get() = this is Detail && detail == TRANSPORT_CHANGED_DETAIL
+
+    /** No copy of the key service answers, for a second or two while a server that runs a single one is updated. */
+    val isKeyServiceAway: Boolean get() = this is Detail && statusCode == 503 && detail == KEY_SERVICE_AWAY_DETAIL
+
+    /** Nothing was asked of a working mailbox: no connection, or a server that is catching up. The same request later is worth it. */
+    val isNotReached: Boolean get() = this is Transport || isLocked
+
+    /**
+     * No working server answered: no network, a timeout, a gateway in front saying the server is down, or a server that
+     * is catching up. It is what a saved copy stands in for, never for a refusal or a missing thing.
+     */
+    val isServerUnreachable: Boolean
+        get() = isNotReached || isKeyServiceAway || (this is Http && statusCode in setOf(502, 503, 504))
+
     /** Whether a refused request is worth sending again under a renewed token. */
     val canBeRenewed: Boolean get() = isAuthenticationFailure && !isDeviceRevoked
 
@@ -88,7 +116,13 @@ sealed class ApiError(
     val endsSession: Boolean get() = isAuthenticationFailure || isDisabled || isDeviceRevoked
 
     /** What the person should see; never empty. */
-    val userMessage: String get() = message.orEmpty().ifBlank { "Something went wrong." }
+    val userMessage: String
+        get() =
+            when {
+                isLocked -> "MailVerdict is catching up. This continues by itself in a moment."
+                isDeviceRequired -> "Open MailVerdict on this phone to go on."
+                else -> message.orEmpty().ifBlank { "Something went wrong." }
+            }
 
     companion object {
         /** The `detail` the server's auth layer answers a disabled user with. */
@@ -99,6 +133,15 @@ sealed class ApiError(
 
         /** The `detail` of the 401 a device the server does not recognise gets. */
         const val DEVICE_UNRECOGNISED_DETAIL = "device_unrecognised"
+
+        private const val LOCKED_DETAIL = "locked"
+        private const val DEVICE_REQUIRED_DETAIL = "device_required"
+        private const val REFUSED_DETAIL = "refused"
+        private const val KEY_SERVICE_AWAY_DETAIL = "unreachable"
+        private const val TRANSPORT_CHANGED_DETAIL = "transport_changed"
+
+        /** Stands for a server that could not be unlocked just now. */
+        fun catchingUp(): ApiError = Detail(LOCKED_DETAIL, 423)
 
         private val DEVICE_REMOVED_DETAILS = setOf(DEVICE_REVOKED_DETAIL, DEVICE_UNRECOGNISED_DETAIL)
 

@@ -3,20 +3,30 @@ package com.frederikberg.mailverdict.kit.session
 import com.frederikberg.mailverdict.kit.OidcFixtures
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.api.getMe
+import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.auth.InMemoryTokenStore
 import com.frederikberg.mailverdict.kit.auth.TokenStore
 import com.frederikberg.mailverdict.kit.live.Connectivity
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.unlock.DeviceKey
+import com.frederikberg.mailverdict.kit.unlock.DeviceKeyRing
+import com.frederikberg.mailverdict.kit.unlock.FakeUnlockServer
+import com.frederikberg.mailverdict.kit.unlock.InMemoryDeviceKeyStore
+import com.frederikberg.mailverdict.kit.unlock.MailKeyKept
+import com.frederikberg.mailverdict.kit.unlock.ServerOrigin
+import com.frederikberg.mailverdict.kit.unlock.SetupStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -33,6 +43,17 @@ class SessionControllerTest {
     private val tokens = InMemoryTokenStore()
     private val addresses = InMemoryServerAddressStore()
     private val callbacks = "mailverdict://auth/callback"
+    private val unlocking = FakeUnlockServer(server)
+    private val origin = ServerOrigin.of(server.baseUrl)
+
+    /** A phone that was let in before, so a sign-in goes straight through. */
+    private val held = DeviceKey.generate(FakeUnlockServer.USER, server.baseUrl, DeviceKey.Stage.Ready)
+    private val deviceKeys = InMemoryDeviceKeyStore(mapOf(origin to DeviceKeyRing(held)))
+    private var otherMailboxes = 0
+
+    init {
+        unlocking.openers[held.openerId] = held.secret
+    }
 
     private val connectivity =
         object : Connectivity {
@@ -56,6 +77,9 @@ class SessionControllerTest {
             connectivity,
             "Test phone",
             { cleanup },
+            deviceKeys,
+            confirm = { true },
+            onOtherMailbox = { otherMailboxes++ },
             liveUpdates = false,
         )
 
@@ -71,7 +95,11 @@ class SessionControllerTest {
         if (revocable) server.script(OidcFixtures.DISCOVERY, OidcFixtures.discovery(server, revocable = true))
         val url = runBlocking { controller.beginOidcSignIn(server.baseUrl) }!!
         runBlocking { controller.completeOidcSignIn("$callbacks?code=c&state=${stateOf(url)}") }
+        awaitState<SessionState.SignedIn>(controller)
     }
+
+    private inline fun <reified T : SessionState> awaitState(controller: SessionController): T =
+        runBlocking { withTimeout(5_000) { controller.state.first { it is T } as T } }
 
     private fun signedInConnection(controller: SessionController) =
         (controller.state.value as SessionState.SignedIn).connection
@@ -143,7 +171,7 @@ class SessionControllerTest {
 
         runBlocking { controller.completeOidcSignIn("$callbacks?code=the-code&state=${stateOf(url)}") }
 
-        signedInConnection(controller)
+        awaitState<SessionState.SignedIn>(controller)
         val stored = tokens.read() as AuthMode.Oidc
         assertEquals("access-1", stored.tokens.accessToken)
         assertEquals(server.baseUrl, addresses.read())
@@ -274,6 +302,8 @@ class SessionControllerTest {
                 connectivity,
                 "Test phone",
                 { cleanup },
+                deviceKeys,
+                confirm = { true },
                 liveUpdates = false,
             )
         signIn(controller)
@@ -417,6 +447,141 @@ class SessionControllerTest {
             "Bearer access-1",
             server.requestsTo("/api/me/sign-ins/mine/revoke").single().headers["Authorization"],
         )
+    }
+
+    /** Ending the device session closes the list of sign-ins, so the phone's own row is read before and revoked after. */
+    @Test
+    fun theDeviceSessionEndsBetweenReadingTheRowAndRevokingItAndTheWayInStays() {
+        val controller = controller()
+        signIn(controller)
+        server.script("/api/me/sign-ins", TestServer.json(signIns(Triple("mine", true, false))))
+        server.script("/api/unlock/sign-out", TestServer.status(204))
+        server.script("/api/me/sign-ins/mine/revoke", TestServer.json(signInRow("mine", true, true)))
+
+        controller.signOut()
+        awaitRequests("/api/me/sign-ins/mine/revoke")
+
+        val order =
+            server.requests.map { it.url.encodedPath }.filter {
+                it.startsWith("/api/me/sign-ins") ||
+                    it.endsWith("sign-out")
+            }
+        assertEquals(listOf("/api/me/sign-ins", "/api/unlock/sign-out", "/api/me/sign-ins/mine/revoke"), order)
+        assertNull(deviceKeys.ring(origin).current)
+        assertEquals(held.openerId, deviceKeys.ring(origin).keyOf(FakeUnlockServer.USER)?.openerId)
+
+        // The next sign-in needs no screen.
+        signIn(controller)
+    }
+
+    @Test
+    fun aPhoneThatIsNewIsSetUpBeforeTheMailboxOpens() {
+        deviceKeys.update(origin) { DeviceKeyRing() }
+        serveAuthConfig()
+        val controller = controller()
+        val url = runBlocking { controller.beginOidcSignIn(server.baseUrl) }!!
+        runBlocking { controller.completeOidcSignIn("$callbacks?code=c&state=${stateOf(url)}") }
+
+        val setup = awaitState<SessionState.SettingUp>(controller).setup
+        runBlocking { withTimeout(5_000) { setup.state.first { it.step == SetupStep.Choosing } } }
+
+        controller.signOut()
+        assertEquals(SessionState.SignedOut(), controller.state.value)
+        assertNull(tokens.read())
+    }
+
+    /** Removed from another device: the sign-in is fine, so nobody is signed out and what is on the phone stays. */
+    @Test
+    fun aRemovedPhoneIsLetInAgainWithoutSigningOutOrLosingWhatItKeeps() {
+        val controller = controller()
+        var wiped = 0
+        ConnectionStores(scope, controller.state) { wiped++ }
+        signIn(controller)
+        val connection = signedInConnection(controller)
+        unlocking.guarded("/api/accounts", "[]")
+        unlocking.session = null
+        unlocking.openers.clear()
+
+        runCatching { runBlocking { connection.api.listAccounts() } }
+
+        val setup = awaitState<SessionState.SettingUp>(controller).setup
+        runBlocking { withTimeout(5_000) { setup.state.first { it.step == SetupStep.Choosing } } }
+        assertTrue(tokens.read() is AuthMode.Oidc)
+
+        // The Mail Key lets it into the same mailbox.
+        server.answer("/api/unlock/devices") {
+            val body = FakeUnlockServer.json(it)
+            unlocking.session = "new"
+            val opener = body.getValue("opener_id")
+            TestServer.json("""{"opener_id":$opener,"session":"new"}""")
+        }
+        setup.chooseMailKey()
+        runBlocking { setup.enter("M6SC7-N75YR-3HGA9-T9DE6-TZMF3") }
+        awaitState<SessionState.SignedIn>(controller)
+        assertEquals(0, wiped)
+        assertEquals(0, otherMailboxes)
+    }
+
+    /**
+     * Started over on another device: this phone's way in still opens the mailbox that was set aside, so nothing refuses it,
+     * and yet no request is answered. It has to find out and offer the way back.
+     */
+    @Test
+    fun aMailboxSetAsideElsewhereIsOfferedBack() {
+        val controller = controller()
+        signIn(controller)
+        val connection = signedInConnection(controller)
+        server.script("/api/accounts", TestServer.jsonError(403, "device_required"))
+        unlocking.stateFields =
+            """"person":"new","parked":[{"id":"${FakeUnlockServer.USER}","parked_at":"2026-12-29T08:00:00Z"}]"""
+        unlocking.sealedFor = FakeUnlockServer.USER
+        unlocking.userId = "00000000-0000-4000-8000-0000000000bb"
+
+        runCatching { runBlocking { connection.api.listAccounts() } }
+
+        val setup = awaitState<SessionState.SettingUp>(controller).setup
+        runBlocking { withTimeout(5_000) { setup.state.first { it.step is SetupStep.Reopening } } }
+    }
+
+    /** A proxy that drops the session header must not send the phone round and round through set-up. */
+    @Test
+    fun aSessionThatNeverCountsForTheSamePersonStaysWhereItIs() {
+        val controller = controller()
+        signIn(controller)
+        val connection = signedInConnection(controller)
+        server.script("/api/accounts", TestServer.jsonError(403, "device_required"))
+
+        runCatching { runBlocking { connection.api.listAccounts() } }
+        Thread.sleep(300)
+
+        assertTrue(signedInConnection(controller) === connection)
+    }
+
+    /** Started over: the empty mailbox must not show what the phone saved of the old one. */
+    @Test
+    fun anotherMailboxBehindTheSignInStartsWithNothingKept() {
+        val controller = controller()
+        signIn(controller)
+        val connection = signedInConnection(controller)
+        unlocking.userId = "00000000-0000-4000-8000-0000000000bb"
+        unlocking.stateFields = """"person":"new""""
+        unlocking.guarded("/api/accounts", "[]")
+        unlocking.session = null
+        unlocking.openers.clear()
+        server.answer("/api/unlock/setup") {
+            unlocking.session = "new"
+            val opener = FakeUnlockServer.json(it).getValue("opener_id")
+            TestServer.json("""{"opener_id":$opener,"session":"new","mail_key":"M6SC7-N75YR-3HGA9-T9DE6-TZMF3"}""")
+        }
+        runCatching { runBlocking { connection.api.listAccounts() } }
+        val setup = awaitState<SessionState.SettingUp>(controller).setup
+        runBlocking {
+            withTimeout(5_000) { setup.state.first { it.step is SetupStep.ShowingMailKey } }
+            setup.kept(MailKeyKept.OnPaper)
+            setup.finishWithMailKey()
+        }
+        awaitState<SessionState.SignedIn>(controller)
+        assertEquals(1, otherMailboxes)
     }
 
     @Test

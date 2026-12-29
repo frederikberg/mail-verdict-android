@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
  */
 class TestServer : AutoCloseable {
     private val scripts = HashMap<String, ArrayDeque<MockResponse>>()
+    private val handlers = HashMap<String, (RecordedRequest) -> MockResponse>()
     private val seen = ConcurrentLinkedQueue<RecordedRequest>()
     private val server = MockWebServer()
 
@@ -28,6 +29,7 @@ class TestServer : AutoCloseable {
                 override fun dispatch(request: RecordedRequest): MockResponse {
                     seen.add(request)
                     val path = request.url.encodedPath
+                    synchronized(scripts) { handlers[path] }?.let { return it(request) }
                     synchronized(scripts) {
                         val queue = scripts[path] ?: return notFound()
                         return if (queue.size > 1) queue.removeFirst() else queue.first()
@@ -46,6 +48,12 @@ class TestServer : AutoCloseable {
             addAll(responses)
         }
     }
+
+    /** Answers every request to [path] by looking at it, before any script. */
+    fun answer(
+        path: String,
+        handler: (RecordedRequest) -> MockResponse,
+    ) = synchronized(scripts) { handlers[path] = handler }
 
     fun requestsTo(path: String): List<RecordedRequest> = requests.filter { it.url.encodedPath == path }
 

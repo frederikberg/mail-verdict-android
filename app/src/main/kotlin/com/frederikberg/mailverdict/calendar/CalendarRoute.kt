@@ -308,7 +308,7 @@ private fun rememberCalendarViews(
             if (viewState.current == CalendarView.List) null else CalendarGridInput.of(state, now, clock, placed)
         }
     val latest by rememberUpdatedState(input)
-    val online = reachability == Reachability.Online
+    val online = reachability.acceptsChanges
     val openDay = { day: LocalDate, view: CalendarView? ->
         store.select(day)
         choice.open(view)
@@ -398,7 +398,7 @@ fun calendarScreenState(
     val month = YearMonth.from(state.selectedDay)
     val failed = state.status(month) as? MonthStatus.Failed
     val loaded = state.status(month) as? MonthStatus.Loaded
-    val online = reachability == Reachability.Online
+    val online = reachability.acceptsChanges
     val refreshFailed = online && state.months.values.any { it is MonthStatus.Loaded && it.refreshFailed }
     val error =
         when {

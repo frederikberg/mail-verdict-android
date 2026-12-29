@@ -23,15 +23,15 @@ import com.frederikberg.mailverdict.kit.assistant.setsUpAccounts
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.settings.AdminSettingsCategory
 import com.frederikberg.mailverdict.kit.settings.AdminSettingsStore
-import com.frederikberg.mailverdict.kit.signins.SignInsStore
 import com.frederikberg.mailverdict.rules.RulesRoute
 import com.frederikberg.mailverdict.rules.rulesStore
+import com.frederikberg.mailverdict.security.OperatorViewRoute
+import com.frederikberg.mailverdict.security.SecurityRoute
 import com.frederikberg.mailverdict.settings.AccessKeysRoute
 import com.frederikberg.mailverdict.settings.AdminSettingsRoute
 import com.frederikberg.mailverdict.settings.UserSettingsRoute
 import com.frederikberg.mailverdict.settings.accessKeysStore
 import com.frederikberg.mailverdict.settings.userSettingsStore
-import com.frederikberg.mailverdict.signins.SignInsRoute
 import kotlinx.serialization.Serializable
 
 /** One account's folders: their order, which show in the sidebar, and which the AI looks at. */
@@ -50,6 +50,14 @@ data class ImageExceptionsDestination(
 @Serializable
 data object AccessKeysDestination : Route
 
+/** The person's devices, their Mail Key and the ways back in. */
+@Serializable
+data object SecurityDestination : Route
+
+/** What whoever runs the server can read, in the server's own words. */
+@Serializable
+data object OperatorViewDestination : Route
+
 /** One server-wide settings category, for an administrator. */
 @Serializable
 data class AdminSettingsDestination(
@@ -57,14 +65,12 @@ data class AdminSettingsDestination(
 ) : Route
 
 /**
- * The screens for accounts, rules, mail settings and signed-in devices. Signing out the current device
- * from the sign-ins list is [onSignOut], the same sign-out the settings screen uses.
+ * The screens for accounts, rules, mail settings and security.
  */
 fun NavGraphBuilder.accountDestinations(
     graph: AppGraph,
     connection: Connection,
     navController: NavHostController,
-    onSignOut: () -> Unit,
 ) {
     val back: () -> Unit = { navController.popBackStack() }
     composable<Route.Accounts> {
@@ -141,8 +147,13 @@ fun NavGraphBuilder.accountDestinations(
         )
     }
     composable<Route.MailSettings> { UserSettingsRoute(store = graph.userSettingsStore(connection), onBack = back) }
-    composable<Route.SignIns> {
-        val store = remember(connection) { SignInsStore(connection.api, onSignOut) }
-        SignInsRoute(store = store, onBack = back)
+    composable<SecurityDestination> {
+        SecurityRoute(
+            graph = graph,
+            connection = connection,
+            onOpenOperatorView = { navController.navigate(OperatorViewDestination) },
+            onBack = back,
+        )
     }
+    composable<OperatorViewDestination> { OperatorViewRoute(connection, onBack = back) }
 }

@@ -899,7 +899,7 @@ class EventPageTest {
     // The page while it is open
 
     private val live = MutableSharedFlow<List<LiveEvent>>()
-    private val reachability = MutableStateFlow(Reachability.Online)
+    private val reachability = MutableStateFlow<Reachability>(Reachability.Online)
     private val backend = FakeCalendarBackend()
     private val dec = YearMonth.of(2026, 12)
 

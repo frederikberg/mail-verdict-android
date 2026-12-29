@@ -13,7 +13,7 @@ a wallet of orders and tickets with codes that open offline, chats with the serv
 notifications with or without Google services that mark mail read from the notification itself, mailto
 links answered from other apps, files shared from other apps into Orders or a new draft, launcher
 shortcuts and Quick Settings tiles, a calendar and an address book where the server offers them, and the
-screens for accounts, rules, settings and signed-in devices.
+screens for accounts, rules, settings and security.
 
 <p align="center"><img src="docs/images/maillist.png" alt="An inbox of mixed mail: a conversation with an attachment, a flagged newsletter, a message marked as spam, one with no subject" width="40%"></p>
 
@@ -54,10 +54,27 @@ The app never speaks IMAP or SMTP; the MailVerdict server does that for it, and 
 server is the reference for what the app ports. Signing in uses the server's identity provider in a
 Chrome Custom Tab, and the session is sealed with a key that never leaves the phone's Keystore.
 
+## Your devices and your Mail Key
+
+Your mailbox on the server is locked with keys that open only through something you hold. This phone is one of those
+things, and most of the time you notice nothing of it.
+
+- **The first time** the app shows your Mail Key. Save it in your password manager, as a PDF or on paper: you need it
+  only to set up a new device when no other device is at hand. It counts as a way back in once you have filled it in,
+  which the app asks for on another day.
+- **A new phone** is let in from a device you already use: it shows two digits, you type them there and confirm with
+  your fingerprint, your face or the screen lock. Or use the Mail Key.
+- **After a restart of the server** the first of your devices unlocks it: this one does so when the app opens, or in the
+  background on a push, without asking you anything. Until then lists show what is saved on the phone, under "Catching
+  up since 03:02".
+- **Settings, Security** lists your devices and the ways back in, and says what whoever runs the server can see. For a
+  lost phone choose *Remove and change all locks*.
+
+What this phone holds is sealed by its Keystore, stays on it when you sign out, and is in no backup.
+
 ## What you need
 
-A running MailVerdict server (see its README) that offers sign-in to apps; the assistant needs
-MailVerdict 10.0.0 or newer. Android 8.0 or newer.
+A running MailVerdict server, version 11 or newer (see its README), that offers sign-in to apps. Android 8.0 or newer.
 
 Notifications reach the phone one of two ways, chosen at start:
 
@@ -78,8 +95,7 @@ and open it, or add the repository to [Obtainium](https://obtainium.imranr.dev/)
 Updates install over an existing copy because every release is signed with the same key.
 
 Open the app, type the address of your server and sign in. Signing out also removes the phone's sign-in
-and notification subscription on the server and revokes the sign-in at the identity provider. The server
-lists the phone by its device name, so a single phone can also be signed out from there.
+and notification subscription on the server and revokes the sign-in at the identity provider.
 
 ## Building
 

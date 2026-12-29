@@ -44,7 +44,8 @@ class ShareActivity : ComponentActivity() {
             val sessionState by graph.session.state.collectAsState()
             MailVerdictTheme(darkTheme = theme.isDark()) {
                 when (val state = sessionState) {
-                    is SessionState.SignedOut -> ShareNotSignedInScreen(onOpenApp = ::openApp, onClose = ::finish)
+                    is SessionState.SignedOut, is SessionState.SettingUp ->
+                        ShareNotSignedInScreen(onOpenApp = ::openApp, onClose = ::finish)
                     is SessionState.SignedIn ->
                         ShareRoute(
                             graph,

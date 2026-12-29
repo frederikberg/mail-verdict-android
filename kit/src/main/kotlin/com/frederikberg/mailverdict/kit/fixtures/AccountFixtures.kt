@@ -5,19 +5,6 @@ object AccountFixtures {
     private const val RECEIPTS = MailFixtures.INBOX
     private const val NEWSLETTER = MailFixtures.SENT
 
-    private fun signIn(
-        id: String,
-        kind: String,
-        name: String?,
-        current: Boolean = false,
-        revokedAt: String? = null,
-    ) = """{"id":"$id","user_id":"00000000-0000-4000-8000-0000000000e1","kind":"$kind","name":${name?.let {
-        "\"$it\""
-    }},
-        |"subject":"sub-$id","first_seen_at":"2026-10-02T08:00:00+00:00","last_seen_at":"2026-11-19T18:30:00+00:00",
-        |"revoked_at":${revokedAt?.let { "\"$it\"" }},"current":$current}
-        """.trimMargin()
-
     private fun stage(
         id: String,
         name: String,
@@ -83,10 +70,6 @@ object AccountFixtures {
 
     val routes: Map<String, String> =
         mapOf(
-            "GET /api/me/sign-ins" to
-                "[${signIn("s1", "phone", "Pixel 8", current = true)},${signIn("s2", "phone", "Tablet")}," +
-                "${signIn("s3", "browser", null)},${signIn("s4", "machine", "Backup script")}," +
-                "${signIn("s5", "phone", "Old phone", revokedAt = "2026-11-01T10:00:00+00:00")}]",
             "GET /api/me/access-keys" to
                 "[${accessKey(
                     "agent-1",

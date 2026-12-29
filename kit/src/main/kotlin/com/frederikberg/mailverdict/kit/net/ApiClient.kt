@@ -3,6 +3,8 @@ package com.frederikberg.mailverdict.kit.net
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.kit.auth.CredentialRefreshing
 import com.frederikberg.mailverdict.kit.auth.RefreshOutcome
+import com.frederikberg.mailverdict.kit.unlock.DeviceAccess
+import com.frederikberg.mailverdict.kit.unlock.UnlockOutcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.DeserializationStrategy
@@ -30,6 +32,9 @@ class RawBody(
  * that did not help, or when the user was disabled. It is a callback here and not something callers
  * check because the alternative fails quietly: a first-load path is full of calls whose errors are
  * discarded, and an expired token then reads as an empty app with no way back.
+ *
+ * With a [deviceAccess], a locked server is unlocked and a device session it does not count is renewed, and the
+ * request sent once more, before any caller hears of it.
  */
 class ApiClient(
     private val requests: RequestFactory,
@@ -38,6 +43,7 @@ class ApiClient(
     private val onAuthenticationFailure: ((ApiError) -> Unit)? = null,
     private val readRetry: ReadRetryPolicy = ReadRetryPolicy(),
     private val credentialRefresher: CredentialRefreshing? = null,
+    private val deviceAccess: DeviceAccess? = null,
 ) {
     /** Redirects are never followed: a login proxy's 302 must reach [checkStatus], not be decoded as JSON. */
     private val http: OkHttpClient =
@@ -109,20 +115,58 @@ class ApiClient(
         timeoutMs: Long?,
         accept: String = RequestFactory.JSON,
     ): RawResponse {
+        suspend fun attempt() = signedExchange(path, method, query, body, contentType, timeoutMs, accept)
+        val access = deviceAccess ?: return attempt().response
+
+        // Both refusals handled here come before the server did anything, so sending the request again cannot
+        // repeat a write.
+        var sent = attempt()
+        if (sent.response.error?.isDeviceRequired == true) {
+            when (access.renewSession(refused = sent.deviceSession)) {
+                is UnlockOutcome.Unlocked -> {
+                    sent = attempt()
+                    if (sent.response.error?.isDeviceRequired == true) access.sessionNotCounted()
+                }
+                UnlockOutcome.Refused -> return sent.response
+                UnlockOutcome.Unavailable -> throw ApiError.catchingUp()
+            }
+        }
+        if (sent.response.error?.isLocked != true) return sent.response
+        val outcome =
+            if (method == "GET") {
+                access.unlockWithin(DeviceAccess.READ_PATIENCE_MS)
+            } else {
+                access.unlock(noticedLocked = true)
+            }
+        return if (outcome is UnlockOutcome.Unlocked) attempt().response else sent.response
+    }
+
+    /** What a refused answer says; null for any status that is not one of the two the device access answers. */
+    private val RawResponse.error: ApiError? get() = if (code == 403 || code == 423) ApiError.from(code, body) else null
+
+    private suspend fun signedExchange(
+        path: String,
+        method: String,
+        query: List<Pair<String, String>>,
+        body: ByteArray?,
+        contentType: String?,
+        timeoutMs: Long?,
+        accept: String,
+    ): Transmitted {
         suspend fun once() = transmit(path, method, query, body, contentType, timeoutMs, accept)
-        val refresher = credentialRefresher ?: return once().response
+        val refresher = credentialRefresher ?: return once()
         refresher.refreshIfNeeded()
         val first = once()
         val refused = first.response.code.let { it == 401 || it == 403 }
         if (!refused || !ApiError.from(first.response.code, first.response.body).canBeRenewed) {
-            return first.response
+            return first
         }
 
         // The refused request never ran (a 401, or the proxy's 403 in front of the app), so sending it
         // again after a renewal cannot repeat a write.
         return when (refresher.refresh(afterRejectionOf = first.bearer)) {
-            RefreshOutcome.Refreshed -> once().response
-            RefreshOutcome.Rejected -> first.response
+            RefreshOutcome.Refreshed -> once()
+            RefreshOutcome.Rejected -> first
             // Not reaching the provider says nothing about the credential: surfacing the 401 would
             // sign the person out over a bad connection.
             RefreshOutcome.Unavailable -> throw ApiError.Transport(
@@ -131,10 +175,11 @@ class ApiClient(
         }
     }
 
-    /** One answered request with the bearer token it went out under: the token a renewal must treat as rejected. */
+    /** One answered request with the bearer token and the device session it went out under: what a renewal must treat as rejected. */
     private class Transmitted(
         val response: RawResponse,
         val bearer: String?,
+        val deviceSession: String?,
     )
 
     private suspend fun transmit(
@@ -153,6 +198,7 @@ class ApiClient(
                 throw ApiError.Transport(e.message.orEmpty(), e)
             }
         val bearer = RequestFactory.bearerOf(request)
+        val deviceSession = RequestFactory.deviceSessionOf(request)
         val isRead = method == "GET"
         val client =
             when {
@@ -168,7 +214,7 @@ class ApiClient(
                     delay(delays.removeAt(0))
                     continue
                 }
-                return Transmitted(response, bearer)
+                return Transmitted(response, bearer, deviceSession)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {

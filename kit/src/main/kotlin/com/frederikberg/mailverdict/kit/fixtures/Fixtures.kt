@@ -109,7 +109,7 @@ object Fixtures {
                  "to":[],"attachments":[],"created_at":"2026-11-14T09:00:00+00:00","updated_at":"2026-11-14T09:00:00+00:00"}
                 """.trimIndent(),
         ) + MailFixtures.routes + AccountFixtures.routes + ReaderFixtures.routes + OrderFixtures.routes +
-            AssistantFixtures.routes + AppearanceFixtures.routes +
+            AssistantFixtures.routes + AppearanceFixtures.routes + UnlockFixtures.routes +
             calendarAndContactRoutes(clock.start, clock.zone)
 
     /** The calendar and contacts areas' canned answers, placed around [now] and read in [zone]; [pageEvents] adds the event page's own events. */

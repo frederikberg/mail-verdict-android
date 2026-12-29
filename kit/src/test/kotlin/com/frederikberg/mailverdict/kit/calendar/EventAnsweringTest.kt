@@ -432,7 +432,7 @@ class EventAnsweringTest {
     }
 
     private val live = MutableSharedFlow<List<LiveEvent>>()
-    private val reachability = MutableStateFlow(Reachability.Online)
+    private val reachability = MutableStateFlow<Reachability>(Reachability.Online)
 
     private class Stores(
         val ownSide: EventOwnSideStore,

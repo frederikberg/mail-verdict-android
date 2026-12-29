@@ -161,6 +161,7 @@ data class CalendarServerRow(
                                 row(failing, error ?: "Could not connect.", Action.SyncNow)
                             }
                     }
+                DavAccountState.Locked -> row(Status.Syncing, "Catching up after a restart of the server…", null)
                 DavAccountState.Created, DavAccountState.Syncing ->
                     row(
                         Status.Syncing,

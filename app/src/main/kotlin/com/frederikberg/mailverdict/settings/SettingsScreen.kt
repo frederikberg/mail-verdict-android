@@ -46,7 +46,7 @@ object SettingsTags {
     const val RULES = "settings-rules"
     const val ASSISTANT = "settings-assistant"
     const val MAIL_SETTINGS = "settings-mail"
-    const val SIGN_INS = "settings-sign-ins"
+    const val SECURITY = "settings-security"
     const val ACCESS_KEYS = "settings-access-keys"
     const val DARKENS_MAIL = "settings-darkens-mail"
     const val CALENDAR_CONTACTS = "settings-calendar-contacts"
@@ -72,7 +72,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenMailSettings: () -> Unit,
-    onOpenSignIns: () -> Unit,
+    onOpenSecurity: () -> Unit,
     onOpenAccessKeys: () -> Unit,
     onOpenUnifiedViews: () -> Unit,
     onOpenAccountOrder: () -> Unit,
@@ -190,10 +190,10 @@ fun SettingsScreen(
                     horizontalPadding = 0.dp,
                 )
                 NavigationRow(
-                    stringResource(R.string.settings_row_signins),
-                    stringResource(R.string.settings_row_signins_text),
-                    onOpenSignIns,
-                    Modifier.testTag(SettingsTags.SIGN_INS),
+                    stringResource(R.string.settings_row_security),
+                    stringResource(R.string.settings_row_security_text),
+                    onOpenSecurity,
+                    Modifier.testTag(SettingsTags.SECURITY),
                     horizontalPadding = 0.dp,
                 )
                 NavigationRow(

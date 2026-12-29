@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.kit.live
 
+import java.time.Instant
+
 /** A short line saying a screen is not live, for the capsule it shows while offline. */
 data class OfflineNotice(
     val text: String,
@@ -19,6 +21,11 @@ data class OfflineNotice(
                 Reachability.Offline -> OfflineNotice(listOfNotNull("Offline", saved).joinToString(" · "))
                 Reachability.ServerUnreachable ->
                     OfflineNotice(listOfNotNull("Server unreachable", saved).joinToString(" · "))
+                is Reachability.CatchingUp -> {
+                    // Since when says how old the content is, and says it better than when it was saved.
+                    val line = reachability.catchingUpText(Instant.ofEpochMilli(nowMs)).orEmpty()
+                    OfflineNotice(listOfNotNull(line, saved.takeIf { reachability.since == null }).joinToString(" · "))
+                }
                 Reachability.Online -> saved?.let { OfflineNotice("Showing a saved copy · $it") }
             }
         }

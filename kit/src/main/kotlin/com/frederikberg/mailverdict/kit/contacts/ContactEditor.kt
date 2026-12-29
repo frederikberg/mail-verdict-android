@@ -3,7 +3,6 @@ package com.frederikberg.mailverdict.kit.contacts
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.net.ApiError
-import com.frederikberg.mailverdict.kit.orders.isUnreachable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
@@ -189,7 +188,7 @@ class ContactEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: ApiError) {
-                return if (e.isUnreachable()) SaveOutcome.Offline else SaveOutcome.Refused(refusal(e))
+                return if (e.isServerUnreachable) SaveOutcome.Offline else SaveOutcome.Refused(refusal(e))
             }
         close()
         if (target is ContactFormTarget.New) form.addressbookId?.let { drafts.setLastAddressbook(it) }

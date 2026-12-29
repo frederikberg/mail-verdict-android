@@ -44,6 +44,10 @@ class MailVerdictPushService : PushService() {
         val payload = if (message.decrypted) PushPayload.parse(message.content) else PushPayload()
         Timber.i("push message received, decrypted=%s", message.decrypted)
         val notifier = PushNotifier(this) { graph.calendarNotifications }
+        payload.unlockWake?.let { wake ->
+            graph.appScope.launch { graph.unlockOnPush(notifier, wake) }
+            return
+        }
         payload.deliverTo(notifier, notifier::show)
         // A read-sync is the server's silent word that something changed, the calendar's reminders included.
         if (payload.isReadSync) graph.calendarNotifications?.wake()

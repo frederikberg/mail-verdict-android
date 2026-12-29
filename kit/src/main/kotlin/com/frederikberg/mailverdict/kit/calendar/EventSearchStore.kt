@@ -195,12 +195,12 @@ class EventSearchStore(
             val unsupported = e.statusCode == 404
             // Without a server the phone answers from its saved months: read from the copy first, so a search
             // brought back after the process ended never answers from a calendar not restored yet.
-            if (e is ApiError.Transport) calendar.knowCalendars()
+            if (e.isNotReached) calendar.knowCalendars()
             if (mine != generation) return
             val calendarState = calendar.state.value
             _state.update {
                 when {
-                    e is ApiError.Transport ->
+                    e.isNotReached ->
                         it.copy(
                             hits =
                                 ordered(

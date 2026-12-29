@@ -18,6 +18,10 @@ data class NotificationResponse(
     @SerialName("folder_id") val folderId: String? = null,
     @SerialName("outbox_id") val outboxId: String? = null,
     val error: String? = null,
+    /** The kind of failure. */
+    @SerialName("error_class") val errorClass: String? = null,
+    /** What to call it where "failed" would be wrong ("May have been sent"). */
+    val headline: String? = null,
     val detail: JsonObject? = null,
     @SerialName("acknowledged_at") val acknowledgedAt: String? = null,
     @SerialName("reverted_at") val revertedAt: String? = null,

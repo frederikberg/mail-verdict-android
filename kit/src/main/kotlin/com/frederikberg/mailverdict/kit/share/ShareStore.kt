@@ -251,7 +251,8 @@ class ShareStore(
         }
 
         private fun endsTheRun(e: Exception): Boolean =
-            e is ApiError.Transport || e is ApiError.ProxyRequiresBrowserLogin || (e is ApiError && e.endsSession)
+            e is ApiError &&
+                (e.isNotReached || e.isDeviceRequired || e.endsSession || e is ApiError.ProxyRequiresBrowserLogin)
 
         fun message(e: Exception): String =
             when {

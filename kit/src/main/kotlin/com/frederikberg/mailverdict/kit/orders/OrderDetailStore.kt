@@ -86,7 +86,7 @@ class OrderDetailStore(
                 e.statusCode == NOT_FOUND -> _state.update { it.copy(wasDeleted = true, isLoading = false) }
                 _state.value.order != null -> _state.update { it.copy(isLoading = false) }
                 else -> {
-                    val saved = if (e.isUnreachable()) cache.order(orderId) else null
+                    val saved = if (e.isServerUnreachable) cache.order(orderId) else null
                     _state.update {
                         if (saved != null) {
                             it.copy(order = saved.detail, savedAtMs = saved.savedAtMs, isLoading = false)

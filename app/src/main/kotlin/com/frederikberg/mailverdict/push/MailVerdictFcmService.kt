@@ -33,8 +33,13 @@ class MailVerdictFcmService : FirebaseMessagingService() {
                 notifier.show(receipt.payload)
                 receipt.resolved.forEach(notifier::cancel)
             }
+            is PushReceipt.Wake -> runBlocking { graph.unlockOnPush(notifier, receipt.wake) }
             PushReceipt.ReadSync -> {
-                runBlocking { withTimeoutOrNull(READ_SYNC_TIMEOUT_MS) { graph.readSync(notifier) } }
+                // It may be the first step after a restart of the server; the push does not say.
+                runBlocking {
+                    graph.unlockOnPush(notifier, wake = null)
+                    withTimeoutOrNull(READ_SYNC_TIMEOUT_MS) { graph.readSync(notifier) }
+                }
                 // The same silent push tells the calendar's reminders that something changed on the server.
                 graph.calendarNotifications?.wake()
             }
@@ -47,6 +52,6 @@ class MailVerdictFcmService : FirebaseMessagingService() {
         const val DATA_BLOB = "b"
 
         /** The service is given about twenty seconds; the read-sync is a convenience and must leave room. */
-        const val READ_SYNC_TIMEOUT_MS = 10_000L
+        const val READ_SYNC_TIMEOUT_MS = 5_000L
     }
 }

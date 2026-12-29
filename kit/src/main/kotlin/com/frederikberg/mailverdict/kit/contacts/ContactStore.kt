@@ -7,7 +7,6 @@ import com.frederikberg.mailverdict.contract.ContactUpdateRequest
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.net.ApiError
-import com.frederikberg.mailverdict.kit.orders.isUnreachable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -127,8 +126,8 @@ class ContactStore(
                             publish {
                                 it.copy(
                                     reading = null,
-                                    unreachable = e.isUnreachable(),
-                                    refreshError = if (e.isUnreachable()) null else e.userMessage,
+                                    unreachable = e.isServerUnreachable,
+                                    refreshError = if (e.isServerUnreachable) null else e.userMessage,
                                 )
                             }
                         }

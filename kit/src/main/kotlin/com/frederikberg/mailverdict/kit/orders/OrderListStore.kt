@@ -100,7 +100,7 @@ class OrderListStore(
             throw e
         } catch (e: ApiError) {
             if (mine != generation.get()) return
-            val saved = if (e.isUnreachable() && query.isEmpty()) cache.orderList(requested.identity) else null
+            val saved = if (e.isServerUnreachable && query.isEmpty()) cache.orderList(requested.identity) else null
             if (mine != generation.get()) return
             if (saved != null) {
                 fresh = saved.items
@@ -349,7 +349,3 @@ class OrderListStore(
         const val TIMELINE_LIMIT = 500
     }
 }
-
-/** No answer at all, or a proxy answering for a backend that is down: the offline copy may stand in. */
-internal fun ApiError.isUnreachable(): Boolean =
-    this is ApiError.Transport || (this is ApiError.Http && statusCode in setOf(502, 503, 504))

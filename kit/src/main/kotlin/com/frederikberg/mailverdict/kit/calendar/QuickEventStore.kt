@@ -734,7 +734,7 @@ class QuickEventStore(
                     calendar.reveal(key, form.startDay)
                     Added(message, key, null, canUndo = EventWriteMessage.canUndoAdd(created), draft = sent, at = now())
                 } catch (e: ApiError) {
-                    if (e !is ApiError.Transport) {
+                    if (!e.isNotReached) {
                         _state.update {
                             it.copy(
                                 notice = "Not added: ${EventFormStore.reason(e).trimEnd('.')}. What you typed is kept.",

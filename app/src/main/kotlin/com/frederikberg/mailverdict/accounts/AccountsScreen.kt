@@ -197,6 +197,7 @@ private fun stateLabel(row: AccountRow): String =
             "syncing" -> stringResource(R.string.accounts_state_syncing)
             "disabled" -> stringResource(R.string.accounts_state_disabled)
             "active" -> stringResource(R.string.accounts_state_active)
+            "locked" -> stringResource(R.string.accounts_state_locked)
             "error" -> stringResource(R.string.accounts_state_error)
             else -> row.account.state
         }

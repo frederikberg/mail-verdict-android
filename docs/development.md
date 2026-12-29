@@ -40,6 +40,7 @@ since a new token would belong to the same phone. Every request carries `X-Devic
   `resync`), backing off with jitter, and treating a stream silent for three ping intervals as dead.
 - `LiveEventHub` turns each event into a `LiveInvalidation` (the table lives in
   `LiveInvalidation.from`), holding mail bursts for 500 ms so a store refreshes once.
+- Beside the sign-in every request carries this phone's device session; *Unlocking the server* has that part.
 - Two things need Android and are interfaces in `:kit`: `TokenStore` (where the credential
   survives a restart) and `Connectivity` (the device's network path).
 
@@ -63,8 +64,9 @@ the only place that decides between the signed-out and signed-in screens.
   *Authentication and live updates*) or a disabled user clears the stored credential and shows the
   sign-in screen with a notice; signing out does the same without one and then, best effort and
   bounded (`SessionController.releaseDevice`, `revokeAtProvider`), cleans up with the credential still
-  in memory: the phone's push subscription is deleted (`PushControl.ownSubscriptionRemoval`), its own
-  row in `GET /api/me/sign-ins` (the one marked `current`) is revoked with
+  in memory: the phone's push subscription is deleted (`PushControl.ownSubscriptionRemoval`), the id of its own
+  row in `GET /api/me/sign-ins` (the one marked `current`) is read, the device session is ended
+  (`POST /api/unlock/sign-out`, after which that list is closed to the phone), the row is revoked with
   `POST /api/me/sign-ins/{id}/revoke`, and the provider is asked to revoke the sign-in (the
   `revocation_endpoint` of its discovery document, RFC 7009) so the stored refresh token stops working.
   Offline, the phone still signs out at once and the rows are left for the server's list. A
@@ -75,6 +77,39 @@ Tab need a device or emulator. A stand-in server for the emulator only needs `GE
 an OIDC discovery document, an authorize page that links to the redirect, and a token endpoint
 (plus a revocation endpoint, if sign-out is to be seen revoking);
 debug builds accept cleartext to `127.0.0.1`, so `adb reverse` is enough to reach one.
+
+## Unlocking the server
+
+A person's mail on the server is encrypted with keys that open only through something the person holds, and the server
+loses them when everything restarts at once. The contract is the server's `docs/unlock.md`; the logic here is `:kit`'s
+`unlock/`, the screens `:app`'s `security/`.
+
+- **What the phone holds** is a `DeviceKey` per person: a way-in id, a 32-byte secret made here and the current device
+  session. `SealedFileDeviceKeyStore` keeps them in `files/device-keys.bin` under an AndroidKeyStore key of its own, by
+  server. It is written before the secret is sent anywhere, with the stage it has reached, so a lost answer is asked for
+  again with the same way in. A keystore that does not answer throws; it is never read as holding nothing. Signing out
+  puts the way in aside, and signing in again needs no screen. The app's files are in no backup and are not copied to a
+  new phone (`data_extraction_rules.xml`).
+- **Sealing.** `SecretSealing` seals the secret to the key service's transport key with HPKE: X-Wing through Conscrypt,
+  whose native code ships in the APK, or X25519 alone through Tink where that code does not load.
+- **`DeviceAccess`** adds the session to every request and answers the two refusals in front of the app:
+  `403 device_required` takes a new session, `423 locked` unlocks, and the request goes out once more. One unlocking
+  serves every request that waits. A read waits a second for it and then fails like an unreachable server, so the saved
+  copy shows; a write waits to the end. `SseClient` does the same for the stream. A new handler for either refusal
+  belongs there and nowhere else.
+- **Only a JSON `403 {"detail":"refused"}` ends a way in.** A login proxy's bare 403, a 503 or no answer leave it.
+- **`DeviceSetupStore`** is what stands between the sign-in and the mailbox (`SessionState.SettingUp`): most of the time
+  it unlocks and is gone. A phone removed from another device lands there without being signed out, and keeps its saved
+  mail; a different mailbox behind the same sign-in starts with nothing kept.
+- **`WaysInStore`** runs on every return to the front: it unlocks a server that would like the keys, shows once a month
+  that the way in still opens, and asks about devices waiting to be let in. `CatchingUpWatch` decides when the line
+  "Catching up since 03:02" shows and goes.
+- **Pushes.** A locked server cannot seal an alert, so its wake is the one push that is not encrypted (`UnlockWake`). Any
+  `background` push may be its first step, so each unlocks first.
+- **The Mail Key** is never written to saved instance state, a log or a cache file, and a window that shows or takes it
+  carries `FLAG_SECURE` (not in fixture mode).
+- `SecurityScreensTest` renders every scene. The fingerprint prompt, the password manager, the code scanner and printing
+  need a device.
 
 ## Checks
 
@@ -175,10 +210,10 @@ are checked.
 
 ## Accounts, rules and settings
 
-The stores are in `:kit` (`accounts/`, `rules/`, `settings/`, `signins/`), the screens in `:app` under
+The stores are in `:kit` (`accounts/`, `rules/`, `settings/`), the screens in `:app` under
 the same names, each as a `Route` (a store wired to the screen) and a stateless `Screen`. The mailbox
 overview ends in an Accounts row, and Settings holds the rows for Rules, Mail settings, Unified views,
-Account order, Signed-in devices and Access keys, and for an administrator an Administration section.
+Account order, Security and Access keys, and for an administrator an Administration section.
 
 - **Add account.** With the assistant, the address alone opens its setup chat (*The assistant*). A person
   with no mail account is asked for that address on the overview itself (`FirstOpenScreen`, which shares
@@ -223,9 +258,7 @@ Account order, Signed-in devices and Access keys, and for an administrator an Ad
   taps never save from the same stale one. The account order is `PUT /account-order`, the order the server
   lists accounts in. Rows reorder by dragging a handle (`ui/ReorderableList.kt`, shared with the folder order),
   saved once on release, with move up and down as accessibility actions.
-- **Signed-in devices.** `GET /me/sign-ins` with the current sign-in marked. Signing out another one is
-  `POST /me/sign-ins/{id}/revoke`; signing out the current one is the session's own sign-out, with its
-  cleanup, never a request of its own.
+- **Security** is *Unlocking the server*'s page; `GET /unlock/devices` is the one list of phones and browsers.
 - **Folders and image exceptions.** Both open from an account's page. Folders: `GET`/`PUT
   /accounts/{id}/folder-order` and `PATCH /folders/{id}/prefs` (`is_visible`, `pipeline_enabled`); each
   change is shown at once and put back when the server refuses. Image exceptions: `GET` and `DELETE

@@ -297,7 +297,8 @@ private fun NotificationRow(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row {
                 Text(
-                    stringResource(R.string.alerts_notification_failed, actionLabel(notification.action)),
+                    notification.headline
+                        ?: stringResource(R.string.alerts_notification_failed, actionLabel(notification.action)),
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.weight(1f),
                 )
@@ -320,7 +321,7 @@ private fun NotificationRow(
             notification.error?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            if (notification.stillShownAsApplied) {
+            if (notification.stillShownAsApplied && notification.headline == null) {
                 Text(
                     stringResource(R.string.alerts_notification_still_applied),
                     style = MaterialTheme.typography.bodySmall,

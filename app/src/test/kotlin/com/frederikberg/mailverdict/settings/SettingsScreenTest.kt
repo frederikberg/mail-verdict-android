@@ -49,7 +49,7 @@ class SettingsScreenTest {
                     onBack = { calls += "back" },
                     onOpenRules = { calls += "rules" },
                     onOpenMailSettings = { calls += "mail-settings" },
-                    onOpenSignIns = { calls += "sign-ins" },
+                    onOpenSecurity = { calls += "security" },
                     onOpenAccessKeys = { calls += "access-keys" },
                     onOpenUnifiedViews = { calls += "unified-views" },
                     onOpenAccountOrder = { calls += "account-order" },
@@ -177,11 +177,11 @@ class SettingsScreenTest {
         compose.onNodeWithTag(SettingsTags.MAIL_SETTINGS).performClick()
         compose.onNodeWithTag(SettingsTags.UNIFIED_VIEWS).performClick()
         compose.onNodeWithTag(SettingsTags.ACCOUNT_ORDER).performClick()
-        compose.onNodeWithTag(SettingsTags.SIGN_INS).performClick()
+        compose.onNodeWithTag(SettingsTags.SECURITY).performClick()
         compose.onNodeWithTag(SettingsTags.ACCESS_KEYS).performScrollTo().performClick()
 
         assertEquals(
-            listOf("rules", "mail-settings", "unified-views", "account-order", "sign-ins", "access-keys"),
+            listOf("rules", "mail-settings", "unified-views", "account-order", "security", "access-keys"),
             calls,
         )
     }

@@ -138,6 +138,20 @@ sealed interface LiveInvalidation {
         val data: String,
     ) : LiveInvalidation
 
+    /** `keys.changed`: the server lost this person's keys, or has them again. */
+    data class KeysChanged(
+        val locked: Boolean,
+    ) : LiveInvalidation
+
+    /** `keys.wanted`: the server would like the keys from a device, locked or not. */
+    data object KeysWanted : LiveInvalidation
+
+    /** `devices.approval`: a device waits to be let in. */
+    data object DeviceAsksToBeLetIn : LiveInvalidation
+
+    /** `devices.changed`: the lists of the Security page changed. */
+    data object DevicesChanged : LiveInvalidation
+
     /** Every event name this app has no effect for. Carrying the name keeps the decision visible to a test rather than a silent drop. */
     data class Ignored(
         val name: SseEventName,
@@ -236,6 +250,10 @@ sealed interface LiveInvalidation {
                 SseEventName.PipelineRunFinished,
                 -> Ignored(name)
                 SseEventName.AccessKeyChanged -> AccessKeysChanged
+                SseEventName.KeysChanged -> KeysChanged(body.bool("locked") ?: true)
+                SseEventName.KeysWanted -> KeysWanted
+                SseEventName.DevicesApproval -> DeviceAsksToBeLetIn
+                SseEventName.DevicesChanged -> DevicesChanged
                 else -> Unknown(record.name)
             }
         }

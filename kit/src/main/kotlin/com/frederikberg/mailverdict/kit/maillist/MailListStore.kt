@@ -1008,11 +1008,9 @@ class MailListStore(
     private fun Throwable.userMessage(): String =
         (this as? ApiError)?.userMessage ?: message.orEmpty().ifBlank { "Something went wrong." }
 
-    private fun Throwable.isServerUnreachable(): Boolean =
-        this is ApiError.Transport || (this is ApiError.Http && statusCode in UNREACHABLE_STATUSES)
+    private fun Throwable.isServerUnreachable(): Boolean = this is ApiError && isServerUnreachable
 
     private companion object {
         val RECIPIENT_ROLES = setOf("sent", "drafts")
-        val UNREACHABLE_STATUSES = setOf(502, 503, 504)
     }
 }

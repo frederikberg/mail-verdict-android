@@ -38,7 +38,7 @@ class CalendarStoreTest {
     private val backend = FakeCalendarBackend()
     private val copy = MemoryCalendarCopy()
     private val live = MutableSharedFlow<List<LiveEvent>>()
-    private val reachability = MutableStateFlow(Reachability.Online)
+    private val reachability = MutableStateFlow<Reachability>(Reachability.Online)
     private var clock = now.toEpochMilli()
 
     private fun TestScope.store(): CalendarStore =

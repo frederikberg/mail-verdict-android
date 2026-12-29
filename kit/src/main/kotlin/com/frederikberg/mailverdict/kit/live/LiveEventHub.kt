@@ -140,6 +140,15 @@ class LiveEventHub(
         if (_connectionState.value == ConnectionState.Reconnecting) client.retryNow()
     }
 
+    /**
+     * The server has this person's keys again: every store reads again, whatever it drew from a saved copy or could
+     * not draw at all while it was locked.
+     */
+    fun readEverythingAgain() {
+        deliveries.trySend(listOf(LiveEvent(LiveInvalidation.Resync, nowMs())))
+        networkPathRestored()
+    }
+
     private fun setConnectionState(state: ConnectionState) = synchronized(lock) { if (!closed) updateState(state) }
 
     private fun streamDisconnected() = synchronized(lock) { if (!closed) updateState(ConnectionState.Reconnecting) }

@@ -4,12 +4,15 @@ import com.frederikberg.mailverdict.kit.auth.CredentialRefreshing
 import com.frederikberg.mailverdict.kit.auth.RefreshOutcome
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.net.RequestFactory
+import com.frederikberg.mailverdict.kit.unlock.DeviceAccess
+import com.frederikberg.mailverdict.kit.unlock.UnlockOutcome
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
 import java.io.IOException
 import kotlin.random.Random
 
@@ -78,7 +81,8 @@ interface SseCallbacks {
  * A refused stream (401, or the proxy's bare 403) renews the token once and reconnects with it; a
  * refusal of the renewed token, a rejected renewal, a disabled user, or a refusal with nothing to
  * renew it with, reports the end of the session through [onAuthenticationFailure] once and stops
- * retrying.
+ * retrying. A stream refused because the server is locked, or because the device session does not count, says
+ * nothing about the sign-in: [deviceAccess] unlocks and the stream opens again.
  */
 class SseClient(
     private val scope: CoroutineScope,
@@ -88,6 +92,7 @@ class SseClient(
     private val accountId: String? = null,
     private val credentialRefresher: CredentialRefreshing? = null,
     private val onAuthenticationFailure: (() -> Unit)? = null,
+    private val deviceAccess: DeviceAccess? = null,
     private val timing: SseTiming = SseTiming(),
     private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
     private val jitter: (Long) -> Long = { timing.jittered(it) },
@@ -137,6 +142,9 @@ class SseClient(
         /** The session is over: the user was disabled, or the credential cannot be renewed. */
         data object SessionEnded : AttemptResult
 
+        /** The server was locked, or did not count the device session, and is unlocked now. */
+        data object Reopened : AttemptResult
+
         /** The credential was refused and a renewal was asked for. */
         data class Renewed(
             val outcome: RefreshOutcome,
@@ -163,6 +171,9 @@ class SseClient(
      * refusal after one means the new token is refused too: the session is over, not something to renew again.
      */
     @Volatile private var renewedAfterRefusal = false
+
+    /** The same for a refusal answered by unlocking: a second one in a row waits out the backoff. */
+    @Volatile private var reopenedAfterRefusal = false
 
     /** The last record id seen, sent back as `Last-Event-ID` so the server replays what was missed, or answers `resync` when the gap is too large. */
     @Volatile private var lastEventId: String? = null
@@ -233,7 +244,11 @@ class SseClient(
                 waitJob = null
                 startAttempt(command.generation)
             }
-            is Command.Connected -> if (command.generation == generation) renewedAfterRefusal = false
+            is Command.Connected ->
+                if (command.generation == generation) {
+                    renewedAfterRefusal = false
+                    reopenedAfterRefusal = false
+                }
             is Command.Healthy -> if (command.generation == generation) backoffMs = timing.initialBackoffMs
             is Command.Ended -> {
                 if (command.generation != generation) return
@@ -249,6 +264,11 @@ class SseClient(
             AttemptResult.Superseded -> Unit
             AttemptResult.Closed, AttemptResult.Failed, AttemptResult.Stale -> retryAfterBackoff()
             AttemptResult.SessionEnded -> endSession()
+            AttemptResult.Reopened -> {
+                reopenedAfterRefusal = true
+                callbacks.onDisconnected()
+                schedule(0)
+            }
             is AttemptResult.Renewed ->
                 when (result.outcome) {
                     RefreshOutcome.Refreshed -> {
@@ -342,7 +362,7 @@ class SseClient(
                 return AttemptResult.Failed
             }
         connection.use { conn ->
-            if (conn.status !in 200..299) return refusal(conn.status, conn.errorBody, RequestFactory.bearerOf(request))
+            if (conn.status !in 200..299) return refusal(conn, request)
             if (attempt != generation) return AttemptResult.Superseded
             inbox.trySend(Command.Connected(attempt))
             callbacks.onConnected()
@@ -382,18 +402,41 @@ class SseClient(
 
     /** Classifies a non-2xx answer: the stream cannot tell the proxy's bare 403 from the app's own, so the body decides. */
     private suspend fun refusal(
-        status: Int,
-        body: ByteArray,
-        bearer: String?,
+        conn: SseConnection,
+        request: Request,
     ): AttemptResult {
-        val error = ApiError.from(status, body)
+        val error = ApiError.from(conn.status, conn.errorBody)
+        if (deviceAccess != null && (error.isLocked || error.isDeviceRequired)) {
+            return reopen(deviceAccess, error, request)
+        }
         val refresher = credentialRefresher
         return when {
             error.isDisabled || error.isDeviceRevoked -> AttemptResult.SessionEnded
             !error.isAuthenticationFailure -> AttemptResult.Failed
             refresher == null || renewedAfterRefusal -> AttemptResult.SessionEnded
-            else -> AttemptResult.Renewed(refresher.refresh(afterRejectionOf = bearer))
+            else -> AttemptResult.Renewed(refresher.refresh(afterRejectionOf = RequestFactory.bearerOf(request)))
         }
+    }
+
+    /**
+     * Unlocked, the stream opens again at once. Otherwise the ordinary backoff asks again, which is also what keeps
+     * unlocking a server that could not be reached while the app is open.
+     */
+    private suspend fun reopen(
+        access: DeviceAccess,
+        error: ApiError,
+        request: Request,
+    ): AttemptResult {
+        val outcome =
+            if (error.isLocked) {
+                access.unlock(noticedLocked = true)
+            } else {
+                access.renewSession(refused = RequestFactory.deviceSessionOf(request))
+            }
+        if (outcome is UnlockOutcome.Unlocked && !reopenedAfterRefusal) return AttemptResult.Reopened
+        if (outcome is UnlockOutcome.Unlocked && error.isDeviceRequired) access.sessionNotCounted()
+        reopenedAfterRefusal = false
+        return AttemptResult.Failed
     }
 
     companion object {

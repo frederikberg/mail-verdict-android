@@ -237,7 +237,7 @@ class CalendarStore(
         scope.launch { live.collect { batch -> onLive(batch.map { it.invalidation }) } }
         scope.launch {
             var wasOnline = true
-            reachability.map { it == Reachability.Online }.distinctUntilChanged().collect { online ->
+            reachability.map { it.acceptsChanges }.distinctUntilChanged().collect { online ->
                 _state.update { it.copy(online = online) }
                 if (online && !wasOnline) catchUp()
                 wasOnline = online
@@ -407,7 +407,7 @@ class CalendarStore(
                 e
             }
         if (failure?.statusCode == 404) removeDeleted(entry.key, entry.request)
-        val waits = failure is ApiError.Transport && !inFront
+        val waits = failure?.isNotReached == true && !inFront
         synchronized(heldLock) {
             heldSending.remove(id)
             if (!waits) heldEntries.remove(id)

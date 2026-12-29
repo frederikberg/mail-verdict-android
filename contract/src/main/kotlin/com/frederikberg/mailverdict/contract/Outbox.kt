@@ -47,6 +47,9 @@ data class OutboxResponse(
     val bcc: List<String>? = null,
     val subject: String? = null,
     val error: String? = null,
+    @SerialName("error_class") val errorClass: String? = null,
+    /** On a dead row: what to call it where "failed" would be wrong ("May have been sent"). */
+    val headline: String? = null,
     val attachments: List<OutboxAttachmentSummary> = emptyList(),
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,

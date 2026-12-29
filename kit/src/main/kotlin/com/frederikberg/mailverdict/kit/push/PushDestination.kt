@@ -19,6 +19,9 @@ sealed interface PushDestination {
 
     data object Alerts : PushDestination
 
+    /** The question whether to let a waiting device in. */
+    data object WaitingDevice : PushDestination
+
     /** An event's page over the calendar on [day]; [answer] opens its reply confirmation for Accept or Decline. */
     data class CalendarEvent(
         val key: EventKey,
@@ -52,6 +55,7 @@ suspend fun PushTarget.resolve(
 ): PushDestination =
     when (this) {
         PushTarget.Alerts -> PushDestination.Alerts
+        PushTarget.WaitingDevice -> PushDestination.WaitingDevice
         is PushTarget.Chat -> PushDestination.Chat(chatId)
         is PushTarget.Message ->
             resolver.place(api, messageId)?.let { PushDestination.Message(it) }

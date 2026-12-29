@@ -6,6 +6,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
@@ -14,8 +15,9 @@ import com.frederikberg.mailverdict.accounts.AccountsTags
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
 import com.frederikberg.mailverdict.mailboxes.MailboxesTags
 import com.frederikberg.mailverdict.rules.RulesTags
+import com.frederikberg.mailverdict.security.OperatorViewTags
+import com.frederikberg.mailverdict.security.SecurityTags
 import com.frederikberg.mailverdict.settings.SettingsTags
-import com.frederikberg.mailverdict.signins.SignInsTags
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -62,7 +64,7 @@ class AccountsFlowTest {
     }
 
     @Test
-    fun settingsLeadToTheRulesTheMailSettingsAndTheSignedInDevices() {
+    fun settingsLeadToTheRulesTheMailSettingsAndSecurity() {
         launchFixture().use {
             waitForTag(MailboxesTags.SETTINGS)
             compose.onNodeWithTag(MailboxesTags.SETTINGS).performClick()
@@ -78,10 +80,12 @@ class AccountsFlowTest {
             waitForText("Mark as read when filed")
             it.onActivity { activity -> activity.onBackPressedDispatcher.onBackPressed() }
 
-            waitForTag(SettingsTags.SIGN_INS)
-            compose.onNodeWithTag(SettingsTags.SIGN_INS).performClick()
-            waitForTag(SignInsTags.LIST)
-            waitForText("Pixel 8")
+            waitForTag(SettingsTags.SECURITY)
+            compose.onNodeWithTag(SettingsTags.SECURITY).performScrollTo().performClick()
+            waitForTag(SecurityTags.PAGE)
+            waitForText("Alex's Pixel")
+            compose.onNodeWithTag(SecurityTags.OPERATOR).performScrollTo().performClick()
+            waitForTag(OperatorViewTags.LIST)
         }
     }
 }

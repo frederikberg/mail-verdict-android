@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.nav
 
+import android.widget.Toast
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -43,10 +44,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.navigation.NavDestination
+import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -88,12 +92,14 @@ import com.frederikberg.mailverdict.maillist.toListScope
 import com.frederikberg.mailverdict.push.CalendarReminderQuestionHost
 import com.frederikberg.mailverdict.push.PushSettingsRoute
 import com.frederikberg.mailverdict.search.SearchRoute
+import com.frederikberg.mailverdict.security.LetDeviceInOverlay
 import com.frederikberg.mailverdict.settings.SettingsScreen
 import com.frederikberg.mailverdict.shell.ShellBar
 import com.frederikberg.mailverdict.shell.ShellRail
 import com.frederikberg.mailverdict.shell.ShellTags
 import com.frederikberg.mailverdict.shell.calendarServersStore
 import com.frederikberg.mailverdict.shell.rememberInvitationBadge
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
@@ -191,9 +197,6 @@ sealed interface Route {
 
     @Serializable
     data object MailSettings : Route
-
-    @Serializable
-    data object SignIns : Route
 }
 
 @Composable
@@ -297,6 +300,7 @@ fun AppNavigation(
                         is PushDestination.Chat ->
                             navController.navigate(AssistantRoutes.Chat(chatId = destination.chatId))
                         PushDestination.Alerts -> navController.navigate(Route.Alerts)
+                        PushDestination.WaitingDevice -> navController.openWaitingDevice(connection, scope)
                         is PushDestination.CalendarEvent,
                         is PushDestination.CalendarDay,
                         is PushDestination.CalendarInvitations,
@@ -383,6 +387,7 @@ fun AppNavigation(
                 onOpenSearch = { navController.navigate(Route.Search()) },
                 onOpenAlerts = { navController.navigate(Route.Alerts) },
                 onOpenAccounts = { navController.navigate(Route.Accounts) },
+                onOpenSecurity = { navController.navigate(SecurityDestination) },
                 entries = mailboxesEntries,
                 onSetupChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
                 onAddByHand = { navController.navigate(Route.AddAccount) },
@@ -429,7 +434,7 @@ fun AppNavigation(
                 onBack = { navController.popBackStack() },
                 onOpenRules = { navController.navigate(Route.Rules) },
                 onOpenMailSettings = { navController.navigate(Route.MailSettings) },
-                onOpenSignIns = { navController.navigate(Route.SignIns) },
+                onOpenSecurity = { navController.navigate(SecurityDestination) },
                 onOpenAccessKeys = { navController.navigate(AccessKeysDestination) },
                 onOpenUnifiedViews = { navController.navigate(UnifiedViewsDestination) },
                 onOpenAccountOrder = { navController.navigate(AccountOrderDestination) },
@@ -438,7 +443,7 @@ fun AppNavigation(
                 calendarContacts = calendarContactsRow,
             )
         }
-        accountDestinations(graph, connection, navController, onSignOut)
+        accountDestinations(graph, connection, navController)
         ordersDestinations(graph, connection, navController)
         spamReviewDestinations(graph, connection, navController)
         setupDestinations(connection, navController)
@@ -472,6 +477,7 @@ fun AppNavigation(
                 store = alerts,
                 onOpenMessage = { openMessageById(it) },
                 onOpenChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
+                onOpenWaitingDevice = { navController.openWaitingDevice(connection, scope) },
                 onOpenPushSettings = { navController.navigate(Route.PushSettings) },
                 onBack = { navController.popBackStack() },
             )
@@ -549,9 +555,18 @@ fun AppNavigation(
         }
         ComposeOverlay(compose, accountNames, onRestore = openComposer)
     }
+    val letInContext = LocalContext.current
+    val letDeviceIn: @Composable () -> Unit = {
+        LetDeviceInOverlay(
+            connection.waysIn,
+            busyWriting = backStack?.destination?.isWriting() == true,
+            onSaid = { Toast.makeText(letInContext, it, Toast.LENGTH_LONG).show() },
+        )
+    }
 
     if (!mounted) {
         Box(Modifier.fillMaxSize(), content = content)
+        letDeviceIn()
         return
     }
     // The bar sits under the screens, so what floats at a screen's bottom (a floating button, a snackbar, the
@@ -596,6 +611,7 @@ fun AppNavigation(
                 content = content,
             )
         }
+        letDeviceIn()
         return
     }
     Column(Modifier.fillMaxSize()) {
@@ -626,6 +642,7 @@ fun AppNavigation(
             }
         }
     }
+    letDeviceIn()
 }
 
 /**
@@ -668,8 +685,21 @@ private fun ShellFollowsServer(
     }
 }
 
+/** Security, where a waiting device is listed, with the question about it over it. */
+private fun NavHostController.openWaitingDevice(
+    connection: Connection,
+    scope: CoroutineScope,
+) {
+    navigate(SecurityDestination) { launchSingleTop = true }
+    scope.launch { connection.waysIn.askAboutAll() }
+}
+
 /** A floating button with its margins: what a list under it leaves free at its end. */
 private val FAB_ROOM = 88.dp
+
+/** Whether something is being written here that a question must not cover. */
+private fun NavDestination.isWriting(): Boolean =
+    hasRoute<Route.Compose>() || hasRoute<EventEditorDestination>() || hasRoute<ContactEditorDestination>()
 
 /** The area of the screen on show. */
 private fun NavHostController.currentArea(): RootArea = currentBackStackEntry?.destination?.area() ?: RootArea.Mail

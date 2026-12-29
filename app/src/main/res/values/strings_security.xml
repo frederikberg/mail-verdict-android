@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The words of set-up, letting devices in and Security, the same as in the web app and on the iPhone. -->
+    <string name="setup_checking">Opening your mailbox</string>
+    <string name="setup_sign_out">Sign out</string>
+    <string name="setup_continue">Continue</string>
+    <string name="setup_other_ways">Other ways</string>
+    <string name="setup_try_again">Try again</string>
+    <string name="setup_not_connected">Not connected</string>
+
+    <string name="mail_key_title">Your Mail Key</string>
+    <string name="mail_key_label">Mail Key</string>
+    <string name="mail_key_intro">Your mail on this server is locked with a key only you hold. You need it only to set up a new device when no other device is at hand.</string>
+    <string name="mail_key_save_password">Save in your password manager</string>
+    <string name="mail_key_saved_password">Saved in your password manager</string>
+    <string name="mail_key_save_pdf">Save as a PDF</string>
+    <string name="mail_key_saved_pdf">Saved as a PDF</string>
+    <string name="mail_key_print">Print</string>
+    <string name="mail_key_copy">Copy</string>
+    <string name="mail_key_copied">Copied</string>
+    <string name="mail_key_password_refused">Your password manager did not take it. Save the PDF, or copy the key into the app yourself.</string>
+    <string name="mail_key_pdf_failed">The PDF could not be written. Try another place.</string>
+    <string name="mail_key_continue_hint">Save it in your password manager, or as a PDF or on paper, to go on. A copy alone is easily lost.</string>
+    <string name="mail_key_check_offer">Want to be sure it was saved? Fill it in here once. MailVerdict asks again another day otherwise.</string>
+    <string name="mail_key_check">Check</string>
+    <string name="mail_key_checked">Saved and checked</string>
+    <string name="mail_key_account">Saved under</string>
+    <string name="mail_key_fill">Fill in from your password manager</string>
+    <string name="mail_key_fill_none">No password manager on this phone has it. Type it, or scan the code on the PDF.</string>
+    <string name="mail_key_scan">Scan the code</string>
+    <string name="mail_key_scan_other">This code is not a Mail Key.</string>
+    <string name="mail_key_scan_unavailable">The scanner is not available right now. Type the key instead.</string>
+    <string name="mail_key_enter_hint">From your password manager, or from the PDF you saved.</string>
+    <string name="mail_key_enter_earlier">The Mail Key of the mailbox you set aside. It comes back as it was, and the one in use now is set aside instead.</string>
+    <string name="mail_key_pdf_name">MailVerdict Mail Key</string>
+    <string name="mail_key_pdf_text">Your mail on %1$s is locked with a key only you hold.\n\nYou need this one only to set up a new device when no other device of yours is at hand. Sign in as %2$s, choose “Use your Mail Key”, and type it or scan the code.\n\nKeep this page where you keep important papers. If it is lost, make a new Mail Key in Settings, Security; this one stops working then.</string>
+
+    <string name="setup_new_title">New on this phone</string>
+    <string name="setup_new_text">Your mailbox is set up on another device already. Let this phone in from there, or with your Mail Key.</string>
+    <string name="setup_approve">Approve on another device</string>
+    <string name="setup_use_key">Use your Mail Key</string>
+    <string name="setup_neither">I have neither</string>
+    <string name="setup_waiting_title">Let this phone in</string>
+    <string name="setup_waiting_text">Open MailVerdict on your other device and type these two digits there.</string>
+    <string name="setup_waiting_until">Waiting until %1$s</string>
+    <string name="setup_refused_title">Not let in</string>
+    <string name="setup_refused_text">The other device said no, or the digits did not match. You can ask again; the digits change.</string>
+    <string name="setup_expired_title">Nobody answered</string>
+    <string name="setup_expired_text">The request ended after ten minutes. Ask again when your other device is at hand.</string>
+    <string name="setup_ask_again">Ask again</string>
+
+    <string name="setup_over_title">Start over?</string>
+    <string name="setup_over_text">Without another device or your Mail Key you cannot get back into this mailbox, and whoever runs the server cannot let you in. You can start over with an empty one.</string>
+    <string name="setup_over_back">Comes back</string>
+    <string name="setup_over_only_here">Exists only here</string>
+    <string name="setup_over_aside">This is set aside, not deleted. It opens again whenever your Mail Key or an old device turns up.</string>
+    <string name="setup_over_button">Start over</string>
+    <string name="setup_go_back">Go back</string>
+    <string name="setup_over_confirm_title">Start over with an empty mailbox?</string>
+    <string name="setup_over_confirm_text">You add your mail accounts again afterwards. The old mailbox is set aside, not deleted.</string>
+
+    <string name="setup_earlier_title">Your earlier mailbox</string>
+    <string name="setup_earlier_text">You started over on %1$s, and your earlier mailbox was set aside. This phone still opens it.</string>
+    <string name="setup_earlier_bring">Bring it back</string>
+    <string name="setup_earlier_leave">Leave it where it is</string>
+    <string name="setup_earlier_note">Nothing is deleted either way. What you have now is set aside when the earlier mailbox comes back.</string>
+
+    <string name="let_in_title">Let a device in?</string>
+    <string name="let_in_later">Later</string>
+    <string name="let_in_done">Done</string>
+    <string name="let_in_device">Device</string>
+    <string name="let_in_visit">Just this visit, 12 hours at most</string>
+    <string name="let_in_warning">It will read and send your mail. Only let in a device you have in front of you.</string>
+    <string name="let_in_digits">The two digits it shows</string>
+    <string name="let_in_confirm">Let it in</string>
+    <string name="let_in_refuse">No, that is not mine</string>
+    <string name="let_in_wrong">These are not the digits it shows. Look again.</string>
+    <string name="let_in_over">This request has ended. Ask again on the other device; it then shows new digits.</string>
+    <string name="let_in_is_in">%1$s is in</string>
+    <string name="let_in_not_in">It was not let in</string>
+    <string name="let_in_refuse_failed">The server did not hear it. Try again; without a yes it is not let in either way.</string>
+
+    <string name="settings_row_security">Security</string>
+    <string name="settings_row_security_text">Your devices, your Mail Key, what the operator can see</string>
+    <string name="security_title">Security</string>
+    <string name="security_ways_back">Ways back in</string>
+    <string name="security_check_key">Check your Mail Key</string>
+    <string name="security_check_key_text">Fill in the Mail Key you saved. From then on it is a way back in you can count on.</string>
+    <string name="security_new_key">Make a new Mail Key</string>
+    <string name="security_new_key_text">A new Mail Key replaces the one before. You do not need the old one for it.</string>
+    <string name="security_new_key_title">Your new Mail Key</string>
+    <string name="security_new_key_intro">This is your Mail Key now. The one before opens nothing any more.</string>
+    <string name="security_devices">Devices</string>
+    <string name="security_devices_text">A device that is let in opens your mailbox and unlocks the server after a restart. To add one, sign in there.</string>
+    <string name="security_wants_in">Wants in</string>
+    <string name="security_device_options">Options for %1$s</string>
+    <string name="security_rename">Rename</string>
+    <string name="security_remove">Remove</string>
+    <string name="security_remove_title">Remove %1$s?</string>
+    <string name="security_remove_text">It is out at once. For a lost one the locks are changed too, so what it knew opens nothing here any more. Copies of the server made before still open with it.</string>
+    <string name="security_remove_signed_in_text">It is signed out at once.</string>
+    <string name="security_remove_have">I still have it: remove</string>
+    <string name="security_remove_lost">Lost or stolen: remove and change all locks</string>
+    <string name="security_name">Name</string>
+    <string name="security_save">Save</string>
+    <string name="security_agent_keys">Agent keys</string>
+    <string name="security_agent">Agent</string>
+    <string name="security_agent_unlocks">Can unlock the server</string>
+    <string name="security_agent_waits">Waits while the server is locked</string>
+    <string name="security_agent_text">New agent keys are made on the web, next to the access key they belong to.</string>
+    <string name="security_agent_remove_title">Remove this agent key?</string>
+    <string name="security_agent_remove_text">The agent reads nothing any more until it gets a new one.</string>
+    <string name="security_earlier">Earlier mailboxes</string>
+    <string name="security_earlier_row">Set aside %1$s</string>
+    <string name="security_earlier_text">Opens with the Mail Key it had.</string>
+    <string name="security_restarts">After a restart</string>
+    <string name="security_restarts_text">When everything restarts at once, the server waits for one of your devices. No mail is lost meanwhile.</string>
+
+    <string name="operator_title">What the operator can see</string>
+    <string name="operator_row_text">What whoever runs this server can read, and what is encrypted</string>
+    <string name="operator_locked">Encrypted</string>
+    <string name="operator_seen">Can be seen</string>
+    <string name="operator_details">Every single thing that can be read</string>
+    <string name="operator_beyond">What remains possible</string>
+
+    <string name="ways_in_card_title">One way in so far</string>
+    <string name="ways_in_card_text">If you lose this phone, you cannot get back into your mailbox. Check your Mail Key once, or set up a second device.</string>
+    <string name="ways_in_card_open">Open Security</string>
+    <string name="ways_in_card_later">Later</string>
+</resources>

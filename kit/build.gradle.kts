@@ -13,8 +13,12 @@ dependencies {
     api(libs.okhttp)
     api(libs.kotlinx.coroutines.core)
     implementation(libs.jsoup)
+    implementation(libs.tink)
+    // The same classes as the Android build of the library, which :app brings with its native code.
+    compileOnly(libs.conscrypt.jvm)
 
     testImplementation(libs.junit)
+    testImplementation(libs.conscrypt.jvm)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.okhttp.mockwebserver)
 }

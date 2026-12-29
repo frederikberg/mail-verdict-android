@@ -7,6 +7,7 @@ import com.frederikberg.mailverdict.kit.session.ServerAddressStore
 import com.frederikberg.mailverdict.kit.share.ShareAccountMemory
 import com.frederikberg.mailverdict.kit.share.ShareAttemptMark
 import com.frederikberg.mailverdict.kit.stores.mailboxes.CollapseStore
+import com.frederikberg.mailverdict.kit.unlock.WaysInCardMemory
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,7 +26,8 @@ class AppPreferences(
 ) : ServerAddressStore,
     CollapseStore,
     ShareAttemptMark,
-    ShareAccountMemory {
+    ShareAccountMemory,
+    WaysInCardMemory {
     private val prefs: SharedPreferences =
         context.getSharedPreferences(if (fixtureMode) FIXTURE_FILE else FILE, Context.MODE_PRIVATE)
 
@@ -83,12 +85,22 @@ class AppPreferences(
         prefs.edit().putString(SHARE_DRAFT_ACCOUNT, accountId).apply()
     }
 
+    override fun hiddenUntilMs(serverOrigin: String): Long = prefs.getLong(WAYS_IN_CARD + serverOrigin, 0)
+
+    override fun hideUntil(
+        serverOrigin: String,
+        atMs: Long,
+    ) {
+        prefs.edit().putLong(WAYS_IN_CARD + serverOrigin, atMs).apply()
+    }
+
     private companion object {
         const val FILE = "mailverdict"
         const val FIXTURE_FILE = "mailverdict_fixture"
         const val SERVER = "server_url"
         const val COLLAPSED = "mailboxes_collapsed"
         const val THEME = "theme"
+        const val WAYS_IN_CARD = "ways_in_card_hidden_until:"
         const val DARKENS_MAIL = "theme_darkens_mail"
         const val SHARE_ATTEMPT = "share_attempt_in_progress"
         const val SHARE_DRAFT_ACCOUNT = "share_last_draft_account"

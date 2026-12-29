@@ -392,6 +392,5 @@ class ReaderStore(
     private fun Throwable.userMessage(): String =
         (this as? ApiError)?.userMessage ?: message.orEmpty().ifBlank { "Something went wrong." }
 
-    private fun Throwable.isServerUnreachable(): Boolean =
-        this is ApiError.Transport || (this is ApiError.Http && statusCode in setOf(502, 503, 504))
+    private fun Throwable.isServerUnreachable(): Boolean = this is ApiError && isServerUnreachable
 }

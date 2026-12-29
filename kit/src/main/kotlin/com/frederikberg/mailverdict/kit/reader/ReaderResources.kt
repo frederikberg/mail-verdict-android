@@ -36,8 +36,13 @@ class ReaderResources(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            val unreachable = e is ApiError.Transport || (e is ApiError.Http && e.statusCode in setOf(502, 503, 504))
-            if (unreachable) cache.resource(key)?.let { ReaderResource(it.data, it.mimeType) } else null
+            if (e is ApiError &&
+                e.isServerUnreachable
+            ) {
+                cache.resource(key)?.let { ReaderResource(it.data, it.mimeType) }
+            } else {
+                null
+            }
         }
     }
 }
