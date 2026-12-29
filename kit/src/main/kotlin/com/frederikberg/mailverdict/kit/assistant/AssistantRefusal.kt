@@ -18,6 +18,7 @@ object AssistantRefusal {
     const val KEY_REFUSED = "key_refused"
     const val OWN_KEY_NOT_USED = "own_key_not_used"
     const val RATE_LIMITED = "rate_limited"
+    const val PROVIDER_NOT_AGREED = "provider_not_agreed"
 
     fun message(error: ApiError): String =
         when ((error as? ApiError.Detail)?.detail) {
@@ -26,6 +27,7 @@ object AssistantRefusal {
             ALLOWANCE_EXHAUSTED -> "The assistant's allowance is used up for now."
             UNAVAILABLE -> "The assistant cannot answer right now. Try again later."
             DISABLED -> "The assistant is switched off for you."
+            PROVIDER_NOT_AGREED -> "The assistant answers once your mail may go to its AI provider."
             TOO_MANY_ATTACHMENTS -> "This chat holds as many files as it can take. Start a new chat for more."
             else ->
                 when (error.statusCode) {

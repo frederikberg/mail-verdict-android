@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.session
 
 import com.frederikberg.mailverdict.contract.ParkedMailbox
+import com.frederikberg.mailverdict.kit.ai.AiProvidersStore
 import com.frederikberg.mailverdict.kit.api.endDeviceSession
 import com.frederikberg.mailverdict.kit.api.getAuthConfig
 import com.frederikberg.mailverdict.kit.api.getUnlockState
@@ -264,6 +265,7 @@ class SessionController(
         scope.launch { connection.me.load() }
         // Nothing announces a server that would like the keys, or a device that asked meanwhile.
         scope.launch { connection.waysIn.load() }
+        scope.launch { connection.aiProviders.load() }
     }
 
     private suspend fun releaseDevice(
@@ -365,9 +367,22 @@ class SessionController(
         me.follow(hub.events)
         val prover = DeviceProver(api, deviceKeys, origin, confirm)
         val waysIn = WaysInStore(api, prover, access, origin, waysInCard)
+        val aiProviders = AiProvidersStore(api)
         val catchingUp = CatchingUpWatch(scope) { unlocked -> lockedSince(api, unlocked) }
         val connection =
-            Connection(serverUrl, api, hub, me, networkStatus, access, prover, waysIn, catchingUp, scope)
+            Connection(
+                serverUrl,
+                api,
+                hub,
+                me,
+                networkStatus,
+                access,
+                prover,
+                waysIn,
+                aiProviders,
+                catchingUp,
+                scope,
+            )
 
         synchronized(lock) {
             closeCurrent()
@@ -376,11 +391,13 @@ class SessionController(
                 scope.launch {
                     launch { hub.events.collect { connection.followKeys(it) } }
                     launch { waysIn.follow(hub.events) }
+                    launch { aiProviders.follow(hub.events) }
                 }
         }
         if (liveUpdates) hub.connect()
         scope.launch { me.load() }
         scope.launch { waysIn.load() }
+        scope.launch { aiProviders.load() }
         _signInStatus.value = SignInStatus.Idle
         _state.value = SessionState.SignedIn(connection)
     }

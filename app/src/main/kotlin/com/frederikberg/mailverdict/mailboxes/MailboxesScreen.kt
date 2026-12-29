@@ -51,6 +51,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.ai.AiProviderQuestion
+import com.frederikberg.mailverdict.ai.AiProviderTags
+import com.frederikberg.mailverdict.ai.AiProvidersUi
 import com.frederikberg.mailverdict.alerts.AlertBell
 import com.frederikberg.mailverdict.contract.FolderKind
 import com.frederikberg.mailverdict.kit.actions.FolderActions
@@ -119,6 +122,8 @@ fun MailboxesScreen(
     entries: List<MailboxesEntry> = emptyList(),
     /** The card about ways back in; null while it does not show. */
     waysInCard: WaysInCardState? = null,
+    /** The question about AI providers; nothing shows while none is open. */
+    ai: AiProvidersUi? = null,
     folderCommands: FolderCommands? = null,
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
@@ -152,8 +157,13 @@ fun MailboxesScreen(
                     modifier = Modifier.fillMaxSize().testTag(MailboxesTags.LIST),
                 ) {
                     banner(state, onRefresh)
-                    waysInCard?.let {
-                        item(key = WaysInCardTags.CARD) { WaysInCard(it.custody, it.onOpen, it.onLater) }
+                    // One card at a time: the question about AI providers goes first.
+                    if (ai != null && ai.state.open.isNotEmpty()) {
+                        item(key = AiProviderTags.QUESTION) { AiProviderQuestion(ai) }
+                    } else {
+                        waysInCard?.let {
+                            item(key = WaysInCardTags.CARD) { WaysInCard(it.custody, it.onOpen, it.onLater) }
+                        }
                     }
                     unifiedSection(state, onToggleCollapsed, onOpenUnified)
                     state.accountSections.forEach {

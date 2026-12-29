@@ -68,6 +68,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.ai.AiProvidersUi
+import com.frederikberg.mailverdict.ai.AssistantAiNotice
 import com.frederikberg.mailverdict.contract.ChatSecret
 import com.frederikberg.mailverdict.contract.ChatSecretState
 import com.frederikberg.mailverdict.kit.assistant.AssistantChatState
@@ -141,6 +143,7 @@ fun AssistantChatScreen(
     /** Puts the keyboard up in the message field once, when the screen opens. */
     focusComposer: Boolean = false,
     listState: LazyListState = rememberLazyListState(),
+    ai: AiProvidersUi? = null,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
@@ -262,6 +265,7 @@ fun AssistantChatScreen(
                                     .testTag(AssistantChatTags.refused(secret.name)),
                         )
                     }
+                ai?.let { AssistantAiNotice(it) }
                 Composer(state, text, exists, callbacks, focusComposer, onKey = { keyName = "" })
             }
         }

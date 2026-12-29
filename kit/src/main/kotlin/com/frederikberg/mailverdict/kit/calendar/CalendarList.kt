@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import java.time.Instant
 import java.time.LocalDate
@@ -399,3 +400,7 @@ data class CalendarListModel(
             }
     }
 }
+
+/** Those of [own]'s calendar account, which is where an event that sits in [own] can go; all of them while that is unknown. */
+internal fun List<CalendarResponse>.ofAccountOf(own: CalendarResponse?): List<CalendarResponse> =
+    if (own == null) this else filter { it.davAccountId == own.davAccountId }

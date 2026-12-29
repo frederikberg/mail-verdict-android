@@ -32,6 +32,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
@@ -86,6 +87,7 @@ object SearchTags {
     const val DIVIDER = "search-divider"
     const val CATCHING_UP = "search-catching-up"
     const val SEMANTIC_NOTE = "search-semantic-note"
+    const val CHANGE_AI = "search-change-ai"
 
     fun field(field: SearchField) = "search-chip:${field.wire}"
 
@@ -100,6 +102,8 @@ class SearchCallbacks(
     val onContext: (SearchContext) -> Unit,
     val onOpen: (SearchHit) -> Unit,
     val onLoadMore: () -> Unit,
+    /** Opens Security, where the person can allow the provider after all. */
+    val onChangeAi: () -> Unit = {},
 )
 
 /**
@@ -116,6 +120,8 @@ fun SearchScreen(
     callbacks: SearchCallbacks,
     focusOnOpen: Boolean = true,
     photos: Map<String, Map<String, AvatarPhotoSource>> = emptyMap(),
+    /** The person has not allowed the provider of search by meaning, so that is why it is unavailable. */
+    meaningRefused: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     // The field is authoritative while typing: it writes out on every change and never reads back.
@@ -166,7 +172,7 @@ fun SearchScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             Chips(state.context, scopeLabel, callbacks.onContext)
             HorizontalDivider()
-            Box(Modifier.fillMaxSize()) { Results(state, photos, callbacks) }
+            Box(Modifier.fillMaxSize()) { Results(state, photos, callbacks, meaningRefused) }
         }
     }
 }
@@ -288,6 +294,7 @@ private fun Results(
     state: SearchState,
     photos: Map<String, Map<String, AvatarPhotoSource>>,
     callbacks: SearchCallbacks,
+    meaningRefused: Boolean,
 ) {
     when (val results = state.resultsState) {
         SearchResultsState.EnterQuery -> Message(stringResource(R.string.search_enter_query))
@@ -298,7 +305,7 @@ private fun Results(
         is SearchResultsState.Error -> Message(stringResource(R.string.search_error, results.message))
         SearchResultsState.CatchingUp -> Message(stringResource(R.string.search_catching_up_empty))
         SearchResultsState.NoResults -> Message(stringResource(R.string.search_no_results))
-        SearchResultsState.Results -> ResultList(state, photos, callbacks)
+        SearchResultsState.Results -> ResultList(state, photos, callbacks, meaningRefused)
     }
 }
 
@@ -314,6 +321,7 @@ private fun ResultList(
     state: SearchState,
     photos: Map<String, Map<String, AvatarPhotoSource>>,
     callbacks: SearchCallbacks,
+    meaningRefused: Boolean,
 ) {
     // Which list this is: any change to it is a new list, and a new list starts at the top.
     key(state.context) {
@@ -342,12 +350,22 @@ private fun ResultList(
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag(SearchTags.SEMANTIC_NOTE))
             }
             if (state.semanticState == SemanticState.Unavailable) {
-                Text(
-                    stringResource(R.string.search_semantic_unavailable),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(16.dp, 8.dp).testTag(SearchTags.SEMANTIC_NOTE),
-                )
+                Column(Modifier.padding(horizontal = 16.dp).testTag(SearchTags.SEMANTIC_NOTE)) {
+                    val note =
+                        if (meaningRefused) R.string.search_semantic_refused else R.string.search_semantic_unavailable
+                    Text(
+                        stringResource(note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp),
+                    )
+                    if (meaningRefused) {
+                        TextButton(
+                            onClick = callbacks.onChangeAi,
+                            modifier = Modifier.testTag(SearchTags.CHANGE_AI),
+                        ) { Text(stringResource(R.string.search_semantic_change)) }
+                    }
+                }
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag(SearchTags.LIST)) {
                 items(rows, key = { it.key }, contentType = { it::class }) { row ->

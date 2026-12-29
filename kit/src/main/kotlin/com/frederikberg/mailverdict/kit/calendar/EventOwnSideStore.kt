@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.calendar
 
+import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.EventInstanceOut
 import com.frederikberg.mailverdict.contract.EventReminder
 import com.frederikberg.mailverdict.contract.EventUpdateRequest
@@ -402,11 +403,13 @@ class EventOwnSideStore(
         return save(ownSideRequest(calendarId = calendarId))
     }
 
-    /** The calendars an event can move to: writable, holding events and offered, the current one included so the picker can tick it. */
-    val moveTargets get() =
-        calendar.state.value.calendars
-            .orEmpty()
-            .filter { !it.readOnly && it.holdsEvents && it.isEnabled }
+    /** The calendars an event can move to: writable, holding events, offered and of the event's own calendar account, the current one included so the picker can tick it. */
+    val moveTargets: List<CalendarResponse>
+        get() =
+            calendar.state.value.calendars
+                .orEmpty()
+                .filter { !it.readOnly && it.holdsEvents && it.isEnabled }
+                .ofAccountOf(event?.calendarId?.let { calendar.state.value.calendar(it) })
 
     private suspend fun save(request: EventUpdateRequest?): String? {
         val event = event ?: return null

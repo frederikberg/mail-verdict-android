@@ -52,6 +52,8 @@ data class UnlockState(
     val device: UnlockStateDevice? = null,
     @SerialName("ways_in") val waysIn: WaysIn? = null,
     val parked: List<ParkedMailbox> = emptyList(),
+    /** The AI providers in use, for the set-up screen of somebody who has no keys yet; null for everybody else. */
+    @SerialName("ai_providers") val aiProviders: List<AiProvider>? = null,
 )
 
 /** The way in the request's device session belongs to. */

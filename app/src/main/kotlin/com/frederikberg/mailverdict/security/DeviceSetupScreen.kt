@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
@@ -21,6 +22,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -35,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +49,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.DeviceApprovalRequest
 import com.frederikberg.mailverdict.contract.ParkedMailbox
 import com.frederikberg.mailverdict.contract.StartOverSummary
+import com.frederikberg.mailverdict.kit.ai.AiProviderWords
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.unlock.DeviceSetupState
 import com.frederikberg.mailverdict.kit.unlock.MailKey
@@ -56,6 +60,7 @@ import com.frederikberg.mailverdict.ui.SectionTitle
 import kotlinx.coroutines.delay
 
 object DeviceSetupTags {
+    const val USE_AI = "device-setup-use-ai"
     const val CONTINUE = "device-setup-continue"
     const val CHECK = "device-setup-check"
     const val CHECKED = "device-setup-checked"
@@ -75,6 +80,7 @@ class DeviceSetupCallbacks(
     val onRetry: () -> Unit = {},
     val onCheck: () -> Unit = {},
     val onContinue: () -> Unit = {},
+    val onUseAi: (Boolean) -> Unit = {},
     val onSetUpHere: () -> Unit = {},
     val onAskAnotherDevice: () -> Unit = {},
     val onStopWaiting: () -> Unit = {},
@@ -220,6 +226,7 @@ private fun ShownMailKey(
                 Text(stringResource(R.string.mail_key_checked), style = MaterialTheme.typography.bodyLarge)
             }
         }
+        if (state.providers.isNotEmpty()) UseAiSwitch(state, callbacks.onUseAi)
         MainButton(
             stringResource(R.string.setup_continue),
             callbacks.onContinue,
@@ -227,6 +234,43 @@ private fun ShownMailKey(
             enabled = state.canContinue,
         )
         if (state.kept == null) Note(stringResource(R.string.mail_key_continue_hint))
+    }
+}
+
+/** One switch for every AI provider in use, on until the person turns it off; stored with Continue. */
+@Composable
+private fun UseAiSwitch(
+    state: DeviceSetupState,
+    onUseAi: (Boolean) -> Unit,
+) {
+    Card {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .toggleable(
+                        value = state.useAi,
+                        enabled = !state.isBusy,
+                        role = Role.Switch,
+                        onValueChange = onUseAi,
+                    ).testTag(DeviceSetupTags.USE_AI)
+                    .padding(16.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.ai_setup_switch, AiProviderWords.uses(state.providers)),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    stringResource(R.string.ai_setup_note),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(checked = state.useAi, onCheckedChange = null, enabled = !state.isBusy)
+        }
     }
 }
 

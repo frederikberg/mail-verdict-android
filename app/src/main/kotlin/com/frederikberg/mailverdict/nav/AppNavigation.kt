@@ -452,6 +452,7 @@ fun AppNavigation(
             val route = entry.toRoute<Route.Search>()
             SearchRoute(
                 graph = graph,
+                onOpenSecurity = { navController.navigate(SecurityDestination) },
                 connection = connection,
                 accountId = route.accountId,
                 folderId = route.folderId,

@@ -274,7 +274,7 @@ object AssistantFixtures {
                 |"updated_at":"2026-12-01T10:00:00+00:00"}
                 """.trimMargin(),
             "GET /api/settings/assistant" to
-                """{"ask_before_changes":false,"show_technical_details":false,"provider_notice_acknowledged_provider":"Example AI"}""",
+                """{"ask_before_changes":false,"show_technical_details":false}""",
             "GET /api/calendar/events/$EVENT" to
                 """{"object_id":"$EVENT","recurrence_id":null,"calendar_id":"00000000-0000-4000-8000-0000000007f1",
                 |"uid":"climbing-1@example.com","summary":"Climbing with Lena","dtstart":"2026-12-12T09:00:00+00:00",

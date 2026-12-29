@@ -5,6 +5,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasText
@@ -18,6 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.frederikberg.mailverdict.contract.AgentKeyResponse
+import com.frederikberg.mailverdict.contract.AiProvider
+import com.frederikberg.mailverdict.contract.AiPurpose
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.DeviceApprovalRequest
 import com.frederikberg.mailverdict.contract.MailKeyStanding
@@ -30,6 +34,7 @@ import com.frederikberg.mailverdict.contract.UnlockHistoryEntry
 import com.frederikberg.mailverdict.contract.UnlockState
 import com.frederikberg.mailverdict.contract.WaitingDevice
 import com.frederikberg.mailverdict.contract.WaysIn
+import com.frederikberg.mailverdict.kit.ai.AiProvidersState
 import com.frederikberg.mailverdict.kit.fixtures.UnlockFixtures
 import com.frederikberg.mailverdict.kit.unlock.DeviceSetupState
 import com.frederikberg.mailverdict.kit.unlock.MailKey
@@ -77,9 +82,10 @@ class SecurityScreensTest {
         problem: String? = null,
         keeping: MailKeyKeeping = MailKeyKeeping(onCopy = { taps += "copy" }),
         dark: Boolean = false,
+        providers: List<AiProvider> = emptyList(),
     ) = draw(dark) {
         DeviceSetupScreen(
-            DeviceSetupState(step, account = "mum@example.com", kept = kept, problem = problem),
+            DeviceSetupState(step, account = "mum@example.com", kept = kept, problem = problem, providers = providers),
             typing,
             keeping,
             MailKeyFilling(onScan = {}),
@@ -92,6 +98,7 @@ class SecurityScreensTest {
                 onNothingLeft = { taps += "neither" },
                 onEnter = { taps += "enter:${typing.text}" },
                 onStartOver = { taps += "start-over" },
+                onUseAi = { taps += "use-ai:$it" },
             ),
         )
     }
@@ -106,6 +113,18 @@ class SecurityScreensTest {
         assertTrue(compose.onAllNodesWithTag(DeviceSetupTags.SIGN_OUT).fetchSemanticsNodes().isEmpty())
         assertEquals(listOf("copy"), taps)
         picture("setup-mail-key")
+    }
+
+    @Test
+    fun theMailKeyScreenAsksAboutTheAiProvidersWithOneSwitch() {
+        setup(SetupStep.ShowingMailKey(mailKey), providers = providers)
+        compose
+            .onNodeWithTag(DeviceSetupTags.USE_AI)
+            .performScrollTo()
+            .assertIsOn()
+            .performClick()
+        assertEquals(listOf("use-ai:false"), taps)
+        picture("setup-mail-key-ai")
     }
 
     @Test
@@ -295,20 +314,30 @@ class SecurityScreensTest {
         state: SecurityState,
         waiting: List<WaitingDevice> = emptyList(),
         dark: Boolean = false,
+        ai: AiProvidersState = AiProvidersState(),
     ) = draw(dark) {
         SecurityScreen(
             state,
             waiting,
-            SecurityCallbacks(
-                onCheckKey = { taps += "check" },
-                onNewKey = { taps += "new-key" },
-                onChangeLocks = { taps += "locks" },
-                onLetIn = { taps += "let-in:${it.id}" },
-                onRemove = { taps += "remove:${it.id}" },
-                onRemoveLost = { taps += "lost:${it.id}" },
-            ),
+            ai = ai,
+            callbacks =
+                SecurityCallbacks(
+                    onCheckKey = { taps += "check" },
+                    onNewKey = { taps += "new-key" },
+                    onChangeLocks = { taps += "locks" },
+                    onLetIn = { taps += "let-in:${it.id}" },
+                    onRemove = { taps += "remove:${it.id}" },
+                    onRemoveLost = { taps += "lost:${it.id}" },
+                    onAiAnswer = { asked, agreed -> taps += "ai:${asked.single().address}:$agreed" },
+                ),
         )
     }
+
+    private val providers =
+        listOf(
+            AiProvider("api.openai.com", "OpenAI", listOf(AiPurpose.Spam, AiPurpose.Search), agreed = null),
+            AiProvider("ai.example.org", null, listOf(AiPurpose.Assistant), agreed = true),
+        )
 
     private val waiting =
         WaitingDevice("a1", "browser", "Firefox on the laptop", copy = "c", createdAt = "2026-12-29T08:00:00Z")
@@ -323,6 +352,23 @@ class SecurityScreensTest {
         picture("security-remove")
         compose.onNodeWithTag(SecurityTags.REMOVE_LOST).performClick()
         assertEquals(listOf("let-in:a1", "lost:laptop"), taps)
+    }
+
+    @Test
+    fun securityHasASwitchForEveryAiProvider() {
+        show(security(MailKeyStanding.Proven, proven = 4), ai = AiProvidersState(providers))
+        compose
+            .onNodeWithTag(SecurityTags.aiProvider("api.openai.com"))
+            .performScrollTo()
+            .assertIsOff()
+            .performClick()
+        picture("security-ai")
+        compose
+            .onNodeWithTag(SecurityTags.aiProvider("ai.example.org"))
+            .performScrollTo()
+            .assertIsOn()
+            .performClick()
+        assertEquals(listOf("ai:api.openai.com:true", "ai:ai.example.org:false"), taps)
     }
 
     @Test

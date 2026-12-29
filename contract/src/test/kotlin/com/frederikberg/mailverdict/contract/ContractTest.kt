@@ -29,6 +29,8 @@ class ContractTest {
     private val models: Map<String, KSerializer<*>> =
         mapOf(
             "MeResponse" to MeResponse.serializer(),
+            "AiProviderOut" to AiProvider.serializer(),
+            "AiProviderAnswers" to AiProviderAnswers.serializer(),
             "AuthConfigResponse" to AuthConfigResponse.serializer(),
             "TagResponse" to TagResponse.serializer(),
             "AttachmentSummary" to AttachmentSummary.serializer(),
@@ -311,6 +313,7 @@ class ContractTest {
                 "OrderFileState",
                 "AccessMode",
                 "BodyAppearance",
+                "AiPurpose",
             ) + AssistantContractModels.enumClasses
         // A request the server declares field by field has a schema named after its route, not after the model.
         val checked = models.keys + models.values.map { it.descriptor.serialName.substringAfterLast('.') }

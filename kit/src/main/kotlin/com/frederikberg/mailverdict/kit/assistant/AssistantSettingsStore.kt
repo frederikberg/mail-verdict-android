@@ -45,7 +45,7 @@ data class AssistantSettingsState(
 }
 
 /**
- * "Ask before changes", "Show technical details" and the acknowledged provider are ordinary settings of the
+ * "Ask before changes" and "Show technical details" are ordinary settings of the
  * `assistant` category, one value per person on every device: a switch shows its new value at once, is
  * put back if the server refuses, and follows `settings.changed` from other devices. The notes are the
  * plain text the assistant keeps about the person, in two parts (what they wrote, what the assistant
@@ -101,22 +101,6 @@ class AssistantSettingsStore(
             outcome
         }
 
-    /**
-     * Records that the person has read where their words and mail go, naming the provider the notice showed.
-     * The server then answers `provider_notice_pending` false until the provider is another one.
-     */
-    suspend fun acknowledgeProvider(provider: String): WriteOutcome =
-        writes.withLock {
-            AssistantRefusal.outcome {
-                val answer =
-                    api.updateSettings(
-                        CATEGORY,
-                        buildJsonObject { put(PROVIDER_NOTICE_ACKNOWLEDGED_PROVIDER, provider) },
-                    )
-                _state.update { it.copy(values = answer) }
-            }
-        }
-
     /** Saves the part of the notes that is not null: the person's own, what the assistant noted, or both. */
     suspend fun saveNotes(
         body: String?,
@@ -164,6 +148,5 @@ class AssistantSettingsStore(
         const val CATEGORY = "assistant"
         const val ASK_BEFORE_CHANGES = "ask_before_changes"
         const val SHOW_TECHNICAL_DETAILS = "show_technical_details"
-        const val PROVIDER_NOTICE_ACKNOWLEDGED_PROVIDER = "provider_notice_acknowledged_provider"
     }
 }

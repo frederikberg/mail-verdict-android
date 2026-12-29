@@ -510,12 +510,17 @@ class EventFormStore(
 
     private val newDefaults: NewEventDefaults get() = calendar.state.value.newEventDefaults
 
-    /** The calendars the event can be in: the writable ones, plus an edited event's own when it is not among them (so the row never shows nothing). */
+    /**
+     * The calendars the event can be in: the writable ones, plus an edited event's own when it is not among them (so
+     * the row never shows nothing). An event that exists stays with its calendar account: the server refuses a move
+     * to another one's calendar.
+     */
     val calendarChoices: List<CalendarResponse>
         get() {
             val choices = calendar.state.value.writableCalendars
             val own = _state.value.event?.let { calendar.state.value.calendar(it.calendarId) }
-            return if (own != null && choices.none { it.id == own.id }) listOf(own) + choices else choices
+            val kept = choices.ofAccountOf(own)
+            return if (own != null && kept.none { it.id == own.id }) listOf(own) + kept else kept
         }
 
     fun calendar(id: String?): CalendarResponse? = id?.let { calendar.state.value.calendar(it) }

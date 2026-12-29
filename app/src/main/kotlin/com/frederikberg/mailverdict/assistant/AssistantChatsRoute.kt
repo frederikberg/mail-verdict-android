@@ -7,12 +7,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.contract.ChatSummary
-import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.launch
 
-/** The chat list wired to its store; the provider notice is acknowledged as the person's own setting. */
+/** The chat list wired to its store. */
 @Composable
 fun AssistantChatsRoute(
     graph: AppGraph,
@@ -25,12 +25,12 @@ fun AssistantChatsRoute(
     onOpenSettings: () -> Unit,
 ) {
     val store = remember(connection) { graph.assistantChatsStore(connection) }
-    val settings = remember(connection) { graph.assistantSettingsStore(connection) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
     LaunchedEffect(store) { store.load() }
     AssistantChatsScreen(
         state = state,
+        ai = rememberAiProviders(graph, connection),
         callbacks =
             AssistantChatsCallbacks(
                 onBack = onBack,
@@ -40,19 +40,6 @@ fun AssistantChatsRoute(
                 onAddAccount = onAddAccount,
                 onDescribeRule = onDescribeRule,
                 onOpenSettings = onOpenSettings,
-                onAcknowledgeNotice = {
-                    val provider = state.assistant?.provider
-                    if (provider != null) {
-                        scope.launch {
-                            if (settings.acknowledgeProvider(
-                                    provider,
-                                ) is WriteOutcome.Done
-                            ) {
-                                store.refreshState()
-                            }
-                        }
-                    }
-                },
                 onLoadMore = { scope.launch { store.loadMore() } },
             ),
     )

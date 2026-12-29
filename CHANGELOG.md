@@ -20,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - New mail that came in during such a pause is announced in one line per account, and a device that asks to be let in
   raises a notification.
 - A search says when the server is still reading your mail, and is asked again by itself until it is through.
+- Mail goes to the server's AI provider only once you said yes: one question above the mail, one switch at set-up and
+  a switch per provider in Security. After a no, the assistant and search by meaning say they are off.
 - Settings, Security, *Change all locks*, for when somebody may have got hold of a copy of the server or of a key.
 
 ### Changed
@@ -28,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   addresses you look up, travel in the body of a request, not in its address.
 - Signed-in devices is part of Security: one list of phones and browsers, and removing one ends its sign-in too.
 - A message that may have been sent although no answer came back is no longer called failed.
+- An event is offered only the calendars of its own calendar account to move to.
 - Signing out ends this phone's sign-in on the server in one request.
 
 ## [0.12.7] - 2026-12-26

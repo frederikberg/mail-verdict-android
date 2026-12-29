@@ -109,6 +109,14 @@ loses them when everything restarts at once. The contract is the server's `docs/
 - `SecurityScreensTest` renders every scene. The fingerprint prompt, the password manager, the code scanner and printing
   need a device.
 
+## AI providers
+
+The server sends mail to an AI provider only once its person agreed to the address. `:kit`'s `ai/` holds the answers
+(`GET`/`PUT /me/ai-providers`, one `AiProvidersStore` per connection, read again on `ai_providers.changed` and
+`settings.changed`) and the words; `:app`'s `ai/` asks: above the mail (overview, mail list, first open) and where the
+assistant would answer. Security has the switches, and the Mail Key screen of somebody setting themselves up has one
+switch for all of them, stored with *Continue*. While a question is open the card about ways back in waits.
+
 ## Checks
 
 ```bash
