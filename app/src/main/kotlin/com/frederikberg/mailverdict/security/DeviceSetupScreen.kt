@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.security
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,13 +14,10 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
@@ -62,13 +60,14 @@ import kotlinx.coroutines.delay
 object DeviceSetupTags {
     const val USE_AI = "device-setup-use-ai"
     const val CONTINUE = "device-setup-continue"
-    const val CHECK = "device-setup-check"
-    const val CHECKED = "device-setup-checked"
+    const val KEEP_KEY = "device-setup-keep-key"
+    const val CONFIRM_SIGN_OUT = "device-setup-confirm-sign-out"
     const val APPROVE = "device-setup-approve"
     const val USE_KEY = "device-setup-use-key"
     const val NEITHER = "device-setup-neither"
     const val SET_UP_HERE = "device-setup-set-up-here"
     const val DIGITS = "device-setup-digits"
+    const val REPLACES = "device-setup-replaces"
     const val RETRY = "device-setup-retry"
     const val START_OVER = "device-setup-start-over"
     const val CONFIRM_START_OVER = "device-setup-confirm-start-over"
@@ -80,6 +79,7 @@ class DeviceSetupCallbacks(
     val onRetry: () -> Unit = {},
     val onCheck: () -> Unit = {},
     val onContinue: () -> Unit = {},
+    val onKeepEarlierKey: () -> Unit = {},
     val onUseAi: (Boolean) -> Unit = {},
     val onSetUpHere: () -> Unit = {},
     val onAskAnotherDevice: () -> Unit = {},
@@ -114,6 +114,17 @@ fun DeviceSetupScreen(
                 )
             }
         is SetupStep.ShowingMailKey -> ShownMailKey(step.mailKey, state, typing, keeping, filling, callbacks)
+        SetupStep.MailKeyNotReplaced ->
+            Page(stringResource(R.string.mail_key_title), onSignOut = null) {
+                Text(stringResource(R.string.mail_key_not_replaced), style = MaterialTheme.typography.bodyLarge)
+                Problem(state.problem)
+                MainButton(stringResource(R.string.setup_try_again), callbacks.onRetry, busy = state.isBusy)
+                TextButton(
+                    onClick = callbacks.onKeepEarlierKey,
+                    enabled = !state.isBusy,
+                    modifier = Modifier.testTag(DeviceSetupTags.KEEP_KEY),
+                ) { Text(stringResource(R.string.mail_key_keep)) }
+            }
         SetupStep.Choosing -> Choice(state, callbacks)
         SetupStep.Unfinished -> Unfinished(state, callbacks)
         is SetupStep.Waiting -> Waiting(step.request, callbacks)
@@ -130,15 +141,39 @@ fun DeviceSetupScreen(
 private fun Page(
     title: String,
     onSignOut: (() -> Unit)?,
+    /** One step back, which the system's Back takes as well; null where there is none and Back leaves the app. */
+    onBack: (() -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    BackHandler(enabled = onBack != null) { onBack?.invoke() }
+    if (leaving && onSignOut != null) {
+        AlertDialog(
+            onDismissRequest = { leaving = false },
+            title = { Text(stringResource(R.string.settings_sign_out_title)) },
+            text = { Text(stringResource(R.string.settings_sign_out_lost)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        leaving = false
+                        onSignOut()
+                    },
+                    modifier = Modifier.testTag(DeviceSetupTags.CONFIRM_SIGN_OUT),
+                ) { Text(stringResource(R.string.setup_sign_out)) }
+            },
+            dismissButton = { TextButton(onClick = { leaving = false }) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 actions = {
                     if (onSignOut != null) {
-                        TextButton(onClick = onSignOut, modifier = Modifier.testTag(DeviceSetupTags.SIGN_OUT)) {
+                        TextButton(
+                            onClick = { leaving = true },
+                            modifier = Modifier.testTag(DeviceSetupTags.SIGN_OUT),
+                        ) {
                             Text(stringResource(R.string.setup_sign_out))
                         }
                     }
@@ -201,31 +236,25 @@ private fun ShownMailKey(
 ) {
     Page(stringResource(R.string.mail_key_title), onSignOut = null) {
         Text(stringResource(R.string.mail_key_intro), style = MaterialTheme.typography.bodyLarge)
+        if (state.replacesShownKey) {
+            Text(
+                stringResource(R.string.mail_key_replaces_shown),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.testTag(DeviceSetupTags.REPLACES),
+            )
+        }
         MailKeyCard(mailKey, keeping)
-        // Asked for where it can be answered at once: from the password manager it was just saved in.
-        if (state.kept == MailKeyKept.InPasswordManager) {
-            Note(stringResource(R.string.mail_key_check_offer))
-            MailKeyField(state.account.orEmpty(), typing, filling, state.problem, !state.isBusy, callbacks.onCheck)
-            if (typing.text.isNotEmpty()) {
-                TextButton(
-                    onClick = callbacks.onCheck,
-                    enabled = !state.isBusy,
-                    modifier = Modifier.testTag(DeviceSetupTags.CHECK),
-                ) { Text(stringResource(R.string.mail_key_check)) }
-            }
-        } else {
-            Problem(state.problem)
-        }
-        if (state.kept == MailKeyKept.Proven) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.testTag(DeviceSetupTags.CHECKED),
-            ) {
-                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                Text(stringResource(R.string.mail_key_checked), style = MaterialTheme.typography.bodyLarge)
-            }
-        }
+        MailKeyProof(
+            state.account.orEmpty(),
+            mailKey,
+            state.kept == MailKeyKept.Proven,
+            typing,
+            filling,
+            state.problem,
+            !state.isBusy,
+            callbacks.onCheck,
+        )
         if (state.providers.isNotEmpty()) UseAiSwitch(state, callbacks.onUseAi)
         MainButton(
             stringResource(R.string.setup_continue),
@@ -338,7 +367,7 @@ private fun Waiting(
 ) {
     val spoken = request.digits.toList().joinToString(" ")
     val until = MailFormat.parseInstant(request.expiresAt)?.let(MailFormat::moment)
-    Page(stringResource(R.string.setup_waiting_title), callbacks.onSignOut) {
+    Page(stringResource(R.string.setup_waiting_title), callbacks.onSignOut, callbacks.onStopWaiting) {
         Text(stringResource(R.string.setup_waiting_text), style = MaterialTheme.typography.bodyLarge)
         Text(
             request.digits,
@@ -370,6 +399,7 @@ private fun NotLetIn(
     Page(
         stringResource(if (expired) R.string.setup_expired_title else R.string.setup_refused_title),
         callbacks.onSignOut,
+        callbacks.onChooseAgain,
     ) {
         Text(
             stringResource(if (expired) R.string.setup_expired_text else R.string.setup_refused_text),
@@ -390,7 +420,9 @@ private fun Entry(
     callbacks: DeviceSetupCallbacks,
 ) {
     val title = if (earlier == null) R.string.mail_key_title else R.string.mail_key_earlier_title
-    Page(stringResource(title), callbacks.onSignOut) {
+    // From a mailbox in use there is no choice to go back to: the phone finds out again where it stands.
+    val back = if (earlier == null) callbacks.onChooseAgain else callbacks.onRetry
+    Page(stringResource(title), callbacks.onSignOut.takeIf { earlier == null }, back) {
         Text(
             stringResource(if (earlier == null) R.string.mail_key_enter_hint else R.string.mail_key_enter_earlier),
             style = MaterialTheme.typography.bodyLarge,
@@ -411,10 +443,9 @@ private fun Entry(
             enabled = typing.text.isNotBlank(),
             busy = state.isBusy,
         )
-        // From a mailbox in use there is no choice to go back to: the phone finds out again where it stands.
         SideButton(
-            stringResource(if (earlier == null) R.string.setup_other_ways else R.string.setup_go_back),
-            if (earlier == null) callbacks.onChooseAgain else callbacks.onRetry,
+            stringResource(if (earlier == null) R.string.setup_other_ways else R.string.cancel),
+            back,
             !state.isBusy,
         )
     }
@@ -429,7 +460,7 @@ private fun NothingLeft(
 ) {
     var asking by rememberSaveable { mutableStateOf(false) }
     val setAside = SecurityWords.setAside(summary)
-    Page(stringResource(R.string.setup_over_title), callbacks.onSignOut) {
+    Page(stringResource(R.string.setup_over_title), callbacks.onSignOut, callbacks.onChooseAgain) {
         Text(stringResource(R.string.setup_over_text), style = MaterialTheme.typography.bodyLarge)
         SecurityWords.comesBack(summary)?.let {
             SectionTitle(stringResource(R.string.setup_over_back))

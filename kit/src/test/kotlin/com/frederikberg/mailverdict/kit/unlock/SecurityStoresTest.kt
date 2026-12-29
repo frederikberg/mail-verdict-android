@@ -238,11 +238,13 @@ class SecurityStoresTest {
         fun line(
             proven: Int,
             custody: Boolean,
+            key: MailKeyStanding = MailKeyStanding.Unproven,
         ) = SecurityWords.waysBack(
-            UnlockState("u", PersonStanding.SetUp, waysIn = WaysIn(1, MailKeyStanding.Unproven, 0, proven, custody)),
+            UnlockState("u", PersonStanding.SetUp, waysIn = WaysIn(1, key, 0, proven, custody)),
         )
         assertTrue(line(1, true).startsWith("Not protected yet. Whoever runs this server can still open"))
-        assertTrue(line(1, false).startsWith("If this phone is lost"))
+        assertTrue(line(1, false, MailKeyStanding.None).startsWith("If this phone is lost"))
+        assertTrue("saved a minute ago is no alarm", line(1, false).startsWith("Your Mail Key is saved"))
         assertEquals("You have 3 ways in. Losing one of them loses nothing.", line(3, false))
     }
 

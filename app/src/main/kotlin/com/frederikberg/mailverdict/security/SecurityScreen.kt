@@ -248,7 +248,7 @@ private fun Page(
                     if (index > 0) HorizontalDivider()
                     NavigationRow(
                         stringResource(R.string.security_earlier_row, MailFormat.day(mailbox.parkedAt)),
-                        stringResource(R.string.security_earlier_bring),
+                        null,
                         { callbacks.onOpenEarlier(mailbox) },
                     )
                 }
@@ -578,6 +578,7 @@ fun NewMailKeyScreen(
     mailKey: com.frederikberg.mailverdict.kit.unlock.MailKey,
     keeping: MailKeyKeeping,
     kept: Boolean,
+    proof: @Composable () -> Unit = {},
     onDone: () -> Unit,
 ) {
     Scaffold(
@@ -587,6 +588,7 @@ fun NewMailKeyScreen(
             Text(stringResource(R.string.mail_key_intro), style = MaterialTheme.typography.bodyLarge)
             Note(stringResource(R.string.security_new_key_intro))
             MailKeyCard(mailKey, keeping)
+            proof()
             MainButton(
                 stringResource(R.string.let_in_done),
                 onDone,

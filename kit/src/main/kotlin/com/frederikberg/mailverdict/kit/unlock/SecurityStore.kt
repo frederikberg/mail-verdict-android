@@ -46,6 +46,8 @@ data class SecurityState(
     val restarts: List<UnlockHistoryEntry> = emptyList(),
     /** A Mail Key just made, until the person is done with it. */
     val newMailKey: MailKey? = null,
+    /** It was filled in once from where it was kept. */
+    val newMailKeyIsProven: Boolean = false,
     val isBusy: Boolean = false,
     /** One sentence about the last thing the person tried. */
     val problem: String? = null,
@@ -129,12 +131,31 @@ class SecurityStore(
 
     suspend fun makeMailKey(): Boolean =
         busy {
-            val made = prover.prove("Make a new Mail Key") { api.makeMailKey(WithProof(it)) }
+            val made =
+                try {
+                    prover.prove("Make a new Mail Key") { api.makeMailKey(WithProof(it)) }
+                } catch (e: ApiError) {
+                    throw Said(if (e is ApiError.Transport) KEY_MAY_BE_REPLACED else KEY_NOT_REPLACED)
+                }
             val mailKey = MailKey.orNull(made.mailKey) ?: throw ApiError.Decoding("not a Mail Key")
-            _state.update { it.copy(newMailKey = mailKey) }
+            _state.update { it.copy(newMailKey = mailKey, newMailKeyIsProven = false) }
         }
 
-    fun doneWithNewMailKey() = _state.update { it.copy(newMailKey = null) }
+    /** The key just made, filled in from where the person put it. */
+    suspend fun checkNewMailKey(typed: String) {
+        val shown = _state.value.newMailKey ?: return
+        val given = MailKey.orNull(typed)
+        if (given != null && given != shown) {
+            _state.update {
+                it.copy(problem = "This is another Mail Key. The one shown here is the one that counts.")
+            }
+            return
+        }
+        if (prove(typed)) _state.update { it.copy(newMailKeyIsProven = true) }
+    }
+
+    fun doneWithNewMailKey() =
+        _state.update { it.copy(newMailKey = null, newMailKeyIsProven = false, problem = null) }
 
     fun clearProblem() = _state.update { it.copy(problem = null) }
 
@@ -223,6 +244,10 @@ class SecurityStore(
 
     private companion object {
         const val MAX_LABEL = 200
+        const val KEY_NOT_REPLACED = "The server made no new key. The one you have still works."
+        const val KEY_MAY_BE_REPLACED =
+            "The server did not answer, and may have replaced your Mail Key all the same. Make a new one before you " +
+                "rely on it."
     }
 }
 
@@ -239,7 +264,7 @@ object SecurityWords {
     fun mailKey(state: UnlockState?): String =
         when (state?.waysIn?.mailKey) {
             MailKeyStanding.Proven -> "Saved and checked"
-            MailKeyStanding.Unproven -> "Not checked yet"
+            MailKeyStanding.Unproven -> "Saved, not tried yet"
             else -> "None yet"
         }
 
@@ -250,6 +275,9 @@ object SecurityWords {
             waysIn.custody ->
                 "Not protected yet. Whoever runs this server can still open your mailbox, until you have two ways " +
                     "in of your own: this phone, and your Mail Key or a second device."
+            waysIn.proven < 2 && waysIn.mailKey == MailKeyStanding.Unproven ->
+                "Your Mail Key is saved, but was not tried yet. Try it once, so that you can rely on it if this " +
+                    "phone is lost, or set up a second device."
             waysIn.proven < 2 ->
                 "If this phone is lost, there is no sure way back into this mailbox. " +
                     "Check your Mail Key, or set up a second device."

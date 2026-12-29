@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,6 +73,7 @@ fun LetDeviceInScreen(
     onLater: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
     // The field is off while the server is asked and loses the keyboard with it: wrong digits are typed again at once.
     LaunchedEffect(state.over, state.isBusy) { if (!state.over && !state.isBusy) focus.requestFocus() }
     BackHandler(enabled = !state.isBusy, onBack = onLater)
@@ -113,7 +115,12 @@ fun LetDeviceInScreen(
             Text(stringResource(R.string.let_in_warning), style = MaterialTheme.typography.bodyLarge)
             OutlinedTextField(
                 value = state.digits,
-                onValueChange = { typed -> onDigits(typed.filter { it in '0'..'9' }.take(2)) },
+                onValueChange = { typed ->
+                    val two = typed.filter { it in '0'..'9' }.take(2)
+                    onDigits(two)
+                    // What comes next is under the number pad, which nothing else puts away.
+                    if (two.length == 2) keyboard?.hide()
+                },
                 enabled = !state.isBusy,
                 singleLine = true,
                 isError = state.problem != null,
@@ -212,7 +219,7 @@ fun LetDeviceInOverlay(
             state = shown.copy(isBusy = true, problem = null)
             scope.launch {
                 if (store.refuse(shown.device)) {
-                    close(resources.getString(R.string.let_in_not_in))
+                    close(resources.getString(R.string.let_in_not_in, shown.device.shownName))
                 } else {
                     state = shown.copy(problem = resources.getString(R.string.let_in_refuse_failed))
                 }

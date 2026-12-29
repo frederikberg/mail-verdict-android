@@ -19,6 +19,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import com.frederikberg.mailverdict.contract.AgentKeyResponse
 import com.frederikberg.mailverdict.contract.AiProvider
 import com.frederikberg.mailverdict.contract.AiPurpose
@@ -99,6 +100,9 @@ class SecurityScreensTest {
                 onEnter = { taps += "enter:${typing.text}" },
                 onStartOver = { taps += "start-over" },
                 onUseAi = { taps += "use-ai:$it" },
+                onCheck = { taps += "check:${typing.text}" },
+                onChooseAgain = { taps += "back" },
+                onStopWaiting = { taps += "stop-waiting" },
             ),
         )
     }
@@ -113,6 +117,29 @@ class SecurityScreensTest {
         assertTrue(compose.onAllNodesWithTag(DeviceSetupTags.SIGN_OUT).fetchSemanticsNodes().isEmpty())
         assertEquals(listOf("copy"), taps)
         picture("setup-mail-key")
+    }
+
+    /** A password manager Android does not know: the key put there by hand and filled in counts like any other. */
+    @Test
+    fun aKeyKeptByHandIsTakenAsSoonAsItIsFilledIn() {
+        setup(
+            SetupStep.ShowingMailKey(mailKey),
+            keeping = MailKeyKeeping(problem = "Your password manager did not take it."),
+        )
+        compose.onNodeWithTag(MailKeyTags.FIELD).performScrollTo().performTextInput("M6SC7")
+        compose.waitForIdle()
+        assertTrue(taps.isEmpty())
+        compose.onNodeWithTag(MailKeyTags.FIELD).performTextInput("-N75YR-3HGA9-T9DE6-TZMF3")
+        compose.waitForIdle()
+        assertEquals(listOf("check:${typing.text}"), taps)
+    }
+
+    @Test
+    fun theSystemsBackGoesOneStepBack() {
+        setup(SetupStep.EnteringMailKey())
+        Espresso.pressBack()
+        compose.waitForIdle()
+        assertEquals(listOf("back"), taps)
     }
 
     @Test
@@ -152,7 +179,7 @@ class SecurityScreensTest {
             keeping = MailKeyKeeping(MailKeyKeeping.Saved.Password),
             dark = true,
         )
-        compose.onNodeWithTag(DeviceSetupTags.CHECKED).assertIsDisplayed()
+        compose.onNodeWithTag(MailKeyTags.CHECKED).performScrollTo().assertIsDisplayed()
         picture("setup-mail-key-proven")
     }
 
@@ -171,6 +198,8 @@ class SecurityScreensTest {
         setup(SetupStep.Choosing)
         listOf(DeviceSetupTags.APPROVE, DeviceSetupTags.USE_KEY, DeviceSetupTags.NEITHER, DeviceSetupTags.SIGN_OUT)
             .forEach { compose.onNodeWithTag(it).performClick() }
+        assertEquals("signing out asks first", listOf("ask", "use-key", "neither"), taps)
+        compose.onNodeWithTag(DeviceSetupTags.CONFIRM_SIGN_OUT).performClick()
         assertEquals(listOf("ask", "use-key", "neither", "sign-out"), taps)
         picture("setup-choice")
     }

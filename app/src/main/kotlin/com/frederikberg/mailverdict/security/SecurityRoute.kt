@@ -55,11 +55,37 @@ fun SecurityRoute(
     SecureWindow(active = !graph.fixtureMode && (mailKey != null || checking))
     val keeping = rememberMailKeyKeeping(mailKey, account, connection.serverUrl) { kept = true }
     if (mailKey != null) {
-        BackHandler(enabled = !kept) {}
-        NewMailKeyScreen(mailKey, keeping, kept) {
+        val mayLeave = kept || state.newMailKeyIsProven
+
+        fun done() {
             kept = false
+            typing.text = ""
             store.doneWithNewMailKey()
         }
+        val filling =
+            rememberMailKeyFilling {
+                typing.text = it
+                run { checkNewMailKey(it) }
+            }
+        BackHandler { if (mayLeave) done() }
+        NewMailKeyScreen(
+            mailKey,
+            keeping,
+            mayLeave,
+            proof = {
+                MailKeyProof(
+                    account,
+                    mailKey,
+                    state.newMailKeyIsProven,
+                    typing,
+                    filling,
+                    state.problem,
+                    !state.isBusy,
+                    onCheck = { run { checkNewMailKey(typing.text) } },
+                )
+            },
+            onDone = ::done,
+        )
         return
     }
     if (checking) {
@@ -94,6 +120,7 @@ fun SecurityRoute(
                 },
                 onNewKey = {
                     kept = false
+                    typing.text = ""
                     run { makeMailKey() }
                 },
                 onLetIn = connection.waysIn::askAgain,
