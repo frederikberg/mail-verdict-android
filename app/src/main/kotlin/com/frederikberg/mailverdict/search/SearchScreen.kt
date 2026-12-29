@@ -172,7 +172,30 @@ fun SearchScreen(
         Column(Modifier.fillMaxSize().padding(padding)) {
             Chips(state.context, scopeLabel, callbacks.onContext)
             HorizontalDivider()
-            Box(Modifier.fillMaxSize()) { Results(state, photos, callbacks, meaningRefused) }
+            // Above whatever the list shows, an empty one included.
+            if (state.semanticState == SemanticState.Unavailable) MeaningNote(meaningRefused, callbacks.onChangeAi)
+            Box(Modifier.fillMaxSize()) { Results(state, photos, callbacks) }
+        }
+    }
+}
+
+/** Why these results go by the words although meaning was asked for, with the way to Security where it was a no. */
+@Composable
+private fun MeaningNote(
+    refused: Boolean,
+    onChangeAi: () -> Unit,
+) {
+    Column(Modifier.padding(horizontal = 16.dp).testTag(SearchTags.SEMANTIC_NOTE)) {
+        Text(
+            stringResource(if (refused) R.string.search_semantic_refused else R.string.search_semantic_unavailable),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        if (refused) {
+            TextButton(onClick = onChangeAi, modifier = Modifier.testTag(SearchTags.CHANGE_AI)) {
+                Text(stringResource(R.string.search_semantic_change))
+            }
         }
     }
 }
@@ -294,7 +317,6 @@ private fun Results(
     state: SearchState,
     photos: Map<String, Map<String, AvatarPhotoSource>>,
     callbacks: SearchCallbacks,
-    meaningRefused: Boolean,
 ) {
     when (val results = state.resultsState) {
         SearchResultsState.EnterQuery -> Message(stringResource(R.string.search_enter_query))
@@ -305,7 +327,7 @@ private fun Results(
         is SearchResultsState.Error -> Message(stringResource(R.string.search_error, results.message))
         SearchResultsState.CatchingUp -> Message(stringResource(R.string.search_catching_up_empty))
         SearchResultsState.NoResults -> Message(stringResource(R.string.search_no_results))
-        SearchResultsState.Results -> ResultList(state, photos, callbacks, meaningRefused)
+        SearchResultsState.Results -> ResultList(state, photos, callbacks)
     }
 }
 
@@ -321,7 +343,6 @@ private fun ResultList(
     state: SearchState,
     photos: Map<String, Map<String, AvatarPhotoSource>>,
     callbacks: SearchCallbacks,
-    meaningRefused: Boolean,
 ) {
     // Which list this is: any change to it is a new list, and a new list starts at the top.
     key(state.context) {
@@ -348,24 +369,6 @@ private fun ResultList(
             }
             if (state.semanticState == SemanticState.Pending) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag(SearchTags.SEMANTIC_NOTE))
-            }
-            if (state.semanticState == SemanticState.Unavailable) {
-                Column(Modifier.padding(horizontal = 16.dp).testTag(SearchTags.SEMANTIC_NOTE)) {
-                    val note =
-                        if (meaningRefused) R.string.search_semantic_refused else R.string.search_semantic_unavailable
-                    Text(
-                        stringResource(note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
-                    )
-                    if (meaningRefused) {
-                        TextButton(
-                            onClick = callbacks.onChangeAi,
-                            modifier = Modifier.testTag(SearchTags.CHANGE_AI),
-                        ) { Text(stringResource(R.string.search_semantic_change)) }
-                    }
-                }
             }
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().testTag(SearchTags.LIST)) {
                 items(rows, key = { it.key }, contentType = { it::class }) { row ->

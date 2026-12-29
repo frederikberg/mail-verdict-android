@@ -89,6 +89,7 @@ class SearchScreenTest {
         scopeLabel: String? = null,
         photos: Map<String, Map<String, AvatarPhotoSource>> = emptyMap(),
         loader: AvatarPhotoLoader<ImageBitmap>? = null,
+        meaningRefused: Boolean = false,
     ) {
         compose.setContent {
             CompositionLocalProvider(LocalAvatarPhotos provides loader) {
@@ -100,6 +101,7 @@ class SearchScreenTest {
                         callbacks(),
                         focusOnOpen = false,
                         photos = photos,
+                        meaningRefused = meaningRefused,
                     )
                 }
             }
@@ -185,6 +187,22 @@ class SearchScreenTest {
         compose.onNodeWithTag(SearchTags.SEMANTIC_NOTE).assertIsDisplayed()
         compose.onNodeWithText("Invoice number 1").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/search-semantic-unavailable.png")
+    }
+
+    /** An empty list would otherwise read as "nothing matches", with meaning never asked. */
+    @Test
+    fun aRefusedProviderIsSaidAboveAnEmptyListToo() {
+        show(
+            SearchState(
+                SearchContext(mode = SearchMode.Semantic, query = "contract"),
+                hasSearched = true,
+                semanticState = SemanticState.Unavailable,
+            ),
+            meaningRefused = true,
+        )
+        compose.onNodeWithText("your mail may not go to its AI provider", substring = true).assertIsDisplayed()
+        compose.onNodeWithTag(SearchTags.CHANGE_AI).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/search-semantic-refused.png")
     }
 
     @Test

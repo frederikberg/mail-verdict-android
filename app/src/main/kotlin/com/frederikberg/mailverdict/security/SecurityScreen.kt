@@ -239,6 +239,7 @@ private fun Page(
                 Modifier.testTag(SecurityTags.CHANGE_LOCKS),
                 enabled,
             )
+            state.notice?.let { Line(it) }
         }
         val parked = state.unlock?.parked.orEmpty()
         if (parked.isNotEmpty()) {
