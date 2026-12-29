@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -29,6 +30,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,13 +45,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.ai.AiAnswer
 import com.frederikberg.mailverdict.contract.AgentKeyResponse
 import com.frederikberg.mailverdict.contract.MailKeyStanding
 import com.frederikberg.mailverdict.contract.ParkedMailbox
 import com.frederikberg.mailverdict.contract.PersonDevice
 import com.frederikberg.mailverdict.contract.WaitingDevice
+import com.frederikberg.mailverdict.kit.ai.AiProviderWords
+import com.frederikberg.mailverdict.kit.ai.AiProvidersState
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.unlock.SecurityState
 import com.frederikberg.mailverdict.kit.unlock.SecurityWords
@@ -77,6 +85,8 @@ object SecurityTags {
     fun options(id: String) = "security-options:$id"
 
     fun waiting(id: String) = "security-waiting:$id"
+
+    fun aiProvider(address: String) = "security-ai:$address"
 }
 
 class SecurityCallbacks(
@@ -92,6 +102,7 @@ class SecurityCallbacks(
     val onRemoveAgent: (AgentKeyResponse) -> Unit = {},
     val onOpenEarlier: (ParkedMailbox) -> Unit = {},
     val onOpenOperatorView: () -> Unit = {},
+    val onAiAnswer: AiAnswer = { _, _ -> },
 )
 
 /** The ways back in, the devices, the Mail Key, agents, and what happened after the server restarted. */
@@ -101,11 +112,12 @@ fun SecurityScreen(
     state: SecurityState,
     waiting: List<WaitingDevice>,
     callbacks: SecurityCallbacks,
+    ai: AiProvidersState = AiProvidersState(),
 ) {
     Scaffold(topBar = { BackBar(stringResource(R.string.security_title), callbacks.onBack) }) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
             when {
-                state.hasLoaded -> Page(state, waiting, callbacks)
+                state.hasLoaded -> Page(state, waiting, callbacks, ai)
                 state.loadError != null ->
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Problem(state.loadError)
@@ -140,6 +152,7 @@ private fun Page(
     state: SecurityState,
     waiting: List<WaitingDevice>,
     callbacks: SecurityCallbacks,
+    ai: AiProvidersState,
 ) {
     var renaming by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf<String?>(null) }
@@ -202,6 +215,7 @@ private fun Page(
                 }
             }
         }
+        AiProvidersSection(ai, callbacks.onAiAnswer)
         Section(R.string.operator_title) {
             NavigationRow(
                 stringResource(R.string.operator_row_text),
@@ -601,3 +615,49 @@ private fun FormColumn(
 
 private const val RESTARTS_SHOWN = 10
 private const val MAX_NAME = 200
+
+/** Where the person's mail goes for AI features, and the switch for each. Nothing on a server without any. */
+@Composable
+private fun AiProvidersSection(
+    ai: AiProvidersState,
+    onAnswer: AiAnswer,
+) {
+    if (ai.providers.isEmpty()) return
+    Section(R.string.ai_section, stringResource(R.string.ai_section_text)) {
+        ai.providers.forEachIndexed { index, provider ->
+            if (index > 0) HorizontalDivider()
+            val label = AiProviderWords.label(provider)
+            val uses = if (provider.agreed == null) R.string.ai_unanswered else R.string.ai_uses
+            val description = stringResource(R.string.ai_switch_label, label)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .toggleable(
+                            value = provider.agreed == true,
+                            enabled = !ai.isAnswering,
+                            role = Role.Switch,
+                        ) { onAnswer(listOf(provider), it) }
+                        .semantics { contentDescription = description }
+                        .testTag(SecurityTags.aiProvider(provider.address))
+                        .padding(16.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        if (provider.name == null) label else "$label (${provider.address})",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Text(
+                        stringResource(uses, AiProviderWords.purposes(provider)),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = provider.agreed == true, onCheckedChange = null, enabled = !ai.isAnswering)
+            }
+        }
+    }
+    ai.problem?.let { Problem(it) }
+}

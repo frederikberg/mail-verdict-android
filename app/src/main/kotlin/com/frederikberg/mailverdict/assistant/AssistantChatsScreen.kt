@@ -25,7 +25,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -43,6 +42,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.ai.AiProvidersUi
+import com.frederikberg.mailverdict.ai.AssistantAiNotice
 import com.frederikberg.mailverdict.contract.AssistantState
 import com.frederikberg.mailverdict.contract.AssistantUnavailableReason
 import com.frederikberg.mailverdict.contract.ChatStarterKind
@@ -62,7 +63,6 @@ object AssistantChatsTags {
     const val MENU_SETTINGS = "assistant-chats-menu-settings"
     const val MENU_ADD_ACCOUNT = "assistant-chats-menu-add-account"
     const val MENU_DESCRIBE_RULE = "assistant-chats-menu-describe-rule"
-    const val NOTICE_OK = "assistant-provider-notice-ok"
     const val UNAVAILABLE = "assistant-unavailable"
 
     fun chat(id: String) = "assistant-chat-row:$id"
@@ -76,7 +76,6 @@ class AssistantChatsCallbacks(
     val onAddAccount: () -> Unit,
     val onDescribeRule: () -> Unit,
     val onOpenSettings: () -> Unit,
-    val onAcknowledgeNotice: () -> Unit,
     val onLoadMore: () -> Unit,
 )
 
@@ -88,8 +87,8 @@ class AssistantChatsCallbacks(
 @Composable
 fun AssistantChatsScreen(
     state: AssistantChatsState,
-    /** Null until read, so the notice never flashes for someone who has seen it. */
     callbacks: AssistantChatsCallbacks,
+    ai: AiProvidersUi? = null,
 ) {
     var menuOpen by rememberSaveable { mutableStateOf(false) }
     val assistant = state.assistant
@@ -179,10 +178,7 @@ fun AssistantChatsScreen(
                     }
                 }
             }
-            val noticeProvider = assistant?.provider?.takeIf { assistant.providerNoticePending }
-            if (noticeProvider != null) {
-                item(key = "provider-notice") { ProviderNotice(noticeProvider, callbacks.onAcknowledgeNotice) }
-            }
+            if (ai != null) item(key = "ai-notice") { AssistantAiNotice(ai) }
             if (assistant != null) {
                 unavailableLine(assistant)?.let { line ->
                     item(key = "unavailable") {
@@ -214,25 +210,6 @@ fun AssistantChatsScreen(
             items(state.chats, key = { it.id }) { chat ->
                 ChatRow(chat) { callbacks.onOpen(chat) }
                 HorizontalDivider()
-            }
-        }
-    }
-}
-
-@Composable
-private fun ProviderNotice(
-    provider: String,
-    onOk: () -> Unit,
-) {
-    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                stringResource(R.string.assistant_provider_notice, provider),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSecondaryContainer,
-            )
-            TextButton(onClick = onOk, modifier = Modifier.align(Alignment.End).testTag(AssistantChatsTags.NOTICE_OK)) {
-                Text(stringResource(R.string.assistant_provider_notice_ok))
             }
         }
     }

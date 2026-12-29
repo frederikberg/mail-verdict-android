@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.unlock
 
+import com.frederikberg.mailverdict.contract.AiProvider
 import com.frederikberg.mailverdict.contract.DeviceApprovalRequest
 import com.frederikberg.mailverdict.contract.DeviceIssued
 import com.frederikberg.mailverdict.contract.NewDeviceRequest
@@ -11,6 +12,7 @@ import com.frederikberg.mailverdict.contract.StartOverSummary
 import com.frederikberg.mailverdict.contract.UnlockState
 import com.frederikberg.mailverdict.contract.WithProof
 import com.frederikberg.mailverdict.kit.api.addDeviceWithMailKey
+import com.frederikberg.mailverdict.kit.api.answerAiProviders
 import com.frederikberg.mailverdict.kit.api.askToBeLetIn
 import com.frederikberg.mailverdict.kit.api.getApprovalState
 import com.frederikberg.mailverdict.kit.api.getMe
@@ -102,6 +104,10 @@ data class DeviceSetupState(
     val isBusy: Boolean = false,
     /** One sentence under the field or button the last attempt came from. */
     val problem: String? = null,
+    /** The AI providers in use, for somebody who sets themselves up: the Mail Key scene asks about all of them at once. */
+    val providers: List<AiProvider> = emptyList(),
+    /** The answer to that, on until the person turns it off. */
+    val useAi: Boolean = true,
 ) {
     val canContinue: Boolean get() = kept != null && !isBusy
 }
@@ -163,7 +169,10 @@ class DeviceSetupStore(
             offeringEarlier && earlier != null -> show(SetupStep.Reopening(earlier))
             answer.person == PersonStanding.SetUp -> show(withoutWayIn(answer))
             // A request without its answer is repeated with the same way in, which the server recognises.
-            else -> setUp(answer.userId, own)
+            else -> {
+                _state.update { it.copy(providers = answer.aiProviders.orEmpty()) }
+                setUp(answer.userId, own)
+            }
         }
     }
 
@@ -244,6 +253,8 @@ class DeviceSetupStore(
 
     // The Mail Key on show
 
+    fun useAi(on: Boolean) = _state.update { it.copy(useAi = on) }
+
     fun kept(how: MailKeyKept) = _state.update { if (it.kept == MailKeyKept.Proven) it else it.copy(kept = how) }
 
     /** The key filled back in where it was just saved: the one sure sign that it was. */
@@ -262,7 +273,23 @@ class DeviceSetupStore(
 
     /** Goes on to the mailbox. Until the key was proven, the ways-in card asks for it another day. */
     suspend fun finishWithMailKey() {
-        if (_state.value.canContinue && step is SetupStep.ShowingMailKey) busy { finish() }
+        if (_state.value.canContinue && step is SetupStep.ShowingMailKey) {
+            busy {
+                sendAiAnswer()
+                finish()
+            }
+        }
+    }
+
+    /** Lost on the way, it is asked again above the mail. */
+    private suspend fun sendAiAnswer() {
+        val state = _state.value
+        if (state.providers.isEmpty()) return
+        try {
+            api.answerAiProviders(state.providers.associate { it.address to state.useAi })
+        } catch (_: ApiError) {
+            // The question stays open, so the mail asks it.
+        }
     }
 
     // A new device

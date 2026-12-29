@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.session
 
+import com.frederikberg.mailverdict.kit.ai.AiProvidersStore
 import com.frederikberg.mailverdict.kit.live.CatchingUpWatch
 import com.frederikberg.mailverdict.kit.live.LiveEventHub
 import com.frederikberg.mailverdict.kit.live.NetworkStatus
@@ -86,6 +87,8 @@ class Connection(
     /** Shows this phone's secret again, after the person confirmed, for the steps that could let somebody in. */
     val prover: DeviceProver,
     val waysIn: WaysInStore,
+    /** Where the person's mail may go for AI features. */
+    val aiProviders: AiProvidersStore,
     /** The "Catching up since" line. */
     val catchingUp: CatchingUpWatch,
     scope: CoroutineScope,

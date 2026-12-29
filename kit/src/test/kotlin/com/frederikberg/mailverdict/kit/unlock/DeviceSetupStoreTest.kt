@@ -82,6 +82,28 @@ class DeviceSetupStoreTest {
             assertEquals(listOf(true), finished)
         }
 
+    /** The one switch of the Mail Key screen is stored with Continue, for every provider in use. */
+    @Test
+    fun theAnswerAboutAiProvidersIsStoredWithContinue(): Unit =
+        runBlocking {
+            fake.stateFields =
+                """"person":"new","ai_providers":[{"address":"api.openai.com","name":"OpenAI","purposes":["spam"],""" +
+                """"agreed":null},{"address":"ai.example.org","name":null,"purposes":["assistant"],"agreed":null}]"""
+            takesDevices("/api/unlock/setup", first)
+            server.answer("/api/unlock/mail-key/prove") { TestServer.json("""{"proven":true}""") }
+            server.script("/api/me/ai-providers", TestServer.json("[]"))
+
+            setup.start()
+            setup.useAi(false)
+            setup.check(first)
+            setup.finishWithMailKey()
+
+            val put = server.requestsTo("/api/me/ai-providers").single()
+            assertEquals("PUT", put.method)
+            assertEquals("""{"answers":{"api.openai.com":false,"ai.example.org":false}}""", put.body?.utf8())
+            assertEquals(SetupStep.Done, state.step)
+        }
+
     /** The browser that began the set-up is gone: nobody could answer a request to be let in. */
     @Test
     fun aSetUpNobodyFinishedIsTakenOverHere(): Unit =

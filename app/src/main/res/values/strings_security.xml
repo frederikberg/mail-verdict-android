@@ -10,7 +10,7 @@
 
     <string name="mail_key_title">Your Mail Key</string>
     <string name="mail_key_label">Mail Key</string>
-    <string name="mail_key_intro">Your mail on this server is locked with a key only you hold. You need it only to set up a new device when no other device is at hand.</string>
+    <string name="mail_key_intro">Your mail on this server is encrypted. This key opens it on a new device when no other device is at hand.</string>
     <string name="mail_key_save_password">Save in your password manager</string>
     <string name="mail_key_saved_password">Saved in your password manager</string>
     <string name="mail_key_save_pdf">Save as PDF, to keep</string>
@@ -35,7 +35,7 @@
     <string name="mail_key_earlier_title">Bring the earlier mailbox back?</string>
     <string name="mail_key_earlier_label">The Mail Key of the mailbox you set aside</string>
     <string name="mail_key_pdf_name">MailVerdict Mail Key</string>
-    <string name="mail_key_pdf_text">Your mail on %1$s is locked with a key only you hold.\n\nYou need this one only to set up a new device when no other device of yours is at hand. Sign in as %2$s, choose “Use your Mail Key”, and type it or scan the code.\n\nKeep this page where you keep important papers. If it is lost, make a new Mail Key in Settings, Security; this one stops working then.</string>
+    <string name="mail_key_pdf_text">Your mail on %1$s is encrypted. This key opens it on a new device when no other device of yours is at hand.\n\nSign in as %2$s, choose “Use your Mail Key”, and type it or scan the code.\n\nKeep this page where you keep important papers. If it is lost, make a new Mail Key in Settings, Security; this one stops working then.</string>
 
     <string name="setup_new_title">New on this phone</string>
     <string name="setup_new_text">Your mailbox is set up on another device already. Let this phone in from there, or with your Mail Key.</string>
@@ -99,7 +99,7 @@
     <string name="security_new_key_title">Your new Mail Key</string>
     <string name="security_new_key_intro">This is your Mail Key now. The one before opens nothing any more.</string>
     <string name="security_devices">Devices</string>
-    <string name="security_devices_text">Each of them opens your mailbox and unlocks the server after a restart. To add one, sign in there.</string>
+    <string name="security_devices_text">Each device that is let in opens your mailbox and unlocks the server after a restart. To add one, sign in there.</string>
     <string name="security_wants_in">Asks to be let in</string>
     <string name="security_this_phone">this phone</string>
     <string name="security_device_options">Options for %1$s</string>
@@ -140,6 +140,19 @@
     <string name="operator_seen">Can be seen</string>
     <string name="operator_details">Every single thing</string>
     <string name="operator_beyond">What remains possible in spite of it</string>
+
+    <!-- Whether mail may go to the server's AI providers. -->
+    <string name="ai_yes">Yes</string>
+    <string name="ai_no">No</string>
+    <string name="ai_assistant_off">The assistant is off, since your mail may not go to %1$s.</string>
+    <string name="ai_allow">Allow it</string>
+    <string name="ai_setup_switch">Use AI features: my mail may be sent to %1$s.</string>
+    <string name="ai_setup_note">You can change this at any time under Settings, Security.</string>
+    <string name="ai_section">AI providers</string>
+    <string name="ai_section_text">Who may receive your mail for the features named here. Switched off, your mail works without them.</string>
+    <string name="ai_uses">For %1$s</string>
+    <string name="ai_unanswered">For %1$s. You have not answered yet.</string>
+    <string name="ai_switch_label">My mail may go to %1$s</string>
 
     <string name="ways_in_card_text">This phone is your only sure way into your mailbox. Check your Mail Key once, or set up a second device.</string>
     <string name="ways_in_card_custody">Your mailbox is not protected yet: whoever runs this server can still open it. Check your Mail Key once to change that.</string>

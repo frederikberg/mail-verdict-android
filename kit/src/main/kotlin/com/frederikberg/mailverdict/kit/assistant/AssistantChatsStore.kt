@@ -128,7 +128,7 @@ class AssistantChatsStore(
         scope.launch {
             events.collect { batch ->
                 apply(AssistantBatch.of(batch))
-                // The acknowledged provider is a setting: another device's OK turns the notice off here too.
+                // The assistant's settings decide what its state says, here or from another device.
                 val settings =
                     batch.any {
                         val invalidation = it.invalidation

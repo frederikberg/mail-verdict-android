@@ -74,6 +74,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.CollectQueueNotices
+import com.frederikberg.mailverdict.ai.AiProviderQuestion
+import com.frederikberg.mailverdict.ai.AiProvidersUi
 import com.frederikberg.mailverdict.contract.BulkScopeFilter
 import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
@@ -202,6 +204,7 @@ fun MailListScreen(
     onCompose: (() -> Unit)? = null,
     /** Entries below the grouping toggle in the More menu; [close] closes the menu. */
     moreMenu: @Composable (close: () -> Unit) -> Unit = {},
+    ai: AiProvidersUi? = null,
 ) {
     val metrics = rememberRowMetrics()
     val scope = rememberCoroutineScope()
@@ -225,7 +228,19 @@ fun MailListScreen(
             if (state.isSelecting) {
                 SelectionBar(state, onSelectAll, onDeselectAll, onSelectLoaded, onStopSelecting, selectionActions)
             } else {
-                ListBar(title, state, actions.attention, onBack, onUnreadOnly, onThreaded, onStartSelecting, moreMenu)
+                Column {
+                    ListBar(
+                        title,
+                        state,
+                        actions.attention,
+                        onBack,
+                        onUnreadOnly,
+                        onThreaded,
+                        onStartSelecting,
+                        moreMenu,
+                    )
+                    ai?.let { AiProviderQuestion(it) }
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },

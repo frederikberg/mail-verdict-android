@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.contract.SendPreviewItem
@@ -260,6 +261,7 @@ fun AssistantChatRoute(
 
     AssistantChatScreen(
         state = state,
+        ai = rememberAiProviders(graph, connection),
         title = state.chat?.title ?: stringResource(R.string.assistant_new_chat),
         text = text,
         askBeforeChanges = settingsState.values?.let { settingsState.askBeforeChanges },

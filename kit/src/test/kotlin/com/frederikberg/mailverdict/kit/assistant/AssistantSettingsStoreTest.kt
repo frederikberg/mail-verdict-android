@@ -107,19 +107,6 @@ class AssistantSettingsStoreTest {
         }
 
     @Test
-    fun theAcknowledgedProviderIsWrittenByName() =
-        runBlocking {
-            server.script(path, TestServer.json("""{"provider_notice_acknowledged_provider":"OpenAI"}"""))
-            assertEquals(WriteOutcome.Done, store.acknowledgeProvider("OpenAI"))
-            val put = server.requestsTo(path).single()
-            assertEquals("PUT", put.method)
-            assertEquals("""{"data":{"provider_notice_acknowledged_provider":"OpenAI"}}""", put.body?.utf8())
-
-            server.script(path, TestServer.jsonError(500, "boom"))
-            assertTrue(store.acknowledgeProvider("OpenAI") is WriteOutcome.Failed)
-        }
-
-    @Test
     fun aKeyCheckRefusedForRateSaysToWaitAndThatNothingWasStored() =
         runBlocking {
             server.script("/api/me/assistant-key", TestServer.jsonError(429, "rate_limited"))

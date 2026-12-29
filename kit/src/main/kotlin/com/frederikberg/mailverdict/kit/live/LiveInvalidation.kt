@@ -152,6 +152,9 @@ sealed interface LiveInvalidation {
     /** `devices.changed`: the lists of the Security page changed. */
     data object DevicesChanged : LiveInvalidation
 
+    /** `ai_providers.changed`: the person answered whether mail may go to an AI provider, here or elsewhere. */
+    data object AiProvidersChanged : LiveInvalidation
+
     /** Every event name this app has no effect for. Carrying the name keeps the decision visible to a test rather than a silent drop. */
     data class Ignored(
         val name: SseEventName,
@@ -254,6 +257,7 @@ sealed interface LiveInvalidation {
                 SseEventName.KeysWanted -> KeysWanted
                 SseEventName.DevicesApproval -> DeviceAsksToBeLetIn
                 SseEventName.DevicesChanged -> DevicesChanged
+                SseEventName.AiProvidersChanged -> AiProvidersChanged
                 else -> Unknown(record.name)
             }
         }

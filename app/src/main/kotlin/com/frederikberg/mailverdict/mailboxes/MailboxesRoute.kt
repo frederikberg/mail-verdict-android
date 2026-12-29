@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.session.Connection
@@ -105,6 +106,7 @@ fun MailboxesRoute(
             } else {
                 null
             },
+        ai = rememberAiProviders(graph, connection),
         folderCommands =
             FolderCommands(
                 markAllRead = { folders.markAllAsRead(it.target()) },

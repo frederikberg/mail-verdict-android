@@ -16,6 +16,10 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import com.frederikberg.mailverdict.ai.AiProvidersUi
+import com.frederikberg.mailverdict.contract.AiProvider
+import com.frederikberg.mailverdict.contract.AiPurpose
+import com.frederikberg.mailverdict.kit.ai.AiProvidersState
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.fixtures.FixtureInterceptor
 import com.frederikberg.mailverdict.kit.fixtures.Fixtures
@@ -224,6 +228,34 @@ class MailboxesScreenTest {
         compose.onNodeWithTag(WaysInCardTags.OPEN).performClick()
         compose.onNodeWithTag(WaysInCardTags.LATER).performClick()
         assertEquals(listOf("open", "later"), taps)
+    }
+
+    /** One card at a time: the question about AI providers goes before the one about ways back in. */
+    @Test
+    fun anOpenQuestionAboutAiStandsInPlaceOfTheWaysInCard() {
+        val state = fixtureState()
+        val provider = AiProvider("api.openai.com", "OpenAI", listOf(AiPurpose.Spam, AiPurpose.Search))
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                MailboxesScreen(
+                    state = state,
+                    refreshing = false,
+                    offline = null,
+                    onRefresh = {},
+                    onToggleCollapsed = {},
+                    onOpenFolder = {},
+                    onOpenUnified = {},
+                    onOpenSettings = {},
+                    waysInCard = WaysInCardState(custody = false, {}, {}),
+                    ai = AiProvidersUi(AiProvidersState(listOf(provider))) { _, _ -> },
+                )
+            }
+        }
+        compose
+            .onNodeWithText("This server uses OpenAI for the spam check and search by meaning.", substring = true)
+            .assertIsDisplayed()
+        compose.onAllNodesWithTag(WaysInCardTags.CARD).assertCountEquals(0)
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-ai-question.png")
     }
 
     @Test

@@ -30,6 +30,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.ai.AiProviderQuestion
+import com.frederikberg.mailverdict.ai.AiProvidersUi
+import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.assistant.AssistantSetupTags
 import com.frederikberg.mailverdict.assistant.MailAddressFields
 import com.frederikberg.mailverdict.assistant.rememberMailSetup
@@ -57,6 +60,7 @@ fun FirstOpenRoute(
     val assistant = rememberAssistantState(graph, connection)
     val setup = rememberMailSetup(graph, connection, onCreated)
     FirstOpenScreen(
+        ai = rememberAiProviders(graph, connection),
         email = setup.email,
         working = setup.working,
         error = setup.error,
@@ -79,6 +83,7 @@ fun FirstOpenScreen(
     onConnect: () -> Unit,
     onByHand: () -> Unit,
     onOpenSettings: () -> Unit,
+    ai: AiProvidersUi? = null,
 ) {
     Scaffold(
         topBar = {
@@ -101,6 +106,7 @@ fun FirstOpenScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            ai?.let { AiProviderQuestion(it) }
             if (byHandOnly) {
                 Text(stringResource(R.string.mailboxes_no_accounts), style = MaterialTheme.typography.bodyMedium)
                 Button(onClick = onByHand, modifier = Modifier.fillMaxWidth().testTag(FirstOpenTags.BY_HAND_ONLY)) {

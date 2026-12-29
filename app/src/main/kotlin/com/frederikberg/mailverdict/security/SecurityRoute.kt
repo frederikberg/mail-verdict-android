@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.contract.OperatorView
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.session.Connection
@@ -42,6 +43,7 @@ fun SecurityRoute(
     LaunchedEffect(store) {
         launch { store.follow(connection.liveEventHub.events) }
         store.load()
+        connection.aiProviders.load()
     }
 
     // What a tap starts goes on when the page is left: a removed device is removed.
@@ -77,8 +79,10 @@ fun SecurityRoute(
         CheckMailKeyScreen(account, typing, filling, state, onCheck = { check(typing.text) }, onBack = ::close)
         return
     }
+    val ai = rememberAiProviders(graph, connection)
     SecurityScreen(
         state = state,
+        ai = ai.state,
         waiting = waysIn.waiting,
         callbacks =
             SecurityCallbacks(
@@ -100,6 +104,7 @@ fun SecurityRoute(
                 onRemoveAgent = { run { remove(it) } },
                 onOpenEarlier = graph.session::openEarlierMailbox,
                 onOpenOperatorView = onOpenOperatorView,
+                onAiAnswer = ai.onAnswer,
             ),
     )
 }

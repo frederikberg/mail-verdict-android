@@ -718,6 +718,21 @@ class EventEditingTest {
             location = "Praxis Dr. Weber",
         ).copy(tz = "Europe/Berlin", description = "Bring the card", reminders = reminders)
 
+    /** The server refuses a move to another calendar account, so an event that exists is offered none of its calendars. */
+    @Test
+    fun anExistingEventIsOfferedOnlyCalendarsOfItsOwnAccount() =
+        runTest {
+            val backend = backend(dentist())
+            backend.calendars = backend.calendars + calendar("elsewhere").copy(davAccountId = "dav-2")
+            val store = store(backend)
+
+            val edit = form(store, EventFormStore.Mode.Edit(EventKey.of(dentist())))
+            assertEquals(emptyList<String>(), edit.calendarChoices.map { it.id }.filter { it == "elsewhere" })
+            assertTrue(edit.calendarChoices.any { it.id == "work" })
+            val new = form(store, EventFormStore.Mode.New(EventForm(startDay = day("2026-12-22"))))
+            assertTrue(new.calendarChoices.any { it.id == "elsewhere" })
+        }
+
     @Test
     fun anEditSendsOnlyWhatChangedAndClearsWithEmptyValues() =
         runTest {

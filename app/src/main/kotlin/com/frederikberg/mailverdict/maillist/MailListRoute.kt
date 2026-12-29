@@ -29,6 +29,7 @@ import com.frederikberg.mailverdict.actions.ActionMenuItems
 import com.frederikberg.mailverdict.actions.ActionTags
 import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
+import com.frederikberg.mailverdict.ai.rememberAiProviders
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
@@ -122,6 +123,7 @@ fun MailListRoute(
 
     CompositionLocalProvider(LocalAvatarPhotos provides avatarPhotos) {
         MailListScreen(
+            ai = rememberAiProviders(graph, connection),
             title = title,
             state = state,
             listState = listState,
