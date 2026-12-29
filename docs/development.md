@@ -60,17 +60,15 @@ the only place that decides between the signed-out and signed-in screens.
   AES-GCM under a key held in the AndroidKeyStore (`AndroidKeystoreKey`). A file that cannot be
   opened (altered, or its key gone) reads as signed out. The server address is not a secret and is
   kept in `AppPreferences` next to the theme and which overview sections are collapsed.
-- **Ending the session.** A credential the server refuses for good (after the renewal in
-  *Authentication and live updates*) or a disabled user clears the stored credential and shows the
-  sign-in screen with a notice; signing out does the same without one and then, best effort and
-  bounded (`SessionController.releaseDevice`, `revokeAtProvider`), cleans up with the credential still
-  in memory: the phone's push subscription is deleted (`PushControl.ownSubscriptionRemoval`), the id of its own
-  row in `GET /api/me/sign-ins` (the one marked `current`) is read, the device session is ended
-  (`POST /api/unlock/sign-out`, after which that list is closed to the phone), the row is revoked with
-  `POST /api/me/sign-ins/{id}/revoke`, and the provider is asked to revoke the sign-in (the
-  `revocation_endpoint` of its discovery document, RFC 7009) so the stored refresh token stops working.
-  Offline, the phone still signs out at once and the rows are left for the server's list. A
-  `device_revoked` notice says the device was signed out.
+- **Ending the session.** A credential the server refuses for good (after the renewal in *Authentication and
+  live updates*) or a disabled user clears the stored credential and shows the sign-in screen with a notice;
+  signing out does the same without one and then, best effort and bounded (`SessionController.releaseDevice`,
+  `revokeAtProvider`), cleans up with the credential still in memory: the phone's push subscription is deleted
+  (`PushControl.ownSubscriptionRemoval`), the device session is ended (`POST /api/unlock/sign-out`), then the
+  sign-in itself with `POST /api/me/sign-ins/current/revoke`, which a phone without a device session may ask
+  too, and the provider is asked to revoke the sign-in (the `revocation_endpoint` of its discovery document,
+  RFC 7009) so the stored refresh token stops working. Offline, the phone still signs out at once and its
+  sign-in is left for the server's list. A `device_revoked` notice says the device was signed out.
 
 The Robolectric tests cover the screens and the redirect plumbing; the real Keystore and the Custom
 Tab need a device or emulator. A stand-in server for the emulator only needs `GET /api/auth/config`,
