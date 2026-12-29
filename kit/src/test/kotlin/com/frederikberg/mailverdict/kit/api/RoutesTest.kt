@@ -247,6 +247,8 @@ class RoutesTest {
         call { api.changeAllLocks(ChangeLocksRequest(listOf(id), sealed)) }
         call { api.proveDevice(ProofRequest("drill", sealed)) }
         call { api.listUnlockHistory() }
+        call { api.listAiProviders() }
+        call { api.answerAiProviders(mapOf("api.openai.com" to true)) }
         call { api.getOperatorView() }
         call { api.listSpamReview(before = id, limit = 50) }
         call { api.createUnifiedView(UnifiedViewCreate("Inboxes", "📥")) }
