@@ -82,6 +82,23 @@ class DeviceSetupStoreTest {
             assertEquals(listOf(true), finished)
         }
 
+    /** Saved as a PDF and the app gone before Continue: the next start opens the mailbox, and the PDF opens it too. */
+    @Test
+    fun aMailKeyThatWasSavedIsTheKeyEvenWithoutContinue(): Unit =
+        runBlocking {
+            fake.stateFields = """"person":"new""""
+            takesDevices("/api/unlock/setup", first)
+            setup.start()
+            setup.kept(MailKeyKept.OnPaper)
+
+            fake.stateFields = """"person":"set_up""""
+            DeviceSetupStore(phone.api, phone.store, phone.access, server.baseUrl, "Mum's phone", scope).run {
+                start()
+                assertEquals(SetupStep.Done, state.value.step)
+            }
+            assertTrue("no other key was made", server.requestsTo("/api/unlock/mail-key").isEmpty())
+        }
+
     /** The one switch of the Mail Key screen is stored with Continue, for every provider in use. */
     @Test
     fun theAnswerAboutAiProvidersIsStoredWithContinue(): Unit =
@@ -149,6 +166,18 @@ class DeviceSetupStoreTest {
 
             assertEquals(second, (state.step as SetupStep.ShowingMailKey).mailKey.text)
             assertFalse(state.canContinue)
+            assertTrue("the one written down before is dead, and that is said", state.replacesShownKey)
+        }
+
+    @Test
+    fun aMailKeyTheServerDoesNotReplaceGoesOnBeingTheOne(): Unit =
+        runBlocking {
+            phone.hold(DeviceKey.Stage.ShowingMailKey)
+            server.answer("/api/unlock/mail-key") { TestServer.json("""{"detail":"no"}""", 409) }
+            setup.start()
+            assertEquals(SetupStep.MailKeyNotReplaced, state.step)
+            setup.keepEarlierShownKey()
+            awaitStep { it == SetupStep.Done }
         }
 
     @Test

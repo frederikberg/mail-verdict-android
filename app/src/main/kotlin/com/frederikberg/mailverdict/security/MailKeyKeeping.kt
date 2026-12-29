@@ -33,6 +33,7 @@ import androidx.credentials.exceptions.CreateCredentialException
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.unlock.MailKey
 import com.frederikberg.mailverdict.kit.unlock.MailKeyKept
 import com.frederikberg.mailverdict.push.FcmAvailability
@@ -44,6 +45,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /** What a screen showing a Mail Key offers to keep it, and how the last attempt went. */
 class MailKeyKeeping(
@@ -80,7 +85,7 @@ fun rememberMailKeyKeeping(
         MailKeyPdf.render(
             key,
             resources.getString(R.string.mail_key_title),
-            resources.getString(R.string.mail_key_pdf_text, serverUrl, account),
+            resources.getString(R.string.mail_key_pdf_text, serverUrl, account, MailFormat.moment(Instant.now())),
         )
     val createFile =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { place ->
@@ -114,7 +119,7 @@ fun rememberMailKeyKeeping(
         },
         onSavePdf = {
             problem = null
-            createFile.launch("${resources.getString(R.string.mail_key_pdf_name)}.pdf")
+            createFile.launch(fileName(resources.getString(R.string.mail_key_pdf_name)))
         },
         onPrint = {
             problem = null
@@ -126,6 +131,10 @@ fun rememberMailKeyKeeping(
         },
     )
 }
+
+/** Two of them in one folder are told apart by when each was made: only the newest key opens anything. */
+private fun fileName(name: String): String =
+    "$name ${LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm", Locale.ROOT))}.pdf"
 
 /** True when the password manager has it, false when none took it, null when the person closed its sheet. */
 private suspend fun savePassword(

@@ -18,11 +18,16 @@
     <string name="mail_key_print">Print</string>
     <string name="mail_key_copy">Copy</string>
     <string name="mail_key_copied">Copied</string>
-    <string name="mail_key_password_refused">Your password manager did not take it. Save the PDF, or copy the key into the app yourself.</string>
+    <string name="mail_key_password_refused">Your password manager did not take it. Copy the key into the app yourself and fill it in below, or save the PDF.</string>
     <string name="mail_key_pdf_failed">The PDF could not be written. Try another place.</string>
-    <string name="mail_key_continue_hint">Save it in your password manager or as a PDF to go on. A copy alone is easily lost.</string>
-    <string name="mail_key_check_offer">To be sure it was saved, fill it in here once. Otherwise MailVerdict asks another day.</string>
+    <string name="mail_key_continue_hint">Save it in your password manager or as a PDF, or fill it in above, to go on. A copy alone is easily lost.</string>
+    <string name="mail_key_check_offer">Fill it in here once from wherever you kept it: your password manager, the PDF, a note. Then you know it was saved. Otherwise MailVerdict asks you to try it another day.</string>
     <string name="mail_key_check">Check</string>
+    <string name="mail_key_reveal">Show</string>
+    <string name="mail_key_hide">Hide</string>
+    <string name="mail_key_replaces_shown">This replaces the key you were shown before. That one opens nothing any more.</string>
+    <string name="mail_key_not_replaced">The server made no new key. The one you have still works.</string>
+    <string name="mail_key_keep">Keep the one you have</string>
     <string name="mail_key_checked">Saved and checked</string>
     <string name="mail_key_account">Saved under</string>
     <string name="mail_key_fill">Fill in from your password manager</string>
@@ -35,7 +40,7 @@
     <string name="mail_key_earlier_title">Bring the earlier mailbox back?</string>
     <string name="mail_key_earlier_label">The Mail Key of the mailbox you set aside</string>
     <string name="mail_key_pdf_name">MailVerdict Mail Key</string>
-    <string name="mail_key_pdf_text">Your mail on %1$s is encrypted. This key opens it on a new device when no other device of yours is at hand.\n\nSign in as %2$s, choose “Use your Mail Key”, and type it or scan the code.\n\nKeep this page where you keep important papers. If it is lost, make a new Mail Key in Settings, Security; this one stops working then.</string>
+    <string name="mail_key_pdf_text">Your mail on %1$s is encrypted. This key opens it on a new device when no other device of yours is at hand.\n\nSign in as %2$s, choose “Use your Mail Key”, and type it or scan the code.\n\nMade %3$s. A Mail Key made later replaces this one.\n\nKeep this page where you keep important papers. If it is lost, make a new Mail Key in Settings, Security; this one stops working then.</string>
 
     <string name="setup_new_title">New on this phone</string>
     <string name="setup_new_text">Your mailbox is set up on another device already. Let this phone in from there, or with your Mail Key.</string>
@@ -50,7 +55,7 @@
     <string name="setup_waiting_text">Open MailVerdict on another device that is set up, and type these two digits there. It asks by itself.</string>
     <string name="setup_waiting_until">Waiting until %1$s</string>
     <string name="setup_refused_title">Not let in</string>
-    <string name="setup_refused_text">The other device said no, or the digits did not match. You can ask again; the digits change.</string>
+    <string name="setup_refused_text">The other device said no, the digits did not match, or the server restarted meanwhile. You can ask again; the digits change.</string>
     <string name="setup_expired_title">Nobody answered</string>
     <string name="setup_expired_text">The request ended after ten minutes. Ask again when your other device is at hand.</string>
     <string name="setup_ask_again">Ask again</string>
@@ -82,19 +87,19 @@
     <string name="let_in_refuse">No, that is not mine</string>
     <string name="let_in_wrong">These are not the digits it shows. Look again.</string>
     <string name="let_in_over">This request has ended. Ask again on the other device; the digits change.</string>
-    <string name="let_in_is_in">%1$s is let in</string>
-    <string name="let_in_not_in">It was not let in</string>
+    <string name="let_in_is_in">%1$s is in</string>
+    <string name="let_in_not_in">%1$s was not let in</string>
     <string name="let_in_refuse_failed">The server did not hear it. Try again; without a yes it is not let in either way.</string>
 
     <string name="settings_row_security">Security</string>
     <string name="settings_row_security_text">Your devices, your Mail Key, what the operator can see</string>
     <string name="security_title">Security</string>
     <string name="security_ways_back">Ways back in</string>
-    <string name="security_check_key">Check your Mail Key</string>
+    <string name="security_check_key">Try your Mail Key</string>
     <string name="security_check_key_text">Fill in the Mail Key you saved. From then on it is a way back in you can count on.</string>
     <string name="security_check_key_lost">Not to be found? Make a new one; you do not need the old one for it.</string>
     <string name="security_new_key">Make a new one</string>
-    <string name="security_new_key_text">It replaces the one before, which opens nothing any more. You do not need the old one for it.</string>
+    <string name="security_new_key_text">The one you have stops working at that moment. Have the place at hand where you keep the new one. You do not need the old one for it.</string>
     <string name="security_new_key_confirm">Make a new Mail Key?</string>
     <string name="security_new_key_title">Your new Mail Key</string>
     <string name="security_new_key_intro">This is your Mail Key now. The one before opens nothing any more.</string>
@@ -121,8 +126,8 @@
     <string name="security_agent_remove_title">Remove this agent key?</string>
     <string name="security_agent_remove_text">The agent reads nothing any more until it gets a new one.</string>
     <string name="security_earlier">Earlier mailboxes</string>
-    <string name="security_earlier_row">Set aside %1$s</string>
-    <string name="security_earlier_text">Each opens with the Mail Key it had.</string>
+    <string name="security_earlier_row">Open the mailbox set aside %1$s</string>
+    <string name="security_earlier_text">It opens with the Mail Key it had, and the one you use now is set aside then.</string>
     <string name="security_earlier_bring">Bring it back</string>
     <string name="security_restarts">After a restart</string>
     <string name="security_restarts_text">When everything restarts at once, the server waits for one of your devices. No mail is lost meanwhile.</string>

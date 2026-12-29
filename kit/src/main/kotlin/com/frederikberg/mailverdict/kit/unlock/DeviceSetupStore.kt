@@ -49,6 +49,9 @@ sealed interface SetupStep {
         val mailKey: MailKey,
     ) : SetupStep
 
+    /** The key shown before could not be replaced, so it still works. */
+    data object MailKeyNotReplaced : SetupStep
+
     /** Set up elsewhere, new here. */
     data object Choosing : SetupStep
 
@@ -83,7 +86,10 @@ sealed interface SetupStep {
     data object Done : SetupStep
 }
 
-/** What the person did with the Mail Key on show. Copying alone does not count: a clipboard is gone with the next copy. */
+/**
+ * What the person did with the Mail Key on show. Copying alone does not count, a clipboard is gone with the next copy;
+ * filling it in from wherever it was put does.
+ */
 enum class MailKeyKept {
     /** The password manager answered that it has it. */
     InPasswordManager,
@@ -100,6 +106,8 @@ data class DeviceSetupState(
     /** Who is signed in, as the password manager files the Mail Key. */
     val account: String? = null,
     val kept: MailKeyKept? = null,
+    /** The Mail Key on show takes the place of one that was on show before and may have been written down. */
+    val replacesShownKey: Boolean = false,
     /** A button is waiting for the server. */
     val isBusy: Boolean = false,
     /** One sentence under the field or button the last attempt came from. */
@@ -200,7 +208,13 @@ class DeviceSetupStore(
                 if (key.stage == DeviceKey.Stage.SettingUp || key.stage == DeviceKey.Stage.ShowingMailKey) {
                     // The Mail Key made with this phone was never seen, or never kept. It cannot be read again, so a new
                     // one takes its place.
-                    showNewMailKey()
+                    val wasShown = key.stage == DeviceKey.Stage.ShowingMailKey
+                    try {
+                        showNewMailKey(replacesShown = wasShown)
+                    } catch (e: ApiError) {
+                        if (!wasShown || e.isServerUnreachable) throw e
+                        show(SetupStep.MailKeyNotReplaced)
+                    }
                 } else {
                     finish()
                 }
@@ -239,23 +253,50 @@ class DeviceSetupStore(
         if (step is SetupStep.Unfinished) busy { setUp(api.getUnlockState().userId, own = null) }
     }
 
-    private suspend fun showNewMailKey() {
+    private suspend fun showNewMailKey(replacesShown: Boolean = false) {
         val key = keys.ring(serverOrigin).current ?: throw ApiError.Detail("device_required", 403)
         val made = api.sealing(key) { api.makeMailKey(WithProof(it)) }
         setStage(DeviceKey.Stage.ShowingMailKey)
-        showMailKey(MailKey.orNull(made.mailKey) ?: throw ApiError.Decoding("not a Mail Key"))
+        showMailKey(MailKey.orNull(made.mailKey) ?: throw ApiError.Decoding("not a Mail Key"), replacesShown)
     }
 
-    private fun showMailKey(mailKey: MailKey) {
+    private fun showMailKey(
+        mailKey: MailKey,
+        replacesShown: Boolean = false,
+    ) {
         showedMailKey = true
-        _state.update { it.copy(step = SetupStep.ShowingMailKey(mailKey), kept = null, problem = null) }
+        _state.update {
+            it.copy(
+                step = SetupStep.ShowingMailKey(mailKey),
+                kept = null,
+                problem = null,
+                replacesShownKey = replacesShown,
+            )
+        }
+    }
+
+    /** On to the mailbox with the key shown before, which the server did not replace. */
+    fun keepEarlierShownKey() {
+        if (step !is SetupStep.MailKeyNotReplaced) return
+        scope.launch { busy { finish() } }
     }
 
     // The Mail Key on show
 
     fun useAi(on: Boolean) = _state.update { it.copy(useAi = on) }
 
-    fun kept(how: MailKeyKept) = _state.update { if (it.kept == MailKeyKept.Proven) it else it.copy(kept = how) }
+    /**
+     * A key put somewhere stays the key: ended before Continue, the next start goes to the mailbox instead of making
+     * another one, which would turn the saved one into a key that opens nothing.
+     */
+    fun kept(how: MailKeyKept) {
+        _state.update { if (it.kept == MailKeyKept.Proven) it else it.copy(kept = how) }
+        try {
+            setStage(DeviceKey.Stage.Ready)
+        } catch (_: DeviceKeyStoreException) {
+            // Continue stores it again, and says so when it cannot.
+        }
+    }
 
     /** The key filled back in where it was just saved: the one sure sign that it was. */
     suspend fun check(typed: String) {
@@ -267,7 +308,7 @@ class DeviceSetupStore(
         }
         busy {
             api.proveMailKey(given.text)
-            _state.update { it.copy(kept = MailKeyKept.Proven) }
+            kept(MailKeyKept.Proven)
         }
     }
 

@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -26,8 +27,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,6 +49,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -61,6 +66,9 @@ object MailKeyTags {
     const val FILL = "mail-key-fill"
     const val SCAN = "mail-key-scan"
     const val PROBLEM = "mail-key-problem"
+    const val REVEAL = "mail-key-reveal"
+    const val CHECK = "mail-key-check"
+    const val CHECKED = "mail-key-checked"
 }
 
 /** What is typed into a Mail Key field: it survives a rotation in memory, and never reaches the saved state on disk. */
@@ -153,6 +161,8 @@ fun MailKeyField(
             )
         }
         val said = problem ?: filling.problem
+        // 25 characters from paper are not typed blind; not kept across a visit.
+        var shown by remember { mutableStateOf(false) }
         OutlinedTextField(
             value = typing.text,
             onValueChange = { typing.text = it },
@@ -161,7 +171,12 @@ fun MailKeyField(
             isError = said != null,
             label = { Text(stringResource(label)) },
             supportingText = said?.let { { Text(it, Modifier.testTag(MailKeyTags.PROBLEM)) } },
-            visualTransformation = PasswordVisualTransformation(),
+            visualTransformation = if (shown) VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = {
+                TextButton(onClick = { shown = !shown }, modifier = Modifier.testTag(MailKeyTags.REVEAL)) {
+                    Text(stringResource(if (shown) R.string.mail_key_hide else R.string.mail_key_reveal))
+                }
+            },
             keyboardOptions =
                 KeyboardOptions(
                     capitalization = KeyboardCapitalization.Characters,
@@ -194,6 +209,43 @@ fun MailKeyField(
                     enabled = enabled,
                 )
             }
+        }
+    }
+}
+
+/**
+ * The Mail Key on show, filled in once from where it was kept: what makes it count, wherever that was. The right key is
+ * taken as soon as it is whole.
+ */
+@Composable
+fun MailKeyProof(
+    account: String,
+    shown: MailKey,
+    isProven: Boolean,
+    typing: MailKeyTyping,
+    filling: MailKeyFilling,
+    problem: String?,
+    enabled: Boolean,
+    onCheck: () -> Unit,
+) {
+    if (isProven) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.testTag(MailKeyTags.CHECKED),
+        ) {
+            Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(R.string.mail_key_checked), style = MaterialTheme.typography.bodyLarge)
+        }
+        return
+    }
+    val check by rememberUpdatedState(onCheck)
+    LaunchedEffect(typing.text) { if (MailKey.orNull(typing.text) == shown) check() }
+    Note(stringResource(R.string.mail_key_check_offer))
+    MailKeyField(account, typing, filling, problem, enabled, onCheck)
+    if (typing.text.isNotEmpty()) {
+        TextButton(onClick = onCheck, enabled = enabled, modifier = Modifier.testTag(MailKeyTags.CHECK)) {
+            Text(stringResource(R.string.mail_key_check))
         }
     }
 }
