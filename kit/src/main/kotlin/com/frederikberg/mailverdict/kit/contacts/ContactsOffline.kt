@@ -15,6 +15,7 @@ object ContactsOffline {
         unreachable: Boolean,
         listFrom: String?,
     ): OfflineNotice? {
+        reachability.catchingUpText()?.let { return OfflineNotice(it) }
         val state =
             when {
                 reachability == Reachability.Offline -> "Offline"

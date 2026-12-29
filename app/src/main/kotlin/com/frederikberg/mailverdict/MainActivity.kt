@@ -18,6 +18,7 @@ import com.frederikberg.mailverdict.kit.session.SessionState
 import com.frederikberg.mailverdict.launch.AreaShortcuts
 import com.frederikberg.mailverdict.launch.ExternalLaunch
 import com.frederikberg.mailverdict.nav.AppNavigation
+import com.frederikberg.mailverdict.security.DeviceSetupRoute
 import com.frederikberg.mailverdict.signin.SignInRoute
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.frederikberg.mailverdict.ui.theme.isDark
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
                 FixtureMode.requested(intent),
                 freshRun = savedInstanceState == null,
             )
+        graph.presence.attach(this)
         // A recreated activity (rotation, process death) gets its launch intent again; it was acted on once.
         if (savedInstanceState == null) graph.deepLinks.offer(ExternalLaunch.targetOf(intent))
         setContent {
@@ -53,6 +55,8 @@ class MainActivity : ComponentActivity() {
                             openBrowser = ::openBrowser,
                             launch = { block -> graph.appScope.launch { block() } },
                         )
+                    is SessionState.SettingUp ->
+                        DeviceSetupRoute(graph = graph, setup = state.setup, serverUrl = state.serverUrl)
                     is SessionState.SignedIn ->
                         AppNavigation(
                             graph = graph,

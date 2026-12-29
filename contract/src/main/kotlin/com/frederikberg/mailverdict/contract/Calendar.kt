@@ -589,7 +589,7 @@ data class CalendarLinksUpdateRequest(
     val rows: List<CalendarLinkRowIn>,
 )
 
-/** What a calendar server's sync has reached: `created`, `syncing`, `active`, `error` or `disabled`. */
+/** What a calendar server's sync has reached: `created`, `syncing`, `active`, `locked` (waits for one of the person's devices after a restart), `error` or `disabled`. */
 @Serializable
 @JvmInline
 value class DavAccountState(
@@ -601,9 +601,10 @@ value class DavAccountState(
         val Created = DavAccountState("created")
         val Syncing = DavAccountState("syncing")
         val Active = DavAccountState("active")
+        val Locked = DavAccountState("locked")
         val Error = DavAccountState("error")
         val Disabled = DavAccountState("disabled")
-        val known: Set<String> = setOf(Created.raw, Syncing.raw, Active.raw, Error.raw, Disabled.raw)
+        val known: Set<String> = setOf(Created.raw, Syncing.raw, Active.raw, Locked.raw, Error.raw, Disabled.raw)
     }
 }
 

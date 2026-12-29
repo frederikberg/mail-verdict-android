@@ -24,14 +24,14 @@ class ConnectionStores(
 
     init {
         parent.launch {
-            var previous: Connection? = null
+            var previous: SessionState? = null
             state.collect { current ->
-                val connection = (current as? SessionState.SignedIn)?.connection
-                if (connection !== previous) {
-                    release()
-                    if (connection == null) onSignedOut()
-                    previous = connection
-                }
+                val before = previous
+                previous = current
+                if (before == null) return@collect
+                if (before is SessionState.SignedIn && before != current) release()
+                // A phone that has to be let in again keeps what it holds: it is still that person's.
+                if (current is SessionState.SignedOut && before !is SessionState.SignedOut) onSignedOut()
             }
         }
     }

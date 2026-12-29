@@ -48,6 +48,11 @@ value class SseEventName(
         val AssistantSecrets = SseEventName("assistant.secrets")
         val AssistantNotes = SseEventName("assistant.notes")
 
+        val KeysChanged = SseEventName("keys.changed")
+        val KeysWanted = SseEventName("keys.wanted")
+        val DevicesApproval = SseEventName("devices.approval")
+        val DevicesChanged = SseEventName("devices.changed")
+
         /** Every name the server publishes, in the order of the list above. */
         val all: List<SseEventName> =
             listOf(
@@ -83,6 +88,10 @@ value class SseEventName(
                 AssistantItem,
                 AssistantSecrets,
                 AssistantNotes,
+                KeysChanged,
+                KeysWanted,
+                DevicesApproval,
+                DevicesChanged,
             )
         val known: Set<String> = all.map { it.raw }.toSet()
     }

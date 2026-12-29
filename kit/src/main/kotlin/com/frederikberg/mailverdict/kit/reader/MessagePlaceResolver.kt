@@ -75,7 +75,7 @@ class MessagePlaceResolver(
             try {
                 locate(messageId)
             } catch (e: ApiError) {
-                return if (e is ApiError.Transport) {
+                return if (e.isNotReached || e.isDeviceRequired) {
                     PlaceResolution.NotFound("Could not find the message's folder: ${e.userMessage}")
                 } else {
                     PlaceResolution.NotFound("That message no longer exists")

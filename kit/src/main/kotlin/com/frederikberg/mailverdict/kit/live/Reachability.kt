@@ -1,32 +1,62 @@
 package com.frederikberg.mailverdict.kit.live
 
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import java.time.Instant
 
 /** Whether the server can be reached right now, as every screen shows it: the one answer the list and the reader both read, so they never disagree about being offline. */
-enum class Reachability {
-    Online,
+sealed interface Reachability {
+    data object Online : Reachability
 
     /** The device has no network path at all. */
-    Offline,
+    data object Offline : Reachability
 
     /** The device has a path, but the server's live stream has not come back within its grace period: the server, a VPN or the proxy in front of it is down. */
-    ServerUnreachable,
+    data object ServerUnreachable : Reachability
 
-    ;
+    /**
+     * The server restarted and is, or was until a moment ago, without this person's keys, [since] when it last worked
+     * on their mail. While [locked] nothing can be written; afterwards everything works again and the mail that
+     * waited is still arriving.
+     */
+    data class CatchingUp(
+        val since: Instant?,
+        val locked: Boolean,
+    ) : Reachability
+
+    /** Whether a change can go to the server now. */
+    val acceptsChanges: Boolean get() = this == Online || (this is CatchingUp && !locked)
+
+    /** "Catching up since 03:02", the same line on every screen. */
+    fun catchingUpText(now: Instant = Instant.now()): String? =
+        (this as? CatchingUp)?.let {
+            if (since ==
+                null
+            ) {
+                "Catching up"
+            } else {
+                "Catching up since ${MailFormat.moment(since, now)}"
+            }
+        }
 
     companion object {
-        /** [stream] is [LiveEventHub.visibleConnectionState], already past its grace period. */
+        /**
+         * [stream] is [LiveEventHub.visibleConnectionState], already past its grace period. A locked server refuses the
+         * stream too, so [catchingUp] is asked about first.
+         */
         fun of(
             pathAvailable: Boolean,
             stream: ConnectionState,
+            catchingUp: CatchingUp? = null,
         ): Reachability =
             when {
                 !pathAvailable -> Offline
+                catchingUp != null -> catchingUp
                 stream == ConnectionState.Connected -> Online
                 stream == ConnectionState.Reconnecting -> ServerUnreachable
                 else -> Offline

@@ -2,7 +2,9 @@ package com.frederikberg.mailverdict.kit.push
 
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.PushChannel
+import com.frederikberg.mailverdict.kit.alerts.AlertKinds
 import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.unlock.UnlockWake
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -40,19 +42,37 @@ data class PushPayload(
     val organizer: String? = null,
     val summary: String? = null,
     val overlap: String? = null,
+    /** The waiting device a `device_approval` alert is about. */
+    @SerialName("approval_id") val approvalId: String? = null,
+    /** What a `wake` message asks for, and how far the server's asking has come; see [UnlockWake]. */
+    val wake: String? = null,
+    val step: String? = null,
 ) {
+    /** The server lost its keys and asks this phone for them; null for every other message. */
+    val unlockWake: UnlockWake? get() = if (type == TYPE_WAKE) UnlockWake.of(wake, step) else null
+
     val isReadSync: Boolean get() = type == TYPE_READ_SYNC
 
     /** The message a mail alert's link names (`/?message=<id>`); null for any other alert. */
     val messageId: String? get() = messageIdOf(url)
 
-    /** New mail is the mail channel; every other kind of alert is the system one, as in the server's own split. */
-    val channel: PushChannel get() = if (messageId != null) PushChannel.Mail else PushChannel.System
+    /** New mail, one by one or summed up, is the mail channel; every other kind of alert is the system one, as in the server's own split. */
+    val channel: PushChannel
+        get() =
+            if (messageId != null || kind == AlertKinds.MAIL_SUMMARY) PushChannel.Mail else PushChannel.System
 
     /** The assistant chat an `assistant_waiting` alert's link names (`/assistant?chat=<id>`); null for any other alert. */
     val chatId: String? get() = chatIdOf(url)
 
     val target: PushTarget
+        get() =
+            if (kind == AlertKinds.DEVICE_APPROVAL) {
+                PushTarget.WaitingDevice
+            } else {
+                messageTarget
+            }
+
+    private val messageTarget: PushTarget
         get() =
             messageId?.let { PushTarget.Message(it) }
                 ?: chatId?.let { PushTarget.Chat(it) }
@@ -106,6 +126,7 @@ data class PushPayload(
 
     companion object {
         const val TYPE_READ_SYNC = "read-sync"
+        private const val TYPE_WAKE = "wake"
 
         /** Anything that is not the expected JSON still shows as a notification, as a bare title. */
         fun parse(content: ByteArray): PushPayload =
@@ -160,6 +181,9 @@ sealed interface PushTarget {
     data class Chat(
         val chatId: String,
     ) : PushTarget
+
+    /** A device asks to be let in: the question about it, over wherever the person was. */
+    data object WaitingDevice : PushTarget
 
     /** An alert that names no message: the alerts list shows it with its context. */
     data object Alerts : PushTarget

@@ -116,6 +116,16 @@ object MailboxesSupport {
         nameOf: (String) -> String?,
     ): List<String> = accountIds.distinct().mapNotNull(nameOf)
 
+    /** The banner about messages that may have gone out: nobody is told to send them again unasked. */
+    fun unsureOutboxBannerText(messageCount: Int): String? =
+        when {
+            messageCount <= 0 -> null
+            messageCount == 1 ->
+                "A message may have been sent. Check with the recipient before sending it again."
+            else ->
+                "$messageCount messages may have been sent. Check with the recipients before sending them again."
+        }
+
     /** The banner naming messages that could not be sent, or null when there are none. */
     fun deadOutboxBannerText(
         messageCount: Int,

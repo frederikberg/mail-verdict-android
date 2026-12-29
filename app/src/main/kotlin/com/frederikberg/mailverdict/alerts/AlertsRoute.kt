@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import com.frederikberg.mailverdict.AppGraph
+import com.frederikberg.mailverdict.kit.alerts.AlertKinds
 import com.frederikberg.mailverdict.kit.alerts.AlertsStore
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushStatus
@@ -20,6 +21,7 @@ fun AlertsRoute(
     store: AlertsStore,
     onOpenMessage: (messageId: String) -> Unit,
     onOpenChat: (chatId: String) -> Unit,
+    onOpenWaitingDevice: () -> Unit,
     onOpenPushSettings: () -> Unit,
     onBack: () -> Unit,
 ) {
@@ -47,6 +49,11 @@ fun AlertsRoute(
                 onBack = onBack,
                 onOpen = { alert ->
                     scope.launch {
+                        // It is answered with the device, not by having been read.
+                        if (alert.kind == AlertKinds.DEVICE_APPROVAL) {
+                            onOpenWaitingDevice()
+                            return@launch
+                        }
                         val messageId = store.open(alert)
                         notifier.cancel(alert.id)
                         if (messageId != null) onOpenMessage(messageId)

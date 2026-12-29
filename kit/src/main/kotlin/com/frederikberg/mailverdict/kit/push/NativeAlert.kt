@@ -32,6 +32,7 @@ data class NativeAlert(
     val organizer: String? = null,
     val summary: String? = null,
     val overlap: String? = null,
+    @SerialName("approval_id") val approvalId: String? = null,
 ) {
     /**
      * The notification to show, tagged with the alert id so a second push for the same alert replaces the
@@ -59,6 +60,7 @@ data class NativeAlert(
             organizer = organizer,
             summary = summary,
             overlap = overlap,
+            approvalId = approvalId,
         )
 
     companion object {

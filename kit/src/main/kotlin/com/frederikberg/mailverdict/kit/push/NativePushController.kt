@@ -6,6 +6,7 @@ import com.frederikberg.mailverdict.kit.api.getNativePushConfig
 import com.frederikberg.mailverdict.kit.api.listPushSubscriptions
 import com.frederikberg.mailverdict.kit.api.registerNativeSubscription
 import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.unlock.UnlockWake
 import kotlinx.coroutines.CancellationException
 import java.security.SecureRandom
 import java.util.Base64
@@ -21,6 +22,11 @@ sealed interface PushReceipt {
 
     /** The server wants notifications of alerts read elsewhere withdrawn; it names none. */
     data object ReadSync : PushReceipt
+
+    /** The server lost its keys in a restart and asks this phone for them; nothing in the push is sealed. */
+    data class Wake(
+        val wake: UnlockWake,
+    ) : PushReceipt
 
     /** Nothing to show: no registration here, or a push of a kind this version does not know. */
     data object Ignore : PushReceipt
@@ -120,7 +126,7 @@ class NativePushController(
     ): PushReceipt =
         when (type) {
             TYPE_BACKGROUND -> if (records.read() != null) PushReceipt.ReadSync else PushReceipt.Ignore
-            TYPE_ALERT -> open(blob)
+            TYPE_ALERT -> UnlockWake.ofBlob(blob)?.let { PushReceipt.Wake(it) } ?: open(blob)
             else -> PushReceipt.Ignore
         }
 

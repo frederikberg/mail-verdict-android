@@ -176,7 +176,7 @@ class ContractTest {
     /** Models the published schema cannot check: no schema of their own, or not a model at all. */
     private val unchecked: Set<String> =
         setOf("HealthResponse", "OutboxCreateRequest", "AddressList", "AddressListSerializer", "SettingSchemaEntry") +
-            AssistantContractModels.unchecked
+            UnlockContractTest.models + AssistantContractModels.unchecked
 
     /** Each wire enumeration beside the schema property that lists its values: `Schema.property`. */
     private val enums: Map<String, Set<String>> =

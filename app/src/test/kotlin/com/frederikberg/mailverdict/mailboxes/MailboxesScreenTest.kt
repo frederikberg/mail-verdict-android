@@ -28,6 +28,7 @@ import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesState
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesStore
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesSupport
+import com.frederikberg.mailverdict.security.WaysInCardTags
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.CoroutineScope
@@ -41,6 +42,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -194,6 +197,46 @@ class MailboxesScreenTest {
         compose.onNodeWithText("Could not load your mailboxes: boom").assertIsDisplayed()
         compose.onNodeWithText("Try again").performClick()
         assertEquals(listOf("refresh"), opened)
+    }
+
+    /** The one card about ways back in, above everything else a person came for, with both ways out of it. */
+    @Test
+    fun theCardAboutOneWayInShowsAtTheTop() {
+        val taps = mutableListOf<String>()
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                MailboxesScreen(
+                    state = fixtureState(),
+                    refreshing = false,
+                    offline = null,
+                    onRefresh = {},
+                    onToggleCollapsed = {},
+                    onOpenFolder = {},
+                    onOpenUnified = {},
+                    onOpenSettings = {},
+                    waysInCard = Pair({ taps += "open" }, { taps += "later" }),
+                )
+            }
+        }
+        compose.onNodeWithText("One way in so far").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-ways-in-card.png")
+        compose.onNodeWithTag(WaysInCardTags.OPEN).performClick()
+        compose.onNodeWithTag(WaysInCardTags.LATER).performClick()
+        assertEquals(listOf("open", "later"), taps)
+    }
+
+    @Test
+    fun aServerCatchingUpSaysSinceWhenOverWhatWasSaved() {
+        val since =
+            LocalDate
+                .now()
+                .atTime(3, 2)
+                .atZone(ZoneId.systemDefault())
+                .toInstant()
+        show(fixtureState(), OfflineNotice.make(Reachability.CatchingUp(since, locked = true)))
+        compose.onNodeWithText("Catching up since 03:02").assertIsDisplayed()
+        compose.onNodeWithText("Private").assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-catching-up.png")
     }
 
     @Test

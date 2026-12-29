@@ -19,6 +19,30 @@ object MailFormat {
     private val dayMonthYear = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
     private val full = DateTimeFormatter.ofPattern("EEE, d MMM yyyy, HH:mm", Locale.ENGLISH)
 
+    /**
+     * A moment something began or ends, wherever it stands alone in a sentence: the time today, the weekday with the
+     * time in the week around today, the date beyond it.
+     */
+    fun moment(
+        instant: Instant,
+        now: Instant = Instant.now(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String {
+        val date = instant.atZone(zone)
+        val today = now.atZone(zone)
+        return when (ChronoUnit.DAYS.between(date.toLocalDate(), today.toLocalDate())) {
+            0L -> time.format(date)
+            in -6L..6L -> "${weekday.format(date)} ${time.format(date)}"
+            else -> (if (sameYear(date, today)) dayMonth else dayMonthYear).format(date)
+        }
+    }
+
+    /** The day alone, with its year: "29 Dec 2026". */
+    fun day(
+        iso: String?,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): String = parseInstant(iso)?.atZone(zone)?.let(dayMonthYear::format).orEmpty()
+
     /** Instants the server wrote, with or without an offset; null for anything unreadable. */
     fun parseInstant(iso: String?): Instant? {
         if (iso.isNullOrBlank()) return null

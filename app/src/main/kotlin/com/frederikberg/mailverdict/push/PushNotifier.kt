@@ -19,6 +19,8 @@ import com.frederikberg.mailverdict.kit.push.OnScreenChat
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushTarget
 import com.frederikberg.mailverdict.kit.push.ShownNotifications
+import com.frederikberg.mailverdict.kit.unlock.UnlockNotice
+import com.frederikberg.mailverdict.kit.unlock.UnlockWake
 import java.time.ZoneId
 
 /**
@@ -84,6 +86,33 @@ class PushNotifier(
         }
     }
 
+    /** How this phone's unlocking of the server went, one notification for the whole outage; a tap opens the app. */
+    fun showUnlockNotice(notice: UnlockNotice) {
+        if (!isAllowed()) return
+        createChannels()
+        val open =
+            Intent(context, MainActivity::class.java)
+                .setAction(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_LAUNCHER)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val notification =
+            NotificationCompat
+                .Builder(context, channelId(PushChannel.System))
+                .setSmallIcon(R.drawable.ic_stat_mail)
+                .setContentTitle(context.getString(R.string.app_name))
+                .setContentText(notice.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(notice.body))
+                .setSilent(notice.isQuiet)
+                .setAutoCancel(true)
+                .setContentIntent(PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE))
+                .build()
+        try {
+            manager.notify(UnlockWake.TAG, NOTIFICATION_ID, notification)
+        } catch (_: SecurityException) {
+            // The permission was withdrawn between the check above and now.
+        }
+    }
+
     /**
      * Withdraws the notification of an alert that was read in the app, or dismissed elsewhere; a reminder the
      * server names by its reminder id takes the phone's own copy of that firing with it.
@@ -109,6 +138,7 @@ class PushNotifier(
                     Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP,
                 ).putExtra(EXTRA_MESSAGE_ID, payload.messageId)
                 .putExtra(EXTRA_CHAT_ID, payload.chatId)
+                .putExtra(EXTRA_WAITING_DEVICE, payload.target == PushTarget.WaitingDevice)
         val code = (payload.tag ?: payload.url ?: "").hashCode()
         return PendingIntent.getActivity(
             context,
@@ -139,6 +169,7 @@ class PushNotifier(
         const val EXTRA_MESSAGE_ID = "message_id"
         const val EXTRA_TAG = "notification_tag"
         const val EXTRA_CHAT_ID = "chat_id"
+        private const val EXTRA_WAITING_DEVICE = "waiting_device"
         private const val NOTIFICATION_ID = 1
 
         fun channelId(channel: PushChannel) = "alerts-${channel.raw}"
@@ -161,6 +192,7 @@ class PushNotifier(
                     ZoneId.systemDefault(),
                     answer,
                 )?.let { return it }
+            if (intent.getBooleanExtra(EXTRA_WAITING_DEVICE, false)) return PushTarget.WaitingDevice
             return intent.getStringExtra(EXTRA_MESSAGE_ID)?.let { PushTarget.Message(it) }
                 ?: intent.getStringExtra(EXTRA_CHAT_ID)?.let { PushTarget.Chat(it) }
                 ?: PushTarget.Alerts

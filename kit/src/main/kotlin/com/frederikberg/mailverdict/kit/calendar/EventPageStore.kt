@@ -195,7 +195,7 @@ class EventPageStore(
                     own.update { it.copy(deleted = true, asking = false) }
                     calendar.forget(key)
                 } else {
-                    val failure = if (e is ApiError.Transport) Failure.Unreachable else Failure.Failed(e.userMessage)
+                    val failure = if (e.isNotReached) Failure.Unreachable else Failure.Failed(e.userMessage)
                     own.update { it.copy(failure = failure, asking = false) }
                 }
             }

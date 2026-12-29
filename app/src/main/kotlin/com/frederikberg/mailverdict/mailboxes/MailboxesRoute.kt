@@ -40,6 +40,7 @@ fun MailboxesRoute(
     onOpenSearch: () -> Unit = {},
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
+    onOpenSecurity: () -> Unit = {},
     entries: List<MailboxesEntry> = emptyList(),
     onSetupChat: (chatId: String) -> Unit = {},
     onAddByHand: () -> Unit = {},
@@ -61,6 +62,7 @@ fun MailboxesRoute(
         }
     val folders = rememberFolderActionsHost(remember(connection) { FolderActions(connection.api) }) { store.load() }
     val state by store.state.collectAsState()
+    val waysIn by connection.waysIn.state.collectAsState()
     val reachability by connection.reachability.collectAsState()
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -95,6 +97,7 @@ fun MailboxesRoute(
         onOpenAlerts = onOpenAlerts,
         onOpenAccounts = onOpenAccounts,
         entries = entries,
+        waysInCard = if (waysIn.showsCard) onOpenSecurity to connection.waysIn::later else null,
         folderCommands =
             FolderCommands(
                 markAllRead = { folders.markAllAsRead(it.target()) },

@@ -101,6 +101,11 @@ tasks.matching { it.name == "packageRelease" || it.name == "bundleRelease" }.con
     dependsOn(requireReleaseSigning)
 }
 
+// Unit tests run on the JVM, where Robolectric brings the desktop build of the same classes.
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude(group = "org.conscrypt", module = "conscrypt-android")
+}
+
 dependencies {
     implementation(project(":kit"))
 
@@ -120,6 +125,12 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
     implementation(libs.play.services.base)
+    // The post-quantum half of what seals the phone's secret on its way to the server.
+    implementation(libs.conscrypt.android)
+    implementation(libs.zxing.core)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play.services)
+    implementation(libs.play.services.code.scanner)
 
     debugImplementation(libs.nanohttpd)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

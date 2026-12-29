@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.kit.api
 import com.frederikberg.mailverdict.contract.AccountCreateRequest
 import com.frederikberg.mailverdict.contract.AccountUpdateRequest
 import com.frederikberg.mailverdict.contract.AddressbookCreateRequest
+import com.frederikberg.mailverdict.contract.ApproveRequest
 import com.frederikberg.mailverdict.contract.BulkActionKind
 import com.frederikberg.mailverdict.contract.BulkActionRequest
 import com.frederikberg.mailverdict.contract.BulkScopeFilter
@@ -10,6 +11,7 @@ import com.frederikberg.mailverdict.contract.CalendarCreateRequest
 import com.frederikberg.mailverdict.contract.CalendarLinkRowIn
 import com.frederikberg.mailverdict.contract.CalendarLinksUpdateRequest
 import com.frederikberg.mailverdict.contract.CalendarUpdateRequest
+import com.frederikberg.mailverdict.contract.ChangeLocksRequest
 import com.frederikberg.mailverdict.contract.ChatCreateRequest
 import com.frederikberg.mailverdict.contract.ChatStarter
 import com.frederikberg.mailverdict.contract.ChatStarterKind
@@ -33,6 +35,8 @@ import com.frederikberg.mailverdict.contract.MessageActionKind
 import com.frederikberg.mailverdict.contract.MessageActionRequest
 import com.frederikberg.mailverdict.contract.MessageCreateRequest
 import com.frederikberg.mailverdict.contract.NativeSubscriptionCreate
+import com.frederikberg.mailverdict.contract.NewDeviceRequest
+import com.frederikberg.mailverdict.contract.OpenParkedRequest
 import com.frederikberg.mailverdict.contract.OrderCatchUpRequest
 import com.frederikberg.mailverdict.contract.OrderCodeOut
 import com.frederikberg.mailverdict.contract.OrderKind
@@ -40,16 +44,19 @@ import com.frederikberg.mailverdict.contract.OrderUpdateRequest
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
 import com.frederikberg.mailverdict.contract.Partstat
 import com.frederikberg.mailverdict.contract.PipelineWriteRequest
+import com.frederikberg.mailverdict.contract.ProofRequest
 import com.frederikberg.mailverdict.contract.PushChannel
 import com.frederikberg.mailverdict.contract.PushSubscriptionCreate
 import com.frederikberg.mailverdict.contract.PushSubscriptionKeys
 import com.frederikberg.mailverdict.contract.PushSubscriptionUpdate
 import com.frederikberg.mailverdict.contract.RecurrenceScope
 import com.frederikberg.mailverdict.contract.RespondRequest
+import com.frederikberg.mailverdict.contract.SealedFields
 import com.frederikberg.mailverdict.contract.StageReorderRequest
 import com.frederikberg.mailverdict.contract.StageUpdateRequest
 import com.frederikberg.mailverdict.contract.UnifiedViewCreate
 import com.frederikberg.mailverdict.contract.UnifiedViewUpdate
+import com.frederikberg.mailverdict.contract.WithProof
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -206,6 +213,33 @@ class RoutesTest {
         call { api.acknowledgeAllNotifications(id) }
         call { api.listOwnSignIns() }
         call { api.revokeOwnSignIn(id) }
+        val sealed = SealedFields(id, "0123456789abcdef", "c2VhbGVk", false)
+        val newDevice = NewDeviceRequest("Phone", id, sealed.copy, sealed.secret, false, "KEY")
+        call { api.getTransportKey("0123456789abcdef") }
+        call { api.getUnlockState() }
+        call { api.setUpPerson(newDevice.copy(mailKey = null)) }
+        call { api.askToBeLetIn(newDevice.copy(mailKey = null)) }
+        call { api.getApprovalState(id) }
+        call { api.withdrawApproval(id) }
+        call { api.addDeviceWithMailKey(newDevice) }
+        call { api.getStartOverSummary() }
+        call { api.startOver() }
+        call { api.openParkedMailbox(id, OpenParkedRequest(mailKey = "KEY")) }
+        call { api.listWaitingDevices() }
+        call { api.letDeviceIn(id, ApproveRequest("47", sealed)) }
+        call { api.refuseDevice(id) }
+        call { api.listDevices() }
+        call { api.renameDevice(id, "Phone") }
+        call { api.removeDevice(id) }
+        call { api.endDeviceSession() }
+        call { api.makeMailKey(WithProof(sealed)) }
+        call { api.proveMailKey("KEY") }
+        call { api.listAgentKeys() }
+        call { api.removeAgentKey(id) }
+        call { api.changeAllLocks(ChangeLocksRequest(listOf(id), sealed)) }
+        call { api.proveDevice(ProofRequest("drill", sealed)) }
+        call { api.listUnlockHistory() }
+        call { api.getOperatorView() }
         call { api.listSpamReview(before = id, limit = 50) }
         call { api.createUnifiedView(UnifiedViewCreate("Inboxes", "📥")) }
         call { api.updateUnifiedView(id, UnifiedViewUpdate(name = "Inboxes", emoji = JsonNull)) }

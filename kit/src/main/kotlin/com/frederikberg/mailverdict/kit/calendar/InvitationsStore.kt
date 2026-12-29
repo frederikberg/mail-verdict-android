@@ -305,7 +305,7 @@ class InvitationsStore(
                     _state.update { it.copy(unsupported = true, hasList = true) }
                     applyItems()
                 } else {
-                    val failure = if (e is ApiError.Transport) Failure.Unreachable else Failure.Failed(e.userMessage)
+                    val failure = if (e.isNotReached) Failure.Unreachable else Failure.Failed(e.userMessage)
                     _state.update { it.copy(failure = failure) }
                 }
             }
@@ -433,7 +433,7 @@ class InvitationsStore(
                 serverItems = serverItems.map { if (it.item in keys) it.copy(setAside = setAside) else it }
             }
             for (key in keys) pendingAside.remove(key)
-            if (failure is ApiError.Transport) _state.update { it.copy(failure = Failure.Unreachable) }
+            if (failure?.isNotReached == true) _state.update { it.copy(failure = Failure.Unreachable) }
             applyItems()
         }
         if (failure != null) return Change(refusal(chosen, setAside, reason(failure)), failed = true)
@@ -494,7 +494,7 @@ class InvitationsStore(
                     Change(done, failed = false)
                 }
             } catch (e: ApiError) {
-                if (e is ApiError.Transport) _state.update { it.copy(failure = Failure.Unreachable) }
+                if (e.isNotReached) _state.update { it.copy(failure = Failure.Unreachable) }
                 Change("Nothing was changed. ${reason(e)} The invitation is still in the list.", true)
             }
         lock.withLock {
@@ -520,7 +520,7 @@ class InvitationsStore(
         }
         scope.launch {
             var wasOnline = true
-            reachability.map { it == Reachability.Online }.distinctUntilChanged().collect { online ->
+            reachability.map { it.acceptsChanges }.distinctUntilChanged().collect { online ->
                 if (online && !wasOnline && _state.value.hasList) refresh()
                 wasOnline = online
             }

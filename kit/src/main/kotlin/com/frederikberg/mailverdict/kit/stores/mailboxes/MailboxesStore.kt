@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.stores.mailboxes
 
 import com.frederikberg.mailverdict.contract.AccountResponse
+import com.frederikberg.mailverdict.contract.OutboxResponse
 import com.frederikberg.mailverdict.kit.api.getFolderOrder
 import com.frederikberg.mailverdict.kit.api.getSettings
 import com.frederikberg.mailverdict.kit.api.getSyncStatus
@@ -185,7 +186,8 @@ class MailboxesStore(
                             )
                         },
                     accountSections = sections,
-                    deadOutboxBanner = dead?.let { rows -> deadBanner(rows.map { r -> r.accountId }, names) },
+                    deadOutboxBanner = dead?.let { rows -> deadBanner(rows, names) },
+                    unsureOutboxBanner = dead?.let(::unsureBanner),
                 )
             }
             if (accounts.isNotEmpty()) cache.saveMailboxes(_state.value.unifiedRows, _state.value.accountSections)
@@ -193,7 +195,9 @@ class MailboxesStore(
             throw e
         } catch (e: ApiError) {
             _state.update { it.copy(loadError = e.userMessage) }
-            if (e is ApiError.Transport) showSaved()
+            if (e.isServerUnreachable) showSaved()
+            // The line over the overview says it, and it goes by itself.
+            if (e.isLocked && _state.value.accountSections.isNotEmpty()) _state.update { it.copy(loadError = null) }
         }
         _state.update { it.copy(isLoading = false) }
     }
@@ -214,13 +218,16 @@ class MailboxesStore(
         { id -> accounts.firstOrNull { it.id == id }?.name }
 
     private fun deadBanner(
-        accountIds: List<String>,
+        dead: List<OutboxResponse>,
         nameOf: (String) -> String?,
-    ): String? =
-        MailboxesSupport.deadOutboxBannerText(
-            accountIds.size,
-            MailboxesSupport.distinctAccountNames(accountIds, nameOf),
-        )
+    ): String? {
+        val failed = dead.filter { it.headline == null }
+        val names = MailboxesSupport.distinctAccountNames(failed.map { it.accountId }, nameOf)
+        return MailboxesSupport.deadOutboxBannerText(failed.size, names)
+    }
+
+    private fun unsureBanner(dead: List<OutboxResponse>): String? =
+        MailboxesSupport.unsureOutboxBannerText(dead.count { it.headline != null })
 
     /** One account's section: its health, and its folders unless it never connected. A failure here never blocks another account's section. */
     private suspend fun buildSection(account: AccountResponse): MailboxesAccountSection {
@@ -323,8 +330,8 @@ class MailboxesStore(
     private suspend fun reloadDeadOutbox() {
         val dead = optional { api.listOutbox(status = "dead") } ?: return
         val sections = _state.value.accountSections
-        val text = deadBanner(dead.map { it.accountId }) { id -> sections.firstOrNull { it.id == id }?.name }
-        _state.update { it.copy(deadOutboxBanner = text) }
+        val text = deadBanner(dead) { id -> sections.firstOrNull { it.id == id }?.name }
+        _state.update { it.copy(deadOutboxBanner = text, unsureOutboxBanner = unsureBanner(dead)) }
     }
 
     /** A failed poll is dropped rather than trusted: it must never downgrade a healthy section on a transient network hiccup. */

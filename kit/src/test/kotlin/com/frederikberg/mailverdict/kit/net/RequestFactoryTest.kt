@@ -17,7 +17,7 @@ class RequestFactoryTest {
     private fun factory(
         base: String = "https://mail.example.com",
         mode: () -> AuthMode = { AuthMode.None },
-    ) = RequestFactory(base, "Test phone", mode)
+    ) = RequestFactory(base, "Test phone", authProvider = mode)
 
     @Test
     fun aNonHttpSchemeIsRefused() {

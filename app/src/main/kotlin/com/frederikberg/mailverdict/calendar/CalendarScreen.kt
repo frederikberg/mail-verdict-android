@@ -919,14 +919,17 @@ private fun Capsule(
     format: CalendarFormat,
     short: Boolean,
 ) {
-    val saved = state.savedAtMs?.let { format.savedAt(it) }
-    val offlineWord =
-        if (state.reachability == Reachability.Offline) {
-            R.string.calendar_offline
-        } else {
-            R.string.calendar_server_unreachable
-        }
-    val why = stringResource(offlineWord)
+    // Since when it catches up says how old the page is; a second time beside it would only be read as another fact.
+    val saved = state.savedAtMs?.takeIf { state.reachability !is Reachability.CatchingUp }?.let { format.savedAt(it) }
+    val catchingUp = state.reachability.catchingUpText()
+    val why =
+        catchingUp ?: stringResource(
+            if (state.reachability == Reachability.Offline) {
+                R.string.calendar_offline
+            } else {
+                R.string.calendar_server_unreachable
+            },
+        )
     val waiting =
         state.model.waiting
             .takeIf { it > 0 }

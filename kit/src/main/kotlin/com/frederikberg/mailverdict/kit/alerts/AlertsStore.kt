@@ -29,7 +29,15 @@ import kotlinx.serialization.json.JsonPrimitive
 object AlertKinds {
     const val MAIL = "mail"
 
-    fun isMail(kind: String) = kind == MAIL
+    /** One line per account for the mail that came in while the server was catching up. */
+    const val MAIL_SUMMARY = "mail_summary"
+
+    /** A device waits to be let in; it is answered under Security. */
+    const val DEVICE_APPROVAL = "device_approval"
+
+    val mailKinds = listOf(MAIL, MAIL_SUMMARY)
+
+    fun isMail(kind: String) = kind in mailKinds
 }
 
 /** The message subject a notification carries in its detail, when it has one. */
@@ -144,7 +152,7 @@ class AlertsStore(
             throw e
         } catch (e: ApiError) {
             // A server that cannot be reached keeps the last number; the list says why when it is opened.
-            if (id == null || e is ApiError.Transport) return
+            if (id == null || e.isServerUnreachable || e.isDeviceRequired) return
             readBadge(null)
             if (e.statusCode in LOST_REGISTRATION) reregister(id)
         }
@@ -209,7 +217,7 @@ class AlertsStore(
         refreshBadge()
     }
 
-    suspend fun dismissAllMail() = dismissAll(listOf(AlertKinds.MAIL)) { it.copy(mailAlerts = emptyList()) }
+    suspend fun dismissAllMail() = dismissAll(AlertKinds.mailKinds) { it.copy(mailAlerts = emptyList()) }
 
     /** Clears the System tab: every non-mail alert and every write failure, one account at a time. */
     suspend fun dismissAllSystem() {

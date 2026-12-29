@@ -283,7 +283,7 @@ class InvitationsStoreTest {
             val server = HeldInvitationsServer(mixed)
             val store = made(server)
             val live = MutableSharedFlow<List<LiveEvent>>()
-            store.follow(live, MutableStateFlow(Reachability.Online))
+            store.follow(live, MutableStateFlow<Reachability>(Reachability.Online))
             store.load()
             server.items = mixed.drop(1)
             until { live.subscriptionCount.value > 0 }

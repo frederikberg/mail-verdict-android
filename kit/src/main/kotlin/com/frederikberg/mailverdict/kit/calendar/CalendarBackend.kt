@@ -127,10 +127,11 @@ class ApiCalendarBackend(
 
 /**
  * Whether the server turned a write down for good, as opposed to not being reached: a client error
- * other than a rejected credential, a timeout or too many requests. A refused write is kept and shown
+ * other than a rejected credential, a timeout, too many requests or a server that waits to be unlocked. A refused write is kept and shown
  * with the reason; anything else is tried again later.
  */
 fun ApiError.isRefusal(): Boolean {
     val status = statusCode ?: return false
+    if (isLocked || isDeviceRequired) return false
     return status in 400..499 && status !in setOf(401, 408, 429) && !isAuthenticationFailure
 }

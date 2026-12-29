@@ -17,6 +17,8 @@ class RequestFactory(
     baseUrl: String,
     /** What the server's list of signed-in devices calls this phone; see [DeviceName]. */
     deviceName: String,
+    /** This phone's device session, the second proof beside the sign-in; read at send time like the credential. */
+    private val deviceSession: () -> String? = { null },
     /** Read at send time rather than captured, so a credential entered or renewed applies to the next request. */
     private val authProvider: () -> AuthMode,
 ) {
@@ -76,12 +78,17 @@ class RequestFactory(
                                     add("Authorization", "Bearer ${mode.tokens.accessToken}")
                                 }
                         }
+                        deviceSession()?.let { add(DEVICE_SESSION_HEADER, it) }
                     }.build(),
             ).build()
     }
 
     companion object {
         const val JSON = "application/json"
+        private const val DEVICE_SESSION_HEADER = "X-Device-Session"
+
+        /** The device session the request went out with, which a renewal must treat as refused. */
+        fun deviceSessionOf(request: Request): String? = request.header(DEVICE_SESSION_HEADER)
 
         /** The token of an `Authorization: Bearer …` header, if the request carries one. */
         fun bearerOf(

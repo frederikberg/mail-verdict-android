@@ -125,7 +125,7 @@ sealed interface IntentDelivery {
         val reason: String,
     ) : IntentDelivery
 
-    /** 503: the server is still applying an earlier attempt. Nothing new was applied; asked again shortly, without counting as an attempt. */
+    /** 503: the server is still applying an earlier attempt; or a locked server, which this phone is unlocking. Nothing new was applied; asked again shortly, without counting as an attempt. */
     data class Busy(
         val reason: String,
     ) : IntentDelivery
@@ -144,7 +144,8 @@ sealed interface IntentDelivery {
                     val status = error.statusCode ?: 0
                     when {
                         status == 404 -> Gone
-                        error.endsSession -> Hold(error.userMessage)
+                        error.isLocked -> Busy(error.userMessage)
+                        error.endsSession || error.isDeviceRequired -> Hold(error.userMessage)
                         status == 408 || status == 425 || status == 429 -> Retry(error.userMessage, false)
                         status == 503 -> Busy(error.userMessage)
                         status >= 500 -> Retry(error.userMessage, true)

@@ -333,6 +333,45 @@ class MailboxesStoreTest {
         assertEquals("2 messages could not be sent — check SMTP settings on Work.", store.state.value.deadOutboxBanner)
     }
 
+    /** A send without an answer may have gone out: it is never called failed, and nobody is told to send it again. */
+    @Test
+    fun aSendThatMayHaveGoneOutIsNotCalledFailed() {
+        serveTwoAccounts()
+        val row =
+            """{"id":"o1","account_id":"$a2","kind":"send","status":"dead","headline":"May have been sent",
+              "created_at":"x","updated_at":"x"}"""
+        server.script("/api/outbox", TestServer.json("[$row]"))
+        val store = store()
+
+        runBlocking { store.load() }
+
+        assertEquals(null, store.state.value.deadOutboxBanner)
+        assertTrue(
+            store.state.value.unsureOutboxBanner
+                .orEmpty()
+                .startsWith("A message may have been sent"),
+        )
+    }
+
+    /** A locked server never empties the overview: what was saved shows, and no error stands beside it. */
+    @Test
+    fun aLockedServerLeavesTheSavedOverviewOnScreen() {
+        val dir = Files.createTempDirectory("mailboxes").toFile()
+        serveTwoAccounts()
+        runBlocking { MailboxesStore(api(), scope, cache = FileOfflineCache(dir)).load() }
+        listOf("/api/accounts", "/api/unified/folders", "/api/outbox", "/api/settings/mail").forEach {
+            server.script(it, TestServer.jsonError(423, "locked"))
+        }
+        val cold = MailboxesStore(api(), scope, cache = FileOfflineCache(dir))
+
+        runBlocking { cold.load() }
+
+        assertEquals(2, cold.state.value.accountSections.size)
+        assertTrue(cold.state.value.hasAnyAccount)
+        assertEquals(null, cold.state.value.loadError)
+        dir.deleteRecursively()
+    }
+
     @Test
     fun theOutboxBeingUnreadableNeverBreaksTheOverview() {
         serveTwoAccounts()

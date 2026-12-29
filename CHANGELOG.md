@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- This phone has its own way into your mailbox. After a restart that locked the server it unlocks it by itself: when the
+  app opens, on a silent push, or from a notification that then says how it went.
+- First set-up with your Mail Key: saved in your password manager, as a PDF with a code to scan, or printed.
+- A new phone is let in from another device by two digits, or by the Mail Key, filled in from the password manager or
+  scanned. Letting another device in asks for your fingerprint, your face or the screen lock.
+- Settings, Security: your ways back in, your devices, the Mail Key, agent keys, who unlocked the server after a restart,
+  and what the operator can see. A lost device is removed with all locks changed.
+- While the server catches up, lists show what is saved on the phone and say since when.
+- New mail that came in during such a pause is announced in one line per account, and a device that asks to be let in
+  raises a notification.
+
+### Changed
+
+- The app needs MailVerdict 11 on the server.
+- Signed-in devices is part of Security: one list of phones and browsers, and removing one ends its sign-in too.
+- A message that may have been sent although no answer came back is no longer called failed.
+
 ## [0.12.7] - 2026-12-26
 
 ### Changed
