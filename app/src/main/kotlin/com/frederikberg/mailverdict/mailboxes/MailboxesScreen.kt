@@ -62,6 +62,7 @@ import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesState
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesSupport
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
 import com.frederikberg.mailverdict.security.WaysInCard
+import com.frederikberg.mailverdict.security.WaysInCardState
 import com.frederikberg.mailverdict.security.WaysInCardTags
 import com.frederikberg.mailverdict.ui.NavigationRow
 import com.frederikberg.mailverdict.ui.OfflineCapsule
@@ -116,8 +117,8 @@ fun MailboxesScreen(
     onOpenAlerts: () -> Unit = {},
     onOpenAccounts: () -> Unit = {},
     entries: List<MailboxesEntry> = emptyList(),
-    /** What the card about ways back in does, open and later; null while it does not show. */
-    waysInCard: Pair<() -> Unit, () -> Unit>? = null,
+    /** The card about ways back in; null while it does not show. */
+    waysInCard: WaysInCardState? = null,
     folderCommands: FolderCommands? = null,
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
@@ -151,8 +152,8 @@ fun MailboxesScreen(
                     modifier = Modifier.fillMaxSize().testTag(MailboxesTags.LIST),
                 ) {
                     banner(state, onRefresh)
-                    waysInCard?.let { (open, later) ->
-                        item(key = WaysInCardTags.CARD) { WaysInCard(onOpen = open, onLater = later) }
+                    waysInCard?.let {
+                        item(key = WaysInCardTags.CARD) { WaysInCard(it.custody, it.onOpen, it.onLater) }
                     }
                     unifiedSection(state, onToggleCollapsed, onOpenUnified)
                     state.accountSections.forEach {

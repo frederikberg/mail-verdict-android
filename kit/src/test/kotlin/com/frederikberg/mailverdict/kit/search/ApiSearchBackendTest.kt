@@ -1,5 +1,8 @@
 package com.frederikberg.mailverdict.kit.search
 
+import com.frederikberg.mailverdict.contract.ContractJson
+import com.frederikberg.mailverdict.contract.SearchRequest
+import com.frederikberg.mailverdict.kit.OidcFixtures
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -54,14 +57,20 @@ class ApiSearchBackendTest {
                     before = "c8",
                 )
             }
-        val url = server.requestsTo("/api/search").single().url
-        assertEquals("invoice", url.queryParameter("q"))
-        assertEquals("acc", url.queryParameter("account_id"))
-        assertEquals(listOf("f1", "f2"), url.queryParameterValues("folder_ids"))
-        assertEquals(listOf("subject", "from"), url.queryParameterValues("fields"))
-        assertEquals("c8", url.queryParameter("before"))
-        assertEquals("2026-11-07T10:30:00Z", url.queryParameter("received_after"))
-        assertEquals("2026-11-14T10:30:00Z", url.queryParameter("received_before"))
+        val request = server.requestsTo("/api/search").single()
+        assertEquals(null, request.url.query)
+        assertEquals(
+            SearchRequest(
+                q = "invoice",
+                accountId = "acc",
+                folderIds = listOf("f1", "f2"),
+                fields = listOf("subject", "from"),
+                receivedAfter = "2026-11-07T10:30:00Z",
+                receivedBefore = "2026-11-14T10:30:00Z",
+                before = "c8",
+            ),
+            ContractJson.decodeFromString(SearchRequest.serializer(), OidcFixtures.bodyOf(request)),
+        )
         outcome as SearchOutcome.Page
         assertEquals("c9", outcome.nextCursor)
         assertTrue(outcome.hasMore)
@@ -84,14 +93,9 @@ class ApiSearchBackendTest {
         outcome as SearchOutcome.Page
         assertEquals(listOf(1, 2), outcome.hits.map { it.tier })
         assertEquals(false, outcome.hasMore)
-        assertEquals(
-            null,
-            server
-                .requestsTo("/api/embeddings/search")
-                .single()
-                .url
-                .queryParameter("fields"),
-        )
+        // The server refuses a field it does not know, and a search by meaning has none to name.
+        val body = OidcFixtures.bodyOf(server.requestsTo("/api/embeddings/search").single())
+        assertEquals("""{"q":"contract"}""", body)
     }
 
     @Test
@@ -104,11 +108,14 @@ class ApiSearchBackendTest {
     }
 
     @Test
-    fun aTextSearchThatAnswers503IsAnOrdinaryFailure() {
-        server.script("/api/search", TestServer.jsonError(503, "busy"))
-        val outcome = runBlocking { backend.search(SearchContext(query = "invoice"), null) }
-        outcome as SearchOutcome.Failure
-        assertEquals(false, outcome.semanticUnavailable)
-        assertEquals("busy", outcome.message)
+    fun aSearchThatDoesNotAnswerIsAnOrdinaryFailureInPlainWords() {
+        server.script("/api/search", TestServer.jsonError(503, "search_unavailable"))
+        server.script("/api/embeddings/search", TestServer.jsonError(503, "search_unavailable"))
+        for (mode in SearchMode.entries) {
+            val outcome = runBlocking { backend.search(SearchContext(mode = mode, query = "invoice"), null) }
+            outcome as SearchOutcome.Failure
+            assertEquals(false, outcome.semanticUnavailable)
+            assertEquals("The search does not answer right now. Try again in a moment.", outcome.message)
+        }
     }
 }

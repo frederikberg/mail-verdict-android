@@ -211,11 +211,8 @@ class WaysInStore(
 }
 
 /** "Firefox on the laptop", or what kind of device it is. */
-val WaitingDevice.shownName: String get() = shownDeviceName(label, kind)
+val WaitingDevice.shownName: String
+    get() = label?.takeIf { it.isNotBlank() } ?: if (kind == "phone") "A phone" else "A browser"
 
-val PersonDevice.shownName: String get() = shownDeviceName(label, kind)
-
-private fun shownDeviceName(
-    label: String?,
-    kind: String,
-): String = label?.takeIf { it.isNotBlank() } ?: if (kind == "phone") "a phone" else "a browser"
+val PersonDevice.shownName: String
+    get() = label?.takeIf { it.isNotBlank() } ?: if (kind == "phone") "Phone" else "Browser"

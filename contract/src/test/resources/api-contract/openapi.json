@@ -1889,7 +1889,7 @@
         "type": "object"
       },
       "AssistantKeyStatus": {
-        "description": "The person's own Anthropic key, never the key itself: whether one is\nstored and its last four characters (null when it is stored but no\nlonger readable, `own_key_unreadable`). `used_eur` is what chats billed\nto it cost this month, priced as AssistantAllowance.used_eur.\n`applies` false means this server's assistant runs on another provider\nthan Anthropic: a stored key is kept but not used, the allowance\napplies, and no key can be added.",
+        "description": "The person's own Anthropic key, never the key itself: whether one is\nstored and its last four characters. `used_eur` is what chats billed\nto it cost this month, priced as AssistantAllowance.used_eur.\n`applies` false means this server's assistant runs on another provider\nthan Anthropic: a stored key is kept but not used, the allowance\napplies, and no key can be added.",
         "properties": {
           "applies": {
             "title": "Applies",
@@ -2013,28 +2013,8 @@
         "title": "AssistantNotesUpdate",
         "type": "object"
       },
-      "AssistantSetupUnavailable": {
-        "description": "Why accounts cannot be added through the assistant on this server\nalthough it answers otherwise. `text` is the notice to show, written\nfor the caller: an admin is told which setting is missing.",
-        "properties": {
-          "reason": {
-            "const": "no_encryption_key",
-            "title": "Reason",
-            "type": "string"
-          },
-          "text": {
-            "title": "Text",
-            "type": "string"
-          }
-        },
-        "required": [
-          "reason",
-          "text"
-        ],
-        "title": "AssistantSetupUnavailable",
-        "type": "object"
-      },
       "AssistantState": {
-        "description": "What a client needs before it shows the assistant at all.\n\n`available` false means it cannot answer; `unavailable_reason` says\nwhy, and adding an account falls back to the form. `setup_unavailable`\nset means it answers but cannot add or fix accounts, so adding an\naccount falls back to the form as well. `provider` is the\nname of the company the person's words and mail are sent to, for the\nnotice shown before the first chat. `provider_notice_pending` true means\nthat notice is to be shown: the person has not yet acknowledged this\nprovider (the name last acknowledged is the setting\n`provider_notice_acknowledged_provider`, which a client sets to\n`provider` when the person confirms); always false while `provider` is\nnull. `waiting_chats` counts chats with\nan item waiting for the person. `own_key` is the person's own key.",
+        "description": "What a client needs before it shows the assistant at all.\n\n`available` false means it cannot answer; `unavailable_reason` says\nwhy, and adding an account falls back to the form. `provider` is the\nname of the company the person's words and mail are sent to, for the\nnotice shown before the first chat. `provider_notice_pending` true means\nthat notice is to be shown: the person has not yet acknowledged this\nprovider (the name last acknowledged is the setting\n`provider_notice_acknowledged_provider`, which a client sets to\n`provider` when the person confirms); always false while `provider` is\nnull. `waiting_chats` counts chats with\nan item waiting for the person. `own_key` is the person's own key.",
         "properties": {
           "allowance": {
             "$ref": "#/components/schemas/AssistantAllowance"
@@ -2072,24 +2052,13 @@
             "title": "Provider Notice Pending",
             "type": "boolean"
           },
-          "setup_unavailable": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AssistantSetupUnavailable"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "unavailable_reason": {
             "anyOf": [
               {
                 "enum": [
                   "no_provider_key",
                   "provider_unsupported",
-                  "disabled_for_user",
-                  "own_key_unreadable"
+                  "disabled_for_user"
                 ],
                 "type": "string"
               },
@@ -3119,12 +3088,12 @@
         "type": "object"
       },
       "ChatCreateRequest": {
-        "description": "Open a chat. With `text` the assistant starts answering at once;\n`secrets` are stored before it does. A setup chat (`setup_mail`,\n`setup_dav`, `fix_account`) starts at once without `text` too: the\nassistant speaks first, so one request is the whole of \"Add account\".\n`timezone` is the device's IANA zone, which the assistant reads dates\nin. `client_id` is any string unique to this attempt: repeating the\nrequest with it answers with the chat the first one made.",
+        "description": "Open a chat. With `text` the assistant starts answering at once;\n`secrets` are stored before it does. A setup chat (`setup_mail`,\n`setup_dav`, `fix_account`) starts at once without `text` too: the\nassistant speaks first, so one request is the whole of \"Add account\".\n`timezone` is the device's IANA zone, which the assistant reads dates\nin. `client_id` is any id unique to this attempt, a UUID say: repeating\nthe request with it answers with the chat the first one made.",
         "properties": {
           "client_id": {
             "anyOf": [
               {
-                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
                 "type": "string"
               },
               {
@@ -8631,7 +8600,7 @@
           "client_id": {
             "anyOf": [
               {
-                "maxLength": 64,
+                "pattern": "^[A-Za-z0-9_-]{1,64}$",
                 "type": "string"
               },
               {
@@ -12846,9 +12815,138 @@
         "title": "SealedFields",
         "type": "object"
       },
+      "SearchRequest": {
+        "additionalProperties": false,
+        "description": "A text search.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Cursor: `next_cursor` of the previous page",
+            "title": "Before"
+          },
+          "fields": {
+            "anyOf": [
+              {
+                "items": {
+                  "enum": [
+                    "subject",
+                    "from",
+                    "to",
+                    "body"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Which parts to search; omit for all four",
+            "title": "Fields"
+          },
+          "folder_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict to these folders; omit for no restriction",
+            "title": "Folder Ids"
+          },
+          "is_seen": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only read (true) or only unread (false) messages",
+            "title": "Is Seen"
+          },
+          "limit": {
+            "default": 50,
+            "maximum": 200.0,
+            "minimum": 1.0,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "q": {
+            "minLength": 1,
+            "title": "Q",
+            "type": "string"
+          },
+          "received_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only messages received at or after this instant",
+            "title": "Received After"
+          },
+          "received_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only messages received at or before this instant",
+            "title": "Received Before"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "title": "SearchRequest",
+        "type": "object"
+      },
       "SearchResponse": {
         "description": "Paginated fulltext search results, ranked by field tier then\nnewest first.",
         "properties": {
+          "catching_up": {
+            "default": false,
+            "description": "The search file does not hold everything yet, as after a longer outage: mail can be missing from the results, older mail first. A client says so beside them.",
+            "title": "Catching Up",
+            "type": "boolean"
+          },
           "has_more": {
             "title": "Has More",
             "type": "boolean"
@@ -12890,7 +12988,7 @@
         "type": "object"
       },
       "SearchResult": {
-        "description": "One search hit: MessageSummary's full shape (so a result carries\nthe same row actions a mail-list row does -- flag, archive, spam,\ntrash, not just read/flagged display) plus how the query matched it.\n\nShared by both search endpoints: GET /api/search (match_tier\nmeaningful -- see MessageRepository's _match_tier for what each value\nmeans, and FALLBACK_MATCH_TIER for the trigram stage's own) and GET\n/api/embeddings/search (match_tier always its default -- a semantic\nhit has no field-tier concept of its own; see SemanticSearchHit).",
+        "description": "One search hit: MessageSummary's full shape (so a result carries\nthe same row actions a mail-list row does -- flag, archive, spam,\ntrash, not just read/flagged display) plus how the query matched it.\n\nShared by both search endpoints: POST /api/search (match_tier\nmeaningful -- search/words.py says what each value means) and POST\n/api/embeddings/search (match_tier always its default -- a semantic\nhit has no field-tier concept of its own; see SemanticSearchHit).",
         "properties": {
           "account_id": {
             "format": "uuid",
@@ -13498,9 +13596,85 @@
         "title": "SemanticSearchHit",
         "type": "object"
       },
+      "SemanticSearchRequest": {
+        "additionalProperties": false,
+        "description": "A search by meaning.",
+        "properties": {
+          "account_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Account Id"
+          },
+          "folder_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Restrict to these folders; omit for no restriction",
+            "title": "Folder Ids"
+          },
+          "q": {
+            "minLength": 1,
+            "title": "Q",
+            "type": "string"
+          },
+          "received_after": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only messages received at or after this instant",
+            "title": "Received After"
+          },
+          "received_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Only messages received at or before this instant",
+            "title": "Received Before"
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "title": "SemanticSearchRequest",
+        "type": "object"
+      },
       "SemanticSearchResponse": {
         "description": "Semantic search results: tier 1 then tier 2, each newest first.\nSingle-page: the tiering (see embeddings/search.py) bounds the result\nset naturally, so there is no further page to fetch.",
         "properties": {
+          "catching_up": {
+            "default": false,
+            "description": "The search file does not hold everything yet, as after a longer outage: mail can be missing from the results, older mail first. A client says so beside them.",
+            "title": "Catching Up",
+            "type": "boolean"
+          },
           "model": {
             "title": "Model",
             "type": "string"
@@ -18471,7 +18645,7 @@
         ]
       },
       "post": {
-        "description": "Open a chat from a starter. With `text`, the message is stored and\nthe assistant starts on it; a setup chat starts without one, the\nassistant speaking first. The refusals above apply only when the\nassistant starts, except a setup chat's `no_encryption_key`.",
+        "description": "Open a chat from a starter. With `text`, the message is stored and\nthe assistant starts on it; a setup chat starts without one, the\nassistant speaking first. The refusals above apply only when the\nassistant starts.",
         "operationId": "create_chat_assistant_chats_post",
         "requestBody": {
           "content": {
@@ -18511,7 +18685,7 @@
             "description": "`allowance_exhausted`: this month's allowance is used up (for a setup chat only once the caller's free setup runs of the day are used)"
           },
           "503": {
-            "description": "`assistant_unavailable`: no usable model provider; `no_encryption_key`: a setup chat on a server without an encryption key (`setup_unavailable` in the state)"
+            "description": "`assistant_unavailable`: no usable model provider"
           }
         },
         "summary": "Create Chat",
@@ -19402,9 +19576,6 @@
               }
             },
             "description": "Validation Error"
-          },
-          "503": {
-            "description": "the server has no encryption key to store a secret with"
           }
         },
         "summary": "Set Secret",
@@ -20816,7 +20987,7 @@
     },
     "/contacts/groups": {
       "get": {
-        "description": "Every group an address book's own contacts are actually in, for\nthe groups filter beside the address-book filter -- an address book\ngroups people two ways and a real one uses both, so both are offered\nrather than one being treated as the only kind that exists. `id` on\neach entry is what `list_contacts`'s own `group` param takes back.\n\nScoped to `addressbook_id` when given; the whole mirror otherwise,\nthe same default `GET /contacts/photo-index` already uses. `partial`\ncarries the same meaning as that endpoint's: the scan ran out of\nbudget, so an address book with more groups than shown may still\nhave them.",
+        "description": "Every group an address book's own contacts are actually in, for\nthe groups filter beside the address-book filter -- an address book\ngroups people two ways and a real one uses both, so both are offered\nrather than one being treated as the only kind that exists. `id` on\neach entry is what `list_contacts`'s own `group` param takes back.\n\nScoped to `addressbook_id` when given; every address book of the\ncaller's otherwise. Read from the search file, which no card has to be\nopened for; `partial` says that it does not hold every contact yet.",
         "operationId": "get_contact_groups_contacts_groups_get",
         "parameters": [
           {
@@ -20867,7 +21038,7 @@
     },
     "/contacts/photo-index": {
       "get": {
-        "description": "The whole address book's sender-avatar photos, by lower-cased email\n-- one request for a mail or search list to cache (a long staleTime,\nread synchronously as rows render) and never repeat per row or per\nsender scrolled into view; a virtualized list over many thousand\nmessages cannot afford a network call tied to a row entering the\nviewport.\n\nNo photo bytes travel here regardless of how large or how numerous\nthe address book's own photos are: an embedded photo's `photo_url`\nis this application's own `GET /contacts/:id/photo`, which a caller\nonly ever fetches for a contact actually rendered on screen, and the\nbrowser caches after that. A `kind=\"url\"` photo is included only\nonce `account_id` is given and `is_sender_image_allowed` says that\naddress is on its allowlist -- the identical rule and the identical\ncheck a message's own remote images are gated by; omitted otherwise,\nthe same as a contact with no photo at all.\n\nThe address book is read whole -- there is no cheaper affordance\nupstream to page it with -- but scanning it for photos runs off the\nevent loop with a bounded budget (`_scan_photos`), so a large one\nslows this request rather than every request the server is\ncurrently handling. A scan that runs out of budget returns the part\nof the book it did read and says so in `partial`, because a caller\ncannot otherwise tell an address book with no photos from one whose\nphotos were never looked at.",
+        "description": "The whole address book's sender-avatar photos, by lower-cased email\n-- one request for a mail or search list to cache (a long staleTime,\nread synchronously as rows render) and never repeat per row or per\nsender scrolled into view; a virtualized list over many thousand\nmessages cannot afford a network call tied to a row entering the\nviewport.\n\nNo photo bytes travel here regardless of how large or how numerous\nthe address book's own photos are: an embedded photo's `photo_url`\nis this application's own `GET /contacts/:id/photo`, which a caller\nonly ever fetches for a contact actually rendered on screen, and the\nbrowser caches after that. A `kind=\"url\"` photo is included only\nonce `account_id` is given and `is_sender_image_allowed` says that\naddress is on its allowlist -- the identical rule and the identical\ncheck a message's own remote images are gated by; omitted otherwise,\nthe same as a contact with no photo at all.\n\nRead from the search file, which knows where each contact's photo is\nwithout any card being opened. `partial` says that it does not hold every\ncontact yet, because a caller cannot otherwise tell an address book with\nno photos from one whose photos are not known yet.",
         "operationId": "get_photo_index_contacts_photo_index_get",
         "parameters": [
           {
@@ -21558,98 +21729,19 @@
       }
     },
     "/embeddings/search": {
-      "get": {
-        "description": "Semantic search: the messages closest in meaning to the query text,\nin two tiers -- likely hits first, then less likely ones, each newest\nfirst (see embeddings/search.py for how the tiers are drawn). The\nreceived_after/received_before window narrows the candidates before\ntiering. Single-page: the tiering bounds the result set naturally.\n\nComplements full-text search (GET /api/search) rather than replacing\nit -- literal search wins for a known sender or an exact phrase,\nthis wins for a half-remembered topic with no exact words in common.\n\nOnly the caller's own accounts are searched; `account_id` narrows to one\nof them, and one that is not theirs matches nothing.",
-        "operationId": "search_embeddings_search_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "q",
-            "required": true,
-            "schema": {
-              "minLength": 1,
-              "title": "Q",
-              "type": "string"
+      "post": {
+        "description": "Semantic search: the messages closest in meaning to the query text,\nin two tiers -- likely hits first, then less likely ones, each newest\nfirst (see embeddings/search.py for how the tiers are drawn). The\nreceived_after/received_before window narrows the candidates before\ntiering. Single-page: the tiering bounds the result set naturally.\n\nComplements full-text search (POST /api/search) rather than replacing\nit -- literal search wins for a known sender or an exact phrase,\nthis wins for a half-remembered topic with no exact words in common.\n\nOnly the caller's own accounts are searched; `account_id` narrows to one\nof them, and one that is not theirs matches nothing.",
+        "operationId": "search_embeddings_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SemanticSearchRequest"
+              }
             }
           },
-          {
-            "in": "query",
-            "name": "account_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Account Id"
-            }
-          },
-          {
-            "description": "Restrict to these folders; omit for no restriction",
-            "in": "query",
-            "name": "folder_ids",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "items": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Restrict to these folders; omit for no restriction",
-              "title": "Folder Ids"
-            }
-          },
-          {
-            "description": "Only messages received at or after this instant",
-            "in": "query",
-            "name": "received_after",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only messages received at or after this instant",
-              "title": "Received After"
-            }
-          },
-          {
-            "description": "Only messages received at or before this instant",
-            "in": "query",
-            "name": "received_before",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only messages received at or before this instant",
-              "title": "Received Before"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -22292,7 +22384,7 @@
         ]
       },
       "put": {
-        "description": "Store the caller's own Anthropic key: their chats are billed to it\nand the monthly allowance no longer applies to them. Anthropic is asked\nfirst whether the key may use the assistant's model; a refused key is\nnot stored (422 `key_refused`, the provider's words in `provider_said`;\na key containing whitespace or a control character is refused the same\nway, `provider_said` null, without asking). 429 `rate_limited` past\n`assistant.own_key_checks_per_minute` checks in a minute. 409\n`own_key_not_used` while the assistant runs on a provider that does not\nuse one (AssistantKeyStatus.applies). 503 `no_encryption_key` without\nthe server's encryption key.",
+        "description": "Store the caller's own Anthropic key: their chats are billed to it\nand the monthly allowance no longer applies to them. Anthropic is asked\nfirst whether the key may use the assistant's model; a refused key is\nnot stored (422 `key_refused`, the provider's words in `provider_said`;\na key containing whitespace or a control character is refused the same\nway, `provider_said` null, without asking). 429 `rate_limited` past\n`assistant.own_key_checks_per_minute` checks in a minute. 409\n`own_key_not_used` while the assistant runs on a provider that does not\nuse one (AssistantKeyStatus.applies).",
         "operationId": "put_assistant_key_me_assistant_key_put",
         "requestBody": {
           "content": {
@@ -24585,174 +24677,19 @@
       }
     },
     "/search": {
-      "get": {
-        "description": "Search the caller's mail.\n\nreceived_after/received_before are named distinctly from `before` (the\npagination cursor) deliberately -- both are dates, but one bounds the\nsearch and the other continues it, and the two must never be confused.\n\nOnly the caller's own accounts are searched: `account_id` narrows to one\nof them, and one that is not theirs matches nothing -- as does a\n`folder_ids` or `before` naming another account's folder or message.",
-        "operationId": "search_messages_search_get",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "q",
-            "required": true,
-            "schema": {
-              "minLength": 1,
-              "title": "Q",
-              "type": "string"
+      "post": {
+        "description": "Search the caller's mail by its words: the ones matching best first\n(`match_tier`, search/words.py), then newest first. A first page that finds\nnothing tolerates typos in subject and sender instead.\n\nOnly the caller's own accounts are searched: `account_id` narrows to one\nof them, and one that is not theirs matches nothing -- as does a\n`folder_ids` naming another account's folder.\n\n`catching_up` says that the search file does not hold everything yet, so\nmail can be missing from the answer.",
+        "operationId": "search_messages_search_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchRequest"
+              }
             }
           },
-          {
-            "in": "query",
-            "name": "account_id",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Account Id"
-            }
-          },
-          {
-            "description": "Restrict to these folders; omit for no restriction",
-            "in": "query",
-            "name": "folder_ids",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "items": {
-                    "format": "uuid",
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Restrict to these folders; omit for no restriction",
-              "title": "Folder Ids"
-            }
-          },
-          {
-            "description": "Which parts to search; omit for all four",
-            "in": "query",
-            "name": "fields",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "items": {
-                    "enum": [
-                      "subject",
-                      "from",
-                      "to",
-                      "body"
-                    ],
-                    "type": "string"
-                  },
-                  "type": "array"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Which parts to search; omit for all four",
-              "title": "Fields"
-            }
-          },
-          {
-            "description": "Cursor: id of the last result in the previous page",
-            "in": "query",
-            "name": "before",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "uuid",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Cursor: id of the last result in the previous page",
-              "title": "Before"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": false,
-            "schema": {
-              "default": 50,
-              "maximum": 200,
-              "minimum": 1,
-              "title": "Limit",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Only messages received at or after this instant",
-            "in": "query",
-            "name": "received_after",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only messages received at or after this instant",
-              "title": "Received After"
-            }
-          },
-          {
-            "description": "Only messages received at or before this instant",
-            "in": "query",
-            "name": "received_before",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "format": "date-time",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only messages received at or before this instant",
-              "title": "Received Before"
-            }
-          },
-          {
-            "description": "Only read (true) or only unread (false) messages",
-            "in": "query",
-            "name": "is_seen",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "boolean"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "Only read (true) or only unread (false) messages",
-              "title": "Is Seen"
-            }
-          }
-        ],
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

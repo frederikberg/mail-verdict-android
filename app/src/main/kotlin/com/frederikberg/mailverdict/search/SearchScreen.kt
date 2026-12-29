@@ -84,6 +84,7 @@ object SearchTags {
     const val SCOPE = "search-scope"
     const val STATE = "search-state"
     const val DIVIDER = "search-divider"
+    const val CATCHING_UP = "search-catching-up"
     const val SEMANTIC_NOTE = "search-semantic-note"
 
     fun field(field: SearchField) = "search-chip:${field.wire}"
@@ -295,6 +296,7 @@ private fun Results(
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         SearchResultsState.SearchingByMeaning -> Message(stringResource(R.string.search_by_meaning))
         is SearchResultsState.Error -> Message(stringResource(R.string.search_error, results.message))
+        SearchResultsState.CatchingUp -> Message(stringResource(R.string.search_catching_up_empty))
         SearchResultsState.NoResults -> Message(stringResource(R.string.search_no_results))
         SearchResultsState.Results -> ResultList(state, photos, callbacks)
     }
@@ -328,6 +330,14 @@ private fun ResultList(
             }.collect { nearEnd -> if (nearEnd && state.hasMore) callbacks.onLoadMore() }
         }
         Column(Modifier.fillMaxSize()) {
+            if (state.catchingUp) {
+                Text(
+                    stringResource(R.string.search_catching_up),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(16.dp, 8.dp).testTag(SearchTags.CATCHING_UP),
+                )
+            }
             if (state.semanticState == SemanticState.Pending) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag(SearchTags.SEMANTIC_NOTE))
             }

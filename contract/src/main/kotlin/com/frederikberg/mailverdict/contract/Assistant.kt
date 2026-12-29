@@ -42,13 +42,6 @@ data class AssistantKeyUpdate(
     override fun toString(): String = "AssistantKeyUpdate(key=…)"
 }
 
-/** Why accounts cannot be added through the assistant although it answers; [text] is the notice to show. */
-@Serializable
-data class AssistantSetupUnavailable(
-    val reason: String,
-    val text: String,
-)
-
 /**
  * `GET /assistant`: what the app needs before it shows the assistant at all. [provider] names the company
  * the person's words and mail go to, for the notice shown before the first chat; [providerNoticePending]
@@ -64,7 +57,6 @@ data class AssistantState(
     @SerialName("own_key") val ownKey: AssistantKeyStatus,
     val provider: String? = null,
     @SerialName("provider_notice_pending") val providerNoticePending: Boolean,
-    @SerialName("setup_unavailable") val setupUnavailable: AssistantSetupUnavailable? = null,
     @SerialName("unavailable_reason") val unavailableReason: AssistantUnavailableReason? = null,
     @SerialName("waiting_chats") val waitingChats: Int,
     @SerialName("web_lookup") val webLookup: Boolean,

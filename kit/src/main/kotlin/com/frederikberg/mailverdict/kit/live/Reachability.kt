@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.ZoneId
 
 /** Whether the server can be reached right now, as every screen shows it: the one answer the list and the reader both read, so they never disagree about being offline. */
 sealed interface Reachability {
@@ -33,16 +34,14 @@ sealed interface Reachability {
     val acceptsChanges: Boolean get() = this == Online || (this is CatchingUp && !locked)
 
     /** "Catching up since 03:02", the same line on every screen. */
-    fun catchingUpText(now: Instant = Instant.now()): String? =
-        (this as? CatchingUp)?.let {
-            if (since ==
-                null
-            ) {
-                "Catching up"
-            } else {
-                "Catching up since ${MailFormat.moment(since, now)}"
-            }
-        }
+    fun catchingUpText(now: Instant = Instant.now()): String? {
+        if (this !is CatchingUp) return null
+        if (since == null) return "Catching up"
+        val zone = ZoneId.systemDefault()
+        val yesterday = since.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate().minusDays(1)
+        val moment = MailFormat.moment(since, now, zone)
+        return "Catching up since ${if (yesterday) "yesterday ${moment.substringAfter(", ")}" else moment}"
+    }
 
     companion object {
         /**

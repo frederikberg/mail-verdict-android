@@ -53,6 +53,7 @@ fun DeviceSetupRoute(
                 onRetry = run { start() },
                 onCheck = { submit(typing.text) },
                 onContinue = run { finishWithMailKey() },
+                onSetUpHere = run { setUpHere() },
                 onAskAnotherDevice = run { askAnotherDevice() },
                 onStopWaiting = run { stopWaiting() },
                 onUseMailKey = setup::chooseMailKey,

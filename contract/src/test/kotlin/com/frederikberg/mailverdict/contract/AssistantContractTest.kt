@@ -20,7 +20,6 @@ object AssistantContractModels {
             "AssistantState" to AssistantState.serializer(),
             "AssistantKeyStatus" to AssistantKeyStatus.serializer(),
             "AssistantKeyUpdate" to AssistantKeyUpdate.serializer(),
-            "AssistantSetupUnavailable" to AssistantSetupUnavailable.serializer(),
             "ChatStarter" to ChatStarter.serializer(),
             "ChatSummary" to ChatSummary.serializer(),
             "ChatSecret" to ChatSecret.serializer(),
@@ -259,8 +258,7 @@ class AssistantContractTest {
                     """"used_fraction":0.1,"used_eur":0.42},"attachment_content_types":[],"available":true,""" +
                     """"max_attachment_bytes":1,"waiting_chats":0,"web_lookup":false,"provider":"OpenAI",""" +
                     """"provider_notice_pending":true,""" +
-                    """"own_key":{"configured":true,"applies":true,"hint":"a1b2","used_eur":null},""" +
-                    """"setup_unavailable":{"reason":"no_encryption_key","text":"Set it"}}""",
+                    """"own_key":{"configured":true,"applies":true,"hint":"a1b2","used_eur":null}}""",
             )
         val row =
             ContractJson.decodeFromString(
@@ -269,7 +267,6 @@ class AssistantContractTest {
                     """"undo_until":"2026-12-11T09:00:20+00:00","at":"2026-12-11T09:00:00+00:00"}""",
             )
 
-        assertEquals("Set it", state.setupUnavailable?.text)
         assertTrue(state.providerNoticePending)
         assertEquals("a1b2", state.ownKey.hint)
         assertEquals(0.42, state.allowance.usedEur!!, 0.0)

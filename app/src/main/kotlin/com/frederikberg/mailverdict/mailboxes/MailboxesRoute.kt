@@ -21,6 +21,7 @@ import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesFolderRow
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesStore
 import com.frederikberg.mailverdict.kit.stores.mailboxes.MailboxesUnifiedRow
 import com.frederikberg.mailverdict.maillist.mailArea
+import com.frederikberg.mailverdict.security.WaysInCardState
 import kotlinx.coroutines.launch
 
 private fun MailboxesFolderRow.target() = FolderTarget(accountId, id, displayName, totalCount)
@@ -97,7 +98,13 @@ fun MailboxesRoute(
         onOpenAlerts = onOpenAlerts,
         onOpenAccounts = onOpenAccounts,
         entries = entries,
-        waysInCard = if (waysIn.showsCard) onOpenSecurity to connection.waysIn::later else null,
+        waysInCard =
+            if (waysIn.showsCard) {
+                val custody = waysIn.unlock?.waysIn?.custody == true
+                WaysInCardState(custody, onOpenSecurity, connection.waysIn::later)
+            } else {
+                null
+            },
         folderCommands =
             FolderCommands(
                 markAllRead = { folders.markAllAsRead(it.target()) },

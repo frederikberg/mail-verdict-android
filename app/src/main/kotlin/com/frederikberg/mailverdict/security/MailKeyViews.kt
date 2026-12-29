@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.security
 
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -136,6 +137,7 @@ fun MailKeyField(
     problem: String?,
     enabled: Boolean,
     onSubmit: () -> Unit,
+    @StringRes label: Int = R.string.mail_key_label,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // A password manager offers an entry only for a pair of a name and a password.
@@ -157,7 +159,7 @@ fun MailKeyField(
             singleLine = true,
             enabled = enabled,
             isError = said != null,
-            label = { Text(stringResource(R.string.mail_key_label)) },
+            label = { Text(stringResource(label)) },
             supportingText = said?.let { { Text(it, Modifier.testTag(MailKeyTags.PROBLEM)) } },
             visualTransformation = PasswordVisualTransformation(),
             keyboardOptions =

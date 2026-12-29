@@ -64,8 +64,11 @@ class ApiClient(
         answerStatuses: Set<Int> = emptySet(),
         /** The type of [body]; a multipart form names its own boundary here. */
         contentType: String = JSON_CONTENT,
+        /** Changes nothing on the server, so it may be asked again: every GET, and a search, whose words go in the body. */
+        isRead: Boolean = method == "GET",
     ): T {
-        val response = exchange(path, method, query, body, if (body != null) contentType else null, timeoutMs)
+        val type = if (body != null) contentType else null
+        val response = exchange(path, method, query, body, type, timeoutMs, isRead = isRead)
         if (response.code !in answerStatuses) checkStatus(response)
         return try {
             json.decodeFromString(strategy, response.body.decodeToString())
@@ -114,8 +117,9 @@ class ApiClient(
         contentType: String?,
         timeoutMs: Long?,
         accept: String = RequestFactory.JSON,
+        isRead: Boolean = method == "GET",
     ): RawResponse {
-        suspend fun attempt() = signedExchange(path, method, query, body, contentType, timeoutMs, accept)
+        suspend fun attempt() = signedExchange(path, method, query, body, contentType, timeoutMs, accept, isRead)
         val access = deviceAccess ?: return attempt().response
 
         // Both refusals handled here come before the server did anything, so sending the request again cannot
@@ -133,7 +137,7 @@ class ApiClient(
         }
         if (sent.response.error?.isLocked != true) return sent.response
         val outcome =
-            if (method == "GET") {
+            if (isRead) {
                 access.unlockWithin(DeviceAccess.READ_PATIENCE_MS)
             } else {
                 access.unlock(noticedLocked = true)
@@ -152,8 +156,9 @@ class ApiClient(
         contentType: String?,
         timeoutMs: Long?,
         accept: String,
+        isRead: Boolean,
     ): Transmitted {
-        suspend fun once() = transmit(path, method, query, body, contentType, timeoutMs, accept)
+        suspend fun once() = transmit(path, method, query, body, contentType, timeoutMs, accept, isRead)
         val refresher = credentialRefresher ?: return once()
         refresher.refreshIfNeeded()
         val first = once()
@@ -190,6 +195,7 @@ class ApiClient(
         contentType: String?,
         timeoutMs: Long?,
         accept: String,
+        isRead: Boolean,
     ): Transmitted {
         val request: Request =
             try {
@@ -199,7 +205,6 @@ class ApiClient(
             }
         val bearer = RequestFactory.bearerOf(request)
         val deviceSession = RequestFactory.deviceSessionOf(request)
-        val isRead = method == "GET"
         val client =
             when {
                 timeoutMs != null -> http.withCallTimeout(timeoutMs)

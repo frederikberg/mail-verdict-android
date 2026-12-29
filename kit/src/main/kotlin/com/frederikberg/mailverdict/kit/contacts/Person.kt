@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.ContactEmailIO
 import com.frederikberg.mailverdict.contract.ContactPhoneIO
 import com.frederikberg.mailverdict.contract.ContactResponse
 import com.frederikberg.mailverdict.contract.ContactUpdateRequest
+import com.frederikberg.mailverdict.contract.SearchRequest
 import com.frederikberg.mailverdict.contract.SearchResult
 import com.frederikberg.mailverdict.kit.api.search
 import com.frederikberg.mailverdict.kit.calendar.CalendarClock
@@ -140,7 +141,7 @@ object PersonMailLookup {
         val answers =
             distinct.map {
                 it to
-                    api.search(it, fields = FIELDS.map { field -> field.wire }, limit = PER_ADDRESS)
+                    api.search(SearchRequest(it, fields = FIELDS.map { field -> field.wire }, limit = PER_ADDRESS))
             }
         val found =
             answers

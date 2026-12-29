@@ -8,6 +8,7 @@ import com.frederikberg.mailverdict.contract.ParkedMailbox
 import com.frederikberg.mailverdict.contract.PersonStanding
 import com.frederikberg.mailverdict.contract.SealedFields
 import com.frederikberg.mailverdict.contract.StartOverSummary
+import com.frederikberg.mailverdict.contract.UnlockState
 import com.frederikberg.mailverdict.contract.WithProof
 import com.frederikberg.mailverdict.kit.api.addDeviceWithMailKey
 import com.frederikberg.mailverdict.kit.api.askToBeLetIn
@@ -48,6 +49,9 @@ sealed interface SetupStep {
 
     /** Set up elsewhere, new here. */
     data object Choosing : SetupStep
+
+    /** The first set-up was begun on another device and never finished: there is nothing there that could let this phone in. */
+    data object Unfinished : SetupStep
 
     /** Shows the digits another device is asked for. */
     data class Waiting(
@@ -154,14 +158,16 @@ class DeviceSetupStore(
         val own = ring.keyOf(answer.userId)
         val earlier = answer.parked.firstOrNull { ring.keyOf(it.id) != null }
         when {
-            answer.person == PersonStanding.SetUp && own != null -> comeIn(own)
+            answer.person == PersonStanding.SetUp && own != null -> comeIn(own, answer)
             // Started over somewhere else, and this phone still opens what was set aside.
             offeringEarlier && earlier != null -> show(SetupStep.Reopening(earlier))
-            answer.person == PersonStanding.SetUp -> show(SetupStep.Choosing)
+            answer.person == PersonStanding.SetUp -> show(withoutWayIn(answer))
             // A request without its answer is repeated with the same way in, which the server recognises.
             else -> setUp(answer.userId, own)
         }
     }
+
+    private fun withoutWayIn(answer: UnlockState) = if (answer.unfinished) SetupStep.Unfinished else SetupStep.Choosing
 
     private suspend fun loadAccount() {
         if (_state.value.account != null) return
@@ -175,7 +181,10 @@ class DeviceSetupStore(
     }
 
     /** Uses a secret this phone already holds. */
-    private suspend fun comeIn(key: DeviceKey) {
+    private suspend fun comeIn(
+        key: DeviceKey,
+        answer: UnlockState,
+    ) {
         store { it.using(key) }
         when (access.comeIn()) {
             is UnlockOutcome.Unlocked ->
@@ -188,7 +197,7 @@ class DeviceSetupStore(
                 }
             UnlockOutcome.Refused -> {
                 store { it.forgetting(key.openerId) }
-                show(SetupStep.Choosing)
+                show(withoutWayIn(answer))
             }
             UnlockOutcome.Unavailable -> throw ApiError.catchingUp()
         }
@@ -216,6 +225,11 @@ class DeviceSetupStore(
         MailKey.orNull(issued.mailKey)?.let(::showMailKey) ?: showNewMailKey()
     }
 
+    /** Sets the person up here after all; the Mail Key of the set-up nobody finished then opens nothing. */
+    suspend fun setUpHere() {
+        if (step is SetupStep.Unfinished) busy { setUp(api.getUnlockState().userId, own = null) }
+    }
+
     private suspend fun showNewMailKey() {
         val key = keys.ring(serverOrigin).current ?: throw ApiError.Detail("device_required", 403)
         val made = api.sealing(key) { api.makeMailKey(WithProof(it)) }
@@ -237,7 +251,7 @@ class DeviceSetupStore(
         val shown = (step as? SetupStep.ShowingMailKey)?.mailKey ?: return
         val given = read(typed) ?: return
         if (given != shown) {
-            _state.update { it.copy(problem = "This is another Mail Key. The one shown here is the one that counts.") }
+            _state.update { it.copy(problem = "This is another Mail Key. Only the newest one counts.") }
             return
         }
         busy {
@@ -462,7 +476,7 @@ class DeviceSetupStore(
     private fun sentence(error: ApiError): String =
         when {
             error.isServerUnreachable ->
-                "The server does not answer right now. Check the connection and try again."
+                "The server does not answer right now. Try again in a moment."
             error.statusCode == TOO_MANY -> "That was a lot of tries. Wait a few minutes."
             else -> error.userMessage
         }

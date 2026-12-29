@@ -22,9 +22,18 @@ object WaysInCardTags {
     const val LATER = "ways-in-card-later"
 }
 
+/** What the overview needs to draw [WaysInCard]. */
+class WaysInCardState(
+    val custody: Boolean,
+    val onOpen: () -> Unit,
+    val onLater: () -> Unit,
+)
+
 /** The one card about ways back in, on the overview while only one is proven. */
 @Composable
 fun WaysInCard(
+    /** The server itself still holds a way in. */
+    custody: Boolean,
     onOpen: () -> Unit,
     onLater: () -> Unit,
     modifier: Modifier = Modifier,
@@ -39,8 +48,10 @@ fun WaysInCard(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 4.dp),
         ) {
-            Text(stringResource(R.string.ways_in_card_title), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.ways_in_card_text), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(if (custody) R.string.ways_in_card_custody else R.string.ways_in_card_text),
+                style = MaterialTheme.typography.bodyLarge,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = onOpen, modifier = Modifier.testTag(WaysInCardTags.OPEN)) {
                     Text(stringResource(R.string.ways_in_card_open))

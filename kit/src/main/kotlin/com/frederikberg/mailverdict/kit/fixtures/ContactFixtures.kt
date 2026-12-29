@@ -294,9 +294,9 @@ object ContactFixtures {
                 """"total":$total,"has_more":${total > found.size}}"""
         }
         return buildMap {
-            put("GET /api/search?q=$private", answer(private, 30))
-            put("GET /api/search?q=$work", answer(work, 17))
-            put("GET /api/search?fields=from", """{"query":"","results":[],"total":0,"has_more":false}""")
+            put("POST /api/search?q=$private", answer(private, 30))
+            put("POST /api/search?q=$work", answer(work, 17))
+            put("POST /api/search?fields=from", """{"query":"","results":[],"total":0,"has_more":false}""")
             for (mail in mails) {
                 put("GET /api/messages/${mail.id}/thread", """{"messages":[${mail.detail(today)}]}""")
                 put("GET /api/messages/${mail.id}", mail.detail(today))

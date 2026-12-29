@@ -43,6 +43,8 @@ value class MailKeyStanding(
 data class UnlockState(
     @SerialName("user_id") val userId: String,
     val person: PersonStanding,
+    /** Set up, and no device ever came back after it: somebody stopped half-way, and may set up here instead. */
+    val unfinished: Boolean = false,
     val locked: Boolean = false,
     /** The server would like the keys from a device now, locked or not. */
     val wanted: Boolean = false,

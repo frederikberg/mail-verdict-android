@@ -62,6 +62,7 @@ object DeviceSetupTags {
     const val APPROVE = "device-setup-approve"
     const val USE_KEY = "device-setup-use-key"
     const val NEITHER = "device-setup-neither"
+    const val SET_UP_HERE = "device-setup-set-up-here"
     const val DIGITS = "device-setup-digits"
     const val RETRY = "device-setup-retry"
     const val START_OVER = "device-setup-start-over"
@@ -74,6 +75,7 @@ class DeviceSetupCallbacks(
     val onRetry: () -> Unit = {},
     val onCheck: () -> Unit = {},
     val onContinue: () -> Unit = {},
+    val onSetUpHere: () -> Unit = {},
     val onAskAnotherDevice: () -> Unit = {},
     val onStopWaiting: () -> Unit = {},
     val onUseMailKey: () -> Unit = {},
@@ -107,6 +109,7 @@ fun DeviceSetupScreen(
             }
         is SetupStep.ShowingMailKey -> ShownMailKey(step.mailKey, state, typing, keeping, filling, callbacks)
         SetupStep.Choosing -> Choice(state, callbacks)
+        SetupStep.Unfinished -> Unfinished(state, callbacks)
         is SetupStep.Waiting -> Waiting(step.request, callbacks)
         is SetupStep.NotLetIn -> NotLetIn(step.expired, state, callbacks)
         is SetupStep.EnteringMailKey -> Entry(step.earlier, state, typing, filling, callbacks)
@@ -265,6 +268,25 @@ private fun Choice(
     }
 }
 
+/** Nobody else is there to answer: the device that began the set-up never finished it. */
+@Composable
+private fun Unfinished(
+    state: DeviceSetupState,
+    callbacks: DeviceSetupCallbacks,
+) {
+    Page(stringResource(R.string.setup_unfinished_title), callbacks.onSignOut) {
+        Text(stringResource(R.string.setup_unfinished_text), style = MaterialTheme.typography.bodyLarge)
+        Note(stringResource(R.string.setup_unfinished_note))
+        Problem(state.problem)
+        MainButton(
+            stringResource(R.string.setup_unfinished_button),
+            callbacks.onSetUpHere,
+            Modifier.testTag(DeviceSetupTags.SET_UP_HERE),
+            busy = state.isBusy,
+        )
+    }
+}
+
 @Composable
 private fun Waiting(
     request: DeviceApprovalRequest,
@@ -323,14 +345,23 @@ private fun Entry(
     filling: MailKeyFilling,
     callbacks: DeviceSetupCallbacks,
 ) {
-    Page(stringResource(R.string.mail_key_title), callbacks.onSignOut) {
+    val title = if (earlier == null) R.string.mail_key_title else R.string.mail_key_earlier_title
+    Page(stringResource(title), callbacks.onSignOut) {
         Text(
             stringResource(if (earlier == null) R.string.mail_key_enter_hint else R.string.mail_key_enter_earlier),
             style = MaterialTheme.typography.bodyLarge,
         )
-        MailKeyField(state.account.orEmpty(), typing, filling, state.problem, !state.isBusy, callbacks.onEnter)
+        MailKeyField(
+            state.account.orEmpty(),
+            typing,
+            filling,
+            state.problem,
+            !state.isBusy,
+            callbacks.onEnter,
+            label = if (earlier == null) R.string.mail_key_label else R.string.mail_key_earlier_label,
+        )
         MainButton(
-            stringResource(R.string.setup_continue),
+            stringResource(if (earlier == null) R.string.setup_continue else R.string.security_earlier_bring),
             callbacks.onEnter,
             Modifier.testTag(DeviceSetupTags.CONTINUE),
             enabled = typing.text.isNotBlank(),
@@ -356,8 +387,10 @@ private fun NothingLeft(
     val setAside = SecurityWords.setAside(summary)
     Page(stringResource(R.string.setup_over_title), callbacks.onSignOut) {
         Text(stringResource(R.string.setup_over_text), style = MaterialTheme.typography.bodyLarge)
-        SectionTitle(stringResource(R.string.setup_over_back))
-        Card { Line(SecurityWords.comesBack(summary)) }
+        SecurityWords.comesBack(summary)?.let {
+            SectionTitle(stringResource(R.string.setup_over_back))
+            Card { Line(it) }
+        }
         if (setAside.isNotEmpty()) {
             SectionTitle(stringResource(R.string.setup_over_only_here))
             Card {
@@ -366,8 +399,8 @@ private fun NothingLeft(
                     Line(line)
                 }
             }
-            Note(stringResource(R.string.setup_over_aside))
         }
+        Note(stringResource(R.string.setup_over_aside))
         Problem(state.problem)
         Card {
             ActionRow(

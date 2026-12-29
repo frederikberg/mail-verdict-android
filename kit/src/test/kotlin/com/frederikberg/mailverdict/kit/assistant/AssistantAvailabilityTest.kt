@@ -2,7 +2,6 @@ package com.frederikberg.mailverdict.kit.assistant
 
 import com.frederikberg.mailverdict.contract.AssistantAllowance
 import com.frederikberg.mailverdict.contract.AssistantKeyStatus
-import com.frederikberg.mailverdict.contract.AssistantSetupUnavailable
 import com.frederikberg.mailverdict.contract.AssistantState
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,7 +11,6 @@ class AssistantAvailabilityTest {
     private fun state(
         available: Boolean = true,
         exhausted: Boolean = false,
-        setupUnavailable: AssistantSetupUnavailable? = null,
     ) = AssistantState(
         allowance =
             AssistantAllowance(
@@ -26,7 +24,6 @@ class AssistantAvailabilityTest {
         maxAttachmentBytes = 1,
         ownKey = AssistantKeyStatus(configured = false, applies = true),
         providerNoticePending = false,
-        setupUnavailable = setupUnavailable,
         waitingChats = 0,
         webLookup = false,
     )
@@ -39,16 +36,14 @@ class AssistantAvailabilityTest {
     }
 
     @Test
-    fun anAnsweringAssistantThatCanKeepPasswordsSetsUpAccountsEvenWithTheAllowanceUsedUp() {
+    fun anAnsweringAssistantSetsUpAccountsEvenWithTheAllowanceUsedUp() {
         assertTrue(state().setsUpAccounts)
         assertTrue(state(exhausted = true).setsUpAccounts)
     }
 
     @Test
-    fun anUnreadStateAnAssistantThatCannotAnswerOrASetupNoticeSendsThePersonToTheForm() {
+    fun anUnreadStateOrAnAssistantThatCannotAnswerSendsThePersonToTheForm() {
         assertFalse(null.setsUpAccounts)
         assertFalse(state(available = false).setsUpAccounts)
-        val noKey = AssistantSetupUnavailable("no_encryption_key", "Set ENCRYPTION_KEY")
-        assertFalse(state(setupUnavailable = noKey).setsUpAccounts)
     }
 }

@@ -82,6 +82,20 @@ class DeviceSetupStoreTest {
             assertEquals(listOf(true), finished)
         }
 
+    /** The browser that began the set-up is gone: nobody could answer a request to be let in. */
+    @Test
+    fun aSetUpNobodyFinishedIsTakenOverHere(): Unit =
+        runBlocking {
+            fake.stateFields = """"person":"set_up","unfinished":true"""
+            setup.start()
+            assertEquals(SetupStep.Unfinished, state.step)
+
+            takesDevices("/api/unlock/setup", first)
+            setup.setUpHere()
+
+            assertEquals(first, (state.step as SetupStep.ShowingMailKey).mailKey.text)
+        }
+
     /** The answer was lost on the way: the same way in is sent again, never a second one nobody holds. */
     @Test
     fun aLostAnswerIsAskedForAgainWithTheSameWayIn(): Unit =
@@ -254,7 +268,7 @@ class DeviceSetupStoreTest {
 
             setup.showWhatStartingOverMeans()
             val summary = (state.step as SetupStep.NothingLeft).summary
-            assertEquals("18,234 mails in 2 accounts", SecurityWords.comesBack(summary))
+            assertEquals("18,234 mails in 2 accounts, from your mail provider", SecurityWords.comesBack(summary))
             assertEquals(listOf("412 archived mails", "1 order", "14 chats"), SecurityWords.setAside(summary))
             setup.startOver()
 

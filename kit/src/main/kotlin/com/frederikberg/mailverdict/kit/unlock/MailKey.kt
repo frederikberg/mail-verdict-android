@@ -34,6 +34,7 @@ class MailKey private constructor(
         const val LENGTH = 25
         private const val GROUP = 5
         private const val ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+        private const val OTHER_LETTERS = "A Mail Key has only letters and digits, and never the letter U."
         private const val MISTYPED = "This is not quite a Mail Key. Compare it with the one you saved."
 
         /** Any case, with or without dashes and spaces; letters the alphabet leaves out are read as the digit they are mistaken for. */
@@ -46,17 +47,12 @@ class MailKey private constructor(
                     .replace('I', '1')
                     .replace('L', '1')
             if (plain.isEmpty()) return Reading.Problem(null)
-            if (plain.length < LENGTH) {
-                val missing = LENGTH - plain.length
-                return Reading.Problem(
-                    "A Mail Key has $LENGTH characters. $missing ${if (missing == 1) "is" else "are"} missing.",
-                )
-            }
-            if (plain.length > LENGTH) {
-                return Reading.Problem("A Mail Key has $LENGTH characters. This has ${plain.length}.")
-            }
             val values = plain.map(ALPHABET::indexOf)
-            if (values.any { it < 0 } || check(values.dropLast(1)) != values.last()) return Reading.Problem(MISTYPED)
+            if (values.any { it < 0 }) return Reading.Problem(OTHER_LETTERS)
+            if (plain.length != LENGTH) {
+                return Reading.Problem("A Mail Key has $LENGTH characters; this has ${plain.length}.")
+            }
+            if (check(values.dropLast(1)) != values.last()) return Reading.Problem(MISTYPED)
             return Reading.Read(MailKey(plain))
         }
 

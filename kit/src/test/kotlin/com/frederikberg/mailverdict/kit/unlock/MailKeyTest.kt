@@ -25,10 +25,10 @@ class MailKeyTest {
     @Test
     fun aSlipIsToldBeforeAnythingIsSent() {
         assertNull(problem("  "))
-        assertEquals("A Mail Key has 25 characters. 1 is missing.", problem(made[2].dropLast(1)))
-        assertEquals("A Mail Key has 25 characters. This has 26.", problem(made[2] + "A"))
+        assertEquals("A Mail Key has 25 characters; this has 24.", problem(made[2].dropLast(1)))
+        assertEquals("A Mail Key has 25 characters; this has 26.", problem(made[2] + "A"))
         assertTrue(problem(made[2].replace("M6SC7", "M6SC8")).orEmpty().startsWith("This is not quite"))
-        assertTrue(problem(made[2].replace("M6SC7", "M6SU7")).orEmpty().startsWith("This is not quite"))
+        assertTrue(problem(made[2].replace("M6SC7", "M6SU7")).orEmpty().contains("never the letter U"))
     }
 
     @Test

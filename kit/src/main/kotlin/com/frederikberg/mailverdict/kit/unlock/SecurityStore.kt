@@ -118,7 +118,7 @@ class SecurityStore(
         return busy {
             api.saying(
                 "wrong_mail_key",
-                "This is not your current Mail Key. If you no longer have it, make a new one.",
+                "This is another Mail Key. Only the newest one counts.",
             ) {
                 proveMailKey(given.text)
             }
@@ -167,6 +167,11 @@ class SecurityStore(
                 api.changeAllLocks(ChangeLocksRequest(listOf(device.id), it))
             }
         }
+    }
+
+    /** For when somebody may have got hold of a copy of the server or of a key: every key is replaced, every device stays. */
+    suspend fun changeLocks() {
+        busy { prover.prove("Change all locks") { api.changeAllLocks(ChangeLocksRequest(emptyList(), it)) } }
     }
 
     suspend fun remove(key: AgentKeyResponse) {
@@ -230,7 +235,7 @@ object SecurityWords {
         when (state?.waysIn?.mailKey) {
             MailKeyStanding.Proven -> "Saved and checked"
             MailKeyStanding.Unproven -> "Not checked yet"
-            else -> "None"
+            else -> "None yet"
         }
 
     /** What the page says at its top about getting back in. */
@@ -241,13 +246,13 @@ object SecurityWords {
                 "Not protected yet. Whoever runs this server can still open your mailbox, until you have two ways " +
                     "in of your own: this phone, and your Mail Key or a second device."
             waysIn.proven < 2 ->
-                "If you lose this phone now, you cannot get back into this mailbox. " +
-                    "Check your Mail Key or set up a second device."
+                "If this phone is lost, there is no sure way back into this mailbox. " +
+                    "Check your Mail Key, or set up a second device."
             else -> "You have ${waysIn.proven} ways in. Losing one of them loses nothing."
         }
     }
 
-    /** "This phone", "Last used Mon 14:02" or "Just this visit, until 18:30". */
+    /** "Last used 14:02", "Just this visit, until 18:30", and what a device that is signed in or set up lacks. */
     fun activity(
         device: PersonDevice,
         now: Instant = Instant.now(),
@@ -255,34 +260,39 @@ object SecurityWords {
         val used = MailFormat.parseInstant(device.lastUsedAt)?.let { "Last used ${MailFormat.moment(it, now)}" }
         val until = MailFormat.parseInstant(device.expiresAt)
         return when {
-            device.current -> "This phone"
-            !device.setUp -> "Signed in, not let in. It reads nothing."
             device.visit && until != null -> "Just this visit, until ${MailFormat.moment(until, now)}"
-            !device.signedIn -> listOfNotNull("Signed out, still set up", used).joinToString(" · ")
+            !device.setUp -> "${used ?: "Not used yet"}. Signed in, not let in: it reads nothing"
+            !device.signedIn && !device.current -> "${used ?: "Not used yet"}. Signed out"
             else -> used ?: "Not used yet"
         }
     }
 
-    /** "Unlocked by Mum's phone". */
+    /** "03:04, unlocked by Mum's phone · waiting since 03:02". */
     fun unlockedBy(
         entry: UnlockHistoryEntry,
         devices: List<PersonDevice>,
+        now: Instant = Instant.now(),
     ): String {
-        val device = devices.firstOrNull { it.id == entry.openerId }
         val by =
-            when {
-                device != null -> device.shownName
-                entry.kind == "mail_key" -> "your Mail Key"
-                entry.kind == "agent" -> "an agent"
-                entry.kind == "custody" -> "the server itself"
-                else -> "a device you removed"
-            }
-        return "Unlocked by $by"
+            devices.firstOrNull { it.id == entry.openerId }?.shownName
+                ?: when (entry.kind) {
+                    "phone" -> "a phone"
+                    "browser" -> "a browser"
+                    "mail_key" -> "your Mail Key"
+                    "agent" -> "an agent"
+                    else -> "a device"
+                }
+        val at = MailFormat.parseInstant(entry.at)?.let { MailFormat.moment(it, now) }.orEmpty()
+        val since = MailFormat.parseInstant(entry.lockedSince)?.let { " · waiting since ${MailFormat.moment(it, now)}" }
+        return "$at, unlocked by $by${since.orEmpty()}"
     }
 
-    /** "18,234 mails in 2 accounts", still at the mail provider. */
-    fun comesBack(summary: StartOverSummary): String =
-        "${counted(summary.atProvider.messages, "mail")} in ${counted(summary.accounts, "account")}"
+    /** "18,234 mails in 2 accounts, from your mail provider"; null for a person without an account. */
+    fun comesBack(summary: StartOverSummary): String? {
+        if (summary.accounts <= 0) return null
+        val mails = counted(summary.atProvider.messages, "mail")
+        return "$mails in ${counted(summary.accounts, "account")}, from your mail provider"
+    }
 
     /** What exists only on this server, leaving out what there is none of. */
     fun setAside(summary: StartOverSummary): List<String> =

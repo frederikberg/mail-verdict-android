@@ -1,5 +1,7 @@
 package com.frederikberg.mailverdict.kit.search
 
+import com.frederikberg.mailverdict.contract.SearchRequest
+import com.frederikberg.mailverdict.contract.SemanticSearchRequest
 import com.frederikberg.mailverdict.kit.api.search
 import com.frederikberg.mailverdict.kit.api.semanticSearch
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -15,12 +17,18 @@ sealed interface SearchOutcome {
         val hasMore: Boolean,
         val nextCursor: String?,
         val total: Int?,
+        /** The server is still reading the person's mail for the search: matches can be missing. */
+        val catchingUp: Boolean = false,
     ) : SearchOutcome
 
-    /** [semanticUnavailable]: a semantic query the server could not embed (HTTP 503), the one failure that has a fallback. */
+    /**
+     * [semanticUnavailable]: a semantic query the server could not embed, the one failure that has a fallback.
+     * [catchingUp]: the server is locked and this phone is unlocking it, which is no failure to a person.
+     */
     data class Failure(
         val message: String,
         val semanticUnavailable: Boolean,
+        val catchingUp: Boolean = false,
     ) : SearchOutcome
 }
 
@@ -50,49 +58,59 @@ class ApiSearchBackend(
                 SearchMode.Text -> {
                     val response =
                         api.search(
-                            text = context.query.trim(),
-                            accountId = context.accountId,
-                            folderIds = context.folderIds,
-                            fields = context.fields?.map { it.wire },
-                            before = before,
-                            receivedAfter = after,
-                            receivedBefore = until,
+                            SearchRequest(
+                                q = context.query.trim(),
+                                accountId = context.accountId,
+                                folderIds = context.folderIds,
+                                fields = context.fields?.map { it.wire },
+                                receivedAfter = after,
+                                receivedBefore = until,
+                                before = before,
+                            ),
                         )
                     SearchOutcome.Page(
                         response.results.map(SearchHit::of),
                         response.hasMore,
                         response.nextCursor,
                         response.total,
+                        response.catchingUp,
                     )
                 }
                 SearchMode.Semantic -> {
                     val response =
                         api.semanticSearch(
-                            text = context.query.trim(),
-                            accountId = context.accountId,
-                            folderIds = context.folderIds,
-                            receivedAfter = after,
-                            receivedBefore = until,
+                            SemanticSearchRequest(
+                                q = context.query.trim(),
+                                accountId = context.accountId,
+                                folderIds = context.folderIds,
+                                receivedAfter = after,
+                                receivedBefore = until,
+                            ),
                         )
                     SearchOutcome.Page(
                         response.results.map(SearchHit::of),
                         hasMore = false,
                         nextCursor = null,
                         total = response.results.size,
+                        catchingUp = response.catchingUp,
                     )
                 }
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: ApiError) {
+            val detail = (e as? ApiError.Detail)?.detail
             SearchOutcome.Failure(
-                e.userMessage,
-                semanticUnavailable = context.mode == SearchMode.Semantic && e.statusCode == SEMANTIC_UNAVAILABLE,
+                if (detail == SEARCH_UNAVAILABLE) SEARCH_AWAY else e.userMessage,
+                semanticUnavailable = detail == SEMANTIC_UNAVAILABLE,
+                catchingUp = e.isLocked,
             )
         }
     }
 
     private companion object {
-        const val SEMANTIC_UNAVAILABLE = 503
+        const val SEMANTIC_UNAVAILABLE = "semantic_unavailable"
+        const val SEARCH_UNAVAILABLE = "search_unavailable"
+        const val SEARCH_AWAY = "The search does not answer right now. Try again in a moment."
     }
 }

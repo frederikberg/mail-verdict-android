@@ -3,6 +3,32 @@ package com.frederikberg.mailverdict.contract
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
+/** The body of `POST /search`: what a person looks for travels in no address, which others log. */
+@Serializable
+data class SearchRequest(
+    val q: String,
+    @SerialName("account_id") val accountId: String? = null,
+    @SerialName("folder_ids") val folderIds: List<String>? = null,
+    /** `subject`, `from`, `to`, `body`; null for all of them. */
+    val fields: List<String>? = null,
+    @SerialName("received_after") val receivedAfter: String? = null,
+    @SerialName("received_before") val receivedBefore: String? = null,
+    @SerialName("is_seen") val isSeen: Boolean? = null,
+    /** The `next_cursor` of the page before. */
+    val before: String? = null,
+    val limit: Int? = null,
+)
+
+/** The body of `POST /embeddings/search`. */
+@Serializable
+data class SemanticSearchRequest(
+    val q: String,
+    @SerialName("account_id") val accountId: String? = null,
+    @SerialName("folder_ids") val folderIds: List<String>? = null,
+    @SerialName("received_after") val receivedAfter: String? = null,
+    @SerialName("received_before") val receivedBefore: String? = null,
+)
+
 @Serializable
 data class SearchResult(
     val id: String,
@@ -37,6 +63,8 @@ data class SearchResponse(
     val total: Int,
     @SerialName("has_more") val hasMore: Boolean,
     @SerialName("next_cursor") val nextCursor: String? = null,
+    /** The server is still reading the person's mail for the search: matches can be missing. */
+    @SerialName("catching_up") val catchingUp: Boolean = false,
 )
 
 /** A semantic hit; [tier] 1 is the confident group, 2 the "less likely" one. */
@@ -72,4 +100,5 @@ data class SemanticSearchResponse(
     val query: String,
     val model: String,
     val results: List<SemanticSearchHit>,
+    @SerialName("catching_up") val catchingUp: Boolean = false,
 )

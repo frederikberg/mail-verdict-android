@@ -204,7 +204,7 @@ class ConnectionsFlowTest {
         openContact(ContactFixtures.BEN)
         waitFor("ben@example.com")
         // Asked and answered: the page's search for Ben's address went out before anything is looked for.
-        compose.waitUntil(30_000) { graph.fixtures!!.recorded.any { it.key == "GET /api/search" } }
+        compose.waitUntil(30_000) { graph.fixtures!!.recorded.any { it.key == "POST /api/search" } }
         compose.waitForIdle()
         compose.onNodeWithText("Mail with Ben").assertDoesNotExist()
         compose.onNodeWithText("Climbing on Saturday?").assertDoesNotExist()
