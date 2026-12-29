@@ -38,7 +38,7 @@ class AssistantChatsScreenTest {
         ContractJson
             .decodeFromString(
                 ChatList.serializer(),
-                AssistantFixtures.routes.getValue("GET /api/assistant/chats"),
+                AssistantFixtures.routes.getValue("POST /api/assistant/chats/list"),
             ).chats
 
     private fun show(

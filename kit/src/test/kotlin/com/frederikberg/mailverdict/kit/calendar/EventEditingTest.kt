@@ -813,6 +813,19 @@ class EventEditingTest {
         }
 
     @Test
+    fun aMoveToAnotherAccountsCalendarIsRefusedInTheServersWords() =
+        runTest {
+            val backend = backend(dentist())
+            val reason = "an event cannot be moved to a calendar of another calendar account"
+            backend.writeFailure = ApiError.Detail(reason, 409)
+            val editor = form(store(backend), EventFormStore.Mode.Edit(EventKey.of(dentist())))
+            editor.update { it.copy(title = "Dentist!") }
+            assertNull(editor.save())
+            assertEquals("Not saved: $reason", editor.state.value.saveFailure)
+            assertEquals("Dentist!", editor.state.value.form.title)
+        }
+
+    @Test
     fun anEditOfAnEventDeletedElsewhereSaysItIsGoneAndKeepsWhatWasTyped() =
         runTest {
             val backend = backend(dentist())

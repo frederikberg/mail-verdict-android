@@ -258,7 +258,7 @@ class ComposeScreenTest {
         }
         compose.onNodeWithTag(ComposeTags.suggestion("ada@example.com")).performClick()
         compose.onNodeWithTag(ComposeTags.chip(RecipientField.To, "ada@example.com")).assertExists()
-        assertTrue(server.requests.contains("GET /api/contacts/search"))
+        assertTrue(server.requests.contains("POST /api/contacts/search"))
     }
 
     @Test
@@ -267,7 +267,7 @@ class ComposeScreenTest {
         compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performClick()
         compose.onNodeWithTag(ComposeTags.field(RecipientField.To)).performTextInput("gr")
         compose.waitFor("Not in contacts · last mail", substring = true)
-        assertTrue(server.requests.contains("GET /api/contacts/search"))
+        assertTrue(server.requests.contains("POST /api/contacts/search"))
     }
 
     @Test

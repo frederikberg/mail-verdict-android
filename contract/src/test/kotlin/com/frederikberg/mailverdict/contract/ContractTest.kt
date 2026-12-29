@@ -81,6 +81,14 @@ class ContractTest {
             "NotificationResponse" to NotificationResponse.serializer(),
             "SearchRequest" to SearchRequest.serializer(),
             "SemanticSearchRequest" to SemanticSearchRequest.serializer(),
+            "Body_search_contacts_contacts_search_post" to ContactSearchRequest.serializer(),
+            "Body_list_contacts_contacts_list_post" to ContactListRequest.serializer(),
+            "Body_resolve_contact_by_email_contacts_resolve_post" to ContactResolveRequest.serializer(),
+            "Body_search_events_calendar_events_search_post" to EventSearchRequest.serializer(),
+            "Body_list_orders_orders_list_post" to OrderListRequest.serializer(),
+            "Body_list_unified_messages_unified_mails_post" to UnifiedMessagesRequest.serializer(),
+            "Body_list_chats_assistant_chats_list_post" to ChatListRequest.serializer(),
+            "SecretRemoveRequest" to SecretRemoveRequest.serializer(),
             "SignInResponse" to SignInResponse.serializer(),
             "ContactSearchHitOut" to ContactSearchHitOut.serializer(),
             "ContactPhotoIndexEntry" to ContactPhotoIndexEntry.serializer(),
@@ -304,7 +312,9 @@ class ContractTest {
                 "AccessMode",
                 "BodyAppearance",
             ) + AssistantContractModels.enumClasses
-        val unregistered = declared - models.keys - unchecked - enumClasses
+        // A request the server declares field by field has a schema named after its route, not after the model.
+        val checked = models.keys + models.values.map { it.descriptor.serialName.substringAfterLast('.') }
+        val unregistered = declared - checked - unchecked - enumClasses
         assertTrue("serializable types missing from ContractTest: $unregistered", unregistered.isEmpty())
         assertTrue("the scan found nothing", declared.size > 40)
     }

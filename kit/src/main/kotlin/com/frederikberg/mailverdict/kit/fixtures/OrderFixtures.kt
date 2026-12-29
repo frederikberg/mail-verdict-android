@@ -176,8 +176,8 @@ object OrderFixtures {
 
     val routes: Map<String, String> =
         mapOf(
-            "GET /api/orders" to activityPage,
-            "GET /api/orders?kind=ticket" to ticketPage,
+            "POST /api/orders/list" to activityPage,
+            "POST /api/orders/list?kind=ticket" to ticketPage,
             "GET /api/orders/$TRAIN" to trainDetail,
             // Stored and waiting to be read, as the server answers every added file at first.
             "POST /api/orders/files" to

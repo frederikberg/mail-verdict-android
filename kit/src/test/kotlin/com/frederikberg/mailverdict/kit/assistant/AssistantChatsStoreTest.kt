@@ -46,8 +46,8 @@ class AssistantChatsStoreTest {
             ),
         )
         server.script(
-            "/api/assistant/chats",
-            TestServer.json(AssistantFixtures.routes.getValue("GET /api/assistant/chats")),
+            "/api/assistant/chats/list",
+            TestServer.json(AssistantFixtures.routes.getValue("POST /api/assistant/chats/list")),
         )
     }
 

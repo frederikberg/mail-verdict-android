@@ -384,18 +384,6 @@ class SessionControllerTest {
         assertTrue(server.requestsTo(OidcFixtures.REVOKE).isEmpty())
     }
 
-    private fun signIns(vararg rows: Triple<String, Boolean, Boolean>): String =
-        rows.joinToString(prefix = "[", postfix = "]") { (id, current, revoked) -> signInRow(id, current, revoked) }
-
-    private fun signInRow(
-        id: String,
-        current: Boolean,
-        revoked: Boolean,
-    ) = """{"id":"$id","user_id":"u","kind":"phone","name":"Test phone","subject":"s",
-        |"first_seen_at":"2026-11-14T08:00:00Z","last_seen_at":"2026-11-14T08:00:00Z",
-        |"revoked_at":${if (revoked) "\"2026-11-14T09:00:00Z\"" else "null"},"current":$current}
-        """.trimMargin()
-
     private fun awaitRequests(
         path: String,
         count: Int = 1,
@@ -408,23 +396,18 @@ class SessionControllerTest {
     }
 
     @Test
-    fun signingOutRevokesThePhonesOwnRowAndOnlyThatOneAfterTheCleanup() {
+    fun signingOutEndsTheSignInOnTheServerAfterTheCleanup() {
         val controller = controller()
         signIn(controller)
         val steps = java.util.concurrent.CopyOnWriteArrayList<String>()
-        cleanup = { _ -> steps += "cleanup" }
-        server.script(
-            "/api/me/sign-ins",
-            TestServer.json(signIns(Triple("other", false, false), Triple("mine", true, false))),
-        )
-        server.script("/api/me/sign-ins/mine/revoke", TestServer.json(signInRow("mine", true, true)))
+        cleanup = { _ -> steps += "cleanup ${server.requestsTo(CURRENT).size}" }
+        server.script(CURRENT, TestServer.json("{}"))
 
         controller.signOut()
 
-        awaitRequests("/api/me/sign-ins/mine/revoke")
-        assertEquals(listOf("cleanup"), steps)
-        assertTrue(server.requestsTo("/api/me/sign-ins/other/revoke").isEmpty())
-        assertEquals("POST", server.requestsTo("/api/me/sign-ins/mine/revoke").single().method)
+        awaitRequests(CURRENT)
+        assertEquals(listOf("cleanup 0"), steps)
+        assertEquals("POST", server.requestsTo(CURRENT).single().method)
         assertNull(tokens.read())
         assertEquals(SessionState.SignedOut(), controller.state.value)
     }
@@ -434,39 +417,37 @@ class SessionControllerTest {
         val controller = controller()
         signIn(controller, revocable = true)
         server.script(OidcFixtures.REVOKE, TestServer.status(200))
-        server.script("/api/me/sign-ins", TestServer.json(signIns(Triple("mine", true, false))))
-        server.script("/api/me/sign-ins/mine/revoke", TestServer.json(signInRow("mine", true, true)))
+        server.script(CURRENT, TestServer.json("{}"))
 
         controller.signOut()
 
         awaitRequests(OidcFixtures.REVOKE)
         val order = server.requests.map { it.url.encodedPath }
-        val row = order.indexOf("/api/me/sign-ins/mine/revoke")
+        val row = order.indexOf(CURRENT)
         assertTrue(order.toString(), row in 0 until order.indexOf(OidcFixtures.REVOKE))
         assertEquals(
             "Bearer access-1",
-            server.requestsTo("/api/me/sign-ins/mine/revoke").single().headers["Authorization"],
+            server.requestsTo(CURRENT).single().headers["Authorization"],
         )
     }
 
-    /** Ending the device session closes the list of sign-ins, so the phone's own row is read before and revoked after. */
+    /** The sign-in goes last, since the server refuses it from then on. */
     @Test
-    fun theDeviceSessionEndsBetweenReadingTheRowAndRevokingItAndTheWayInStays() {
+    fun theDeviceSessionEndsBeforeTheSignInAndTheWayInStays() {
         val controller = controller()
         signIn(controller)
-        server.script("/api/me/sign-ins", TestServer.json(signIns(Triple("mine", true, false))))
         server.script("/api/unlock/sign-out", TestServer.status(204))
-        server.script("/api/me/sign-ins/mine/revoke", TestServer.json(signInRow("mine", true, true)))
+        server.script(CURRENT, TestServer.json("{}"))
 
         controller.signOut()
-        awaitRequests("/api/me/sign-ins/mine/revoke")
+        awaitRequests(CURRENT)
 
         val order =
             server.requests.map { it.url.encodedPath }.filter {
                 it.startsWith("/api/me/sign-ins") ||
                     it.endsWith("sign-out")
             }
-        assertEquals(listOf("/api/me/sign-ins", "/api/unlock/sign-out", "/api/me/sign-ins/mine/revoke"), order)
+        assertEquals(listOf("/api/unlock/sign-out", CURRENT), order)
         assertNull(deviceKeys.ring(origin).current)
         assertEquals(held.openerId, deviceKeys.ring(origin).keyOf(FakeUnlockServer.USER)?.openerId)
 
@@ -585,31 +566,18 @@ class SessionControllerTest {
     }
 
     @Test
-    fun aRowThatIsAlreadyRevokedIsLeftAlone() {
-        val controller = controller()
-        signIn(controller)
-        server.script("/api/me/sign-ins", TestServer.json(signIns(Triple("mine", true, true))))
-
-        controller.signOut()
-
-        awaitRequests("/api/me/sign-ins")
-        Thread.sleep(300)
-        assertTrue(server.requestsTo("/api/me/sign-ins/mine/revoke").isEmpty())
-    }
-
-    @Test
-    fun theCleanupStillRunsWhenTheServerCannotListSignIns() {
+    fun theCleanupStillRunsWhenTheServerCannotEndTheSignIn() {
         val controller = controller()
         signIn(controller)
         val ran =
             java.util.concurrent.atomic
                 .AtomicBoolean(false)
         cleanup = { _ -> ran.set(true) }
-        server.script("/api/me/sign-ins", TestServer.jsonError(500, "boom"))
+        server.script(CURRENT, TestServer.jsonError(500, "boom"))
 
         controller.signOut()
 
-        awaitRequests("/api/me/sign-ins")
+        awaitRequests(CURRENT)
         assertTrue(ran.get())
         assertEquals(SessionState.SignedOut(), controller.state.value)
     }
@@ -646,5 +614,9 @@ class SessionControllerTest {
         assertEquals(SessionState.SignedOut(), controller.state.value)
         assertNull(tokens.read())
         assertEquals(server.baseUrl, controller.savedServerUrl)
+    }
+
+    private companion object {
+        const val CURRENT = "/api/me/sign-ins/current/revoke"
     }
 }

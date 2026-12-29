@@ -3,6 +3,7 @@ package com.frederikberg.mailverdict.kit.orders
 import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.OrderKind
 import com.frederikberg.mailverdict.contract.OrderListResponse
+import com.frederikberg.mailverdict.kit.OidcFixtures
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.cache.FileOrderOfflineCache
 import com.frederikberg.mailverdict.kit.live.LiveEvent
@@ -22,6 +23,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,16 +66,16 @@ class OrderListStoreTest {
     ) = OrderListStore(api, scope, cache, persistence, today = { "2026-05-10" }, queryDebounceMs = 20)
 
     private fun lastListQuery(name: String) =
-        server
-            .requestsTo("/api/orders")
-            .last()
-            .url
-            .queryParameter(name)
+        ContractJson
+            .parseToJsonElement(OidcFixtures.bodyOf(server.requestsTo("/api/orders/list").last()))
+            .jsonObject[name]
+            ?.jsonPrimitive
+            ?.content
 
     @Test
     fun theFirstLoadShowsTheServersRowsAndAsksForTheChosenView() =
         runBlocking {
-            server.script("/api/orders", page(listOf(item("a"), item("b")), hasMore = true, cursor = "b"))
+            server.script("/api/orders/list", page(listOf(item("a"), item("b")), hasMore = true, cursor = "b"))
             val list = store()
 
             list.load()
@@ -94,7 +97,7 @@ class OrderListStoreTest {
     fun theNextPageAsksAfterTheCursorAndAppends() =
         runBlocking {
             server.script(
-                "/api/orders",
+                "/api/orders/list",
                 page(listOf(item("a"), item("b")), hasMore = true, cursor = "b"),
                 page(listOf(item("c")), hasMore = false),
             )
@@ -115,7 +118,7 @@ class OrderListStoreTest {
     @Test
     fun ticketsAreATimelineAskedByEventInOnePageAndTheChoiceIsKept() =
         runBlocking {
-            server.script("/api/orders", page(listOf(item("t", OrderKind.Ticket, "2026-05-12"))))
+            server.script("/api/orders/list", page(listOf(item("t", OrderKind.Ticket, "2026-05-12"))))
             val saved = MemoryPersistence()
             val list = store(saved)
             list.load()
@@ -135,19 +138,19 @@ class OrderListStoreTest {
 
     @Test
     fun typingFiltersOnceItPausesAndTheFilterIsSent() {
-        server.script("/api/orders", page(listOf(item("a"))))
+        server.script("/api/orders/list", page(listOf(item("a"))))
         val list = store()
         list.setQuery("ra")
         list.setQuery("rail ")
 
         eventually { list.state.value.takeIf { it.hasLoaded } }
-        assertEquals(1, server.requestsTo("/api/orders").size)
+        assertEquals(1, server.requestsTo("/api/orders/list").size)
         assertEquals("rail", lastListQuery("q"))
     }
 
     @Test
     fun withoutReceptionTheSavedViewStandsInAndSaysWhenItWasSaved() {
-        server.script("/api/orders", page(listOf(item("a"), item("b"))))
+        server.script("/api/orders/list", page(listOf(item("a"), item("b"))))
         runBlocking { store().load() }
         eventually { runBlocking { cache.orderList(OrderViewState().identity) } }
 
@@ -181,7 +184,7 @@ class OrderListStoreTest {
     @Test
     fun upcomingTicketsAreReadAheadWithTheirCodes() {
         val ticket = item("t1", OrderKind.Ticket, "2026-05-12")
-        server.script("/api/orders", page(listOf(ticket, item("t0", OrderKind.Ticket, "2026-05-01"))))
+        server.script("/api/orders/list", page(listOf(ticket, item("t0", OrderKind.Ticket, "2026-05-01"))))
         server.script(
             "/api/orders/t1",
             json(detail("t1", OrderKind.Ticket, facts = listOf(OrderStoreFixtures.codeFact("t1", "c1")))),
@@ -198,7 +201,7 @@ class OrderListStoreTest {
     @Test
     fun aFlagFlipReplacesTheRowInPlaceAndDeleteRemovesIt() =
         runBlocking {
-            server.script("/api/orders", page(listOf(item("a"), item("b"))))
+            server.script("/api/orders/list", page(listOf(item("a"), item("b"))))
             server.script("/api/orders/a", json(detail("a", favorite = true)))
             server.script("/api/orders/b", TestServer.status(204))
             val list = store()
@@ -228,7 +231,7 @@ class OrderListStoreTest {
     @Test
     fun aChangeWhileScrolledDownHoldsNewOrdersBackUntilTakenOver() {
         server.script(
-            "/api/orders",
+            "/api/orders/list",
             page(listOf(item("a"), item("b"))),
             page(listOf(item("new"), item("b"), item("a"))),
         )
@@ -270,7 +273,7 @@ class OrderListStoreTest {
     fun anAnswerForAViewNoLongerOnScreenNeverLands() =
         runBlocking {
             server.script(
-                "/api/orders",
+                "/api/orders/list",
                 TestServer.json(
                     ContractJson.encodeToString(
                         OrderListResponse.serializer(),

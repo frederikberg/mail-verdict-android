@@ -212,7 +212,7 @@ object ContactFixtures {
             fun page(list: List<Person>) = """{"contacts":[${list.joinToString(
                 ",",
             ) { it.json }}],"has_more":false,"next_cursor":null,"total":${list.size},"sync_token":"$SYNC_TOKEN"}"""
-            put("GET /api/contacts", page(everyone))
+            put("POST /api/contacts/list", page(everyone))
             put("GET /api/contacts/changes", """{"changed":[],"removed":[],"sync_token":"$SYNC_TOKEN"}""")
             put(
                 "GET /api/contacts/recent",
@@ -220,7 +220,7 @@ object ContactFixtures {
             )
             for (book in books) {
                 put(
-                    "GET /api/contacts?addressbook_id=${book.id}",
+                    "POST /api/contacts/list?addressbook_id=${book.id}",
                     page(
                         everyone.filter {
                             it.book ==
@@ -237,7 +237,7 @@ object ContactFixtures {
                     .toSortedMap()
             for ((name, _) in groups) {
                 put(
-                    "GET /api/contacts?group=category:$name",
+                    "POST /api/contacts/list?group=category:$name",
                     page(own.filter { name in it.groups }),
                 )
             }
@@ -254,9 +254,9 @@ object ContactFixtures {
                 put("GET /api/contacts/${person.id}", person.json)
                 put("PATCH /api/contacts/${person.id}", person.json)
                 put("DELETE /api/contacts/${person.id}", "{}")
-                for ((email, _) in person.emails) put("GET /api/contacts/resolve?email=$email", person.json)
+                for ((email, _) in person.emails) put("POST /api/contacts/resolve?email=$email", person.json)
             }
-            put("GET /api/contacts/resolve?email=$STRANGER", "null")
+            put("POST /api/contacts/resolve?email=$STRANGER", "null")
             everyone.filter { it.photo }.forEach { put("GET /api/contacts/${it.id}/photo", photo) }
             putAll(mailWithLena(today))
         }
@@ -399,10 +399,10 @@ object ContactFixtures {
                 }
             // Lena's events for her first address (the search names it first); anyone else has none with Alex.
             put(
-                "GET /api/calendar/events/search?attendee=lena@example.com",
+                "POST /api/calendar/events/search?attendee=lena@example.com",
                 """{"hits":[$hits],"next_cursor":null,"truncated":false}""",
             )
-            put("GET /api/calendar/events/search", """{"hits":[],"next_cursor":null,"truncated":false}""")
+            put("POST /api/calendar/events/search", """{"hits":[],"next_cursor":null,"truncated":false}""")
             for (event in events) {
                 put(
                     "GET /api/calendar/events/${event.id}",

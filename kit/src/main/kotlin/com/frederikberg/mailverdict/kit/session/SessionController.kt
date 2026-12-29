@@ -4,9 +4,8 @@ import com.frederikberg.mailverdict.contract.ParkedMailbox
 import com.frederikberg.mailverdict.kit.api.endDeviceSession
 import com.frederikberg.mailverdict.kit.api.getAuthConfig
 import com.frederikberg.mailverdict.kit.api.getUnlockState
-import com.frederikberg.mailverdict.kit.api.listOwnSignIns
 import com.frederikberg.mailverdict.kit.api.listUnlockHistory
-import com.frederikberg.mailverdict.kit.api.revokeOwnSignIn
+import com.frederikberg.mailverdict.kit.api.revokeCurrentSignIn
 import com.frederikberg.mailverdict.kit.auth.AuthConfigStore
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.auth.OidcClient
@@ -222,7 +221,7 @@ class SessionController(
      */
     fun signOut() {
         val tokens = (tokenStore.read() as? AuthMode.Oidc)?.tokens
-        val setup = settingUp?.setup
+        val setup = settingUp
         val serverUrl = current?.serverUrl ?: settingUp?.serverUrl
         val connection = current
         val cleanup = if (connection != null && revokesAtProvider) deviceCleanup() else null
@@ -232,7 +231,10 @@ class SessionController(
         if (serverUrl != null) putKeysAway(serverUrl)
         if (setup != null) {
             scope.launch {
-                withTimeoutOrNull(RELEASE_TIMEOUT_MS) { setup.abandon() }
+                withTimeoutOrNull(RELEASE_TIMEOUT_MS) {
+                    setup.setup.abandon()
+                    if (revokesAtProvider) bestEffort { setup.api.revokeCurrentSignIn() }
+                }
                 if (tokens != null && revokesAtProvider) revokeAtProvider(tokens)
             }
         } else if (connection != null && cleanup != null) {
@@ -270,10 +272,9 @@ class SessionController(
     ) {
         withTimeoutOrNull(RELEASE_TIMEOUT_MS) {
             bestEffort { cleanup(api) }
-            // Ending the device session closes everything but what a sign-in alone may ask, so its id is read first.
-            val own = bestEffort { api.listOwnSignIns() }?.firstOrNull { it.current && it.revokedAt == null }
             bestEffort { api.endDeviceSession() }
-            if (own != null) bestEffort { api.revokeOwnSignIn(own.id) }
+            // Last, because the server refuses this sign-in from here on.
+            bestEffort { api.revokeCurrentSignIn() }
         }
     }
 

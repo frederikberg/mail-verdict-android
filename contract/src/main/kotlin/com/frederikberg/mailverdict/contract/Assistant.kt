@@ -201,10 +201,17 @@ data class ItemUndoRequest(
 /** The value for a named secret of a chat. */
 @Serializable
 data class SecretSetRequest(
+    val name: String,
     val value: String,
 ) {
-    override fun toString(): String = "SecretSetRequest(value=…)"
+    override fun toString(): String = "SecretSetRequest(name=$name, value=…)"
 }
+
+/** The secret to forget, by its name. */
+@Serializable
+data class SecretRemoveRequest(
+    val name: String,
+)
 
 /**
  * What the assistant keeps in mind about the person, as plain text they can edit: [body] is what they wrote

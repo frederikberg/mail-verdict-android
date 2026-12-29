@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.api
 
 import com.frederikberg.mailverdict.contract.ContactSource
+import com.frederikberg.mailverdict.kit.OidcFixtures
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -32,12 +33,8 @@ class ContactApiTest {
             val hits = api.searchContacts("bo")
 
             assertEquals(
-                "true",
-                server
-                    .requestsTo("/api/contacts/search")
-                    .single()
-                    .url
-                    .queryParameter("recent"),
+                """{"q":"bo","recent":true}""",
+                OidcFixtures.bodyOf(server.requestsTo("/api/contacts/search").single()),
             )
             assertNull(hits.single().contactId)
             assertEquals(ContactSource.Recent, hits.single().source)
@@ -51,28 +48,18 @@ class ContactApiTest {
 
             assertNull(api.resolveContact("nobody@example.com"))
             assertEquals(
-                "nobody@example.com",
-                server
-                    .requestsTo("/api/contacts/resolve")
-                    .single()
-                    .url
-                    .queryParameter("email"),
+                """{"email":"nobody@example.com"}""",
+                OidcFixtures.bodyOf(server.requestsTo("/api/contacts/resolve").single()),
             )
         }
 
     @Test
     fun aBlankContactSearchIsNotSent() =
         runBlocking {
-            server.script("/api/contacts", TestServer.json("""{"contacts":[],"has_more":false}"""))
+            server.script("/api/contacts/list", TestServer.json("""{"contacts":[],"has_more":false}"""))
 
             api.listContacts(query = "  ")
 
-            assertNull(
-                server
-                    .requestsTo("/api/contacts")
-                    .single()
-                    .url
-                    .queryParameter("q"),
-            )
+            assertEquals("""{"limit":50}""", OidcFixtures.bodyOf(server.requestsTo("/api/contacts/list").single()))
         }
 }
