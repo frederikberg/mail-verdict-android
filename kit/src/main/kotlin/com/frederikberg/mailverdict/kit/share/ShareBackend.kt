@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.kit.share
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
+import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
 import com.frederikberg.mailverdict.kit.api.OutboxUpload
 import com.frederikberg.mailverdict.kit.api.createOutbox
 import com.frederikberg.mailverdict.kit.api.listAccounts
@@ -18,7 +19,7 @@ interface ShareBackend {
     suspend fun saveDraft(
         request: OutboxCreateRequest,
         uploads: List<OutboxUpload>,
-    )
+    ): OutboxCreateResult
 }
 
 class ApiShareBackend(
@@ -33,7 +34,5 @@ class ApiShareBackend(
     override suspend fun saveDraft(
         request: OutboxCreateRequest,
         uploads: List<OutboxUpload>,
-    ) {
-        api.createOutbox(request, uploads)
-    }
+    ) = api.createOutbox(request, uploads)
 }

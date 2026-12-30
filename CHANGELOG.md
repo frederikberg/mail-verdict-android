@@ -31,6 +31,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A conversation can be archived, moved or deleted as a whole from an open mail; where it has several mails, *Archive*
   and *Delete* in the bar ask which is meant.
 - An invitation can be accepted from the mail before it is in a calendar: the calendar is asked for on the way.
+- A mail changed after a send that got no answer is not called sent: the app says that an earlier version went out,
+  keeps your changes and asks before it sends them as a second message. A mail taken back on another device is kept
+  too.
+- A calendar or contacts server that refuses or does not answer is told in the alerts, and a tap leads to the day, the
+  contacts or the accounts. The line for many new mails opens the mailboxes.
 - A message that was not sent, or may have been, opens again from its notice with its text and files. One that
   may have been sent is only sent again after a question.
 - Search is on every mail list, and what was not sent is said above the mail until it is put away.

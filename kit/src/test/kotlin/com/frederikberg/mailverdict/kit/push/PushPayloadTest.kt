@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.PushChannel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.time.LocalDate
 
 class PushPayloadTest {
     private fun parse(json: String) = PushPayload.parse(json.toByteArray())
@@ -90,5 +91,25 @@ class PushPayloadTest {
 
         assertEquals(listOf("Ada"), raised.map { it.title })
         assertEquals(emptyList<String>(), shown.cancelled)
+    }
+
+    /** A tap leads where the alert's link says; a link the app does not know opens the alert list. */
+    @Test
+    fun aLinkWithoutAMessageLeadsToItsPage() {
+        fun target(
+            kind: String,
+            url: String,
+        ) = parse("""{"title":"x","body":"y","kind":"$kind","url":"$url","tag":"a"}""").target
+
+        assertEquals(
+            PushTarget.CalendarDay(LocalDate.of(2027, 1, 4)),
+            target("calendar_refused", "/calendar?view=day&date=2027-01-04"),
+        )
+        assertEquals(PushTarget.CalendarDay(null), target("calendar_waiting", "/calendar"))
+        assertEquals(PushTarget.Contacts, target("calendar_refused", "/contacts"))
+        assertEquals(PushTarget.Accounts, target("calendar_waiting", "/settings/accounts"))
+        assertEquals(PushTarget.Mailboxes, target("mail_summary", "/"))
+        assertEquals(PushTarget.Alerts, target("something_new", "/somewhere/else?x=1"))
+        assertEquals(PushTarget.Alerts, target("something_new", "not a url at all %"))
     }
 }

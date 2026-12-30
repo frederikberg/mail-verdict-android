@@ -12,6 +12,8 @@ import com.frederikberg.mailverdict.kit.alerts.AlertKinds
 import com.frederikberg.mailverdict.kit.alerts.AlertsStore
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushStatus
+import com.frederikberg.mailverdict.kit.push.PushTarget
+import com.frederikberg.mailverdict.launch.LaunchTarget
 import com.frederikberg.mailverdict.push.PushNotifier
 import kotlinx.coroutines.launch
 
@@ -60,9 +62,17 @@ fun AlertsRoute(
                         }
                         val messageId = store.open(alert)
                         notifier.cancel(alert.id)
-                        if (messageId != null) onOpenMessage(messageId)
+                        if (messageId != null) {
+                            onOpenMessage(messageId)
+                            return@launch
+                        }
                         // An alert of a chat waiting for its answer opens that chat.
                         PushPayload.chatIdOf(alert.url)?.let(onOpenChat)
+                        // Anywhere else its link leads is a notification tap's way there.
+                        val page = PushPayload(url = alert.url, kind = alert.kind).target
+                        if (page != PushTarget.Alerts && page !is PushTarget.Chat) {
+                            graph.deepLinks.offer(LaunchTarget.Notification(page))
+                        }
                     }
                 },
                 onDismiss = { alert ->

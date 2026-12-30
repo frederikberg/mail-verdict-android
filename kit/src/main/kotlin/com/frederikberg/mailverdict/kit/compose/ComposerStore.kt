@@ -2,10 +2,12 @@ package com.frederikberg.mailverdict.kit.compose
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.IdentityResponse
+import com.frederikberg.mailverdict.contract.OutboxCreateRequest
 import com.frederikberg.mailverdict.contract.OutboxResponse
 import com.frederikberg.mailverdict.contract.PendingSendResponse
 import com.frederikberg.mailverdict.kit.alerts.mailServerProblem
 import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
+import com.frederikberg.mailverdict.kit.api.OutboxUpload
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CoroutineScope
@@ -64,6 +66,9 @@ sealed interface SubmitOutcome {
     ) : SubmitOutcome
 
     enum class Question {
+        /** An earlier version went out: this one would be a second message. */
+        SecondMessage,
+
         /** The mail server may have it already. */
         MayHaveArrived,
 
@@ -130,6 +135,8 @@ data class ComposerState(
     val owesQuote: Boolean = false,
     /** The mail server may have this mail already. */
     val mayHaveArrived: Boolean = false,
+    /** An earlier version of this mail went out without what is here now. */
+    val earlierSent: Boolean = false,
     val isDirty: Boolean = false,
     /** Bumped when the store replaces subject and body wholesale; the subject field and the editor read the store again only then. */
     val textRevision: Int = 0,
@@ -151,8 +158,9 @@ class UndoRestoration(
 
 /** The server's message a mail on the phone was taken up from. */
 data class ServerLink(
-    val outboxId: String,
+    val outboxId: String?,
     val mayHaveArrived: Boolean,
+    val earlierSent: Boolean = false,
 )
 
 /**
@@ -200,6 +208,7 @@ class ComposerStore(
     private var outboxId: String? = null
     private var mayHaveArrived = false
     private var answerLost = false
+    private var earlierSent = false
 
     /** A body reopened from HTML, kept so an unchanged body goes out as the HTML it came in as. */
     private var loadedBody: Pair<ComposeDocument, String>? = null
@@ -290,6 +299,7 @@ class ComposerStore(
             outboxId = null
             mayHaveArrived = false
             answerLost = false
+            earlierSent = false
             kept = null
             recipients = mutableMapOf()
             recipientText = mutableMapOf()
@@ -550,6 +560,7 @@ class ComposerStore(
             restoredLink?.let {
                 outboxId = it.outboxId
                 mayHaveArrived = it.mayHaveArrived
+                earlierSent = it.earlierSent
             }
         }
     }
@@ -761,6 +772,10 @@ class ComposerStore(
                     sendHint = "Add at least one recipient"
                     return blocked()
                 }
+                if (earlierSent && !confirmed) {
+                    publishLocked()
+                    return SubmitOutcome.Confirm(SubmitOutcome.Question.SecondMessage)
+                }
                 if (mayHaveArrived && !confirmed) {
                     publishLocked()
                     return SubmitOutcome.Confirm(SubmitOutcome.Question.MayHaveArrived)
@@ -794,10 +809,18 @@ class ComposerStore(
                     return SubmitOutcome.Blocked
                 }
             val (request, uploads) = ComposeSubmission.build(input)
-            val result = backend.submit(request, uploads)
-            if (result is OutboxCreateResult.Sent && result.row.status == GIVEN_UP) return givenUp(result.row, draft)
-            val answering = synchronized(lock) { outboxId?.let { ServerLink(it, mayHaveArrived) } }
-            answering?.let { recovery?.markAnswered(it.outboxId) }
+            val result = post(request, uploads)
+            when (val refused = result.unaccepted) {
+                is Unaccepted.GivenUp -> return givenUp(refused.row, draft)
+                Unaccepted.TakenBack -> return takenBack(draft)
+                is Unaccepted.Changed -> return changedSince(refused.wentOut, draft)
+                null -> Unit
+            }
+            val answering =
+                synchronized(lock) {
+                    ServerLink(outboxId, mayHaveArrived, earlierSent).takeIf { it.outboxId != null || it.earlierSent }
+                }
+            answering?.let { it.outboxId?.let { id -> recovery?.markAnswered(id) } }
             update { completed = true }
             forgetKept()
             when (result) {
@@ -811,6 +834,7 @@ class ComposerStore(
                 }
             }
         } catch (e: ApiError) {
+            if (e.isTakenBack) return takenBack(draft)
             val unreachable = e.isServerUnreachable
             // The server answered and said no: it holds nothing.
             if (!unreachable) {
@@ -839,9 +863,21 @@ class ComposerStore(
         return backend.stillGivenUp(id) == false
     }
 
+    /** The server answers a draft that was sent since with a 404; the message goes out without replacing it. */
+    private suspend fun post(
+        request: OutboxCreateRequest,
+        uploads: List<OutboxUpload>,
+    ): OutboxCreateResult =
+        try {
+            backend.submit(request, uploads)
+        } catch (e: ApiError) {
+            if (e.statusCode != NOT_FOUND || request.replacesMessageId == null) throw e
+            backend.submit(request.copy(replacesMessageId = null), uploads)
+        }
+
     /**
-     * The key was answered with a message the server has given up: this mail was never sent, or may have been. It stays
-     * here under a new key, so that sending it again is a new message, and is asked about where the old one may have arrived.
+     * The key was answered with a message the server has given up: this mail was never sent, or may have been. It is
+     * asked about where the old one may have arrived.
      */
     private fun givenUp(
         row: OutboxResponse,
@@ -854,12 +890,40 @@ class ComposerStore(
                 val why = mailServerProblem(row.errorClass, row.error)?.trimEnd('.')
                 (if (draft) "Not saved" else "Not sent") + why?.let { ": $it" }.orEmpty() + "."
             }
-        update {
+        return keepUnaccepted(message, draft) {
             outboxId = row.id
             mayHaveArrived = mayHaveArrived || row.headline != null
+        }
+    }
+
+    private fun takenBack(draft: Boolean): SubmitOutcome = keepUnaccepted(TAKEN_BACK, draft) {}
+
+    private fun changedSince(
+        wentOut: Boolean,
+        draft: Boolean,
+    ): SubmitOutcome =
+        if (draft) {
+            keepUnaccepted(EARLIER_DRAFT, draft) {}
+        } else {
+            val became = if (wentOut) "was sent" else "is on its way"
+            keepUnaccepted("An earlier version of this message $became, without your latest changes. $KEPT", draft) {
+                earlierSent = true
+            }
+        }
+
+    /**
+     * The mail stays here, and the next request of the same [draft] kind is one of its own. The other kind keeps its
+     * key: a send still unanswered must not become a second message because a save was refused.
+     */
+    private fun keepUnaccepted(
+        message: String,
+        draft: Boolean,
+        note: () -> Unit,
+    ): SubmitOutcome {
+        update {
+            note()
             answerLost = false
-            sendKey = UUID.randomUUID().toString()
-            draftKey = UUID.randomUUID().toString()
+            if (draft) draftKey = UUID.randomUUID().toString() else sendKey = UUID.randomUUID().toString()
             holdsUnsavedRestore = true
             lastRecoveryWrite = null
             backToEditing(message)
@@ -931,8 +995,9 @@ class ComposerStore(
             update { completed = true }
             return LeaveOutcome.Close(null)
         }
-        // A message the server gave up is put away there only by sending or saving it on purpose, not by looking at it.
-        if (synchronized(lock) { outboxId != null }) {
+        // A draft would lose what this mail has to remember: the server's message it is the text of, an earlier
+        // version that went out, or the key of a send that may have arrived.
+        if (synchronized(lock) { outboxId != null || earlierSent || answerLost }) {
             return if (keepOnPhone()) LeaveOutcome.Close(KEPT_ON_PHONE) else LeaveOutcome.Stay(NO_ROOM)
         }
         return when (val outcome = submit(draft = true)) {
@@ -1041,6 +1106,7 @@ class ComposerStore(
             outboxId = outboxId,
             mayHaveArrived = mayHaveArrived,
             answerLost = answerLost,
+            earlierSent = earlierSent,
         )
 
     /** Goes on with the mail on offer. Whatever was typed here meanwhile stays on the phone as a mail of its own. */
@@ -1087,6 +1153,7 @@ class ComposerStore(
         outboxId = content.outboxId
         mayHaveArrived = content.mayHaveArrived
         answerLost = content.answerLost
+        earlierSent = content.earlierSent
         content.from?.let { from -> if (fromOptions.none { it.key == from.key }) fromOptions = listOf(from) }
         selectedFromKey = content.from?.key ?: selectedFromKey
         fromRule =
@@ -1185,6 +1252,7 @@ class ComposerStore(
                 kept = kept,
                 owesQuote = owedQuote != null,
                 mayHaveArrived = mayHaveArrived,
+                earlierSent = earlierSent,
                 isDirty = dirtyLocked(),
                 textRevision = textRevision,
                 recipientRevision = recipientRevision,
@@ -1197,7 +1265,14 @@ class ComposerStore(
         const val DRAFT_SAVED = "Draft saved"
         const val MAY_HAVE_ARRIVED =
             "This message may have been sent already. Check with the recipient before sending it again."
-        private const val GIVEN_UP = "dead"
+        const val EARLIER_SENT =
+            "An earlier version of this message went out without your latest changes. " +
+                "Sending this one sends a second message."
+        private const val KEPT = "Your text is kept."
+        const val TAKEN_BACK = "Not sent: this message was taken back before it went out. $KEPT"
+        const val EARLIER_DRAFT =
+            "An earlier version was saved as a draft, without your latest changes. $KEPT Save it once more."
+        private const val NOT_FOUND = 404
         const val KEPT_ON_PHONE = "Kept on this phone, on Mailboxes"
         private const val NOT_KEPT = "This message is no longer kept on this phone."
         private const val NO_ROOM = "This phone could not keep the message. Free some space and try again."

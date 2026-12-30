@@ -2,7 +2,10 @@ package com.frederikberg.mailverdict.kit.share
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
+import com.frederikberg.mailverdict.kit.alerts.mailServerProblem
 import com.frederikberg.mailverdict.kit.api.OutboxUpload
+import com.frederikberg.mailverdict.kit.compose.Unaccepted
+import com.frederikberg.mailverdict.kit.compose.unaccepted
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -103,7 +106,7 @@ class ShareStore(
     private var attended = true
 
     /** One key per share, so a draft whose answer was lost is the same row when sent again. */
-    private val draftKey = UUID.randomUUID().toString()
+    private var draftKey = UUID.randomUUID().toString()
 
     init {
         attemptMark.setShareAttempt(false)
@@ -213,7 +216,12 @@ class ShareStore(
                     subject = draftSubject(state.items.map { it.name }),
                     idempotencyKey = draftKey,
                 )
-            backend.saveDraft(request, uploads)
+            val refused = backend.saveDraft(request, uploads).unaccepted
+            if (refused != null) {
+                draftKey = UUID.randomUUID().toString()
+                fail(destination, draftNotSaved(refused), state.items)
+                return
+            }
             accountMemory.rememberDraftAccount(destination.accountId)
             setPhase(SharePhase.Sent(destination))
         } catch (e: CancellationException) {
@@ -244,6 +252,17 @@ class ShareStore(
     }
 
     companion object {
+        private fun draftNotSaved(refused: Unaccepted): String {
+            val why =
+                when (refused) {
+                    is Unaccepted.GivenUp ->
+                        mailServerProblem(refused.row.errorClass, refused.row.error)?.let { "Not saved: $it" }
+                    is Unaccepted.Changed -> "An earlier version was saved as a draft, without your latest changes."
+                    Unaccepted.TakenBack -> null
+                }
+            return "${why?.trimEnd('.') ?: "Not saved"}. Send it again."
+        }
+
         /** The draft's subject, so it can be told apart in Drafts: the file's name, or the first one's with a count. */
         fun draftSubject(names: List<String>): String? {
             val first = names.firstOrNull() ?: return null

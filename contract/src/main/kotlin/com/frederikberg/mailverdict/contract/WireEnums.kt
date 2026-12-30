@@ -164,6 +164,21 @@ value class PushChannel(
     }
 }
 
+/** What a repeated request was answered with: the mail it carries, or an earlier version of it. */
+@Serializable
+@JvmInline
+value class RepeatedSend(
+    val raw: String,
+) {
+    val isKnown: Boolean get() = raw in known
+
+    companion object {
+        val Same = RepeatedSend("same")
+        val Different = RepeatedSend("different")
+        val known: Set<String> = setOf(Same.raw, Different.raw)
+    }
+}
+
 /** What a sign-in is: a phone app, a person's browsers, or a machine client. */
 @Serializable
 @JvmInline

@@ -195,6 +195,8 @@ class ContractTest {
     private val enums: Map<String, Set<String>> =
         mapOf(
             "MeResponse.role" to UserRole.known,
+            "OutboxResponse.repeated" to RepeatedSend.known,
+            "PendingSendResponse.repeated" to RepeatedSend.known,
             "FolderResponse.kind" to FolderKind.known,
             "MessageActionRequest.action" to MessageActionKind.known,
             "BulkActionRequest.action" to BulkActionKind.known,
@@ -289,6 +291,7 @@ class ContractTest {
         val enumClasses =
             setOf(
                 "UserRole",
+                "RepeatedSend",
                 "FolderKind",
                 "MessageActionKind",
                 "BulkActionKind",

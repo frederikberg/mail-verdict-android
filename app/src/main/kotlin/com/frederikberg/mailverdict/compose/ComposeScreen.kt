@@ -422,6 +422,7 @@ private fun Form(
             if (state.mayHaveArrived && state.submitError != ComposerStore.MAY_HAVE_ARRIVED) {
                 Notice(ComposerStore.MAY_HAVE_ARRIVED, error = true)
             }
+            if (state.earlierSent) Notice(ComposerStore.EARLIER_SENT, error = false)
             SubjectRow(state, editing, subjectFocus, onNext = { body.showKeyboard(true) })
             HorizontalDivider()
             BodyField(state, editing, body, focus = !focusRecipients)

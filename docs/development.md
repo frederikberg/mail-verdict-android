@@ -216,6 +216,13 @@ server's entry has the same account, To and subject. Sending or saving it record
 (`UnsentMailStore.answered`), and the app acknowledges the entries of those ids. Before a mail that may
 have arrived is sent, or one whose entry is gone because another device dealt with it, the person is asked.
 
+A request repeated under a key the server knows creates nothing, so its answer is read before it is called a success
+(`OutboxCreateResult.unaccepted`): a message given up, taken back on another device, or holding an earlier version
+(`repeated: different`) leaves the text in the composer under a new key. After an earlier version went out, sending
+asks first, since it is a second message. A mail whose answer is missing, or whose earlier version went out, stays on
+the phone when the composer is left, instead of becoming a draft. The share screen's draft reads its answer the same
+way.
+
 ## The assistant
 
 The assistant's stores are in `:kit` (`assistant/`), its screens in `:app` (`assistant/`).
@@ -376,8 +383,9 @@ standard Web Push to it:
 - `MailVerdictPushService` (`:app`, `push/`) receives the distributor's calls in a process that may
   have been started just for them, and `PushNotifier` turns the decrypted payload
   (`{title, body, url, tag}`) into a notification on the mail or system channel. A tap opens the
-  message through the same place resolver the mail list uses, or the alert list for an alert that
-  names none. A notification for a message also carries Mark as read: `MarkReadReceiver` sends one
+  message through the same place resolver the mail list uses; an alert that names none leads where its link says (a
+  calendar day, the contacts, the accounts, the mailboxes for the line about many new mails), and to the alert list
+  for a link the app does not know. A notification for a message also carries Mark as read: `MarkReadReceiver` sends one
   `mark_read` action with the stored sign-in, without opening the app, and takes the notification
   away once the server answered; when it cannot, a toast says the mail is still unread.
 - Signing out unregisters from the distributor, forgets the subscription and deletes it on the server

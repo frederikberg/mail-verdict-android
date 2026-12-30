@@ -80,7 +80,25 @@ data class PushPayload(
         get() =
             messageId?.let { PushTarget.Message(it) }
                 ?: chatId?.let { PushTarget.Chat(it) }
+                ?: pageTarget
                 ?: PushTarget.Alerts
+
+    private val isCalendarItem: Boolean
+        get() = kind == CalendarPushKeys.REMINDER_KIND || kind == CalendarPushKeys.INVITATION_KIND
+
+    /** Where a link naming no message and no chat leads; null for a path this version does not know. */
+    private val pageTarget: PushTarget?
+        get() =
+            when (pathOf(url)) {
+                // A reminder and an invitation are led by their own keys, and by the alert list without a calendar.
+                CALENDAR_PATH.takeIf { !isCalendarItem } ->
+                    PushTarget.CalendarDay(
+                        queryValue(url, "date")?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                    )
+                CONTACTS_PATH -> PushTarget.Contacts
+                ACCOUNTS_PATH -> PushTarget.Accounts
+                else -> PushTarget.Mailboxes.takeIf { kind == AlertKinds.MAIL_SUMMARY }
+            }
 
     /** A reminder's push, when it carries everything its notification is written from. */
     val reminderFacts: ReminderFacts?
@@ -147,6 +165,9 @@ data class PushPayload(
         fun chatIdOf(url: String?): String? = if (pathOf(url) == ASSISTANT_PATH) queryValue(url, "chat") else null
 
         private const val ASSISTANT_PATH = "/assistant"
+        private const val CALENDAR_PATH = "/calendar"
+        private const val CONTACTS_PATH = "/contacts"
+        private const val ACCOUNTS_PATH = "/settings/accounts"
 
         private fun pathOf(url: String?): String? =
             try {
@@ -185,6 +206,14 @@ sealed interface PushTarget {
     data class Chat(
         val chatId: String,
     ) : PushTarget
+
+    /** The line for the mail that came in while the server was catching up: it names none. */
+    data object Mailboxes : PushTarget
+
+    data object Contacts : PushTarget
+
+    /** The accounts screen, where a calendar server's sign-in is put right. */
+    data object Accounts : PushTarget
 
     /** A device asks to be let in: the question about it, over wherever the person was. */
     data object WaitingDevice : PushTarget

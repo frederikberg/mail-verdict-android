@@ -344,6 +344,10 @@ fun AppNavigation(
                         is PushDestination.Chat ->
                             navController.navigate(AssistantRoutes.Chat(chatId = destination.chatId))
                         PushDestination.Alerts -> navController.navigate(Route.Alerts)
+                        PushDestination.Mailboxes -> navController.popBackStack<Route.Mailboxes>(inclusive = false)
+                        PushDestination.Accounts -> navController.navigate(Route.Accounts)
+                        // Its area is opened already, which is where the contacts are.
+                        PushDestination.Contacts -> Unit
                         PushDestination.WaitingDevice -> navController.openWaitingDevice(connection, scope)
                         is PushDestination.CalendarEvent,
                         is PushDestination.CalendarDay,
