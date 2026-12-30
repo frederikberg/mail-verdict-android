@@ -1,6 +1,8 @@
 package com.frederikberg.mailverdict.alerts
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,14 +27,18 @@ object UnsentNoticeTags {
     fun notice(kind: UnsentNotice.Kind) = "unsent-notice:${kind.name}"
 
     fun putAway(kind: UnsentNotice.Kind) = "unsent-notice-put-away:${kind.name}"
+
+    fun open(entryId: Int) = "unsent-notice-open:$entryId"
 }
 
 /** Says above the mail that a message was not sent, or may have been, until it is put away: here, in the bell or elsewhere. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun UnsentNotices(
     notices: List<UnsentNotice>,
     onOpenAccounts: () -> Unit,
     onPutAway: (UnsentNotice) -> Unit,
+    onOpen: (outboxId: String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     notices.forEach { notice ->
@@ -45,8 +51,17 @@ fun UnsentNotices(
             Row(verticalAlignment = Alignment.Top, modifier = Modifier.padding(start = 16.dp)) {
                 Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                     Text(notice.text, style = MaterialTheme.typography.bodyMedium)
-                    if (notice.pointsToAccounts) {
-                        TextButton(onClick = onOpenAccounts) { Text(stringResource(R.string.unsent_open_accounts)) }
+                    val only = notice.entries.singleOrNull()
+                    FlowRow {
+                        only?.outboxId?.let { outboxId ->
+                            TextButton(
+                                onClick = { onOpen(outboxId) },
+                                modifier = Modifier.testTag(UnsentNoticeTags.open(only.id)),
+                            ) { Text(stringResource(R.string.unsent_open)) }
+                        }
+                        if (notice.pointsToAccounts) {
+                            TextButton(onClick = onOpenAccounts) { Text(stringResource(R.string.unsent_open_accounts)) }
+                        }
                     }
                 }
                 IconButton(

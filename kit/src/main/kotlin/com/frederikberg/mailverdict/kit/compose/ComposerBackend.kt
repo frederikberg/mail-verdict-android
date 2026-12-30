@@ -6,6 +6,7 @@ import com.frederikberg.mailverdict.contract.IdentityResponse
 import com.frederikberg.mailverdict.contract.MessageDetail
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
 import com.frederikberg.mailverdict.contract.PendingSendResponse
+import com.frederikberg.mailverdict.contract.UnsentMessageResponse
 import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
 import com.frederikberg.mailverdict.kit.api.OutboxUpload
 import com.frederikberg.mailverdict.kit.api.cancelPendingSend
@@ -14,8 +15,11 @@ import com.frederikberg.mailverdict.kit.api.getAttachment
 import com.frederikberg.mailverdict.kit.api.getMessage
 import com.frederikberg.mailverdict.kit.api.getPendingSendAttachment
 import com.frederikberg.mailverdict.kit.api.getQuote
+import com.frederikberg.mailverdict.kit.api.getUnsentAttachment
+import com.frederikberg.mailverdict.kit.api.getUnsentMessage
 import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.api.listIdentities
+import com.frederikberg.mailverdict.kit.api.listNotifications
 import com.frederikberg.mailverdict.kit.api.listPendingSends
 import com.frederikberg.mailverdict.kit.api.searchContacts
 import com.frederikberg.mailverdict.kit.cache.NoOfflineCache
@@ -57,6 +61,16 @@ interface ComposerBackend {
     ): OutboxCreateResult
 
     suspend fun searchContacts(query: String): List<ContactSearchHitOut>
+
+    suspend fun unsent(outboxId: String): UnsentMessageResponse
+
+    suspend fun unsentAttachment(
+        outboxId: String,
+        attachmentId: String,
+    ): RawBody
+
+    /** Whether the server still waits for something to be done about its message; null where it cannot say. */
+    suspend fun stillGivenUp(outboxId: String): Boolean?
 }
 
 /** The undo window's side of the outbox. */
@@ -110,6 +124,20 @@ class ApiComposerBackend(
 
     override suspend fun searchContacts(query: String) = api.searchContacts(query)
 
+    override suspend fun unsent(outboxId: String) = api.getUnsentMessage(outboxId)
+
+    override suspend fun unsentAttachment(
+        outboxId: String,
+        attachmentId: String,
+    ) = api.getUnsentAttachment(outboxId, attachmentId)
+
+    override suspend fun stillGivenUp(outboxId: String) =
+        try {
+            api.listNotifications(unacknowledgedOnly = true, limit = NOTIFICATIONS).any { it.outboxId == outboxId }
+        } catch (_: ApiError) {
+            null
+        }
+
     override suspend fun pending() = api.listPendingSends()
 
     override suspend fun cancel(pendingSendId: String) = api.cancelPendingSend(pendingSendId)
@@ -118,4 +146,9 @@ class ApiComposerBackend(
         pendingSendId: String,
         attachmentId: String,
     ) = api.getPendingSendAttachment(pendingSendId, attachmentId)
+
+    private companion object {
+        /** The server's ceiling for one list. */
+        const val NOTIFICATIONS = 500
+    }
 }

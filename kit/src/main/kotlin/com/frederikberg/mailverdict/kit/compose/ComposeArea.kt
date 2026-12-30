@@ -1,6 +1,7 @@
 package com.frederikberg.mailverdict.kit.compose
 
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
+import com.frederikberg.mailverdict.contract.NotificationResponse
 import com.frederikberg.mailverdict.kit.live.Reachability
 import com.frederikberg.mailverdict.kit.session.Connection
 import kotlinx.coroutines.CoroutineScope
@@ -23,6 +24,9 @@ class ComposeArea(
     private val hasNetwork: () -> Boolean = { connection.reachability.value != Reachability.Offline },
 ) {
     private val composers = HashMap<String, ComposerStore>()
+
+    /** What a mail held inside its undo window was taken up from, for the composer an Undo opens. */
+    private val held = HashMap<String, ServerLink>()
 
     /** What the person began to write and has not sent. */
     val unsent = UnsentMailStore(recovery)
@@ -62,6 +66,8 @@ class ComposeArea(
             restoration,
             hasNetwork = hasNetwork,
             isOpenElsewhere = ::isOpen,
+            restoredLink = (intent.kind as? ComposeIntent.Kind.UndoRestore)?.let { held[it.pendingSendId] },
+            onHeld = { pendingSendId, link -> synchronized(this) { held[pendingSendId] = link } },
         ).also { it.startRecovery() }
     }
 
@@ -81,10 +87,42 @@ class ComposeArea(
         (intent.kind as? ComposeIntent.Kind.UndoRestore)?.let { undoSend.forget(it.pendingSendId) }
     }
 
+    /** Ties the server's notices to the mails kept here that are the same ones. */
+    fun link(notifications: List<NotificationResponse>) = unsent.link(notifications, ::isOpen)
+
+    /** The composer on the text of a message the server gave up, or why it cannot be had. */
+    suspend fun takeUp(outboxId: String): TakenUp {
+        val recovery = recovery ?: return TakenUp.Refused(NOT_HERE)
+        return when (val result = UnsentReopen(backend, recovery).takeUp(outboxId)) {
+            is UnsentReopen.Result.Ready -> {
+                unsent.refresh()
+                TakenUp.Open(ComposeIntent(ComposeIntent.Kind.Unsent, result.id))
+            }
+
+            is UnsentReopen.Result.Failed -> {
+                TakenUp.Refused(result.message)
+            }
+        }
+    }
+
+    sealed interface TakenUp {
+        data class Open(
+            val intent: ComposeIntent,
+        ) : TakenUp
+
+        data class Refused(
+            val message: String,
+        ) : TakenUp
+    }
+
     /** What a start of the app has to say about mails that were cut off. */
     fun takeUnsentNews(): UnsentMailStore.News? = unsent.takeNews(::isOpen)
 
     fun notify(message: String) {
         _notices.tryEmit(message)
+    }
+
+    private companion object {
+        const val NOT_HERE = "This app keeps nothing on the phone, so it cannot open the message."
     }
 }

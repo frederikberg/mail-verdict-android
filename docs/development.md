@@ -207,6 +207,15 @@ what is left (`UnsentMailStore`), and answering the same mail again goes on with
 holds for its undo window lands in `UndoSendStore`, which the capsule over the navigation shows until the window passes; Undo cancels it
 and reopens the composer with what it held. Tests drive both in virtual time.
 
+A message the server could not send or save, or may have sent, is told of above the mail and in the alerts
+(`UnsentNotice`), both with *Open*. `UnsentReopen` fetches it (`GET /outbox/{id}` and its attachments)
+and writes it as a kept mail, so the composer treats it like any other; it goes out under a new
+idempotency key, and leaving it keeps it on the phone instead of saving a draft. A kept mail with the
+server message's id stands for its notice. A mail whose send was never answered takes that id when the
+server's entry has the same account, To and subject. Sending or saving it records the id
+(`UnsentMailStore.answered`), and the app acknowledges the entries of those ids. Before a mail that may
+have arrived is sent, or one whose entry is gone because another device dealt with it, the person is asked.
+
 ## The assistant
 
 The assistant's stores are in `:kit` (`assistant/`), its screens in `:app` (`assistant/`).

@@ -31,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A conversation can be archived, moved or deleted as a whole from an open mail; where it has several mails, *Archive*
   and *Delete* in the bar ask which is meant.
 - An invitation can be accepted from the mail before it is in a calendar: the calendar is asked for on the way.
+- A message that was not sent, or may have been, opens again from its notice with its text and files. One that
+  may have been sent is only sent again after a question.
 - Search is on every mail list, and what was not sent is said above the mail until it is put away.
 - A Mail Key counts as kept once you fill it in, wherever you put it, and the field shows what is typed if you want it to.
   A key you saved is your key, also when the app is closed before *Continue*; where a new one is shown, it is said that the
@@ -42,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   addresses you look up, travel in the body of a request, not in its address.
 - Signed-in devices is part of Security: one list of phones and browsers, and removing one ends its sign-in too.
 - A message that may have been sent although no answer came back is no longer called failed.
+- A send answered with a message the server had given up is no longer reported as sent.
+- Why the mail server did not do something is said in words.
 - An event is offered only the calendars of its own calendar account to move to.
 - Signing out ends this phone's sign-in on the server in one request.
 - In a new mail *Next* leads from field to field, a tap on a field's name writes in it, and a draft opened again has the

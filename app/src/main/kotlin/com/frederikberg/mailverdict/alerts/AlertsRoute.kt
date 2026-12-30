@@ -24,6 +24,9 @@ fun AlertsRoute(
     onOpenWaitingDevice: () -> Unit,
     onOpenPushSettings: () -> Unit,
     onBack: () -> Unit,
+    onOpenUnsent: (outboxId: String) -> Unit = {},
+    /** Messages sent or saved from this phone, which offer no Open any more. */
+    answered: Set<String> = emptySet(),
 ) {
     val context = LocalContext.current.applicationContext
     val notifier = remember { PushNotifier(context) }
@@ -38,6 +41,7 @@ fun AlertsRoute(
 
     AlertsScreen(
         state = state,
+        answered = answered,
         showPushBanner =
             pushStatus.let {
                 it !is PushStatus.Registered &&
@@ -72,6 +76,7 @@ fun AlertsRoute(
                 },
                 onAcknowledge = { notification -> scope.launch { store.acknowledge(notification) } },
                 onOpenPushSettings = onOpenPushSettings,
+                onOpenUnsent = onOpenUnsent,
             ),
     )
 }

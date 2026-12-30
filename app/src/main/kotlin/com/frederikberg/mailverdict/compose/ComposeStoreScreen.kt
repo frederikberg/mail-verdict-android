@@ -57,6 +57,7 @@ fun ComposeStoreScreen(
     val scope = rememberCoroutineScope()
     var confirmingDiscard by remember { mutableStateOf(false) }
     var leaveError by remember { mutableStateOf<String?>(null) }
+    var asking by remember { mutableStateOf<SubmitOutcome.Question?>(null) }
     var focusedField by remember { mutableStateOf<RecipientField?>(null) }
     val queued = stringResource(R.string.compose_queued)
 
@@ -150,10 +151,14 @@ fun ComposeStoreScreen(
         ViewCompat.getWindowInsetsController(view)?.hide(WindowInsetsCompat.Type.ime())
     }
 
-    fun submit(draft: Boolean) {
+    fun submit(
+        draft: Boolean,
+        confirmed: Boolean = false,
+    ) {
         hideKeyboard()
         scope.launch {
-            when (val outcome = store.submit(draft)) {
+            when (val outcome = store.submit(draft, confirmed)) {
+                is SubmitOutcome.Confirm -> asking = outcome.question
                 SubmitOutcome.Sent -> onClosed(ComposeClosing(queued))
                 SubmitOutcome.DraftSaved -> onClosed(ComposeClosing(ComposerStore.DRAFT_SAVED))
                 SubmitOutcome.KeptOnPhone -> onClosed(ComposeClosing(ComposerStore.KEPT_ON_PHONE))
@@ -197,6 +202,31 @@ fun ComposeStoreScreen(
         connections = connections,
         onOpenPage = onOpenPage,
     )
+
+    asking?.let { question ->
+        val elsewhere = question == SubmitOutcome.Question.DealtWithElsewhere
+        AlertDialog(
+            onDismissRequest = { asking = null },
+            title = {
+                Text(stringResource(if (elsewhere) R.string.compose_anyway_title else R.string.compose_again_title))
+            },
+            text = {
+                Text(stringResource(if (elsewhere) R.string.compose_anyway_text else R.string.compose_again_text))
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        asking = null
+                        submit(draft = false, confirmed = true)
+                    },
+                    modifier = Modifier.testTag(ComposeTags.SEND_AGAIN),
+                ) { Text(stringResource(if (elsewhere) R.string.compose_anyway else R.string.compose_again)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { asking = null }) { Text(stringResource(R.string.actions_cancel)) }
+            },
+        )
+    }
 
     if (confirmingDiscard) {
         AlertDialog(
