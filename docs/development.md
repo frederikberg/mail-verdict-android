@@ -152,6 +152,11 @@ nears its end, and only the message settled on is marked read. A message opened 
 order has no list behind it and is read on its own. A calendar invitation in a message is a card
 (`kit/calendar`) that answers through the invitation routes of the server.
 
+Opening a conversation unfolds its unread mails of the list's own folders (`ReaderReadPolicy`); each counts as read
+once it was on the screen, never by being in the conversation. Where the conversation has several mails in the folder,
+an action says whether it takes one mail or all of them (`UiAction.ofConversation`, `TriageRequests.forConversation`),
+and so does the line with its Undo.
+
 A reader page loads under one rule (`ReaderRequestPolicy`): inline attachments of the server are
 fetched by the app with its credential, remote content is blocked until the person asks for
 images, and then only images pass. Page script is off.
@@ -198,8 +203,8 @@ a draft, or keeps the mail on the phone while the server cannot be reached, and 
 Every second while something is unsaved a copy goes to a folder of that mail's own, under a directory
 per server and person in the app's files (`UnsentMailFolders`; kept on sign-out, nothing in fixture
 mode). It leaves only when the mail is sent, saved as a draft or deleted on purpose; Mailboxes lists
-what is left (`UnsentMailStore`), and answering the same mail again goes on with it. A send the server holds for its undo window lands in
-`UndoSendStore`, which the capsule over the navigation shows until the window passes; Undo cancels it
+what is left (`UnsentMailStore`), and answering the same mail again goes on with it. A send the server
+holds for its undo window lands in `UndoSendStore`, which the capsule over the navigation shows until the window passes; Undo cancels it
 and reopens the composer with what it held. Tests drive both in virtual time.
 
 ## The assistant
@@ -280,7 +285,8 @@ Search keeps its logic in `:kit` (`search/`): `SearchStore` debounces typing, ca
 query supersedes, asks twice in semantic mode (the text list shows until the answer by meaning
 replaces it) and falls back to the text list when the server answers `503` to a semantic query. An answer
 with `catching_up` is said beside the results and asked again until the server is through; it never reads as
-"nothing matches".
+"nothing matches". `search_unavailable` is asked again the same way, and what was found before stays. Without the
+person's agreement to its provider, search by meaning is not asked at all.
 
 A question that carries typed words, an address, a name or a cursor made of them is a `POST` with a JSON body
 (`contract/ListRequests.kt`, `contract/Search.kt`), sent with `isRead = true`: it changes nothing, so it keeps a
