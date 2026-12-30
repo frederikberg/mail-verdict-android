@@ -74,9 +74,10 @@ fun rememberLeaveQuestion(
 }
 
 /**
- * A text box that keeps what is typed while it has focus and writes it when focus leaves, and when the screen does:
- * Back takes a screen away without its field ever losing focus. [onCommit] answers whether the text was usable; one that
- * was not is replaced by the stored value, which otherwise replaces the text only when it changes from outside.
+ * A text box that keeps what is typed while it has focus and writes it when focus leaves, at the latest when the screen
+ * goes. [onCommit] may therefore run while the screen is being taken away: a write it starts must outlive it. It answers
+ * whether the text was usable; one that was not is replaced by the stored value, which otherwise replaces the text only
+ * when it changes from outside.
  */
 @Composable
 fun CommittedTextField(

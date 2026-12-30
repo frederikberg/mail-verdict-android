@@ -60,6 +60,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -265,11 +266,13 @@ class ShellFlowTest {
     }
 
     /**
-     * The first time Mailboxes shows with the bar, a message says where Calendar and Contacts went. The clock is
+     * The first time Mailboxes shows with the bar after an update, a message says where Calendar and Contacts went. The clock is
      * held, because a test clock running freely passes the message's whole showing in one wait.
      */
     @Test
     fun theFirstTimeTheBarShowsMailboxesSaysWhereCalendarAndContactsAre() {
+        // Somebody who had an earlier version: a fresh install has nothing to be told.
+        shadowOf(app.packageManager).getInternalMutablePackageInfo(app.packageName).lastUpdateTime = 1
         val graph = AppGraph.create(app, fixtureMode = true, calendarContactsSwitch = true)
         compose.waitUntil(10_000) { graph.session.state.value is SessionState.SignedIn }
         val connection = (graph.session.state.value as SessionState.SignedIn).connection
