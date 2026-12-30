@@ -375,16 +375,12 @@ private fun ReviewRow(
             MailFormat.email(item.fromAddr),
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
         )
         MailFormat.distinctEnvelopeSender(item.envelopeSender, item.fromAddr)?.let {
             Text(
                 stringResource(R.string.spamreview_envelope_sender, it),
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         Text(

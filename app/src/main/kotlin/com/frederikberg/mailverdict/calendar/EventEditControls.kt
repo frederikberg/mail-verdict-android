@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -93,6 +94,8 @@ object EventEditTags {
     fun suggestion(email: String) = "event-guest-suggestion:$email"
 }
 
+private const val LARGE_TEXT = 1.3f
+
 /**
  * The one question before mail goes out or several events change, as a Material dialog: which events, whether
  * the guests are told, and the button that repeats the outcome. It stays while the answer is on its way, and a
@@ -115,6 +118,29 @@ fun EventQuestionDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 question.change?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
+                // At large text the switch comes first: below the fold, guests would be mailed by a switch nobody saw.
+                val large = LocalDensity.current.fontScale > LARGE_TEXT
+                val mailSwitch: @Composable () -> Unit = {
+                    val part = question.mail
+                    if (part != null && question.kind != EventQuestion.Kind.SendInvitations) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(part.switchTitle, style = MaterialTheme.typography.bodyLarge)
+                                for (line in part.lines) Text(line, style = MaterialTheme.typography.bodySmall)
+                                part.detail?.let {
+                                    Text(
+                                        it,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Switch(mail, { mail = it }, Modifier.testTag(EventEditTags.QUESTION_MAIL), enabled = !busy)
+                        }
+                    }
+                }
+                if (large) mailSwitch()
                 val choice: @Composable () -> Unit = {
                     question.scope?.let { scope ->
                         Column {
@@ -132,24 +158,7 @@ fun EventQuestionDialog(
                 question.message?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                 if (!short) choice()
                 question.seriesNote?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-                val part = question.mail
-                if (part != null && question.kind != EventQuestion.Kind.SendInvitations) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(part.switchTitle, style = MaterialTheme.typography.bodyLarge)
-                            for (line in part.lines) Text(line, style = MaterialTheme.typography.bodySmall)
-                            part.detail?.let {
-                                Text(
-                                    it,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(12.dp))
-                        Switch(mail, { mail = it }, Modifier.testTag(EventEditTags.QUESTION_MAIL), enabled = !busy)
-                    }
-                }
+                if (!large) mailSwitch()
                 question.mailNote?.let {
                     Text(
                         it,
