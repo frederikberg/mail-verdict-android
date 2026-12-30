@@ -9,6 +9,7 @@ import com.frederikberg.mailverdict.contract.MessageDetail
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
 import com.frederikberg.mailverdict.contract.OutboxResponse
 import com.frederikberg.mailverdict.contract.PendingSendResponse
+import com.frederikberg.mailverdict.contract.UnsentMessageResponse
 import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
 import com.frederikberg.mailverdict.kit.api.OutboxUpload
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -78,6 +79,25 @@ class FakeComposerBackend : ComposerBackend {
         reach()
         return answer(request)
     }
+
+    val unsentMessages = HashMap<String, UnsentMessageResponse>()
+    val unsentFiles = HashMap<String, ByteArray>()
+
+    /** What the server says it still waits to have answered. */
+    val givenUp = mutableSetOf<String>()
+
+    override suspend fun unsent(outboxId: String) =
+        reach().let { unsentMessages[outboxId] ?: throw ApiError.Http(404, "gone") }
+
+    override suspend fun unsentAttachment(
+        outboxId: String,
+        attachmentId: String,
+    ) = reach().let {
+        unsentFiles[attachmentId]?.let { RawBody(it, "application/octet-stream", null) }
+            ?: throw ApiError.Http(404, "gone")
+    }
+
+    override suspend fun stillGivenUp(outboxId: String): Boolean? = if (offline) null else outboxId in givenUp
 
     override suspend fun searchContacts(query: String) =
         listOf(

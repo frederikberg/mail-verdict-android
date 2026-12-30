@@ -156,7 +156,10 @@ fun MailboxesScreen(
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text(stringResource(R.string.unsent_remove_title)) },
-            text = { Text(stringResource(R.string.unsent_remove_text, mail.title)) },
+            text = {
+                val words = if (mail.outboxId == null) R.string.unsent_remove_text else R.string.unsent_remove_taken_up
+                Text(stringResource(words, mail.title))
+            },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -306,8 +309,8 @@ private fun LazyListScope.unsentSection(
         ) {
             Column(Modifier.weight(1f)) {
                 Text(
-                    mail.title,
-                    maxLines = 1,
+                    if (mail.mayHaveArrived) stringResource(R.string.unsent_maybe_sent, mail.title) else mail.title,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodyLarge,
                 )

@@ -1,8 +1,14 @@
 package com.frederikberg.mailverdict.kit.compose
 
+import com.frederikberg.mailverdict.contract.NotificationResponse
+import com.frederikberg.mailverdict.kit.alerts.opensAgain
+import com.frederikberg.mailverdict.kit.alerts.subject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -23,8 +29,49 @@ class UnsentMailStore(
     private val _mails = MutableStateFlow(recovery?.all().orEmpty())
     val mails: StateFlow<List<UnsentMail>> = _mails.asStateFlow()
 
+    private val _answered = MutableStateFlow(recovery?.answered().orEmpty())
+
+    /** The server's messages sent or saved from here: their notices are over, here at once and there when reached. */
+    val answered: StateFlow<Set<String>> = _answered.asStateFlow()
+
     fun refresh() {
         _mails.value = recovery?.all().orEmpty()
+        _answered.value = recovery?.answered().orEmpty()
+    }
+
+    /**
+     * A send whose answer was lost and a message the server then gave up are one mail where account, To and subject
+     * agree: the phone's copy, with whatever was written since, stands for both.
+     */
+    fun link(
+        notifications: List<NotificationResponse>,
+        isOpen: (id: String) -> Boolean = { false },
+    ) {
+        val recovery = recovery ?: return
+        var changed = false
+        notifications.filter { it.opensAgain }.forEach { notification ->
+            val outboxId = notification.outboxId ?: return@forEach
+            val all = recovery.all()
+            if (outboxId in recovery.answered() || all.any { it.outboxId == outboxId }) return@forEach
+            val to =
+                (notification.detail?.get("to") as? JsonArray)
+                    .orEmpty()
+                    .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                    .map { ComposeAddresses.email(it).lowercase() }
+                    .toSet()
+            val same =
+                all.firstOrNull {
+                    it.answerLost &&
+                        it.outboxId == null &&
+                        !isOpen(it.id) &&
+                        it.accountId == notification.accountId &&
+                        it.subject == notification.subject.orEmpty() &&
+                        it.toAddresses == to
+                } ?: return@forEach
+            recovery.link(same.id, outboxId, notification.headline != null)
+            changed = true
+        }
+        if (changed) refresh()
     }
 
     /** After the person said yes. */

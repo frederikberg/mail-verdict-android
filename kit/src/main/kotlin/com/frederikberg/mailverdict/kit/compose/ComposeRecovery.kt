@@ -41,6 +41,12 @@ data class RecoveryContent(
     val replacesMessageId: String? = null,
     /** Kept across a restart: a send whose answer was lost must not become a second message. */
     val sendKey: String? = null,
+    /** The server's message this is the text of, once it was taken up from a notice. */
+    val outboxId: String? = null,
+    /** The mail server may have it: it is not sent again without asking. */
+    val mayHaveArrived: Boolean = false,
+    /** A send left the phone and no answer is known: the server may hold it. */
+    val answerLost: Boolean = false,
 )
 
 /** What an unsent mail was begun from. */
@@ -77,6 +83,12 @@ data class UnsentMail(
     val savedAtMs: Long,
     /** The person chose to keep it, or was told about it already: not worth another message. */
     val isKnown: Boolean,
+    val accountId: String? = null,
+    /** The addresses in To, lower case. */
+    val toAddresses: Set<String> = emptySet(),
+    val outboxId: String? = null,
+    val mayHaveArrived: Boolean = false,
+    val answerLost: Boolean = false,
 ) {
     /** "Reply to Jonas", "Message to Ann and 2 more". */
     val title: String
@@ -120,6 +132,18 @@ interface ComposeRecovery {
 
     /** The person was told about it: it stays, and is not brought up by itself again. */
     fun markKnown(id: String)
+
+    /** The server's message [id] turned out to be: its notice stands for no second mail. */
+    fun link(
+        id: String,
+        outboxId: String,
+        mayHaveArrived: Boolean,
+    )
+
+    /** The server's messages that were sent or saved from this phone, and are still to be put away there. */
+    fun answered(): Set<String>
+
+    fun markAnswered(outboxId: String)
 }
 
 /**
@@ -157,6 +181,9 @@ class FileComposeRecovery(
         val sendKey: String?,
         val savedAtMs: Long,
         val isKnown: Boolean,
+        val outboxId: String? = null,
+        val mayHaveArrived: Boolean = false,
+        val answerLost: Boolean = false,
     )
 
     @Serializable
@@ -221,6 +248,9 @@ class FileComposeRecovery(
             references = manifest.references,
             replacesMessageId = manifest.replacesMessageId,
             sendKey = manifest.sendKey,
+            outboxId = manifest.outboxId,
+            mayHaveArrived = manifest.mayHaveArrived,
+            answerLost = manifest.answerLost,
         )
     }
 
@@ -283,6 +313,9 @@ class FileComposeRecovery(
                 sendKey = content.sendKey,
                 savedAtMs = nowMs(),
                 isKnown = isKnown,
+                outboxId = content.outboxId,
+                mayHaveArrived = content.mayHaveArrived,
+                answerLost = content.answerLost,
             ),
         )
         folder.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() }
@@ -311,6 +344,11 @@ class FileComposeRecovery(
                     preview = mail.preview,
                     savedAtMs = mail.savedAtMs,
                     isKnown = mail.isKnown,
+                    accountId = mail.accountId ?: mail.from?.accountId,
+                    toAddresses = mail.to.map { ComposeAddresses.email(it).lowercase() }.toSet(),
+                    outboxId = mail.outboxId,
+                    mayHaveArrived = mail.mayHaveArrived,
+                    answerLost = mail.answerLost,
                 )
             }
 
@@ -319,6 +357,30 @@ class FileComposeRecovery(
         val folder = folder(id)
         val manifest = manifest(folder) ?: return
         if (!manifest.isKnown) runCatching { save(folder, manifest.copy(isKnown = true)) }
+    }
+
+    @Synchronized
+    override fun link(
+        id: String,
+        outboxId: String,
+        mayHaveArrived: Boolean,
+    ) {
+        val folder = folder(id)
+        val manifest = manifest(folder) ?: return
+        runCatching { save(folder, manifest.copy(outboxId = outboxId, mayHaveArrived = mayHaveArrived)) }
+    }
+
+    @Synchronized
+    override fun answered(): Set<String> =
+        runCatching { File(root, ANSWERED).readLines().filter { it.isNotEmpty() }.toSet() }.getOrDefault(emptySet())
+
+    @Synchronized
+    override fun markAnswered(outboxId: String) {
+        val all = (answered() - outboxId).toList() + outboxId
+        runCatching {
+            root.mkdirs()
+            replace(File(root, ANSWERED), all.takeLast(ANSWERED_KEPT).joinToString("\n").toByteArray())
+        }
     }
 
     /** Takes over another store's mails, the folders as they are. */
@@ -365,5 +427,7 @@ class FileComposeRecovery(
     private companion object {
         const val MANIFEST = "snapshot.json"
         const val PREVIEW_CHARS = 120
+        const val ANSWERED = "answered"
+        const val ANSWERED_KEPT = 200
     }
 }

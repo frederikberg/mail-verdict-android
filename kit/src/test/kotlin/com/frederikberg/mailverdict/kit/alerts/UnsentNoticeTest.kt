@@ -33,7 +33,7 @@ class UnsentNoticeTest {
             UnsentNotice.of(
                 listOf(entry(1), entry(2, headline = "May have been sent"), entry(3, action = "move", outboxId = null)),
             )
-        assertEquals("“Lunch” to anna@example.org was not sent: refused", failed.text)
+        assertEquals("“Lunch” to anna@example.org was not sent: refused.", failed.text)
         assertTrue(failed.pointsToAccounts)
         assertEquals(
             "“Lunch” to anna@example.org may have been sent. Check with the recipient before sending it again.",

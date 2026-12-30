@@ -69,6 +69,7 @@ class ContractTest {
             "OutboxResponse" to OutboxResponse.serializer(),
             "PendingSendAttachmentSummary" to PendingSendAttachmentSummary.serializer(),
             "PendingSendResponse" to PendingSendResponse.serializer(),
+            "UnsentMessageResponse" to UnsentMessageResponse.serializer(),
             "AlertResponse" to AlertResponse.serializer(),
             "AlertUnseenCountResponse" to AlertUnseenCountResponse.serializer(),
             "AlertBadgeResponse" to AlertBadgeResponse.serializer(),

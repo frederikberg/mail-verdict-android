@@ -4,6 +4,7 @@ import com.frederikberg.mailverdict.contract.ContractJson
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
 import com.frederikberg.mailverdict.contract.OutboxResponse
 import com.frederikberg.mailverdict.contract.PendingSendResponse
+import com.frederikberg.mailverdict.contract.UnsentMessageResponse
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.FormFile
 import com.frederikberg.mailverdict.kit.net.MultipartForm
@@ -96,3 +97,12 @@ suspend fun ApiClient.getPendingSendAttachment(
     pendingSendId: String,
     attachmentId: String,
 ): RawBody = sendRaw("/outbox/pending/$pendingSendId/attachments/$attachmentId")
+
+/** One message the server gave up on, with its text. 404 for one that is gone, 409 for one sent or still tried. */
+suspend fun ApiClient.getUnsentMessage(outboxId: String): UnsentMessageResponse =
+    send(UnsentMessageResponse.serializer(), "/outbox/$outboxId")
+
+suspend fun ApiClient.getUnsentAttachment(
+    outboxId: String,
+    attachmentId: String,
+): RawBody = sendRaw("/outbox/$outboxId/attachments/$attachmentId")

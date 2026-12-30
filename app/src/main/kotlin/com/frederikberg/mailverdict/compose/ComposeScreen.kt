@@ -93,6 +93,7 @@ import com.frederikberg.mailverdict.kit.compose.ComposeInlineImage
 import com.frederikberg.mailverdict.kit.compose.ComposeOrigin
 import com.frederikberg.mailverdict.kit.compose.ComposerPhase
 import com.frederikberg.mailverdict.kit.compose.ComposerState
+import com.frederikberg.mailverdict.kit.compose.ComposerStore
 import com.frederikberg.mailverdict.kit.compose.KeptNotice
 import com.frederikberg.mailverdict.kit.compose.RecipientField
 import com.frederikberg.mailverdict.kit.contacts.ConnectionPage
@@ -103,6 +104,7 @@ import kotlinx.coroutines.withTimeout
 import java.time.Instant
 
 object ComposeTags {
+    const val SEND_AGAIN = "compose-send-again"
     const val CLOSE = "compose-close"
     const val SEND = "compose-send"
     const val ATTACH = "compose-attach"
@@ -416,6 +418,9 @@ private fun Form(
                 }
                 if (field == RecipientField.To) state.sendHint?.let { Notice(it, error = true) }
                 HorizontalDivider()
+            }
+            if (state.mayHaveArrived && state.submitError != ComposerStore.MAY_HAVE_ARRIVED) {
+                Notice(ComposerStore.MAY_HAVE_ARRIVED, error = true)
             }
             SubjectRow(state, editing, subjectFocus, onNext = { body.showKeyboard(true) })
             HorizontalDivider()

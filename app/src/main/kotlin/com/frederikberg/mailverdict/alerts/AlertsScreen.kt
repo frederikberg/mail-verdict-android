@@ -46,6 +46,8 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AlertResponse
 import com.frederikberg.mailverdict.contract.NotificationResponse
 import com.frederikberg.mailverdict.kit.alerts.AlertsState
+import com.frederikberg.mailverdict.kit.alerts.mailServerProblem
+import com.frederikberg.mailverdict.kit.alerts.opensAgain
 import com.frederikberg.mailverdict.kit.alerts.stillShownAsApplied
 import com.frederikberg.mailverdict.kit.alerts.subject
 import com.frederikberg.mailverdict.kit.format.MailFormat
@@ -67,6 +69,8 @@ object AlertsTags {
     fun notification(id: Int) = "notification:$id"
 
     fun acknowledge(id: Int) = "notification-ack:$id"
+
+    fun open(id: Int) = "notification-open:$id"
 }
 
 class AlertsCallbacks(
@@ -76,6 +80,7 @@ class AlertsCallbacks(
     val onDismissAll: (system: Boolean) -> Unit,
     val onAcknowledge: (NotificationResponse) -> Unit,
     val onOpenPushSettings: () -> Unit,
+    val onOpenUnsent: (outboxId: String) -> Unit = {},
 )
 
 /** The bell on the overview: a count from the server, nothing when it is zero. */
@@ -124,6 +129,7 @@ fun AlertsScreen(
     state: AlertsState,
     showPushBanner: Boolean,
     callbacks: AlertsCallbacks,
+    answered: Set<String> = emptySet(),
 ) {
     // Until the person picks one, the tab that has something is in front: the bell counts both.
     var picked by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -227,6 +233,10 @@ fun AlertsScreen(
                                     n,
                                     accountLabel = state.accountLabel(n.accountId),
                                     onAcknowledge = { callbacks.onAcknowledge(n) },
+                                    onOpenUnsent =
+                                        n.outboxId
+                                            ?.takeIf { n.opensAgain && it !in answered }
+                                            ?.let { id -> { callbacks.onOpenUnsent(id) } },
                                 )
                                 HorizontalDivider()
                             }
@@ -295,6 +305,7 @@ private fun NotificationRow(
     notification: NotificationResponse,
     accountLabel: String?,
     onAcknowledge: () -> Unit,
+    onOpenUnsent: (() -> Unit)?,
 ) {
     val date =
         remember(notification.createdAt) {
@@ -332,7 +343,7 @@ private fun NotificationRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            notification.error?.let {
+            mailServerProblem(notification.errorClass, notification.error)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
             if (notification.stillShownAsApplied && notification.headline == null) {
@@ -341,6 +352,11 @@ private fun NotificationRow(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+            }
+            onOpenUnsent?.let {
+                TextButton(onClick = it, modifier = Modifier.testTag(AlertsTags.open(notification.id))) {
+                    Text(stringResource(R.string.unsent_open))
+                }
             }
             accountLabel?.let {
                 Text(

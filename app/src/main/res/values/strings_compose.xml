@@ -39,7 +39,7 @@
     <string name="compose_keep_on_phone">Keep on this phone</string>
     <string name="compose_owed_quote">The quoted original cannot be shown without a connection. It is added when you send.</string>
     <string name="unsent_title">Not sent</string>
-    <string name="unsent_footer">Only on this phone</string>
+    <string name="unsent_footer">Kept on this phone</string>
     <string name="unsent_remove">Remove</string>
     <string name="unsent_remove_title">Delete this message?</string>
     <string name="unsent_remove_text">“%1$s” was never sent and is only on this phone. This cannot be undone.</string>
@@ -82,4 +82,12 @@
     <string name="compose_image_large">Large</string>
     <string name="compose_image_full">Full width</string>
     <string name="compose_image_remove">Remove image</string>
+    <string name="compose_again_title">Send it again?</string>
+    <string name="compose_again_text">It is not certain that this message did not arrive. If it did, the recipient gets it twice.</string>
+    <string name="compose_again">Send again</string>
+    <string name="compose_anyway_title">Send it anyway?</string>
+    <string name="compose_anyway_text">This message was put away, sent or saved on another device. If it was sent, the recipient gets it twice.</string>
+    <string name="compose_anyway">Send anyway</string>
+    <string name="unsent_remove_taken_up">Delete what this phone holds of “%1$s”? The server still has the message as it was, until its notice is put away.</string>
+    <string name="unsent_maybe_sent">May have been sent: %1$s</string>
 </resources>

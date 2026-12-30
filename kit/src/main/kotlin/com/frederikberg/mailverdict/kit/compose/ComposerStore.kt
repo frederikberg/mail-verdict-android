@@ -2,7 +2,9 @@ package com.frederikberg.mailverdict.kit.compose
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.IdentityResponse
+import com.frederikberg.mailverdict.contract.OutboxResponse
 import com.frederikberg.mailverdict.contract.PendingSendResponse
+import com.frederikberg.mailverdict.kit.alerts.mailServerProblem
 import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -55,6 +57,19 @@ sealed interface SubmitOutcome {
 
     /** Refused before anything was sent: no recipient, or text that is not an address. */
     data object Blocked : SubmitOutcome
+
+    /** Nothing was sent: the person says first whether it is to go out all the same. */
+    data class Confirm(
+        val question: Question,
+    ) : SubmitOutcome
+
+    enum class Question {
+        /** The mail server may have it already. */
+        MayHaveArrived,
+
+        /** Put away, sent or saved on another device meanwhile. */
+        DealtWithElsewhere,
+    }
 
     /** A second submit while one is in flight, or after one succeeded. */
     data object Ignored : SubmitOutcome
@@ -113,6 +128,8 @@ data class ComposerState(
     val kept: KeptNotice? = null,
     /** The original's quote could not be read without a connection; it is added when the mail is sent. */
     val owesQuote: Boolean = false,
+    /** The mail server may have this mail already. */
+    val mayHaveArrived: Boolean = false,
     val isDirty: Boolean = false,
     /** Bumped when the store replaces subject and body wholesale; the subject field and the editor read the store again only then. */
     val textRevision: Int = 0,
@@ -130,6 +147,12 @@ class UndoRestoration(
     val attachments: List<ComposeAttachment>,
     val missing: List<String>,
     val inlineImages: List<ComposeInlineImage> = emptyList(),
+)
+
+/** The server's message a mail on the phone was taken up from. */
+data class ServerLink(
+    val outboxId: String,
+    val mayHaveArrived: Boolean,
 )
 
 /**
@@ -150,6 +173,8 @@ class ComposerStore(
     private val hasNetwork: () -> Boolean = { true },
     /** Whether another open composer writes the kept mail named, which is then not taken up a second time. */
     private val isOpenElsewhere: (id: String) -> Boolean = { false },
+    private val restoredLink: ServerLink? = null,
+    private val onHeld: (pendingSendId: String, link: ServerLink) -> Unit = { _, _ -> },
 ) {
     private val lock = Any()
     private val _state = MutableStateFlow(ComposerState())
@@ -172,6 +197,9 @@ class ComposerStore(
     private var inReplyTo: String? = null
     private var references: List<String>? = null
     private var replacesMessageId: String? = null
+    private var outboxId: String? = null
+    private var mayHaveArrived = false
+    private var answerLost = false
 
     /** A body reopened from HTML, kept so an unchanged body goes out as the HTML it came in as. */
     private var loadedBody: Pair<ComposeDocument, String>? = null
@@ -259,6 +287,9 @@ class ComposerStore(
             sendKey = UUID.randomUUID().toString()
             origin = intent.kind.origin()
             holdsUnsavedRestore = false
+            outboxId = null
+            mayHaveArrived = false
+            answerLost = false
             kept = null
             recipients = mutableMapOf()
             recipientText = mutableMapOf()
@@ -501,7 +532,13 @@ class ComposerStore(
             subject = row.subject.orEmpty()
             loadBody(authored)
             quote = splitQuote
-            quotedText = splitQuote?.let(ComposeReply::quotedPlainText).orEmpty()
+            quotedText =
+                splitQuote
+                    ?.let {
+                        ComposeReply.draftQuotedText(row.bodyText, it.attribution).ifEmpty {
+                            ComposeReply.quotedPlainText(it)
+                        }
+                    }.orEmpty()
             attachments = restored.attachments
             unrestored = restored.missing
             inReplyTo = row.inReplyTo
@@ -510,6 +547,10 @@ class ComposerStore(
             row.replacesMessageId?.let { origin = ComposeOrigin(ComposeOrigin.Kind.Draft, it) }
             fromRule = FromRule.Account(row.accountId, listOf(row.fromAddr))
             holdsUnsavedRestore = true
+            restoredLink?.let {
+                outboxId = it.outboxId
+                mayHaveArrived = it.mayHaveArrived
+            }
         }
     }
 
@@ -706,7 +747,11 @@ class ComposerStore(
      * Send or Save Draft. The guard is checked and set before the first suspension, so a second tap
      * reaching this before the first request returns does nothing.
      */
-    suspend fun submit(draft: Boolean): SubmitOutcome {
+    suspend fun submit(
+        draft: Boolean,
+        /** The person was asked whether to send it all the same, and said yes. */
+        confirmed: Boolean = false,
+    ): SubmitOutcome {
         synchronized(lock) {
             if (submitting || completed || phase != ComposerPhase.Editing) return SubmitOutcome.Ignored
             RecipientField.entries.forEach(::commitLocked)
@@ -716,6 +761,10 @@ class ComposerStore(
                     sendHint = "Add at least one recipient"
                     return blocked()
                 }
+                if (mayHaveArrived && !confirmed) {
+                    publishLocked()
+                    return SubmitOutcome.Confirm(SubmitOutcome.Question.MayHaveArrived)
+                }
             }
             submitting = true
             submitError = null
@@ -723,9 +772,20 @@ class ComposerStore(
         }
         publish()
         // On the phone before it leaves, its key with it: the answer may never come.
+        synchronized(lock) {
+            if (!draft && hasNetwork()) answerLost = true
+            lastRecoveryWrite = null
+        }
         saveRecoverySnapshot()
         return try {
             if (!hasNetwork()) throw ApiError.Transport("The server cannot be reached.")
+            if (!draft && !confirmed && dealtWithElsewhere()) {
+                update {
+                    answerLost = false
+                    backToEditing(null)
+                }
+                return SubmitOutcome.Confirm(SubmitOutcome.Question.DealtWithElsewhere)
+            }
             settleWhatIsOwed()
             val input =
                 synchronized(lock) { submission(draft) } ?: run {
@@ -735,14 +795,30 @@ class ComposerStore(
                 }
             val (request, uploads) = ComposeSubmission.build(input)
             val result = backend.submit(request, uploads)
+            if (result is OutboxCreateResult.Sent && result.row.status == GIVEN_UP) return givenUp(result.row, draft)
+            val answering = synchronized(lock) { outboxId?.let { ServerLink(it, mayHaveArrived) } }
+            answering?.let { recovery?.markAnswered(it.outboxId) }
             update { completed = true }
             forgetKept()
             when (result) {
-                is OutboxCreateResult.Pending -> SubmitOutcome.Pending(result.send)
-                is OutboxCreateResult.Sent -> if (draft) SubmitOutcome.DraftSaved else SubmitOutcome.Sent
+                is OutboxCreateResult.Pending -> {
+                    answering?.let { onHeld(result.send.id, it) }
+                    SubmitOutcome.Pending(result.send)
+                }
+
+                is OutboxCreateResult.Sent -> {
+                    if (draft) SubmitOutcome.DraftSaved else SubmitOutcome.Sent
+                }
             }
         } catch (e: ApiError) {
             val unreachable = e.isServerUnreachable
+            // The server answered and said no: it holds nothing.
+            if (!unreachable) {
+                synchronized(lock) {
+                    answerLost = false
+                    lastRecoveryWrite = null
+                }
+            }
             if (draft && unreachable && keepOnPhone()) return SubmitOutcome.KeptOnPhone
             val message =
                 when {
@@ -756,7 +832,43 @@ class ComposerStore(
         }
     }
 
-    private fun backToEditing(message: String) {
+    /** Put away on another device, which may well have sent it. What this phone itself answered is not asked about. */
+    private suspend fun dealtWithElsewhere(): Boolean {
+        val id = synchronized(lock) { outboxId } ?: return false
+        if (id in recovery?.answered().orEmpty()) return false
+        return backend.stillGivenUp(id) == false
+    }
+
+    /**
+     * The key was answered with a message the server has given up: this mail was never sent, or may have been. It stays
+     * here under a new key, so that sending it again is a new message, and is asked about where the old one may have arrived.
+     */
+    private fun givenUp(
+        row: OutboxResponse,
+        draft: Boolean,
+    ): SubmitOutcome {
+        val message =
+            if (row.headline != null) {
+                MAY_HAVE_ARRIVED
+            } else {
+                val why = mailServerProblem(row.errorClass, row.error)?.trimEnd('.')
+                (if (draft) "Not saved" else "Not sent") + why?.let { ": $it" }.orEmpty() + "."
+            }
+        update {
+            outboxId = row.id
+            mayHaveArrived = mayHaveArrived || row.headline != null
+            answerLost = false
+            sendKey = UUID.randomUUID().toString()
+            draftKey = UUID.randomUUID().toString()
+            holdsUnsavedRestore = true
+            lastRecoveryWrite = null
+            backToEditing(message)
+        }
+        saveRecoverySnapshot()
+        return SubmitOutcome.Failed(message)
+    }
+
+    private fun backToEditing(message: String?) {
         submitting = false
         phase = ComposerPhase.Editing
         submitError = message
@@ -819,11 +931,17 @@ class ComposerStore(
             update { completed = true }
             return LeaveOutcome.Close(null)
         }
+        // A message the server gave up is put away there only by sending or saving it on purpose, not by looking at it.
+        if (synchronized(lock) { outboxId != null }) {
+            return if (keepOnPhone()) LeaveOutcome.Close(KEPT_ON_PHONE) else LeaveOutcome.Stay(NO_ROOM)
+        }
         return when (val outcome = submit(draft = true)) {
             SubmitOutcome.DraftSaved, SubmitOutcome.Sent, is SubmitOutcome.Pending -> LeaveOutcome.Close(DRAFT_SAVED)
             SubmitOutcome.KeptOnPhone -> LeaveOutcome.Close(KEPT_ON_PHONE)
             is SubmitOutcome.Failed -> LeaveOutcome.Stay(outcome.message)
-            SubmitOutcome.Blocked -> LeaveOutcome.Stay(_state.value.submitError ?: "Not saved")
+            SubmitOutcome.Blocked, is SubmitOutcome.Confirm -> {
+                LeaveOutcome.Stay(_state.value.submitError ?: "Not saved")
+            }
             SubmitOutcome.Ignored -> LeaveOutcome.Close(null)
         }
     }
@@ -920,6 +1038,9 @@ class ComposerStore(
             references = references,
             replacesMessageId = replacesMessageId,
             sendKey = sendKey,
+            outboxId = outboxId,
+            mayHaveArrived = mayHaveArrived,
+            answerLost = answerLost,
         )
 
     /** Goes on with the mail on offer. Whatever was typed here meanwhile stays on the phone as a mail of its own. */
@@ -963,6 +1084,9 @@ class ComposerStore(
         references = content.references
         replacesMessageId = content.replacesMessageId
         content.sendKey?.let { sendKey = it }
+        outboxId = content.outboxId
+        mayHaveArrived = content.mayHaveArrived
+        answerLost = content.answerLost
         content.from?.let { from -> if (fromOptions.none { it.key == from.key }) fromOptions = listOf(from) }
         selectedFromKey = content.from?.key ?: selectedFromKey
         fromRule =
@@ -1060,6 +1184,7 @@ class ComposerStore(
                 sendHint = sendHint,
                 kept = kept,
                 owesQuote = owedQuote != null,
+                mayHaveArrived = mayHaveArrived,
                 isDirty = dirtyLocked(),
                 textRevision = textRevision,
                 recipientRevision = recipientRevision,
@@ -1070,6 +1195,9 @@ class ComposerStore(
         const val NEW_TITLE = "New message"
         const val DRAFT_TITLE = "Draft"
         const val DRAFT_SAVED = "Draft saved"
+        const val MAY_HAVE_ARRIVED =
+            "This message may have been sent already. Check with the recipient before sending it again."
+        private const val GIVEN_UP = "dead"
         const val KEPT_ON_PHONE = "Kept on this phone, on Mailboxes"
         private const val NOT_KEPT = "This message is no longer kept on this phone."
         private const val NO_ROOM = "This phone could not keep the message. Free some space and try again."

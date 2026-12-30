@@ -76,6 +76,29 @@ data class PendingSendResponse(
     val cc: List<String>? = null,
     val bcc: List<String>? = null,
     val subject: String? = null,
+    @SerialName("body_text") val bodyText: String? = null,
+    @SerialName("body_html") val bodyHtml: String? = null,
+    @SerialName("in_reply_to") val inReplyTo: String? = null,
+    val references: List<String>? = null,
+    @SerialName("replaces_message_id") val replacesMessageId: String? = null,
+    val attachments: List<PendingSendAttachmentSummary> = emptyList(),
+)
+
+/** A message the server could not send or save, or may have sent, as it was written. */
+@Serializable
+data class UnsentMessageResponse(
+    val id: String,
+    @SerialName("account_id") val accountId: String,
+    /** `send` or `draft`. */
+    val kind: String,
+    /** The connection was lost as the mail server took it: the recipients may have it. */
+    @SerialName("may_have_been_sent") val mayHaveBeenSent: Boolean,
+    @SerialName("from_addr") val fromAddr: String? = null,
+    val to: List<String> = emptyList(),
+    val cc: List<String>? = null,
+    val bcc: List<String>? = null,
+    val subject: String? = null,
+    @SerialName("body_text") val bodyText: String? = null,
     @SerialName("body_html") val bodyHtml: String? = null,
     @SerialName("in_reply_to") val inReplyTo: String? = null,
     val references: List<String>? = null,

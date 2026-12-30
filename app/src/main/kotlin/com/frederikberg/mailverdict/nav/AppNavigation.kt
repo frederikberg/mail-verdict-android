@@ -74,6 +74,7 @@ import com.frederikberg.mailverdict.compose.toIntent
 import com.frederikberg.mailverdict.compose.toRoute
 import com.frederikberg.mailverdict.kit.alerts.UnsentNotice
 import com.frederikberg.mailverdict.kit.api.listAccounts
+import com.frederikberg.mailverdict.kit.compose.ComposeArea
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.maillist.ListScope
 import com.frederikberg.mailverdict.kit.push.PushDestination
@@ -215,7 +216,6 @@ fun AppNavigation(
     val alertBadge by alerts.badge.collectAsState()
     LaunchedEffect(alerts) { alerts.start() }
     val alertsState by alerts.state.collectAsState()
-    val unsentNotices = remember(alertsState.notifications) { UnsentNotice.of(alertsState.notifications) }
 
     // Whether the graph holds Calendar and Contacts at all is the build's decision, fixed for the process: with the
     // switch off, the graph below is the mail app's alone, no calendar server is asked for and no bar is drawn.
@@ -253,6 +253,43 @@ fun AppNavigation(
     }
     val compose = remember(connection) { graph.composeArea(connection) }
     val openComposer = { intent: ComposeIntent -> navController.navigate(intent.toRoute()) }
+
+    // What this phone already holds, or has sent or saved, is not told of a second time.
+    val keptMails by compose.unsent.mails.collectAsState()
+    val answered by compose.unsent.answered.collectAsState()
+    val unsentNotices =
+        remember(alertsState.notifications, keptMails, answered) {
+            UnsentNotice.of(alertsState.notifications, answered + keptMails.mapNotNull { it.outboxId })
+        }
+    LaunchedEffect(alertsState.notifications, keptMails) { compose.link(alertsState.notifications) }
+    // Sent or saved from here, so put away on the server too, again after any failure to reach it.
+    val puttingAway = remember(connection) { mutableSetOf<Int>() }
+    LaunchedEffect(alertsState.notifications, answered) {
+        alertsState.notifications
+            .filter { it.outboxId in answered && puttingAway.add(it.id) }
+            .forEach { notification ->
+                scope.launch {
+                    alerts.acknowledge(notification)
+                    puttingAway.remove(notification.id)
+                }
+            }
+    }
+    var takingUp by remember(connection) { mutableStateOf(false) }
+    val openFromServer = { outboxId: String ->
+        if (!takingUp) {
+            takingUp = true
+            scope.launch {
+                try {
+                    when (val taken = compose.takeUp(outboxId)) {
+                        is ComposeArea.TakenUp.Open -> openComposer(taken.intent)
+                        is ComposeArea.TakenUp.Refused -> compose.notify(taken.message)
+                    }
+                } finally {
+                    takingUp = false
+                }
+            }
+        }
+    }
 
     if (mounted) {
         // A cold start reopens the area the person was in; a restored back stack already holds it.
@@ -375,6 +412,7 @@ fun AppNavigation(
             unsentNotices,
             onOpenAccounts = { navController.navigate(Route.Accounts) },
             onPutAway = { scope.launch { alerts.putAway(it) } },
+            onOpen = openFromServer,
         )
     }
 
@@ -496,6 +534,8 @@ fun AppNavigation(
         }
         composable<Route.Alerts> {
             AlertsRoute(
+                onOpenUnsent = openFromServer,
+                answered = answered,
                 graph = graph,
                 store = alerts,
                 onOpenMessage = { openMessageById(it) },
