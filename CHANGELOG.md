@@ -47,7 +47,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A send answered with a message the server had given up is no longer reported as sent.
 - Why the mail server did not do something is said in words.
 - Sent and Drafts name the recipients, and a conversation's row counts the whole conversation.
-- A mail the archive could not put back is opened from its alert.
+- A mail the archive could not put back is opened from its alert, which shows its whole text and notifies with the
+  other system alerts.
 - At large text an address in To stands whole. A count of one is singular, *Sync now* says it is working, and a
   calendar server's error no longer quotes its protocol words.
 - The dot on the Mail tab is the bell's red, and a search says one thing at a time about searching by meaning.

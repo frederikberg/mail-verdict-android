@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AlertResponse
 import com.frederikberg.mailverdict.contract.NotificationResponse
+import com.frederikberg.mailverdict.kit.alerts.AlertKinds
 import com.frederikberg.mailverdict.kit.alerts.AlertsState
 import com.frederikberg.mailverdict.kit.alerts.mailServerProblem
 import com.frederikberg.mailverdict.kit.alerts.opensAgain
@@ -253,6 +254,8 @@ private fun AlertRow(
     onClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // A mail alert is a line of a list; anything else is a sentence that has to be read whole.
+    val lines = if (AlertKinds.isMail(alert.kind)) 1 else Int.MAX_VALUE
     val date =
         remember(alert.createdAt) {
             MailFormat.listDate(alert.createdAt)
@@ -272,7 +275,7 @@ private fun AlertRow(
                 Text(
                     alert.title ?: stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleSmall,
-                    maxLines = 1,
+                    maxLines = lines,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
@@ -288,7 +291,7 @@ private fun AlertRow(
                     it,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = if (lines == 1) 2 else lines,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

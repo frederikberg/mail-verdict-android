@@ -59,7 +59,11 @@ data class PushPayload(
     /** New mail, one by one or summed up, is the mail channel; every other kind of alert is the system one, as in the server's own split. */
     val channel: PushChannel
         get() =
-            if (messageId != null || kind == AlertKinds.MAIL_SUMMARY) PushChannel.Mail else PushChannel.System
+            if (kind == AlertKinds.MAIL_SUMMARY || messageId != null && kind != AlertKinds.RESTORE_LOST) {
+                PushChannel.Mail
+            } else {
+                PushChannel.System
+            }
 
     /** The assistant chat an `assistant_waiting` alert's link names (`/assistant?chat=<id>`); null for any other alert. */
     val chatId: String? get() = chatIdOf(url)
