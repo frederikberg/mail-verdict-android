@@ -112,6 +112,17 @@ class CalendarNotifierTest {
         )
     }
 
+    /** A refused entry's alert names a day, not a message: the tap carries the link there. */
+    @Test
+    fun anAlertsLinkIsWhereItsTapLeads() {
+        val (_, notifier) = calendarOn()
+        notifier.show(PushPayload(title = "Not saved", url = "/calendar?view=day&date=2027-01-04", tag = "a9"))
+        assertEquals(
+            PushTarget.CalendarDay(LocalDate.of(2027, 1, 4)),
+            PushNotifier.targetOf(shadowOf(shown.single().contentIntent).savedIntent),
+        )
+    }
+
     @Test
     fun theSamePushTwiceIsOneNotification() {
         val (_, notifier) = calendarOn()

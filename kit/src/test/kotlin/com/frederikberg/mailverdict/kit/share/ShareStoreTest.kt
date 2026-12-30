@@ -2,6 +2,9 @@ package com.frederikberg.mailverdict.kit.share
 
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.OutboxCreateRequest
+import com.frederikberg.mailverdict.contract.OutboxResponse
+import com.frederikberg.mailverdict.contract.RepeatedSend
+import com.frederikberg.mailverdict.kit.api.OutboxCreateResult
 import com.frederikberg.mailverdict.kit.api.OutboxUpload
 import com.frederikberg.mailverdict.kit.compose.FakeComposerBackend
 import com.frederikberg.mailverdict.kit.net.ApiError
@@ -21,6 +24,7 @@ private class StubShareBackend : ShareBackend {
     var accounts: List<AccountResponse> = emptyList()
     val orderErrors = mutableMapOf<String, Exception>()
     var draftError: Exception? = null
+    var draftAnswer: (OutboxCreateRequest) -> OutboxCreateResult = FakeComposerBackend::sent
     val orderUploads = mutableListOf<String>()
     val drafts = mutableListOf<Pair<OutboxCreateRequest, List<OutboxUpload>>>()
 
@@ -37,10 +41,11 @@ private class StubShareBackend : ShareBackend {
     override suspend fun saveDraft(
         request: OutboxCreateRequest,
         uploads: List<OutboxUpload>,
-    ) {
+    ): OutboxCreateResult {
         draftKeys += request.idempotencyKey
         draftError?.let { throw it }
         drafts += request to uploads
+        return draftAnswer(request)
     }
 }
 
@@ -97,6 +102,36 @@ class ShareStoreTest {
     ) = FakeComposerBackend.account(name, "$name@test").copy(isActive = active)
 
     private fun ShareStore.failure(): String = (state.value.phase as SharePhase.Failed).message
+
+    /** A draft whose answer was lost, and which the server has given up or holds in an older form, is not called saved. */
+    @Test
+    fun aRepeatThatIsNoSuccessIsNotCalledSaved() =
+        runTest {
+            val destination = ShareDestination.Draft("acc-1", "Home")
+            val answers =
+                listOf<(OutboxResponse) -> OutboxResponse>(
+                    { it.copy(status = "dead", errorClass = "host_unreachable") },
+                    { it.copy(repeated = RepeatedSend.Different) },
+                )
+            for (change in answers) {
+                val store = store(file("a.pdf"))
+                backend.draftAnswer = {
+                    val row = (FakeComposerBackend.sent(it) as OutboxCreateResult.Sent).row
+                    OutboxCreateResult.Sent(change(row))
+                }
+                store.send(destination).join()
+                assertTrue(store.state.value.phase is SharePhase.Failed)
+
+                backend.draftAnswer = FakeComposerBackend::sent
+                store.send(destination).join()
+                assertNotEquals(
+                    "a new request of its own",
+                    backend.draftKeys[backend.draftKeys.size - 2],
+                    backend.draftKeys.last(),
+                )
+                assertEquals(SharePhase.Sent(destination), store.state.value.phase)
+            }
+        }
 
     @Test
     fun everyFileGoesToOrdersOnceAndARetryResendsOnlyTheMissing() =

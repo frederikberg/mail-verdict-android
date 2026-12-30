@@ -39,6 +39,22 @@ class ComposeClosing(
     val pending: PendingSendResponse? = null,
 )
 
+private class QuestionWords(
+    val title: Int,
+    val text: Int,
+    val confirm: Int,
+)
+
+private fun questionWords(question: SubmitOutcome.Question) =
+    when (question) {
+        SubmitOutcome.Question.SecondMessage ->
+            QuestionWords(R.string.compose_second_title, R.string.compose_second_text, R.string.compose_second)
+        SubmitOutcome.Question.MayHaveArrived ->
+            QuestionWords(R.string.compose_again_title, R.string.compose_again_text, R.string.compose_again)
+        SubmitOutcome.Question.DealtWithElsewhere ->
+            QuestionWords(R.string.compose_anyway_title, R.string.compose_anyway_text, R.string.compose_anyway)
+    }
+
 /**
  * The composer screen driven by its store: submitting, leaving (which saves unsaved work as a
  * draft), discarding with a question first, and the suggestions under the field being typed in.
@@ -204,15 +220,11 @@ fun ComposeStoreScreen(
     )
 
     asking?.let { question ->
-        val elsewhere = question == SubmitOutcome.Question.DealtWithElsewhere
+        val words = questionWords(question)
         AlertDialog(
             onDismissRequest = { asking = null },
-            title = {
-                Text(stringResource(if (elsewhere) R.string.compose_anyway_title else R.string.compose_again_title))
-            },
-            text = {
-                Text(stringResource(if (elsewhere) R.string.compose_anyway_text else R.string.compose_again_text))
-            },
+            title = { Text(stringResource(words.title)) },
+            text = { Text(stringResource(words.text)) },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -220,7 +232,7 @@ fun ComposeStoreScreen(
                         submit(draft = false, confirmed = true)
                     },
                     modifier = Modifier.testTag(ComposeTags.SEND_AGAIN),
-                ) { Text(stringResource(if (elsewhere) R.string.compose_anyway else R.string.compose_again)) }
+                ) { Text(stringResource(words.confirm)) }
             },
             dismissButton = {
                 TextButton(onClick = { asking = null }) { Text(stringResource(R.string.actions_cancel)) }

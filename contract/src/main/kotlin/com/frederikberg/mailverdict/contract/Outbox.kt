@@ -50,6 +50,8 @@ data class OutboxResponse(
     @SerialName("error_class") val errorClass: String? = null,
     /** On a dead row: what to call it where "failed" would be wrong ("May have been sent"). */
     val headline: String? = null,
+    /** Set where this answers a key used before, which created nothing. */
+    val repeated: RepeatedSend? = null,
     val attachments: List<OutboxAttachmentSummary> = emptyList(),
     @SerialName("created_at") val createdAt: String,
     @SerialName("updated_at") val updatedAt: String,
@@ -81,6 +83,9 @@ data class PendingSendResponse(
     @SerialName("in_reply_to") val inReplyTo: String? = null,
     val references: List<String>? = null,
     @SerialName("replaces_message_id") val replacesMessageId: String? = null,
+    /** Only the answer to a repeated request can carry one: nothing was sent. */
+    @SerialName("cancelled_at") val cancelledAt: String? = null,
+    val repeated: RepeatedSend? = null,
     val attachments: List<PendingSendAttachmentSummary> = emptyList(),
 )
 

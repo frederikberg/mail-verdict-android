@@ -19,6 +19,12 @@ sealed interface PushDestination {
 
     data object Alerts : PushDestination
 
+    data object Mailboxes : PushDestination
+
+    data object Contacts : PushDestination
+
+    data object Accounts : PushDestination
+
     /** The question whether to let a waiting device in. */
     data object WaitingDevice : PushDestination
 
@@ -55,6 +61,9 @@ suspend fun PushTarget.resolve(
 ): PushDestination =
     when (this) {
         PushTarget.Alerts -> PushDestination.Alerts
+        PushTarget.Mailboxes -> PushDestination.Mailboxes
+        PushTarget.Accounts -> PushDestination.Accounts
+        PushTarget.Contacts -> if (calendarShown) PushDestination.Contacts else PushDestination.Alerts
         PushTarget.WaitingDevice -> PushDestination.WaitingDevice
         is PushTarget.Chat -> PushDestination.Chat(chatId)
         is PushTarget.Message ->

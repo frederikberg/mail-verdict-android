@@ -84,6 +84,9 @@
     <string name="compose_again_title">Send it again?</string>
     <string name="compose_again_text">It is not certain that this message did not arrive. If it did, the recipient gets it twice.</string>
     <string name="compose_again">Send again</string>
+    <string name="compose_second_title">Send a second message?</string>
+    <string name="compose_second_text">An earlier version of this message went out already. This one is sent as a second message.</string>
+    <string name="compose_second">Send second message</string>
     <string name="compose_anyway_title">Send it anyway?</string>
     <string name="compose_anyway_text">This message was put away, sent or saved on another device. If it was sent, the recipient gets it twice.</string>
     <string name="compose_anyway">Send anyway</string>

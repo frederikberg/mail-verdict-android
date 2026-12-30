@@ -47,6 +47,8 @@ data class RecoveryContent(
     val mayHaveArrived: Boolean = false,
     /** A send left the phone and no answer is known: the server may hold it. */
     val answerLost: Boolean = false,
+    /** An earlier version went out: sending this one is a second message, and is asked about. */
+    val earlierSent: Boolean = false,
 )
 
 /** What an unsent mail was begun from. */
@@ -184,6 +186,7 @@ class FileComposeRecovery(
         val outboxId: String? = null,
         val mayHaveArrived: Boolean = false,
         val answerLost: Boolean = false,
+        val earlierSent: Boolean = false,
     )
 
     @Serializable
@@ -251,6 +254,7 @@ class FileComposeRecovery(
             outboxId = manifest.outboxId,
             mayHaveArrived = manifest.mayHaveArrived,
             answerLost = manifest.answerLost,
+            earlierSent = manifest.earlierSent,
         )
     }
 
@@ -316,6 +320,7 @@ class FileComposeRecovery(
                 outboxId = content.outboxId,
                 mayHaveArrived = content.mayHaveArrived,
                 answerLost = content.answerLost,
+                earlierSent = content.earlierSent,
             ),
         )
         folder.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() }

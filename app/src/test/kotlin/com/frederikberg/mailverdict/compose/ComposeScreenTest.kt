@@ -541,4 +541,47 @@ class ComposeScreenTest {
         compose.onNodeWithTag(ComposeTags.SEND_AGAIN).performClick()
         compose.waitUntil(10_000) { server.requests.any { it == "POST /api/outbox" } }
     }
+
+    @Test
+    fun aSecondMessageIsSaidAndAskedAbout() {
+        val recovery = FileComposeRecovery(folder.root)
+        recovery.write(
+            "kept",
+            RecoveryContent(
+                to = listOf("ada@example.com"),
+                subject = "Lunch",
+                document = ComposeDocument.fromText("At ten, not at nine."),
+                earlierSent = true,
+            ),
+        )
+        val store =
+            ComposerStore(
+                ComposeIntent(ComposeIntent.Kind.Unsent, "kept"),
+                ApiComposerBackend(api),
+                scope,
+                recovery,
+                zone = ZoneOffset.UTC,
+            )
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                val screenScope = rememberCoroutineScope()
+                ComposeStoreScreen(
+                    store = store,
+                    suggestions = RecipientSuggestions(ApiComposerBackend(api)::searchContacts, screenScope),
+                    onAttach = {},
+                    onClosed = { closings += it },
+                )
+            }
+        }
+        compose.waitUntil(10_000) { store.state.value.phase == ComposerPhase.Editing }
+        compose.waitFor(ComposerStore.EARLIER_SENT)
+        compose.onNodeWithTag(ComposeTags.SEND).performClick()
+        compose.waitFor("Send a second message?")
+        compose.waitFor("An earlier version of this message went out already. This one is sent as a second message.")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-second-message.png")
+        assertTrue(server.requests.none { it == "POST /api/outbox" })
+
+        compose.onNodeWithText("Send second message").performClick()
+        compose.waitUntil(10_000) { server.requests.any { it == "POST /api/outbox" } }
+    }
 }

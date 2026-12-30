@@ -139,6 +139,9 @@ class PushNotifier(
                 ).putExtra(EXTRA_MESSAGE_ID, payload.messageId)
                 .putExtra(EXTRA_CHAT_ID, payload.chatId)
                 .putExtra(EXTRA_WAITING_DEVICE, payload.target == PushTarget.WaitingDevice)
+                // For a link naming neither: where it leads is read from it on the tap.
+                .putExtra(EXTRA_URL, payload.url)
+                .putExtra(EXTRA_KIND, payload.kind)
         val code = (payload.tag ?: payload.url ?: "").hashCode()
         return PendingIntent.getActivity(
             context,
@@ -170,6 +173,8 @@ class PushNotifier(
         const val EXTRA_TAG = "notification_tag"
         const val EXTRA_CHAT_ID = "chat_id"
         private const val EXTRA_WAITING_DEVICE = "waiting_device"
+        private const val EXTRA_URL = "alert_url"
+        private const val EXTRA_KIND = "alert_kind"
         private const val NOTIFICATION_ID = 1
 
         fun channelId(channel: PushChannel) = "alerts-${channel.raw}"
@@ -195,7 +200,7 @@ class PushNotifier(
             if (intent.getBooleanExtra(EXTRA_WAITING_DEVICE, false)) return PushTarget.WaitingDevice
             return intent.getStringExtra(EXTRA_MESSAGE_ID)?.let { PushTarget.Message(it) }
                 ?: intent.getStringExtra(EXTRA_CHAT_ID)?.let { PushTarget.Chat(it) }
-                ?: PushTarget.Alerts
+                ?: PushPayload(url = intent.getStringExtra(EXTRA_URL), kind = intent.getStringExtra(EXTRA_KIND)).target
         }
     }
 }
