@@ -77,6 +77,8 @@ class AssistantChatsCallbacks(
     val onDescribeRule: () -> Unit,
     val onOpenSettings: () -> Unit,
     val onLoadMore: () -> Unit,
+    /** To where a missing provider key is entered; null for somebody who may not. */
+    val onAddKey: (() -> Unit)? = null,
 )
 
 /**
@@ -188,6 +190,13 @@ fun AssistantChatsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(16.dp).testTag(AssistantChatsTags.UNAVAILABLE),
                         )
+                        if (assistant.unavailableReason == AssistantUnavailableReason.NoProviderKey) {
+                            callbacks.onAddKey?.let {
+                                TextButton(onClick = it, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                    Text(stringResource(R.string.assistant_add_provider_key))
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -197,7 +206,7 @@ fun AssistantChatsScreen(
                         Modifier.fillMaxWidth().padding(24.dp),
                     ) { CircularProgressIndicator(Modifier.align(Alignment.Center)) }
                 }
-            } else if (state.hasLoaded && state.chats.isEmpty()) {
+            } else if (state.hasLoaded && state.chats.isEmpty() && canStart) {
                 item(key = "empty") {
                     Text(
                         stringResource(R.string.assistant_chats_empty),

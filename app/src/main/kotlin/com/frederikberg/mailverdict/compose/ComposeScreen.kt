@@ -67,6 +67,7 @@ import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationExceptio
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
@@ -78,7 +79,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.ContactSearchHitOut
@@ -532,7 +535,7 @@ private fun Label(text: String) {
         text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.width(LABEL_WIDTH),
+        modifier = Modifier.width(labelWidth),
     )
 }
 
@@ -962,6 +965,8 @@ private fun OnItsWay(text: Int) {
     }
 }
 
-private val LABEL_WIDTH = 64.dp
+/** Room for the longest label, growing as its letters do. */
+private val labelWidth: Dp
+    @Composable get() = with(LocalDensity.current) { 14.sp.toDp() * 4 + 8.dp }
 private const val CARET_MARGIN_PX = 48f
 private const val QUOTE_PREVIEW_CHARS = 4_000

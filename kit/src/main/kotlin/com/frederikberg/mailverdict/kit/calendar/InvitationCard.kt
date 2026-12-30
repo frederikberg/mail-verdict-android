@@ -58,6 +58,10 @@ data class InvitationCardModel(
     /** The calendars the web offers an invitation to. */
     val writableCalendars: List<CalendarResponse> get() = calendars.filter { !it.readOnly }
 
+    /** The calendars an answer can be mailed from; every writable one where none has an address to answer with. */
+    val answeringCalendars: List<CalendarResponse>
+        get() = writableCalendars.filter { identityOf(it) != null }.ifEmpty { writableCalendars }
+
     /** A request that never named one of the account's own addresses: forwarded to it, so there is no attendee to answer as. */
     val isForwarded: Boolean get() = invitation.ownAddress == null && invitation.method == InvitationMethod.Request
 

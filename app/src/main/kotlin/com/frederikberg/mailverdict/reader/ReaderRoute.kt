@@ -282,7 +282,7 @@ fun ReaderRoute(
             onAnswer = { reply ->
                 val model = card.model.value
                 if (model?.answersOnAdding == true) {
-                    val calendar = model.writableCalendars.singleOrNull()
+                    val calendar = model.answeringCalendars.singleOrNull()
                     if (calendar == null) {
                         invitationDialog = InvitationDialog.Pick(card, reply)
                     } else {
@@ -802,7 +802,7 @@ private fun InvitationDialogs(
             )
         is InvitationDialog.Pick ->
             CalendarPickerDialog(
-                calendars = model.writableCalendars,
+                calendars = if (dialog.reply == null) model.writableCalendars else model.answeringCalendars,
                 onPick = {
                     onClose()
                     val reply = dialog.reply

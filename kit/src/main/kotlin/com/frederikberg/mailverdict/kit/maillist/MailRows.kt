@@ -44,7 +44,8 @@ data class MailRowData(
 
 /** Turns server rows into [MailRowData]. The clock and zone are parameters so a test can pin "today". */
 class MailRowFactory(
-    private val zone: ZoneId = ZoneId.systemDefault(),
+    /** The phone's own where none is given, asked for each time: it changes while the app runs. */
+    private val zone: ZoneId? = null,
     private val now: () -> Instant = Instant::now,
 ) {
     fun make(
@@ -71,7 +72,7 @@ class MailRowFactory(
                     if (showRecipients) recipients(message) else MailFormat.senderName(message.fromAddr),
                     SENDER_MAX,
                 ),
-            date = MailFormat.listDate(message.receivedAt, clock, zone),
+            date = MailFormat.listDate(message.receivedAt, clock, zone ?: ZoneId.systemDefault()),
             subject =
                 bounded(
                     message.subject

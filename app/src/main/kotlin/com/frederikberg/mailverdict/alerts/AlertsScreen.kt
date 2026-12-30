@@ -37,6 +37,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,7 +86,25 @@ fun AlertBell(
 ) {
     IconButton(onClick = onClick, modifier = Modifier.testTag(AlertsTags.BELL)) {
         BadgedBox(
-            badge = { if (count > 0) Badge { Text(if (count > BADGE_CAP) "$BADGE_CAP+" else count.toString()) } },
+            badge = {
+                if (count > 0) {
+                    // A fixed size, as the icon it sits on: grown with the text it would be cut by the button.
+                    val size = with(LocalDensity.current) { BADGE_TEXT.toSp() }
+                    Badge {
+                        Text(
+                            if (count >
+                                BADGE_CAP
+                            ) {
+                                "$BADGE_CAP+"
+                            } else {
+                                "$count"
+                            },
+                            fontSize = size,
+                            lineHeight = size,
+                        )
+                    }
+                }
+            },
         ) {
             Icon(Icons.Default.Notifications, contentDescription = stringResource(R.string.alerts_title))
         }
@@ -93,6 +112,7 @@ fun AlertBell(
 }
 
 private const val BADGE_CAP = 99
+private val BADGE_TEXT = 11.dp
 
 /**
  * The alert list in its two halves, new mail and everything else, each dismissable one by one or all
