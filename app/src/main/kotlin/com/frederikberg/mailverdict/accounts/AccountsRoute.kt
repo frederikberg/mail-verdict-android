@@ -9,6 +9,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.stringResource
+import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AccountUpdateRequest
 import com.frederikberg.mailverdict.kit.accounts.AccountFormInput
 import com.frederikberg.mailverdict.kit.accounts.AccountsStore
@@ -127,6 +129,8 @@ fun AccountDetailRoute(
         identities.load()
     }
 
+    val syncing = stringResource(R.string.account_detail_syncing)
+
     fun run(block: suspend () -> WriteOutcome) {
         scope.launch {
             val outcome = block()
@@ -145,7 +149,13 @@ fun AccountDetailRoute(
                 onOpenFolders = onOpenFolders,
                 onOpenImageExceptions = onOpenImageExceptions,
                 onFixWithAssistant = onFixWithAssistant,
-                onSyncNow = { run { store.syncNow(accountId) } },
+                onSyncNow = {
+                    scope.launch {
+                        // Said both ways: a sync takes its time, and nothing on the page moves meanwhile.
+                        val outcome = store.syncNow(accountId)
+                        snackbar.showSnackbar((outcome as? WriteOutcome.Failed)?.message ?: syncing)
+                    }
+                },
                 onSetActive = { run { store.update(accountId, AccountUpdateRequest(isActive = it)) } },
                 onSetSpam = { run { store.update(accountId, AccountUpdateRequest(spamEnabled = it)) } },
                 onSetOrders = { run { store.update(accountId, AccountUpdateRequest(ordersEnabled = it)) } },

@@ -94,7 +94,7 @@ class CalendarServersStoreTest {
 
         val refused = CalendarServerRow.of(server("b", "Climbing club", DavAccountState.Error, "401 Unauthorized"), now)
         assertEquals(CalendarServerRow.Status.Retrying, refused.status)
-        assertEquals("The server refused the sign-in: 401 Unauthorized", refused.detail)
+        assertEquals("The server refused the sign-in.", refused.detail)
         assertEquals(CalendarServerRow.Action.ChangePassword, refused.action)
 
         val down = CalendarServerRow.of(server("e", "Home", DavAccountState.Error, "fetch failed"), now)
@@ -151,7 +151,10 @@ class CalendarServersStoreTest {
 
         // Words the phone would read as a refused sign-in, which the server says is an outage: Sync now.
         val down = row(answer("PROPFIND returned 403 from the proxy", "unreachable"))
-        assertEquals("The server cannot be reached. It is tried again by itself.", down.detail)
+        assertEquals(
+            "The server cannot be reached. It is tried again by itself. It never connected so far.",
+            down.detail,
+        )
         assertEquals(CalendarServerRow.Action.SyncNow, down.action)
         // Words the phone would read as an outage, which the server says is a refused sign-in: Change password.
         val refused = row(answer("fetch failed", "sign_in_refused"))

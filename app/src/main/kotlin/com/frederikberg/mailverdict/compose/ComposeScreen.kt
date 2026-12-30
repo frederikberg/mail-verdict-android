@@ -689,7 +689,8 @@ private fun RecipientChip(
         InputChip(
             selected = false,
             onClick = {},
-            label = { Text(address, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            // Whole, on as many lines as it needs: the address decides who gets the mail.
+            label = { Text(address, modifier = Modifier.padding(vertical = 4.dp)) },
             trailingIcon = {
                 Icon(
                     Icons.Default.Close,

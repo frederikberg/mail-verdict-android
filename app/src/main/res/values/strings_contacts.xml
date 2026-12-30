@@ -139,7 +139,10 @@
     <string name="contacts_delete_cancel">Cancel</string>
     <string name="contacts_new_group_name">Name of the new group</string>
     <string name="contacts_group_read_only">its address book is read-only</string>
-    <string name="contacts_selected_all">Selected %1$d contacts</string>
+    <plurals name="contacts_selected_all">
+        <item quantity="one">Selected %1$d contact</item>
+        <item quantity="other">Selected %1$d contacts</item>
+    </plurals>
 
     <string name="person_delete">Delete contact</string>
     <string name="person_delete_failed">Not deleted: %1$s</string>
