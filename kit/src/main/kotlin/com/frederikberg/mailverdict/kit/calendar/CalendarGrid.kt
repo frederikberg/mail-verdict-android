@@ -828,8 +828,8 @@ object CalendarGutter {
  *   line when it fits whole with its space, else it starts the next line ("Team / lunch").
  * - A word wider than a line is cut at the last whole letter that fits, and its rest is not shown; the next word
  *   starts the next line ("Desig / revie / navig").
- * - A title of one word runs on over the lines the block has, each line filled as far as it goes, and a last piece of
- *   one letter takes one more letter from the line above ("Hairc / ut", "Bould / ering").
+ * - No word is broken over two lines: "Hairc / ut" reads as two words. A line shorter than [SHORTEST_LINE] letters, two
+ *   events side by side in Week, holds no title worth wrapping either: the first word alone is shown, as far as it goes.
  * - The block's last line takes the words that fit whole, then the next word cut at the last whole letter that fits;
  *   a cut shorter than two letters is left out ("Quart / plann").
  * - No hyphen anywhere. A block whose text is [ELLIPSIS_WIDTH] wide or more ends a cut on its last line in "…"; a
@@ -842,6 +842,9 @@ object CalendarGutter {
 object CalendarBlockTitle {
     /** From this width of text on, in dp, a cut on the block's last line ends in "…". */
     const val ELLIPSIS_WIDTH = 96f
+
+    /** From this many letters on a title is wrapped; below it only its first word is shown. */
+    private const val SHORTEST_LINE = 4
 
     /** The room above a block's first line, in dp, where the block is tall enough for it. */
     const val TOP_ROOM = 2f
@@ -876,7 +879,11 @@ object CalendarBlockTitle {
         val first = words.firstOrNull()
         if (lettersPerLine <= 0 || room <= 0 || first == null) return Setting(emptyList(), words.isEmpty())
         if (lettersPerLine == 1) return Setting(listOf(first.take(1)), words == listOf(first.take(1)))
-        if (words.size == 1) return runOn(first, lettersPerLine, room, ellipsis)
+        if (words.size == 1 || lettersPerLine < SHORTEST_LINE) {
+            val whole = words.size == 1 && first.length <= lettersPerLine
+            val line = first.take(lettersPerLine)
+            return Setting(listOf(if (whole || !ellipsis) line else withEllipsis(line, lettersPerLine)), whole)
+        }
         val lines = mutableListOf<String>()
         var line = ""
         var isWhole = true
@@ -920,24 +927,6 @@ object CalendarBlockTitle {
             lines[lines.lastIndex] = withEllipsis(lines.last(), lettersPerLine)
         }
         return Setting(lines, isWhole)
-    }
-
-    /** One word over the lines the block has, each filled as far as it goes; a last piece of one letter takes one more from the line above. */
-    private fun runOn(
-        word: String,
-        lettersPerLine: Int,
-        room: Int,
-        ellipsis: Boolean,
-    ): Setting {
-        val pieces = word.chunked(lettersPerLine).take(room).toMutableList()
-        val isWhole = pieces.sumOf { it.length } == word.length
-        if (isWhole && pieces.size > 1 && pieces.last().length == 1) {
-            val above = pieces[pieces.lastIndex - 1]
-            pieces[pieces.lastIndex - 1] = above.dropLast(1)
-            pieces[pieces.lastIndex] = above.last() + pieces.last()
-        }
-        if (!isWhole && ellipsis) pieces[pieces.lastIndex] = withEllipsis(pieces.last(), lettersPerLine)
-        return Setting(pieces, isWhole)
     }
 
     /** The line with "…" at its end, in place of its last letter when the line is full. */

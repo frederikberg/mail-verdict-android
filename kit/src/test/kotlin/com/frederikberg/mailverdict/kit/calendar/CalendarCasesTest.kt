@@ -35,7 +35,7 @@ class CalendarCasesTest {
      */
     private val caseFileDigests =
         mapOf(
-            "block-titles" to "9529217f202db6753f2ab79c5d721857b02f89db47ff96d1c47667bc61a26f4c",
+            "block-titles" to "45e468a027d5a2d918173558c22dd4d4a4368ff790453a10ec3335c3bbb0345c",
             "day-list" to "5af912f89f97bc8c4e4b3ee56628e4be886347ca87505df936fd6cbea44d4054",
             "grid-layout" to "409961bb790f204e5184ef213cecf28061f4461c630f0ffad24c711e3224b0e6",
             "line-parser" to "50ce3c6ba3721637dc56e44c31bf326e485cf94d9ed53d6ff5b0742c9a4b97bb",
