@@ -15,6 +15,7 @@ import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SpamReviewStoreTest {
@@ -117,7 +118,9 @@ class SpamReviewStoreTest {
 
             source.didRule("m2")
 
-            assertEquals(ReaderRemoval.Advance("m3", PageDirection.Older), paging.refresh())
+            paging.refresh()
+            assertFalse("m2" in source.rowIds)
+            assertEquals(ReaderRemoval.Advance("m3", PageDirection.Older), paging.remove("m2"))
             assertEquals(listOf("m1", "m3"), ids)
         }
 }

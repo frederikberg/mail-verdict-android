@@ -48,6 +48,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   cursor after its text. The keyboard goes with *Send*, so *Undo* is in sight.
 - A sign-in that ran out keeps what waits for a connection and what is half written.
 - Every move of a mail says where it went and can be undone: "Moved to Projects", "This mail moved to Trash".
+- A mail moved or deleted elsewhere while it is read stays open, and the app says where it went.
 - An open conversation shows all its unread mails unfolded and marked, and a mail counts as read once it was on screen.
 - Settings, notes, a half-filled account form and the note to an organizer are saved, or asked about, when you go back.
 - A search nobody answers is asked again every few seconds and keeps what it had found.

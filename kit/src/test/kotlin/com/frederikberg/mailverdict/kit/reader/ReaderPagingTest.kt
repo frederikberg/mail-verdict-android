@@ -80,7 +80,7 @@ class ReaderPagingTest {
         assertEquals("a", store.state.value.newerId)
 
         source.rowIds = listOf("a", "c")
-        assertNull(store.refresh())
+        assertFalse(store.refresh())
         source.rowIds = listOf("a", "b", "c")
         store.refresh()
         assertEquals("b", store.state.value.newerId)
@@ -95,12 +95,16 @@ class ReaderPagingTest {
             assertEquals(ReaderSlot.Message("c"), store.state.value.older)
         }
 
+    /** Somebody is reading it: archived on another device, it stays open, with the neighbours it had. */
     @Test
-    fun theListDroppingTheCurrentRowMovesTheReaderOn() {
+    fun aMailThatLeftTheListElsewhereStaysOpenAndIsReportedOnce() {
         val source = Source(listOf("a", "b", "c"))
         val store = ReaderPagingStore("b", source)
         source.rowIds = listOf("a", "c")
-        assertEquals(ReaderRemoval.Advance("c", PageDirection.Older), store.refresh())
+        assertTrue(store.refresh())
+        assertFalse(store.refresh())
+        assertEquals("b", store.currentId)
+        assertEquals(listOf("a", "c"), listOf(store.state.value.newerId, store.state.value.olderId))
     }
 
     @Test
@@ -109,7 +113,7 @@ class ReaderPagingTest {
         val store = ReaderPagingStore("a", source)
         assertEquals(ReaderRemoval.Exhausted, store.remove("a"))
         source.rowIds = emptyList()
-        assertNull(store.refresh())
+        assertFalse(store.refresh())
     }
 
     @Test

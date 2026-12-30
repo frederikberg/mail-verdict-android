@@ -143,7 +143,7 @@ fun ReaderRoute(
     // The list the reader pages through changing under it: a live delete, a move from another device, the list catching up with an action taken here.
     LaunchedEffect(paging, source) {
         val source = source ?: return@LaunchedEffect
-        source.changes.collect { if (paging.refresh() == ReaderRemoval.Exhausted) onBack() }
+        source.changes.collect { if (paging.refresh()) scope.launch { storeOf(paging.currentId).leftItsList() } }
     }
     LaunchedEffect(pagingState.currentId) {
         currentId = pagingState.currentId
@@ -210,7 +210,9 @@ fun ReaderRoute(
             UiAction.ConfirmVerdict, UiAction.CorrectVerdict ->
                 scope.launch {
                     val confirming = action == UiAction.ConfirmVerdict
-                    if (current.rule(target, confirming) { source?.didRule(target) }) leave(target)
+                    val moved = current.rule(target, confirming) { source?.didRule(target) }
+                    // A queue of mails to rule on is done with one that was ruled, wherever the mail stays.
+                    if (moved || source != null && target !in source.rowIds) leave(target)
                 }
             else -> perform(action, target)
         }
