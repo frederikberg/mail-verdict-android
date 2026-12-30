@@ -104,6 +104,13 @@ class SearchStore(
         start(includeFullText = !windowOnly)
     }
 
+    /** A result was opened in the reader, which reads it: its row says so before the search is asked again. */
+    fun didOpen(messageId: String) {
+        _state.update {
+            it.copy(results = it.results.map { hit -> if (hit.id == messageId) hit.copy(isSeen = true) else hit })
+        }
+    }
+
     /** Runs the current query now, whatever the debounce says. */
     fun runSearch() = start(includeFullText = true)
 

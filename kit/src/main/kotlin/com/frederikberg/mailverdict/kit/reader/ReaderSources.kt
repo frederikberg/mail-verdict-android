@@ -32,6 +32,8 @@ class SearchSource(
     override val hasNewer: Boolean get() = false
     override val changes: Flow<*> get() = store.state
 
+    override fun didOpen(messageId: String) = store.didOpen(messageId)
+
     override suspend fun loadOlder() {
         store.loadMore()
         store.state.first { !it.isLoadingMore }
