@@ -146,14 +146,20 @@ class ReaderPagingStore(
     private var loadingOlder = false
     private var loadingNewer = false
 
-    private val _state = MutableStateFlow(neighbours(PagingState(openedId), knownRows))
+    /** The last rows that held the current one: its place in the list after it has left it. */
+    private var rowsAroundCurrent: List<String> = knownRows
+
+    private val _state = MutableStateFlow(neighbours(PagingState(openedId)))
     val state: StateFlow<PagingState> = _state.asStateFlow()
 
     val currentId: String get() = _state.value.currentId
 
-    /** Reads the source again. Returns where to go when the current row has left it under the reader. */
+    /**
+     * Reads the source again. True once when the current row has left it without the reader's doing: somebody is
+     * reading that mail, so it stays open, between the neighbours it had.
+     */
     @Synchronized
-    fun refresh(): ReaderRemoval? {
+    fun refresh(): Boolean {
         val previous = knownRows
         knownRows = source?.rowIds.orEmpty()
         // Once the list no longer shows a removed row, an Undo that brings it back makes it a neighbour again.
@@ -162,12 +168,8 @@ class ReaderPagingStore(
         leftByReader += caughtUp
         val current = _state.value.currentId
         val leftItself = current in removedByReader || current in leftByReader
-        if (source != null && current !in knownRows && current in previous && !leftItself) {
-            _state.value = neighbours(_state.value, previous)
-            return advanceAway()
-        }
-        _state.value = neighbours(_state.value, previous)
-        return null
+        _state.value = neighbours(_state.value)
+        return source != null && current !in knownRows && current in previous && !leftItself
     }
 
     /** The pager settled on the page beside the current one. Returns whether the current row changed. */
@@ -175,7 +177,7 @@ class ReaderPagingStore(
     fun move(direction: PageDirection): Boolean {
         val state = _state.value
         val target = (if (direction == PageDirection.Older) state.olderId else state.newerId) ?: return false
-        _state.value = neighbours(PagingState(target, lastDirection = direction), knownRows)
+        _state.value = neighbours(PagingState(target, lastDirection = direction))
         return true
     }
 
@@ -192,10 +194,10 @@ class ReaderPagingStore(
         removedByReader += id
         if (along.isNotEmpty()) {
             removedByReader += along
-            _state.value = neighbours(_state.value, knownRows)
+            _state.value = neighbours(_state.value)
         }
         if (id != _state.value.currentId) {
-            _state.value = neighbours(_state.value, knownRows)
+            _state.value = neighbours(_state.value)
             return null
         }
         return advanceAway()
@@ -241,16 +243,14 @@ class ReaderPagingStore(
         val other = if (state.lastDirection == PageDirection.Older) state.newerId else state.olderId
         val target = preferred ?: other ?: return ReaderRemoval.Exhausted
         val direction = if (target == state.olderId) PageDirection.Older else PageDirection.Newer
-        _state.value = neighbours(PagingState(target, lastDirection = state.lastDirection), knownRows)
+        _state.value = neighbours(PagingState(target, lastDirection = state.lastDirection))
         return ReaderRemoval.Advance(target, direction)
     }
 
-    private fun neighbours(
-        state: PagingState,
-        previousRows: List<String>,
-    ): PagingState {
+    private fun neighbours(state: PagingState): PagingState {
         val source = source ?: return state.copy(older = null, newer = null)
-        val (older, newer) = ReaderNeighbours.of(state.currentId, knownRows, previousRows, removedByReader)
+        if (state.currentId in knownRows) rowsAroundCurrent = knownRows
+        val (older, newer) = ReaderNeighbours.of(state.currentId, knownRows, rowsAroundCurrent, removedByReader)
         return state.copy(
             older = older?.let { ReaderSlot.Message(it) } ?: ReaderSlot.LoadingMore.takeIf { source.hasOlder },
             newer = newer?.let { ReaderSlot.Message(it) } ?: ReaderSlot.LoadingMore.takeIf { source.hasNewer },

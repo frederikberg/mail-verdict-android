@@ -122,6 +122,26 @@ class ReaderStoreTest {
     ) = ReaderStore(opened, folders, backend, cache, actions = queue, scope = scope)
 
     @Test
+    fun aMailMovedElsewhereWhileItIsReadStaysAndSaysWhereItWent() {
+        val backend = Backend(listOf(detail(1)))
+        val store = ReaderStore("m1", emptySet(), backend, actions = queue, scope = scope)
+        runBlocking {
+            store.load()
+            store.leftItsList()
+            assertNull("still where it was", store.state.value.notice)
+            backend.thread = listOf(detail(1, folder = "trash1"))
+            store.leftItsList()
+        }
+        assertEquals("This mail was moved to Trash elsewhere", store.state.value.notice)
+        assertEquals(
+            "m1",
+            store.state.value.messages
+                .single()
+                .id,
+        )
+    }
+
+    @Test
     fun theConversationIsNewestFirstWithOnlyTheOpenedMessageExpanded() =
         runBlocking {
             val store = store(Backend(listOf(detail(1, seen = true), detail(2), detail(3, seen = true))))

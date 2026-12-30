@@ -8,7 +8,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -36,7 +36,7 @@ class SearchSourceTest {
             failing = true
             store.runSearch()
             advanceUntilIdle()
-            assertNull(paging.refresh())
+            assertFalse(paging.refresh())
             assertEquals("b", paging.currentId)
             assertEquals("c", paging.state.value.olderId)
             assertEquals("a", paging.state.value.newerId)

@@ -448,6 +448,37 @@ class ReaderStore(
         }
     }
 
+    /**
+     * The open mail left its list without anybody's doing here. It stays, read anew where the server still has it, and
+     * the person is told where it went; a mail that only got a newer row in the list went nowhere.
+     */
+    suspend fun leftItsList() {
+        val before = folderOf(openedId)
+        val sequence = actions?.state?.value?.sequence ?: 0
+        val response =
+            try {
+                backend.thread(openedId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if ((e as? ApiError)?.statusCode == 404) reportNotice(MOVED_OR_DELETED)
+                return
+            }
+        val now = response.messages.firstOrNull { it.id == openedId }?.folderId
+        if (now == null) return reportNotice(MOVED_OR_DELETED)
+        install(response, savedAtMs = null, readAt = sequence)
+        if (before == null || now == before) return
+        reportNotice(
+            when (_state.value.folderRoles[now]) {
+                "trash" -> "This mail was moved to Trash elsewhere"
+                "archive" -> "This mail was moved to Archive elsewhere"
+                "junk" -> "This mail was moved to Junk elsewhere"
+                "inbox" -> "This mail was moved to Inbox elsewhere"
+                else -> "This mail was moved to another folder elsewhere"
+            },
+        )
+    }
+
     fun reportNotice(text: String) {
         _state.update { it.copy(notice = text) }
     }
@@ -460,4 +491,8 @@ class ReaderStore(
         (this as? ApiError)?.userMessage ?: message.orEmpty().ifBlank { "Something went wrong." }
 
     private fun Throwable.isServerUnreachable(): Boolean = this is ApiError && isServerUnreachable
+
+    private companion object {
+        const val MOVED_OR_DELETED = "This mail was moved or deleted elsewhere"
+    }
 }
