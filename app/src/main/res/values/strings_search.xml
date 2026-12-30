@@ -26,6 +26,7 @@
     <string name="search_new_results">New results</string>
     <string name="search_catching_up">Search is still catching up. Some mail may be missing.</string>
     <string name="search_catching_up_empty">Search is still catching up. What matches shows here by itself.</string>
+    <string name="search_away">Search is not answering right now. It is tried again every few seconds.</string>
     <string name="search_semantic_refused">Search by meaning is off, since your mail may not go to its AI provider yet. These results go by the words.</string>
     <string name="search_semantic_change">Change that</string>
 </resources>

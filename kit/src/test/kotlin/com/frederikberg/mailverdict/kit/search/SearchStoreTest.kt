@@ -229,13 +229,84 @@ class SearchStoreTest {
                 }
             val store = SearchStore(backend, this, initial = SearchContext(query = "contract"))
             store.runSearch()
-            advanceTimeBy(SearchStore.CATCHING_UP_MS - 1)
+            advanceTimeBy(SearchStore.ASK_AGAIN_MS - 1)
             assertEquals(SearchResultsState.CatchingUp, store.state.value.resultsState)
 
             through = true
             advanceUntilIdle()
             assertEquals(SearchResultsState.Results, store.state.value.resultsState)
             assertEquals(false, store.state.value.catchingUp)
+        }
+
+    /** The search went away while its results were read: they stay, and it is asked until it answers. */
+    @Test
+    fun aSearchThatStopsAnsweringKeepsWhatItFoundAndIsAskedAgain() =
+        runTest {
+            var away = false
+            var found = "1"
+            val backend =
+                FakeBackend { _, _ ->
+                    if (away) {
+                        SearchOutcome.Failure("away", semanticUnavailable = false, away = true)
+                    } else {
+                        page(found)
+                    }
+                }
+            val store = SearchStore(backend, this, initial = SearchContext(query = "contract"))
+            store.runSearch()
+            advanceUntilIdle()
+
+            away = true
+            store.runSearch()
+            advanceTimeBy(SearchStore.ASK_AGAIN_MS * 3 - 1)
+            assertTrue(store.state.value.isAway)
+            assertEquals(SearchResultsState.Results, store.state.value.resultsState)
+            assertEquals(
+                listOf("1"),
+                store.state.value.results
+                    .map { it.id },
+            )
+
+            away = false
+            found = "2"
+            advanceUntilIdle()
+            assertEquals(false, store.state.value.isAway)
+            assertEquals(
+                listOf("2"),
+                store.state.value.results
+                    .map { it.id },
+            )
+
+            // Another question's results are not this one's.
+            away = true
+            store.updateContext(SearchContext(query = "invoice"))
+            advanceTimeBy(1)
+            assertEquals(SearchResultsState.Away, store.state.value.resultsState)
+            away = false
+            advanceUntilIdle()
+        }
+
+    @Test
+    fun withMeaningOffOnlyTheWordsAreAskedUntilItIsAllowed() =
+        runTest {
+            val modes = mutableListOf<SearchMode>()
+            val backend =
+                FakeBackend { context, _ ->
+                    modes += context.mode
+                    page("1")
+                }
+            val store =
+                SearchStore(backend, this, initial = SearchContext(mode = SearchMode.Semantic, query = "contract"))
+            store.setMeaningOff(true)
+            store.runSearch()
+            advanceUntilIdle()
+            assertEquals(listOf(SearchMode.Text), modes)
+            assertEquals(SemanticState.Unavailable, store.state.value.semanticState)
+
+            store.setMeaningOff(false)
+            advanceUntilIdle()
+            assertTrue(SearchMode.Semantic in modes)
+            assertEquals(SemanticState.Settled, store.state.value.semanticState)
         }
 
     /** A locked server is no failed search. */
@@ -276,7 +347,7 @@ class SearchStoreTest {
         }
 
     @Test
-    fun anOrdinaryFailureOfTheSemanticQueryIsAnErrorNotAFallback() =
+    fun aFailedSearchByMeaningSaysSoAboveWhatTheWordsFound() =
         runTest {
             val backend =
                 FakeBackend { context, _ ->
@@ -286,7 +357,8 @@ class SearchStoreTest {
                 SearchStore(backend, this, initial = SearchContext(mode = SearchMode.Semantic, query = "contract"))
             store.runSearch()
             advanceUntilIdle()
-            assertEquals(SearchResultsState.Error("boom"), store.state.value.resultsState)
+            assertEquals("boom", store.state.value.errorMessage)
+            assertEquals(SearchResultsState.Results, store.state.value.resultsState)
         }
 
     @Test

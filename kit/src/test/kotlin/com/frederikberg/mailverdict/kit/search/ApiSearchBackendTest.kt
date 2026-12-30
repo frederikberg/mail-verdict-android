@@ -108,14 +108,14 @@ class ApiSearchBackendTest {
     }
 
     @Test
-    fun aSearchThatDoesNotAnswerIsAnOrdinaryFailureInPlainWords() {
+    fun aSearchThatDoesNotAnswerIsToldApartFromAFailedOne() {
         server.script("/api/search", TestServer.jsonError(503, "search_unavailable"))
         server.script("/api/embeddings/search", TestServer.jsonError(503, "search_unavailable"))
         for (mode in SearchMode.entries) {
             val outcome = runBlocking { backend.search(SearchContext(mode = mode, query = "invoice"), null) }
             outcome as SearchOutcome.Failure
             assertEquals(false, outcome.semanticUnavailable)
-            assertEquals("The search does not answer right now. Try again in a moment.", outcome.message)
+            assertTrue(outcome.away)
         }
     }
 }

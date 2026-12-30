@@ -336,6 +336,7 @@ private fun Results(
         SearchResultsState.SearchingByMeaning -> Message(stringResource(R.string.search_by_meaning))
         is SearchResultsState.Error -> Message(stringResource(R.string.search_error, results.message))
         SearchResultsState.CatchingUp -> Message(stringResource(R.string.search_catching_up_empty))
+        SearchResultsState.Away -> Message(stringResource(R.string.search_away))
         SearchResultsState.NoResults -> Message(stringResource(R.string.search_no_results))
         SearchResultsState.Results -> ResultList(state, photos, callbacks)
     }
@@ -369,9 +370,15 @@ private fun ResultList(
             }.collect { nearEnd -> if (nearEnd && state.hasMore) callbacks.onLoadMore() }
         }
         Column(Modifier.fillMaxSize()) {
-            if (state.catchingUp) {
+            val note =
+                when {
+                    state.isAway -> stringResource(R.string.search_away)
+                    state.catchingUp -> stringResource(R.string.search_catching_up)
+                    else -> state.errorMessage?.let { stringResource(R.string.search_error, it) }
+                }
+            if (note != null) {
                 Text(
-                    stringResource(R.string.search_catching_up),
+                    note,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(16.dp, 8.dp).testTag(SearchTags.CATCHING_UP),

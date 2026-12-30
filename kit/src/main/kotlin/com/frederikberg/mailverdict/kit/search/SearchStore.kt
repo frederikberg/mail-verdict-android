@@ -26,6 +26,8 @@ data class SearchState(
     val semanticState: SemanticState = SemanticState.Settled,
     /** The server is still reading the person's mail for the search; it is asked again until that is through. */
     val catchingUp: Boolean = false,
+    /** The server's search does not answer; it is asked again until it does, and what was found before stays. */
+    val isAway: Boolean = false,
     /** Mail changed while the person had read past the first page: the list stays, and a fresh one is offered. */
     val hasNewResults: Boolean = false,
 ) {
@@ -167,6 +169,23 @@ class SearchStore(
         if (shown) staleOffScreen = false
     }
 
+    /**
+     * The person has not agreed to the provider search by meaning needs ([off]): only the search by words is asked.
+     * Allowed meanwhile, a list that went by the words is asked for by meaning.
+     */
+    fun setMeaningOff(off: Boolean) {
+        val was = meaningIsOff
+        meaningIsOff = off
+        if (was && !off && _state.value.semanticState == SemanticState.Unavailable) runSearch()
+    }
+
+    @Volatile
+    private var meaningIsOff = false
+
+    /** What the results on screen answer. */
+    @Volatile
+    private var answered: SearchContext? = null
+
     private fun askAgain() {
         if (hasReadOn) {
             _state.update { it.copy(hasNewResults = true) }
@@ -199,8 +218,8 @@ class SearchStore(
             runJob =
                 scope.launch {
                     perform(_state.value.context, includeFullText)
-                    if (!_state.value.catchingUp) return@launch
-                    delay(CATCHING_UP_MS)
+                    if (!_state.value.catchingUp && !_state.value.isAway) return@launch
+                    delay(ASK_AGAIN_MS)
                     if (!onScreen) {
                         staleOffScreen = true
                         return@launch
@@ -229,6 +248,7 @@ class SearchStore(
                     total = null,
                     semanticState = SemanticState.Settled,
                     catchingUp = false,
+                    isAway = false,
                 )
             }
             return
@@ -236,7 +256,11 @@ class SearchStore(
         _state.update { it.copy(isLoading = true, isLoadingMore = false, errorMessage = null) }
         if (context.mode == SearchMode.Text) {
             _state.update { it.copy(semanticState = SemanticState.Settled) }
-            apply(backend.search(context, null), SemanticState.Settled)
+            apply(backend.search(context, null), SemanticState.Settled, context)
+            return
+        }
+        if (meaningIsOff) {
+            apply(backend.search(context.fullTextCounterpart, null), SemanticState.Unavailable, context)
             return
         }
         coroutineScope {
@@ -248,21 +272,25 @@ class SearchStore(
             if (fullText != null) {
                 launch {
                     val outcome = fullText.await()
-                    if (outcome is SearchOutcome.Page) showFullText(outcome)
+                    if (outcome is SearchOutcome.Page) showFullText(outcome, context)
                 }
             }
             val outcome = semantic.await()
             if (outcome is SearchOutcome.Failure && outcome.semanticUnavailable) {
                 val fallback = fullText?.await() ?: backend.search(context.fullTextCounterpart, null)
-                apply(fallback, SemanticState.Unavailable)
+                apply(fallback, SemanticState.Unavailable, context)
             } else {
-                apply(outcome, SemanticState.Settled)
+                apply(outcome, SemanticState.Settled, context)
             }
         }
     }
 
     /** The text list shown while the semantic answer is on its way; ignored once that has landed. */
-    private fun showFullText(page: SearchOutcome.Page) {
+    private fun showFullText(
+        page: SearchOutcome.Page,
+        context: SearchContext,
+    ) {
+        if (_state.value.semanticState == SemanticState.Pending) answered = context
         _state.update {
             if (it.semanticState != SemanticState.Pending) {
                 it
@@ -281,9 +309,11 @@ class SearchStore(
     private fun apply(
         outcome: SearchOutcome,
         semanticState: SemanticState,
+        context: SearchContext,
     ) {
         when (outcome) {
             is SearchOutcome.Page -> {
+                answered = context
                 nextCursor = outcome.nextCursor
                 _state.update {
                     it.copy(
@@ -294,21 +324,24 @@ class SearchStore(
                         hasSearched = true,
                         semanticState = semanticState,
                         catchingUp = outcome.catchingUp,
+                        isAway = false,
                     )
                 }
             }
             is SearchOutcome.Failure -> {
                 nextCursor = null
+                val stays = answered == context
                 _state.update {
                     it.copy(
-                        results = emptyList(),
+                        results = if (stays) it.results else emptyList(),
                         hasMore = false,
-                        total = null,
+                        total = if (stays) it.total else null,
                         errorMessage = outcome.message,
                         isLoading = false,
                         hasSearched = true,
                         semanticState = semanticState,
                         catchingUp = outcome.catchingUp,
+                        isAway = outcome.away,
                     )
                 }
             }
@@ -318,7 +351,7 @@ class SearchStore(
     companion object {
         const val DEBOUNCE_MS = 300L
 
-        /** How soon the same search is asked again while the server is still reading the mail. */
-        const val CATCHING_UP_MS = 10_000L
+        /** How soon the same search is asked again while the server is still reading the mail or its search is away. */
+        const val ASK_AGAIN_MS = 5_000L
     }
 }
