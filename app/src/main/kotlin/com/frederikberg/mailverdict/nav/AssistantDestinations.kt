@@ -28,6 +28,7 @@ import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.assistant.setsUpAccounts
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.kit.settings.AdminSettingsCategory
 import com.frederikberg.mailverdict.mailboxes.MailboxesEntry
 import kotlinx.serialization.Serializable
 import java.util.UUID
@@ -156,6 +157,7 @@ fun NavGraphBuilder.assistantDestinations(
             onAddAccount = { navController.navigateToAddAccount(graph, connection) },
             onDescribeRule = { navController.navigate(AssistantRoutes.newChat(ChatStarterKind.Rule)) },
             onOpenSettings = { navController.navigate(AssistantRoutes.Settings) },
+            onAddKey = { navController.navigate(AdminSettingsDestination(AdminSettingsCategory.Ai.id)) },
         )
     }
     composable<AssistantRoutes.Chat> { entry ->

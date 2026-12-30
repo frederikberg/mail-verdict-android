@@ -720,6 +720,12 @@ class MailListStore(
         }
     }
 
+    /** The day or the phone's time zone turned: what the rows say of when a mail came is said anew. */
+    fun datesTurned() {
+        synchronized(lock) { rebuildRows() }
+        publish()
+    }
+
     // Toggles and jumps
 
     suspend fun setThreaded(threaded: Boolean) {

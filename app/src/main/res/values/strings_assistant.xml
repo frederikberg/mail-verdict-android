@@ -12,6 +12,7 @@
     <string name="assistant_waiting_for_you">Waiting for you</string>
     <string name="assistant_working">Working…</string>
     <string name="assistant_failed">Last run failed</string>
+    <string name="assistant_add_provider_key">Enter a provider key</string>
     <string name="assistant_unavailable_no_key">The assistant cannot answer: this server has no AI provider key.</string>
     <string name="assistant_unavailable_provider">The assistant cannot answer: this server\'s AI provider does not support it.</string>
     <string name="assistant_unavailable_disabled">The assistant is switched off for you.</string>

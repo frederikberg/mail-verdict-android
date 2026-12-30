@@ -560,9 +560,9 @@ fun ReaderPage(
 
 private const val SUBJECT_LINES = 4
 
-/** A folded mail's two lines with their margins, at the person's text size. */
+/** A folded mail's two lines with their margins, each at the size the phone grows it to: larger text grows less. */
 private val collapsedHeight: Dp
-    @Composable get() = with(LocalDensity.current) { 20.dp + 44.sp.toDp() }
+    @Composable get() = with(LocalDensity.current) { 28.dp + 20.sp.toDp() + 16.sp.toDp() }
 
 /** How long a mail is in front of somebody before it counts as read. */
 private const val SEEN_MS = 800L
@@ -692,7 +692,7 @@ private fun MessageCard(
                         message.senderEmail,
                         style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant,
-                        maxLines = 1,
+                        // Whole, over two lines where it must: a cut address is what a forged sender hides behind.
                         // The same tap as the name's, so the tag stays on the name alone.
                         modifier = Modifier.addressTap(tapAddress, AddressRole.From, message.fromWritten, null),
                     )
@@ -709,6 +709,7 @@ private fun MessageCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.testTag(ReaderTags.recipients(message.id)),
                             )
                         } else {
@@ -717,6 +718,7 @@ private fun MessageCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
@@ -730,6 +732,7 @@ private fun MessageCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         } else {
                             Text(
@@ -737,6 +740,7 @@ private fun MessageCard(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.onSurfaceVariant,
                                 maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }

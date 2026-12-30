@@ -1,10 +1,12 @@
 package com.frederikberg.mailverdict.kit.maillist
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
+import java.util.TimeZone
 
 class MailRowsTest {
     private val factory = MailRowFactory(ZoneId.of("UTC")) { Instant.parse("2026-11-14T12:00:00Z") }
@@ -20,6 +22,22 @@ class MailRowsTest {
         assertEquals("Hello there", row.snippet)
         assertTrue(row.isUnread)
         assertEquals(1, row.threadCount)
+    }
+
+    /** The phone's zone changes under a running app, in a train across a border. */
+    @Test
+    fun aRowTellsTheTimeOfWhereThePhoneIsNow() {
+        val before = TimeZone.getDefault()
+        try {
+            val factory = MailRowFactory { Instant.parse("2026-11-14T12:00:00Z") }
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            val today = message(1, receivedAt = "2026-11-14T08:00:00+00:00")
+            val there = factory.make(today).date
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"))
+            assertNotEquals(there, factory.make(today).date)
+        } finally {
+            TimeZone.setDefault(before)
+        }
     }
 
     @Test

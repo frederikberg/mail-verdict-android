@@ -23,7 +23,9 @@ fun AssistantChatsRoute(
     onAddAccount: () -> Unit,
     onDescribeRule: () -> Unit,
     onOpenSettings: () -> Unit,
+    onAddKey: () -> Unit,
 ) {
+    val me by connection.me.me.collectAsState()
     val store = remember(connection) { graph.assistantChatsStore(connection) }
     val state by store.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -41,6 +43,7 @@ fun AssistantChatsRoute(
                 onDescribeRule = onDescribeRule,
                 onOpenSettings = onOpenSettings,
                 onLoadMore = { scope.launch { store.loadMore() } },
+                onAddKey = onAddKey.takeIf { me?.isAdmin == true },
             ),
     )
 }

@@ -31,6 +31,7 @@ import com.frederikberg.mailverdict.actions.ActionTags
 import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
 import com.frederikberg.mailverdict.ai.rememberAiProviders
+import com.frederikberg.mailverdict.calendar.rememberNow
 import com.frederikberg.mailverdict.kit.actions.ActionGroup
 import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
@@ -47,6 +48,7 @@ import com.frederikberg.mailverdict.mailboxes.FolderTarget
 import com.frederikberg.mailverdict.mailboxes.rememberFolderActionsHost
 import com.frederikberg.mailverdict.ui.LocalAvatarPhotos
 import kotlinx.coroutines.launch
+import java.time.ZoneId
 
 /** The list wired to its store. The store outlives this screen, so the reader and back find the rows, the window and the place where they were. */
 @Composable
@@ -78,6 +80,10 @@ fun MailListRoute(
     val photos by area.avatars.photos.collectAsState()
     val accountIds = remember(state.rows) { state.rows.mapTo(HashSet()) { it.accountId } }
     LaunchedEffect(accountIds) { area.avatars.ensure(accountIds) }
+
+    val now = rememberNow()
+    val zone = ZoneId.systemDefault()
+    LaunchedEffect(store, zone, now.atZone(zone).toLocalDate()) { store.datesTurned() }
 
     val folderActions =
         rememberFolderActionsHost(remember(connection) { FolderActions(connection.api) }) { store.refresh() }

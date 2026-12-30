@@ -91,12 +91,12 @@
     <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="account_detail_folders">Folders</string>
-    <string name="account_detail_folders_text">Order, which show in the sidebar, and where the AI looks</string>
+    <string name="account_detail_folders_text">Order, which show on Mailboxes, and where the AI looks</string>
     <string name="account_detail_image_exceptions">Image exceptions</string>
     <string name="account_detail_image_exceptions_text">Senders and domains whose images load without asking</string>
 
     <string name="folder_order_title">Folders</string>
-    <string name="folder_order_hint">Drag a handle to put the folders in order. A folder you hide is left out of the sidebar. The AI switch marks folders whose new mail is classified and added to the search by meaning; turn it off for folders that only hold copies of mail filed elsewhere, such as Gmail\'s labels.</string>
+    <string name="folder_order_hint">Drag a handle to put the folders in order. A folder you hide is left out of Mailboxes. The AI switch marks folders whose new mail is classified and added to the search by meaning; turn it off for folders that only hold copies of mail filed elsewhere, such as Gmail\'s labels.</string>
     <string name="folder_order_error">Could not load the folders: %1$s</string>
     <string name="folder_order_retry">Try again</string>
     <string name="folder_order_empty">No folders available</string>
@@ -104,7 +104,7 @@
     <string name="folder_order_ai">✨ AI</string>
     <string name="folder_order_ai_on">AI is on for %1$s</string>
     <string name="folder_order_ai_off">AI is off for %1$s</string>
-    <string name="folder_order_visible">Show %1$s in the sidebar</string>
+    <string name="folder_order_visible">Show %1$s on Mailboxes</string>
     <string name="folder_order_move">Move %1$s</string>
     <string name="folder_order_move_up">Move up</string>
     <string name="folder_order_move_down">Move down</string>
