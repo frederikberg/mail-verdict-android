@@ -497,4 +497,48 @@ class ComposeScreenTest {
                 "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
             )
     }
+
+    /** A mail that may have arrived goes out only after the question is answered with yes. */
+    @Test
+    fun sendingAMailThatMayHaveArrivedAsksFirst() {
+        val recovery = FileComposeRecovery(folder.root)
+        val intent = ComposeIntent.Kind.Unsent
+        recovery.write(
+            "kept",
+            RecoveryContent(
+                to = listOf("ada@example.com"),
+                subject = "Lunch",
+                document = ComposeDocument.fromText("Shall we?"),
+                outboxId = "o1",
+                mayHaveArrived = true,
+            ),
+        )
+        val store =
+            ComposerStore(
+                ComposeIntent(intent, "kept"),
+                ApiComposerBackend(api),
+                scope,
+                recovery,
+                zone = ZoneOffset.UTC,
+            )
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                val screenScope = rememberCoroutineScope()
+                ComposeStoreScreen(
+                    store = store,
+                    suggestions = RecipientSuggestions(ApiComposerBackend(api)::searchContacts, screenScope),
+                    onAttach = {},
+                    onClosed = { closings += it },
+                )
+            }
+        }
+        compose.waitUntil(10_000) { store.state.value.phase == ComposerPhase.Editing }
+        compose.onNodeWithTag(ComposeTags.SEND).performClick()
+        compose.waitFor("Send it again?")
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/compose-send-again.png")
+        assertTrue(server.requests.none { it == "POST /api/outbox" })
+
+        compose.onNodeWithTag(ComposeTags.SEND_AGAIN).performClick()
+        compose.waitUntil(10_000) { server.requests.any { it == "POST /api/outbox" } }
+    }
 }
