@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.nav
 
+import android.content.Context
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -268,8 +270,11 @@ fun AppNavigation(
         ShellFollowsServer(connection, shell, navController)
         if (shellState.offered) ShellFollowsServers(graph, connection, navController)
         val announcement = stringResource(R.string.shell_announcement)
+        val context = LocalContext.current
         LaunchedEffect(barShows, currentArea, place) {
-            if (shell.takeAnnouncement(currentArea, place, selecting)) {
+            // News only to somebody who knew the app without the bar.
+            val first = shell.takeAnnouncement(currentArea, place, selecting)
+            if (first && context.wasUpdated()) {
                 // Shown from the navigation's own scope: said once, it stays its time whatever recomposes.
                 scope.launch {
                     mailboxesSnackbar.showSnackbar(
@@ -749,3 +754,7 @@ internal fun MessagePlace.listRoute(): Route.MailList =
         is ListScope.Unified ->
             Route.MailList(title, unifiedViewId = scope.viewId, unifiedName = scope.name, aroundMessageId = messageId)
     }
+
+/** Installed as an earlier version once, not fresh as this one. */
+private fun Context.wasUpdated(): Boolean =
+    packageManager.getPackageInfo(packageName, 0).let { it.lastUpdateTime != it.firstInstallTime }
