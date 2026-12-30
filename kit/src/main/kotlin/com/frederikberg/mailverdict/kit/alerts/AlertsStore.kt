@@ -37,6 +37,9 @@ object AlertKinds {
     /** A device waits to be let in; it is answered under Security. */
     const val DEVICE_APPROVAL = "device_approval"
 
+    /** A mail the archive could not put back. It names that mail, and is no new mail all the same. */
+    const val RESTORE_LOST = "restore_lost"
+
     val mailKinds = listOf(MAIL, MAIL_SUMMARY)
 
     fun isMail(kind: String) = kind in mailKinds

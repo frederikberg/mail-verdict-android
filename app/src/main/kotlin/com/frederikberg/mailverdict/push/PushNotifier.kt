@@ -150,7 +150,7 @@ class PushNotifier(
 
     /** The Mark as read button of a mail notification; none for an alert that names no message. */
     private fun markReadIntent(payload: PushPayload): PendingIntent? {
-        val messageId = payload.messageId ?: return null
+        val messageId = payload.messageId?.takeIf { payload.channel == PushChannel.Mail } ?: return null
         val tag = payload.tag ?: payload.url ?: return null
         val intent =
             Intent(context, MarkReadReceiver::class.java)

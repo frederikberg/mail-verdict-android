@@ -83,6 +83,8 @@ class FakeComposerBackend : ComposerBackend {
     val unsentMessages = HashMap<String, UnsentMessageResponse>()
     val unsentFiles = HashMap<String, ByteArray>()
 
+    var fileFailure: ApiError? = null
+
     /** What the server says it still waits to have answered. */
     val givenUp = mutableSetOf<String>()
 
@@ -93,6 +95,7 @@ class FakeComposerBackend : ComposerBackend {
         outboxId: String,
         attachmentId: String,
     ) = reach().let {
+        fileFailure?.let { throw it }
         unsentFiles[attachmentId]?.let { RawBody(it, "application/octet-stream", null) }
             ?: throw ApiError.Http(404, "gone")
     }
