@@ -134,7 +134,7 @@ object AccountForm {
                     imapUser = user,
                     imapPassword = blankToNull(input.imapPassword),
                     smtpHost = blankToNull(input.smtpHost),
-                    smtpPort = smtpPort,
+                    smtpPort = smtpPort ?: DEFAULT_SMTP_PORT.takeIf { input.smtpHost.isNotBlank() },
                     smtpUser = blankToNull(input.smtpUser),
                     smtpPassword = blankToNull(input.smtpPassword),
                     spamEnabled = input.spamEnabled,
@@ -163,7 +163,7 @@ object AccountForm {
                 name = name,
                 imapPassword = blankToNull(input.imapPassword),
                 smtpHost = blankToNull(input.smtpHost),
-                smtpPort = smtpPort,
+                smtpPort = smtpPort ?: DEFAULT_SMTP_PORT.takeIf { input.smtpHost.isNotBlank() },
                 smtpUser = blankToNull(input.smtpUser),
                 smtpPassword = blankToNull(input.smtpPassword),
                 spamEnabled = input.spamEnabled,
@@ -224,4 +224,28 @@ object AccountForm {
     }
 
     private const val MAX_PORT = 65535
+
+    /** Sending with a sign-in, the port every provider offers. */
+    const val DEFAULT_SMTP_PORT = 587
+}
+
+/** Why an account cannot reach its mail server, for a person: the mail service answers in the words of its libraries. */
+object AccountProblem {
+    fun sentence(raw: String): String {
+        val host =
+            Regex(
+                "(?:ENOTFOUND|EAI_AGAIN|ECONNREFUSED|ETIMEDOUT|EHOSTUNREACH) (\\S+)",
+            ).find(raw)?.groupValues?.get(1)
+        val server = host?.let { "The server $it" } ?: "The mail server"
+        return when {
+            "ENOTFOUND" in raw || "EAI_AGAIN" in raw -> "$server was not found. Check the name."
+            "ECONNREFUSED" in raw -> "$server refused the connection. Check the port."
+            "ETIMEDOUT" in raw || "EHOSTUNREACH" in raw -> "$server does not answer. Check the name and the port."
+            AUTHENTICATION.any { raw.contains(it, ignoreCase = true) } ->
+                "The mail server refused the user name or the password."
+            else -> raw
+        }
+    }
+
+    private val AUTHENTICATION = listOf("authentication failed", "AUTHENTICATIONFAILED", "invalid credentials")
 }

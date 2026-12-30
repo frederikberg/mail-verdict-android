@@ -364,7 +364,7 @@ private fun RulesList(
         view.groups.filter { it.rows.isNotEmpty() }.forEach { group ->
             item(key = "group:${group.group.name}") { GroupHeader(group) }
             items(group.rows, key = { RulesTags.rule(it.id) }) { row ->
-                RuleLine(row, callbacks, onAskDelete)
+                RuleLine(row, notFor(row, accounts), callbacks, onAskDelete)
                 HorizontalDivider()
             }
         }
@@ -425,9 +425,25 @@ private fun Features(
     }
 }
 
+/** The accounts a built-in step covers by its own list but whose switch above is off, by name. */
+private fun notFor(
+    row: RuleRow,
+    accounts: List<AccountRow>,
+): List<String> =
+    accounts
+        .filter { row.stage.accounts?.contains(it.id) != false }
+        .filterNot {
+            when (row.stage.type) {
+                "classify" -> it.account.spamEnabled
+                "orders" -> it.account.ordersEnabled
+                else -> true
+            }
+        }.map { it.account.name }
+
 @Composable
 private fun RuleLine(
     row: RuleRow,
+    switchedOffFor: List<String>,
     callbacks: RulesCallbacks,
     onAskDelete: (RuleRow) -> Unit,
 ) {
@@ -466,6 +482,13 @@ private fun RuleLine(
                 )
                 if (row.summary.stop) Badge(stringResource(R.string.rules_stop), error = false)
                 if (row.summary.permanent) Badge(stringResource(R.string.rules_permanent), error = true)
+            }
+            if (switchedOffFor.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.rules_switched_off_for, switchedOffFor.joinToString(", ")),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             row.warnings.forEach {
                 Text(it.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)

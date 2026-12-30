@@ -27,7 +27,10 @@ fun SignInRoute(
 
     SignInScreen(
         state = SignInUiState(serverUrl, status, rejection, fixtureMode),
-        onServerUrl = { serverUrl = it },
+        onServerUrl = {
+            serverUrl = it
+            session.forgetSignInProblem()
+        },
         onSignIn = {
             launch { session.beginOidcSignIn(serverUrl)?.let(openBrowser) }
         },

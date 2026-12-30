@@ -31,6 +31,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -141,13 +142,14 @@ class SessionControllerTest {
     }
 
     @Test
-    fun anAddressWithoutASchemeIsReportedNotTried() {
+    fun anAddressWithoutASchemeIsAskedOverHttps() {
         val controller = controller()
-        runBlocking { controller.beginOidcSignIn("mail.example.com") }
-
+        runBlocking { controller.beginOidcSignIn("localhost:1") }
+        // Nothing listens there; what matters is that it was tried, and that a correction ends the message.
         val failed = controller.signInStatus.value as SignInStatus.Failed
-        assertTrue(failed.message, "https://" in failed.message)
-        assertTrue(server.requests.isEmpty())
+        assertFalse("nobody is told to type it themselves", "https://" in failed.message)
+        controller.forgetSignInProblem()
+        assertEquals(SignInStatus.Idle, controller.signInStatus.value)
     }
 
     @Test

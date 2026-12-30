@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.nav
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -16,6 +17,7 @@ import com.frederikberg.mailverdict.accounts.FolderOrderRoute
 import com.frederikberg.mailverdict.accounts.ImageExceptionsRoute
 import com.frederikberg.mailverdict.accounts.accountsStore
 import com.frederikberg.mailverdict.accounts.identitiesStore
+import com.frederikberg.mailverdict.compose.composeArea
 import com.frederikberg.mailverdict.contract.ChatStarterKind
 import com.frederikberg.mailverdict.kit.accounts.FolderOrderStore
 import com.frederikberg.mailverdict.kit.accounts.ImageExceptionsStore
@@ -29,8 +31,10 @@ import com.frederikberg.mailverdict.security.OperatorViewRoute
 import com.frederikberg.mailverdict.security.SecurityRoute
 import com.frederikberg.mailverdict.settings.AccessKeysRoute
 import com.frederikberg.mailverdict.settings.AdminSettingsRoute
+import com.frederikberg.mailverdict.settings.SettingWrites
 import com.frederikberg.mailverdict.settings.UserSettingsRoute
 import com.frederikberg.mailverdict.settings.accessKeysStore
+import com.frederikberg.mailverdict.settings.rememberSettingWrites
 import com.frederikberg.mailverdict.settings.userSettingsStore
 import kotlinx.serialization.Serializable
 
@@ -133,7 +137,13 @@ fun NavGraphBuilder.accountDestinations(
         val category = AdminSettingsCategory.byId(entry.toRoute<AdminSettingsDestination>().category)
         val me by connection.me.me.collectAsState()
         val store = remember(connection, category) { category?.let { AdminSettingsStore(connection.api, it) } }
-        AdminSettingsRoute(category = category, store = store, me = me, onBack = back)
+        AdminSettingsRoute(
+            category = category,
+            store = store,
+            me = me,
+            onBack = back,
+            writes = settingWrites(graph, connection),
+        )
     }
     composable<AccessKeysDestination> { AccessKeysRoute(store = graph.accessKeysStore(connection), onBack = back) }
     composable<Route.Rules> {
@@ -144,7 +154,9 @@ fun NavGraphBuilder.accountDestinations(
             onDescribeRule = { navController.navigate(AssistantRoutes.newChat(ChatStarterKind.Rule)) },
         )
     }
-    composable<Route.MailSettings> { UserSettingsRoute(store = graph.userSettingsStore(connection), onBack = back) }
+    composable<Route.MailSettings> {
+        UserSettingsRoute(graph.userSettingsStore(connection), back, settingWrites(graph, connection))
+    }
     composable<SecurityDestination> {
         SecurityRoute(
             graph = graph,
@@ -155,3 +167,10 @@ fun NavGraphBuilder.accountDestinations(
     }
     composable<OperatorViewDestination> { OperatorViewRoute(connection, onBack = back) }
 }
+
+/** Written also as the screen goes; what the server then refuses is said wherever the person is. */
+@Composable
+private fun settingWrites(
+    graph: AppGraph,
+    connection: Connection,
+): SettingWrites = rememberSettingWrites(graph.appScope, graph.composeArea(connection)::notify)

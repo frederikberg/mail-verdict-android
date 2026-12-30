@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +49,7 @@ import com.frederikberg.mailverdict.kit.accounts.AccountFormResult
 import com.frederikberg.mailverdict.kit.accounts.AccountPreset
 import com.frederikberg.mailverdict.kit.accounts.AccountPresets
 import com.frederikberg.mailverdict.ui.FormTextField
+import com.frederikberg.mailverdict.ui.rememberLeaveQuestion
 
 object AccountFormTags {
     const val NAME = "account-form-name"
@@ -141,6 +143,7 @@ fun AccountFormScreen(
     var input by rememberSaveable(stateSaver = InputSaver) { mutableStateOf(initial) }
     var problems by remember { mutableStateOf(emptyMap<AccountFormField, AccountFormProblem>()) }
     val preset = input.preset
+    val leave = rememberLeaveQuestion(input != initial && !submitting, onBack)
 
     fun submit() {
         if (editing) {
@@ -183,7 +186,7 @@ fun AccountFormScreen(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -195,6 +198,7 @@ fun AccountFormScreen(
                 Modifier
                     .fillMaxSize()
                     .padding(padding)
+                    .imePadding()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -413,6 +417,7 @@ private fun ServerFields(
         stringResource(R.string.account_form_smtp_port),
         AccountFormTags.SMTP_PORT,
         error = problem(AccountFormField.SmtpPort),
+        supporting = stringResource(R.string.account_form_smtp_port_default, AccountForm.DEFAULT_SMTP_PORT),
         keyboardType = KeyboardType.Number,
     )
     FormTextField(

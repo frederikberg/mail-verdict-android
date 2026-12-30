@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.OrderKind
 import com.frederikberg.mailverdict.contract.OrderListItem
+import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.orders.OrderAction
 import com.frederikberg.mailverdict.kit.orders.OrderDay
@@ -76,15 +77,12 @@ import com.frederikberg.mailverdict.kit.orders.OrderTimelineEntry
 import com.frederikberg.mailverdict.kit.orders.flags
 import com.frederikberg.mailverdict.kit.orders.orderCountText
 import com.frederikberg.mailverdict.kit.orders.timelineDay
-import com.frederikberg.mailverdict.kit.search.SearchRowFormat
+import com.frederikberg.mailverdict.ui.FeatureOff
 import com.frederikberg.mailverdict.ui.OfflineCapsule
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import java.time.Instant
-import java.time.ZoneId
 import java.time.format.TextStyle
-import java.util.Locale
 
 class OrdersCallbacks(
     val onBack: () -> Unit,
@@ -104,6 +102,7 @@ class OrdersCallbacks(
     val onAddFile: () -> Unit,
     val onAddPhoto: () -> Unit,
     val onCatchUp: () -> Unit,
+    val onOpenRules: () -> Unit = {},
 )
 
 /**
@@ -120,6 +119,8 @@ fun OrdersScreen(
     refreshing: Boolean,
     snackbar: SnackbarHostState,
     callbacks: OrdersCallbacks,
+    /** Order recognition is off for every account, so mail adds nothing here. */
+    switchedOff: Boolean = false,
 ) {
     var adding by remember { mutableStateOf(false) }
     var more by remember { mutableStateOf(false) }
@@ -194,6 +195,13 @@ fun OrdersScreen(
                             Text(state.errorMessage.orEmpty(), color = MaterialTheme.colorScheme.error)
                             Button(onClick = callbacks.onRetry) { Text(stringResource(R.string.orders_retry)) }
                         }
+                    state.hasLoaded && state.rows.isEmpty() && switchedOff && state.query.isEmpty() ->
+                        FeatureOff(
+                            stringResource(R.string.orders_off),
+                            stringResource(R.string.feature_off_open_rules),
+                            callbacks.onOpenRules,
+                            Modifier.testTag(OrdersTags.OFF),
+                        )
                     state.hasLoaded && state.rows.isEmpty() ->
                         Text(
                             emptyMessage(state),
@@ -501,12 +509,7 @@ fun StatusChip(
 }
 
 private fun activityDate(item: OrderListItem): String =
-    SearchRowFormat.dateLabel(
-        item.lastActivityAt ?: item.lastMailAt,
-        Instant.now(),
-        ZoneId.systemDefault(),
-        Locale.getDefault(),
-    )
+    MailFormat.listDate(item.lastActivityAt ?: item.lastMailAt)
 
 /**
  * Tickets by the day they are for: what is ahead above the Today marker, what has passed below. Every

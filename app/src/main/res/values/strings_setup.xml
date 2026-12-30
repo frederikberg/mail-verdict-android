@@ -3,10 +3,10 @@
     <string name="emoji_picker_remove">Remove</string>
 
     <string name="unified_views_title">Unified views</string>
-    <string name="unified_views_intro">A unified view shows the folders you choose, from any account, as one list. Drag a view by its handle to change its place in the sidebar.</string>
+    <string name="unified_views_intro">A unified view shows the folders you choose, from any account, as one list. Drag a view by its handle to change its place on Mailboxes.</string>
     <string name="unified_views_error">Could not load your views: %1$s</string>
     <string name="unified_views_retry">Try again</string>
-    <string name="unified_views_none">No views yet. Add one below, then choose its folders.</string>
+    <string name="unified_views_none">No views yet. Name one above, then choose its folders.</string>
     <plurals name="unified_views_folder_count">
         <item quantity="one">%d folder</item>
         <item quantity="other">%d folders</item>

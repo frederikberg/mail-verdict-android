@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.IdentityResponse
+import com.frederikberg.mailverdict.kit.accounts.AccountProblem
 import com.frederikberg.mailverdict.kit.accounts.AccountRow
 import com.frederikberg.mailverdict.kit.accounts.IdentitiesState
 import com.frederikberg.mailverdict.kit.format.MailFormat
@@ -254,7 +255,7 @@ private fun StatusBlock(
     callbacks: AccountDetailCallbacks,
 ) {
     val retrying = row.connection == AccountConnectionState.Retrying
-    row.account.stateError?.takeIf { row.account.state == "error" }?.let {
+    row.account.stateError?.takeIf { row.account.state == "error" }?.let(AccountProblem::sentence)?.let {
         Text(
             if (retrying) stringResource(R.string.account_detail_reconnecting, it) else it,
             color = if (retrying) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
@@ -308,7 +309,7 @@ private fun Facts(account: AccountResponse) {
         Fact(R.string.account_detail_server, "${account.imapHost}:${account.imapPort}")
         account.smtpHost?.let {
             Fact(R.string.account_detail_smtp_user, account.smtpUser ?: account.imapUser)
-            Fact(R.string.account_detail_smtp_server, "$it:${account.smtpPort}")
+            Fact(R.string.account_detail_smtp_server, it + account.smtpPort?.let { port -> ":$port" }.orEmpty())
         }
         Fact(R.string.account_detail_trash, days(account.trashRetentionDays))
         Fact(R.string.account_detail_junk, days(account.junkRetentionDays))
