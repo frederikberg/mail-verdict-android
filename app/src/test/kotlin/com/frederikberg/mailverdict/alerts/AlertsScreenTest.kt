@@ -147,7 +147,7 @@ class AlertsScreenTest {
     fun theSystemTabListsWriteFailuresWithTheWebsWording() {
         show(
             state.copy(
-                notifications = listOf(notification(7, "move"), notification(8, "send", reverted = true)),
+                notifications = listOf(notification(7, "move"), notification(8, "send")),
                 accountNames = mapOf("acc-7" to "Private", "acc-8" to "Work"),
             ),
         )
@@ -158,7 +158,7 @@ class AlertsScreenTest {
         compose.onAllNodesWithText("“Quarterly report”").assertCountEquals(2)
         compose.onAllNodesWithText("550 mailbox full").assertCountEquals(2)
         compose
-            .onAllNodesWithText("Our value is still shown as applied — the server never got it.")
+            .onAllNodesWithText("The app still shows this change, but the mail server does not have it.")
             .assertCountEquals(1)
         compose.onNodeWithText("Private").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/alerts-system-notifications.png")

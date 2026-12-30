@@ -46,6 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - A message that may have been sent although no answer came back is no longer called failed.
 - A send answered with a message the server had given up is no longer reported as sent.
 - Why the mail server did not do something is said in words.
+- The alerts say that a change is still shown only where one is, and not for mail that was not sent.
 - A folder opened while empty shows its first mail when it arrives.
 - Sent and Drafts name the recipients, and a conversation's row counts the whole conversation.
 - A mail the archive could not put back is opened from its alert, which shows its whole text and notifies with the

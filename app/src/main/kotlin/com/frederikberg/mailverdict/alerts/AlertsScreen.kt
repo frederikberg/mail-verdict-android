@@ -53,6 +53,9 @@ import com.frederikberg.mailverdict.kit.alerts.stillShownAsApplied
 import com.frederikberg.mailverdict.kit.alerts.subject
 import com.frederikberg.mailverdict.kit.format.MailFormat
 
+/** The write actions that put a message out; no list shows one that failed as done. */
+private val SENDING = setOf("send", "draft")
+
 object AlertsTags {
     const val LIST = "alerts-list"
     const val TAB_MAIL = "alerts-tab-mail"
@@ -349,7 +352,8 @@ private fun NotificationRow(
             mailServerProblem(notification.errorClass, notification.error)?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
-            if (notification.stillShownAsApplied && notification.headline == null) {
+            // A mail that was not sent is no change any list still shows.
+            if (notification.stillShownAsApplied && notification.headline == null && notification.action !in SENDING) {
                 Text(
                     stringResource(R.string.alerts_notification_still_applied),
                     style = MaterialTheme.typography.bodySmall,

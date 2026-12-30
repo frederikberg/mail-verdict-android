@@ -10,7 +10,7 @@
     <string name="alerts_error">Could not load alerts: %1$s</string>
     <string name="alerts_notification_failed">%1$s failed</string>
     <string name="alerts_notification_subject">“%1$s”</string>
-    <string name="alerts_notification_still_applied">Our value is still shown as applied — the server never got it.</string>
+    <string name="alerts_notification_still_applied">The app still shows this change, but the mail server does not have it.</string>
     <string name="alerts_action_flag_add">Setting a flag</string>
     <string name="alerts_action_flag_remove">Clearing a flag</string>
     <string name="alerts_action_move">Moving a message</string>
