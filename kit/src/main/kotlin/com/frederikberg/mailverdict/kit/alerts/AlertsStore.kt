@@ -15,6 +15,7 @@ import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.net.ApiClient
 import com.frederikberg.mailverdict.kit.net.ApiError
+import com.frederikberg.mailverdict.kit.push.PushPayload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -288,7 +289,8 @@ class AlertsStore(
     /** Opening an alert reads it: dismisses it if unseen and says which message it is about, if any. */
     suspend fun open(alert: AlertResponse): String? {
         if (alert.dismissedAt == null) dismiss(alert.id)
-        return alert.messageId
+        // Some alerts name their mail in the link alone, such as one a restore from the archive never delivered.
+        return alert.messageId ?: PushPayload.messageIdOf(alert.url)
     }
 
     /**

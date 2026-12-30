@@ -658,13 +658,13 @@ private fun Badges(row: MailRowData) {
     if (row.isSpam) Text(" SPAM", style = style, color = colors.error, maxLines = 1)
     if (row.isFlagged) Text(" ★", style = style, color = colors.tertiary, maxLines = 1)
     if (row.hasAttachments) Text(" 📎", style = style, maxLines = 1)
-    if (row.threadCount > 1) {
+    if (row.conversationCount > 1) {
         Text(
-            " ${row.threadCount}",
+            " ${row.conversationCount}",
             style = style,
             color = colors.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier.semantics { contentDescription = "${row.threadCount} messages" },
+            modifier = Modifier.semantics { contentDescription = "${row.conversationCount} messages" },
         )
     }
 }

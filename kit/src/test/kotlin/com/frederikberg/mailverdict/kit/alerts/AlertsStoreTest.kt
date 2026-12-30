@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.alerts
 
+import com.frederikberg.mailverdict.contract.AlertResponse
 import com.frederikberg.mailverdict.kit.TestServer
 import com.frederikberg.mailverdict.kit.auth.AuthMode
 import com.frederikberg.mailverdict.kit.live.LiveEvent
@@ -536,5 +537,21 @@ class AlertsStoreTest {
                 store.state.value.systemAlerts
                     .map { it.id },
             )
+        }
+
+    /** A restore from the archive that never arrived names its mail in the link alone, and tapping it opens that. */
+    @Test
+    fun anAlertThatNamesItsMailInTheLinkOpensIt() =
+        runBlocking {
+            val alert =
+                AlertResponse(
+                    id = "a",
+                    kind = "restore_lost",
+                    title = "Not put back from the archive",
+                    url = "/?message=g1",
+                    createdAt = "2026-12-01T00:00:00Z",
+                    dismissedAt = "2026-12-01T00:00:00Z",
+                )
+            assertEquals("g1", store().open(alert))
         }
 }

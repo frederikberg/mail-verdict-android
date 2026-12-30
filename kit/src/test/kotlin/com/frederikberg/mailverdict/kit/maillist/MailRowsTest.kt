@@ -1,5 +1,6 @@
 package com.frederikberg.mailverdict.kit.maillist
 
+import com.frederikberg.mailverdict.contract.AddressList
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -64,13 +65,30 @@ class MailRowsTest {
     @Test
     fun aSentFolderShowsWhoTheMailWentTo() {
         val row = factory.make(message(1), showRecipients = true)
-        assertEquals("To: me", row.sender)
+        assertEquals("To: me@example.com", row.sender)
+    }
+
+    /** The server's name where it has one, the address otherwise; the number is the whole conversation's. */
+    @Test
+    fun aSentRowNamesItsRecipientsAndCountsTheWholeConversation() {
+        val sent =
+            message(1).copy(
+                toAddrs = AddressList(listOf("ada@example.com", "bo@example.com")),
+                toNames = listOf("Ada Lovelace", null),
+                threadCount = 1,
+                conversationCount = 3,
+            )
+        val row = factory.make(sent, showRecipients = true)
+        assertEquals("To: Ada Lovelace, bo@example.com", row.sender)
+        assertEquals("Ada Lovelace", row.avatarName)
+        assertEquals(3, row.conversationCount)
+        assertEquals(1, row.threadCount)
     }
 
     @Test
     fun theAvatarIsThePersonTheRowNames() {
         val sent = factory.make(message(1, from = "Ada Lovelace <Ada@Example.COM>"), showRecipients = true)
-        assertEquals("To: me", sent.sender)
+        assertEquals("To: me@example.com", sent.sender)
         assertEquals("me", sent.avatarName)
         val received = factory.make(message(1, from = "Ada Lovelace <Ada@Example.COM>"))
         assertEquals("Ada Lovelace", received.avatarName)
