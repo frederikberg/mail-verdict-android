@@ -550,6 +550,22 @@ class CalendarStoreTest {
             assertNull(store.state.value.viewport)
         }
 
+    /** Left open over midnight: the marked day, which a new event starts on, goes along unless another was chosen. */
+    @Test
+    fun midnightTakesACalendarOnTodayAlongAndLeavesAChosenDay() =
+        runTest {
+            var day = today
+            val store = CalendarStore(backend, copy, backgroundScope, { BERLIN }, { day }, { clock })
+            day = today.plusDays(1)
+            store.dayTurned()
+            assertEquals(day, store.state.value.selectedDay)
+
+            store.select(today.plusDays(9))
+            day = today.plusDays(2)
+            store.dayTurned()
+            assertEquals(today.plusDays(9), store.state.value.selectedDay)
+        }
+
     /** The invitations line shows the server's own count, never one counted from the months the phone holds. */
     @Test
     fun theInvitationCountIsTheServersAndFollowsItsChanges() =

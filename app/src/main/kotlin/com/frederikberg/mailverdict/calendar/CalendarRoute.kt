@@ -221,6 +221,7 @@ fun CalendarRoute(
     val zone = remember { ZoneId.systemDefault() }
     val now = rememberNow(graph.calendarClock)
     val today = now.atZone(zone).toLocalDate()
+    LaunchedEffect(today) { store.dayTurned() }
     val model = remember(state, now, today) { CalendarListModel.of(state, now, zone, today, state.showDeclined) }
     var jumps by remember { mutableIntStateOf(0) }
     LaunchedEffect(toToday) { toToday?.collect { jumps++ } }

@@ -229,6 +229,14 @@ class CalendarStore(
         _state.update { it.copy(window = CalendarWindow(day), selectedDay = day, openedOn = day, viewport = null) }
     }
 
+    /**
+     * Midnight passed while the calendar was on screen: a calendar on today goes along, and with it the day a new event
+     * starts on; one on a day the person chose stays there.
+     */
+    fun dayTurned() {
+        if (_state.value.selectedDay == _state.value.openedOn) arrive()
+    }
+
     /** Follows the server's live changes and whether it can be reached; once per store. */
     fun follow(
         live: Flow<List<LiveEvent>>,

@@ -292,6 +292,16 @@ class CalendarGridTest {
             assertEquals(listOf(0, 1), columns["Conference"])
         }
 
+    @Test
+    fun halfAnHourOverMidnightStandsInBothDaysAndNeverAsAnAllDayBar() =
+        runTest {
+            val store = store(listOf(timed("call", "Late call", "2026-12-22T23:48", "2026-12-23T00:18")))
+            val two = page(store, day("2026-12-22"), 3)
+            assertTrue(two.allDay.isEmpty())
+            assertEquals(1, two.columns[0].blocks.count { it.title == "Late call" })
+            assertEquals(1, two.columns[1].blocks.count { it.title == "Late call" })
+        }
+
     // The all-day area
 
     @Test
