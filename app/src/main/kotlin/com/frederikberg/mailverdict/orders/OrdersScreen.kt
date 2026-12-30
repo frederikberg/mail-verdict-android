@@ -605,6 +605,8 @@ private fun TimelineRow(
     onAction: (OrderAction) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
+    // The day's column grows with the text: a day number cut to dots says nothing.
+    val dayWidth = 44.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val day = OrderDay.parse(item.timelineDay)
     val locale = LocalConfiguration.current.locales[0]
     Box(modifier) {
@@ -617,7 +619,7 @@ private fun TimelineRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(Modifier.width(44.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.width(dayWidth), horizontalAlignment = Alignment.CenterHorizontally) {
                 if (day != null) {
                     Text(
                         day.dayOfWeek.getDisplayName(TextStyle.SHORT, locale).uppercase(),
