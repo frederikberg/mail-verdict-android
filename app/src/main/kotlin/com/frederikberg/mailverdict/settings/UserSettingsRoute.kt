@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.frederikberg.mailverdict.AppGraph
-import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.kit.settings.UserSettingsStore
 import kotlinx.coroutines.launch
@@ -24,6 +23,7 @@ fun AppGraph.userSettingsStore(connection: Connection): UserSettingsStore =
 fun UserSettingsRoute(
     store: UserSettingsStore,
     onBack: () -> Unit,
+    writes: SettingWrites = rememberSettingWrites(),
 ) {
     val state by store.state.collectAsState()
     val sections = remember(state) { UserSettingsStore.sections(state) }
@@ -39,10 +39,7 @@ fun UserSettingsRoute(
                 onBack = onBack,
                 onRetry = { scope.launch { store.load() } },
                 onSet = { field, value ->
-                    scope.launch {
-                        val outcome = store.set(field.spec.category, field.spec.key, value)
-                        if (outcome is WriteOutcome.Failed) snackbar.showSnackbar(outcome.message)
-                    }
+                    writes.write(snackbar) { store.set(field.spec.category, field.spec.key, value) }
                 },
             ),
     )

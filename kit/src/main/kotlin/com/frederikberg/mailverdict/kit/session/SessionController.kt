@@ -154,7 +154,9 @@ class SessionController(
      * [signInStatus] to the reason it could not start.
      */
     suspend fun beginOidcSignIn(serverUrl: String): String? {
-        val url = serverUrl.trim()
+        val typed = serverUrl.trim()
+        // "mail.example.org" is what a person calls their server.
+        val url = if (typed.isEmpty() || "://" in typed) typed else "https://$typed"
         _signInStatus.value = SignInStatus.Working
         return try {
             val config = authConfigs.config(url)
@@ -205,6 +207,11 @@ class SessionController(
     fun reportBrowserUnavailable() {
         synchronized(lock) { pending = null }
         fail("No browser is available to sign in with. Install one and try again.")
+    }
+
+    /** The address is being corrected: what was wrong with the old one is over. */
+    fun forgetSignInProblem() {
+        if (_signInStatus.value is SignInStatus.Failed) _signInStatus.value = SignInStatus.Idle
     }
 
     /** The person left the browser without finishing. */

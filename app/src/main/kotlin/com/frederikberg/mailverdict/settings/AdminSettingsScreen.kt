@@ -28,15 +28,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -50,8 +50,10 @@ import com.frederikberg.mailverdict.kit.settings.AdminSettingsState
 import com.frederikberg.mailverdict.kit.settings.AdminValue
 import com.frederikberg.mailverdict.kit.settings.ProviderKeyStatus
 import com.frederikberg.mailverdict.kit.settings.SettingsProvider
+import com.frederikberg.mailverdict.ui.CommittedTextField
 import com.frederikberg.mailverdict.ui.FormTextField
 import com.frederikberg.mailverdict.ui.SectionTitle
+import com.frederikberg.mailverdict.ui.rememberLeaveQuestion
 
 object AdminSettingsTags {
     const val ERROR = "adminsettings-error"
@@ -98,13 +100,17 @@ fun AdminSettingsScreen(
     snackbar: SnackbarHostState,
     callbacks: AdminSettingsCallbacks,
 ) {
+    // What has a Save of its own and was not saved: a block of JSON, a provider's key.
+    val unsaved = remember { mutableStateMapOf<String, Boolean>() }
+    val onUnsaved = { key: String, dirty: Boolean -> if (unsaved[key] != dirty) unsaved[key] = dirty }
+    val leave = rememberLeaveQuestion(unsaved.values.any { it }, callbacks.onBack)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(category.title) },
                 navigationIcon = {
-                    IconButton(onClick = callbacks.onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
@@ -135,14 +141,14 @@ fun AdminSettingsScreen(
             }
             if (state.isLoading) CircularProgressIndicator()
             if (state.hasLoaded) {
-                if (category == AdminSettingsCategory.Ai) ProviderKeys(state, callbacks)
+                if (category == AdminSettingsCategory.Ai) ProviderKeys(state, callbacks, onUnsaved)
                 if (state.fields.isEmpty()) {
                     Text(
                         stringResource(R.string.adminsettings_empty),
                         modifier = Modifier.testTag(AdminSettingsTags.EMPTY),
                     )
                 }
-                state.fields.forEach { field -> FieldRow(category, field, callbacks) }
+                state.fields.forEach { field -> FieldRow(category, field, callbacks, onUnsaved) }
                 category.privacyNote?.let {
                     Text(
                         it,
@@ -183,11 +189,12 @@ fun AdminSettingsMessageScreen(
 private fun ProviderKeys(
     state: AdminSettingsState,
     callbacks: AdminSettingsCallbacks,
+    onUnsaved: (String, Boolean) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         SectionTitle(stringResource(R.string.adminsettings_keys_title))
         SettingsProvider.entries.forEach { provider ->
-            ProviderKeyRow(provider, state.providers[provider], callbacks)
+            ProviderKeyRow(provider, state.providers[provider], callbacks, onUnsaved)
         }
         Text(
             stringResource(R.string.adminsettings_keys_footer),
@@ -202,8 +209,10 @@ private fun ProviderKeyRow(
     provider: SettingsProvider,
     status: ProviderKeyStatus?,
     callbacks: AdminSettingsCallbacks,
+    onUnsaved: (String, Boolean) -> Unit,
 ) {
     var text by remember(provider) { mutableStateOf("") }
+    LaunchedEffect(text.isNotEmpty()) { onUnsaved(provider.id, text.isNotEmpty()) }
     var saving by remember(provider) { mutableStateOf(false) }
     val configured = status?.configured == true
 
@@ -260,6 +269,7 @@ private fun FieldRow(
     category: AdminSettingsCategory,
     field: AdminField,
     callbacks: AdminSettingsCallbacks,
+    onUnsaved: (String, Boolean) -> Unit,
 ) {
     val tag = AdminSettingsTags.field(field.key)
     val value = field.value
@@ -276,21 +286,21 @@ private fun FieldRow(
                 )
             }
         value is AdminValue.Whole ->
-            CommittedField(tag, field.label, value.number.toString(), KeyboardType.Number, secret = false) {
+            CommittedTextField(value.number.toString(), field.label, tag, keyboardType = KeyboardType.Number) {
                 it.trim().toLongOrNull()?.also { number -> callbacks.onUpdate(field.key, AdminValue.Whole(number)) } !=
                     null
             }
         value is AdminValue.Fraction ->
-            CommittedField(tag, field.label, value.number.toString(), KeyboardType.Decimal, secret = false) {
+            CommittedTextField(value.number.toString(), field.label, tag, keyboardType = KeyboardType.Decimal) {
                 it.trim().toDoubleOrNull()?.also { number ->
                     callbacks.onUpdate(field.key, AdminValue.Fraction(number))
                 } !=
                     null
             }
-        value is AdminValue.Structure -> JsonRow(field, value, callbacks)
+        value is AdminValue.Structure -> JsonRow(field, value, callbacks, onUnsaved)
         else -> {
             val stored = (value as? AdminValue.Text)?.text.orEmpty()
-            CommittedField(tag, field.label, stored, KeyboardType.Text, secret = field.isSecret) {
+            CommittedTextField(stored, field.label, tag, secret = field.isSecret) {
                 // Nothing typed into a setting that holds nothing stays nothing.
                 if (value != AdminValue.Unset || it.isNotEmpty()) callbacks.onUpdate(field.key, AdminValue.Text(it))
                 true
@@ -333,48 +343,18 @@ private fun ProviderPicker(
     }
 }
 
-/**
- * A text box that keeps what is typed while it has focus and writes it when focus leaves. [onCommit]
- * answers whether the text was usable; one that was not is replaced by the stored value. The stored
- * value replaces the text only when it changes from outside, never under the cursor.
- */
-@Composable
-private fun CommittedField(
-    tag: String,
-    label: String,
-    stored: String,
-    keyboardType: KeyboardType,
-    secret: Boolean,
-    onCommit: (String) -> Boolean,
-) {
-    var text by remember(tag, stored) { mutableStateOf(stored) }
-    var focused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
-    FormTextField(
-        value = text,
-        onValueChange = { text = it },
-        label = label,
-        tag = tag,
-        keyboardType = keyboardType,
-        secret = secret,
-        onDone = { focusManager.clearFocus() },
-        modifier =
-            Modifier.onFocusChanged {
-                if (focused && !it.isFocused && text != stored && !onCommit(text)) text = stored
-                focused = it.isFocused
-            },
-    )
-}
-
 /** An object or array is one block of JSON text: shown closed, edited in place and written on Save when it parses. */
 @Composable
 private fun JsonRow(
     field: AdminField,
     value: AdminValue.Structure,
     callbacks: AdminSettingsCallbacks,
+    onUnsaved: (String, Boolean) -> Unit,
 ) {
     var editing by rememberSaveable(field.key) { mutableStateOf(false) }
     var text by remember(field.key, value.json) { mutableStateOf(value.json) }
+    val dirty = editing && text != value.json
+    LaunchedEffect(dirty) { onUnsaved(field.key, dirty) }
     val valid = AdminSettingsForm.isJson(text)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(field.label, style = MaterialTheme.typography.bodyLarge)

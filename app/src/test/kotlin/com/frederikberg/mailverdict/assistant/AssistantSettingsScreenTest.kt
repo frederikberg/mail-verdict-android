@@ -13,10 +13,12 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.test.espresso.Espresso
 import com.frederikberg.mailverdict.contract.AssistantAllowance
 import com.frederikberg.mailverdict.contract.AssistantKeyStatus
 import com.frederikberg.mailverdict.contract.AssistantNotes
 import com.frederikberg.mailverdict.kit.assistant.AssistantSettingsState
+import com.frederikberg.mailverdict.ui.UnsavedTags
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
@@ -64,7 +66,7 @@ class AssistantSettingsScreenTest {
                     keyBusy = false,
                     keyError = keyError,
                     snackbar = SnackbarHostState(),
-                    onBack = {},
+                    onBack = { left++ },
                     onSet = { _, _ -> },
                     onSaveKey = { key, onStored ->
                         keys += key
@@ -72,10 +74,25 @@ class AssistantSettingsScreenTest {
                     },
                     onDismissKeyError = {},
                     onRemoveKey = { keys += "removed" },
-                    onSaveNotes = { body, assistantBody -> saved += body to assistantBody },
+                    onSaveNotes = { body, assistantBody, _ -> saved += body to assistantBody },
                 )
             }
         }
+    }
+
+    private var left = 0
+
+    /** Back with a sentence typed: asked, and saved in one tap, never dropped without a word. */
+    @Test
+    fun leavingWithNotesTypedAsksAndCanSaveThem() {
+        show()
+        compose.onNodeWithTag(AssistantSettingsTags.NOTES).performScrollTo().performTextInput("Tea, not coffee. ")
+        compose.onNodeWithTag(AssistantSettingsTags.NOTES_SAVE_TOP).assertExists()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        assertEquals(0, left)
+        compose.onNodeWithTag(UnsavedTags.SAVE).performClick()
+        assertEquals("Tea, not coffee. Family is shared with Sam." to null, saved.last())
     }
 
     @Test

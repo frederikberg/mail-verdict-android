@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.OrderListItem
+import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.live.OfflineNotice
 import com.frederikberg.mailverdict.kit.net.ApiError
 import com.frederikberg.mailverdict.kit.orders.OrderAction
@@ -35,6 +36,7 @@ fun OrdersRoute(
     openTickets: Boolean,
     onBack: () -> Unit,
     onOpen: (String) -> Unit,
+    onOpenRules: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val store = remember(connection) { graph.orderListStore(connection, context) }
@@ -46,6 +48,11 @@ fun OrdersRoute(
     var catchingUp by remember { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    var switchedOff by remember(connection) { mutableStateOf(false) }
+    LaunchedEffect(connection) {
+        val accounts = runCatching { connection.api.listAccounts() }.getOrDefault(emptyList())
+        switchedOff = accounts.isNotEmpty() && accounts.none { it.ordersEnabled }
+    }
     val upload = remember(connection) { OrderUpload(connection.api) }
     val couldNotUpdate = stringResource(R.string.orders_could_not_update)
     val couldNotAdd = stringResource(R.string.orders_could_not_add)
@@ -106,6 +113,7 @@ fun OrdersRoute(
         offline = OfflineNotice.make(reachability, state.savedAtMs),
         refreshing = refreshing,
         snackbar = snackbar,
+        switchedOff = switchedOff,
         callbacks =
             OrdersCallbacks(
                 onBack = onBack,
@@ -150,6 +158,7 @@ fun OrdersRoute(
                 onAddFile = pickers.pickFiles,
                 onAddPhoto = pickers.pickPhotos,
                 onCatchUp = { catchingUp = true },
+                onOpenRules = onOpenRules,
             ),
     )
     pendingDelete?.let { item ->

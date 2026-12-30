@@ -33,8 +33,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -44,7 +42,7 @@ import com.frederikberg.mailverdict.kit.settings.SettingControl
 import com.frederikberg.mailverdict.kit.settings.SettingField
 import com.frederikberg.mailverdict.kit.settings.SettingsSection
 import com.frederikberg.mailverdict.kit.settings.UserSettingsState
-import com.frederikberg.mailverdict.ui.FormTextField
+import com.frederikberg.mailverdict.ui.CommittedTextField
 import com.frederikberg.mailverdict.ui.SectionTitle
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -155,26 +153,27 @@ private fun FieldRow(
                 OptionPicker(field, control) { onSet(field, JsonPrimitive(it)) }
             }
             is SettingControl.Number -> {
-                CommittedField(
+                TypedSetting(
                     field = field,
                     stored = field.asInt?.toString().orEmpty(),
                     keyboardType = KeyboardType.Number,
                     suffix = control.suffix,
                 ) { text ->
                     val number = text.trim().toIntOrNull()
-                    if (number != null && (control.min == null || number >= control.min!!)) {
-                        onSet(field, JsonPrimitive(number))
-                    }
+                    val usable = number != null && (control.min == null || number >= control.min!!)
+                    if (usable) onSet(field, JsonPrimitive(number))
+                    usable
                 }
             }
             is SettingControl.Text -> {
-                CommittedField(
+                TypedSetting(
                     field = field,
                     stored = field.asText,
                     keyboardType = KeyboardType.Text,
                     suffix = null,
                 ) { text ->
                     onSet(field, if (control.nullable && text.isEmpty()) JsonNull else JsonPrimitive(text))
+                    true
                 }
             }
         }
@@ -213,36 +212,23 @@ private fun OptionPicker(
     }
 }
 
-/**
- * A text box that keeps what is typed while it has focus and writes it when focus leaves. The stored
- * value replaces the text only when it changes from outside, never under the cursor.
- */
+/** A setting typed rather than chosen, with its unit beside it. */
 @Composable
-private fun CommittedField(
+private fun TypedSetting(
     field: SettingField,
     stored: String,
     keyboardType: KeyboardType,
     suffix: String?,
-    onCommit: (String) -> Unit,
+    onCommit: (String) -> Boolean,
 ) {
-    var text by remember(field.spec.id, stored) { mutableStateOf(stored) }
-    var focused by remember { mutableStateOf(false) }
-    val focusManager = LocalFocusManager.current
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FormTextField(
-            value = text,
-            onValueChange = { text = it },
+        CommittedTextField(
+            stored = stored,
             label = field.spec.label,
             tag = UserSettingsTags.field(field.spec.id),
             keyboardType = keyboardType,
-            onDone = { focusManager.clearFocus() },
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .onFocusChanged {
-                        if (focused && !it.isFocused && text != stored) onCommit(text)
-                        focused = it.isFocused
-                    },
+            modifier = Modifier.weight(1f),
+            onCommit = onCommit,
         )
         suffix?.let { Text(if (it == "days") stringResource(R.string.usersettings_suffix_days) else it) }
     }

@@ -44,6 +44,7 @@ fun NavGraphBuilder.ordersDestinations(
             openTickets = entry.toRoute<OrdersDestination>().openTickets,
             onBack = back,
             onOpen = { navController.navigate(OrderDestination(it)) },
+            onOpenRules = { navController.navigate(Route.Rules) },
         )
     }
     composable<OrderDestination> { entry ->

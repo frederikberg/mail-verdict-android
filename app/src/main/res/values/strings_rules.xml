@@ -41,4 +41,5 @@
     <string name="rules_restore_title">Restore version %1$d?</string>
     <string name="rules_restore_text">Your rules become what they were then. The current list stays in the history.</string>
     <string name="rules_close">Close</string>
+    <string name="rules_switched_off_for">Does not run for %1$s: switched off above.</string>
 </resources>

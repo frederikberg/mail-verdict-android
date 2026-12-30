@@ -56,6 +56,7 @@ import com.frederikberg.mailverdict.kit.format.MailFormat
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.ui.SectionTitle
+import com.frederikberg.mailverdict.ui.rememberLeaveQuestion
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -67,6 +68,7 @@ object AssistantSettingsTags {
     const val NOTES = "assistant-settings-notes"
     const val ASSISTANT_NOTES = "assistant-settings-assistant-notes"
     const val NOTES_SAVE = "assistant-settings-notes-save"
+    const val NOTES_SAVE_TOP = "assistant-settings-notes-save-top"
     const val COST = "assistant-settings-cost"
     const val KEY_STATUS = "assistant-settings-key-status"
     const val KEY_EDIT = "assistant-settings-key-edit"
@@ -139,10 +141,15 @@ fun AssistantSettingsRoute(
                 if (outcome.isDone) chats.refreshState() else report(outcome)
             }
         },
-        onSaveNotes = { body, assistantBody ->
+        onSaveNotes = { body, assistantBody, onRefused ->
             scope.launch {
                 val outcome = store.saveNotes(body, assistantBody)
-                if (outcome.isDone) snackbar.showSnackbar(saved) else report(outcome)
+                if (outcome.isDone) {
+                    snackbar.showSnackbar(saved)
+                } else {
+                    onRefused()
+                    report(outcome)
+                }
             }
         },
     )
@@ -166,7 +173,7 @@ fun AssistantSettingsScreen(
     onDismissKeyError: () -> Unit,
     onRemoveKey: () -> Unit,
     /** Each part of the notes only when it was edited here (null keeps the server's). */
-    onSaveNotes: (String?, String?) -> Unit,
+    onSaveNotes: (String?, String?, onRefused: () -> Unit) -> Unit,
 ) {
     // Each field is the person's while they edit; a change from elsewhere replaces it only when nothing in it is unsaved.
     var notes by rememberSaveable { mutableStateOf<String?>(null) }
@@ -177,14 +184,36 @@ fun AssistantSettingsScreen(
         if (!edited) notes = state.notes?.body
         if (!notedEdited) noted = state.notes?.assistantBody
     }
+
+    fun saveNotes() {
+        val assistantPart = noted.takeIf { notedEdited }
+        val personPart = notes.takeIf { edited }
+        edited = false
+        notedEdited = false
+        onSaveNotes(personPart, assistantPart) {
+            // Refused: still unsaved, and the text is still here.
+            if (personPart != null) edited = true
+            if (assistantPart != null) notedEdited = true
+        }
+    }
+    val leave = rememberLeaveQuestion(edited || notedEdited, onBack, ::saveNotes)
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(R.string.assistant_settings)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = leave) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                // The fields are longer than a screen, so what saves them is in sight wherever one writes.
+                actions = {
+                    if (edited || notedEdited) {
+                        TextButton(
+                            onClick = ::saveNotes,
+                            modifier = Modifier.testTag(AssistantSettingsTags.NOTES_SAVE_TOP),
+                        ) { Text(stringResource(R.string.assistant_save)) }
                     }
                 },
             )
@@ -252,13 +281,7 @@ fun AssistantSettingsScreen(
                             .testTag(AssistantSettingsTags.ASSISTANT_NOTES),
                 )
                 Button(
-                    onClick = {
-                        val assistantPart = noted.takeIf { notedEdited }
-                        val personPart = current.takeIf { edited }
-                        edited = false
-                        notedEdited = false
-                        onSaveNotes(personPart, assistantPart)
-                    },
+                    onClick = ::saveNotes,
                     enabled = edited || notedEdited,
                     modifier = Modifier.align(Alignment.End).testTag(AssistantSettingsTags.NOTES_SAVE),
                 ) { Text(stringResource(R.string.assistant_save)) }

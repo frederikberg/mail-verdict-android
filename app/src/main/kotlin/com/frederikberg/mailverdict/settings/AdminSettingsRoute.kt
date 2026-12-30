@@ -27,6 +27,7 @@ fun AdminSettingsRoute(
     store: AdminSettingsStore?,
     me: MeResponse?,
     onBack: () -> Unit,
+    writes: SettingWrites = rememberSettingWrites(),
 ) {
     when {
         category == null || store == null ->
@@ -37,7 +38,7 @@ fun AdminSettingsRoute(
             )
         me?.isAdmin != true ->
             AdminSettingsMessageScreen(category.title, stringResource(R.string.adminsettings_admins_only), onBack)
-        else -> AdminSettingsForm(store, category, onBack)
+        else -> AdminSettingsForm(store, category, onBack, writes)
     }
 }
 
@@ -46,15 +47,13 @@ private fun AdminSettingsForm(
     store: AdminSettingsStore,
     category: AdminSettingsCategory,
     onBack: () -> Unit,
+    writes: SettingWrites,
 ) {
     val state by store.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val keyFailure = stringResource(R.string.adminsettings_could_not_save_key)
 
-    fun report(outcome: WriteOutcome) {
-        if (outcome is WriteOutcome.Failed) scope.launch { snackbar.showSnackbar(outcome.message) }
-    }
     LaunchedEffect(store) { store.load() }
     AdminSettingsScreen(
         category = category,
@@ -64,8 +63,8 @@ private fun AdminSettingsForm(
             AdminSettingsCallbacks(
                 onBack = onBack,
                 onRetry = { scope.launch { store.load() } },
-                onUpdate = { key: String, value: AdminValue -> scope.launch { report(store.update(key, value)) } },
-                onProvider = { key, provider -> scope.launch { report(store.changeProvider(key, provider)) } },
+                onUpdate = { key: String, value: AdminValue -> writes.write(snackbar) { store.update(key, value) } },
+                onProvider = { key, provider -> writes.write(snackbar) { store.changeProvider(key, provider) } },
                 onProviderKey = { provider, secret, done ->
                     scope.launch {
                         val outcome = store.setProviderKey(provider, secret)

@@ -81,4 +81,5 @@
         <item quantity="one">%1$d mail queued.</item>
         <item quantity="other">%1$d mails queued.</item>
     </plurals>
+    <string name="orders_off">Orders and tickets are not read from your mail: the switch is off for all your accounts.</string>
 </resources>

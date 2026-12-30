@@ -98,10 +98,7 @@ import com.frederikberg.mailverdict.kit.orders.isIdentifier
 import com.frederikberg.mailverdict.kit.orders.isOpenable
 import com.frederikberg.mailverdict.kit.orders.linkUrl
 import com.frederikberg.mailverdict.kit.orders.orderCountText
-import com.frederikberg.mailverdict.kit.search.SearchRowFormat
 import com.frederikberg.mailverdict.ui.OfflineCapsule
-import java.time.Instant
-import java.time.ZoneId
 
 class OrderDetailCallbacks(
     val onBack: () -> Unit,
@@ -608,12 +605,7 @@ private fun LazyListScope.mails(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        SearchRowFormat.dateLabel(
-                            mail.receivedAt,
-                            Instant.now(),
-                            ZoneId.systemDefault(),
-                            locale,
-                        ),
+                        MailFormat.listDate(mail.receivedAt),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

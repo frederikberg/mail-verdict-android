@@ -210,6 +210,7 @@ fun OrderSwipeRow(
 }
 
 object OrdersTags {
+    const val OFF = "orders-off"
     const val LIST = "orders-list"
     const val TIMELINE = "orders-timeline"
     const val TODAY_MARKER = "orders-today-marker"
