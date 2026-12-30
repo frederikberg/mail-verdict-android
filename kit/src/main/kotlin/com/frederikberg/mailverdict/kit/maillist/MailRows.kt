@@ -30,6 +30,8 @@ data class MailRowData(
     val isGlacier: Boolean,
     /** Messages in the conversation this row stands for; 1 for a lone message or an ungrouped list. */
     val threadCount: Int,
+    /** The messages of the whole conversation, the number shown; [threadCount] is what an action here covers. */
+    val conversationCount: Int = threadCount,
     val unreadInThread: Int,
     /** The sender's display name, whatever the sender line shows: what the avatar's initials come from. */
     val avatarName: String,
@@ -61,7 +63,12 @@ class MailRowFactory(
             message.toAddrs
                 ?.addresses
                 ?.firstOrNull()
-                ?.takeIf { showRecipients } ?: message.fromAddr
+                ?.takeIf { showRecipients }
+                ?.let { address ->
+                    message.toNames.firstOrNull()?.let { "$it <${MailFormat.email(address)}>" }
+                        ?: address
+                }
+                ?: message.fromAddr
         return MailRowData(
             id = message.id,
             threadId = message.threadId,
@@ -90,6 +97,7 @@ class MailRowFactory(
             hasAttachments = message.hasAttachments,
             isGlacier = message.isGlacier,
             threadCount = threadCount,
+            conversationCount = message.conversationCount ?: threadCount,
             unreadInThread = message.unreadInThread ?: if (unread) 1 else 0,
             avatarName = bounded(MailFormat.senderName(shownPerson), SENDER_MAX),
             avatarEmail =
@@ -107,7 +115,7 @@ class MailRowFactory(
             message.toAddrs
                 ?.addresses
                 .orEmpty()
-                .map(MailFormat::senderName)
+                .mapIndexed { index, address -> message.toNames.getOrNull(index) ?: MailFormat.email(address) }
         return when (names.size) {
             0 -> if (message.isDraft) "No recipient yet" else "Hidden recipients"
             1, 2 -> "To: " + names.joinToString(", ")

@@ -357,7 +357,7 @@ class MailListStoreTest {
                     .isNotEmpty()
             }
             assertEquals(
-                "To: me",
+                "To: me@example.com",
                 store.state.value.rows
                     .single()
                     .sender,

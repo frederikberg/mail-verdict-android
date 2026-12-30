@@ -38,6 +38,8 @@ data class SearchResult(
     val subject: String? = null,
     @SerialName("from_addr") val fromAddr: String? = null,
     @SerialName("to_addrs") val toAddrs: AddressList? = null,
+    /** The name of each entry of [toAddrs], in the same order; null where none is known. */
+    @SerialName("to_names") val toNames: List<String?> = emptyList(),
     @SerialName("received_at") val receivedAt: String? = null,
     @SerialName("is_seen") val isSeen: Boolean = false,
     @SerialName("is_flagged") val isFlagged: Boolean = false,
@@ -47,6 +49,8 @@ data class SearchResult(
     @SerialName("pending_sync") val pendingSync: Boolean = false,
     @SerialName("is_truncated") val isTruncated: Boolean = false,
     @SerialName("thread_count") val threadCount: Int? = null,
+    /** The messages of the whole conversation, in every folder: the number a row shows. */
+    @SerialName("conversation_count") val conversationCount: Int? = null,
     @SerialName("unread_in_thread") val unreadInThread: Int? = null,
     @SerialName("is_glacier") val isGlacier: Boolean = false,
     @SerialName("mirrored_at") val mirroredAt: String,
@@ -78,6 +82,8 @@ data class SemanticSearchHit(
     val subject: String? = null,
     @SerialName("from_addr") val fromAddr: String? = null,
     @SerialName("to_addrs") val toAddrs: AddressList? = null,
+    /** The name of each entry of [toAddrs], in the same order; null where none is known. */
+    @SerialName("to_names") val toNames: List<String?> = emptyList(),
     @SerialName("received_at") val receivedAt: String? = null,
     @SerialName("is_seen") val isSeen: Boolean = false,
     @SerialName("is_flagged") val isFlagged: Boolean = false,
@@ -87,6 +93,8 @@ data class SemanticSearchHit(
     @SerialName("pending_sync") val pendingSync: Boolean = false,
     @SerialName("is_truncated") val isTruncated: Boolean = false,
     @SerialName("thread_count") val threadCount: Int? = null,
+    /** The messages of the whole conversation, in every folder: the number a row shows. */
+    @SerialName("conversation_count") val conversationCount: Int? = null,
     @SerialName("unread_in_thread") val unreadInThread: Int? = null,
     @SerialName("is_glacier") val isGlacier: Boolean = false,
     @SerialName("mirrored_at") val mirroredAt: String,

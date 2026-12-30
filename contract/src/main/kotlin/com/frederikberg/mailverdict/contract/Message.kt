@@ -44,6 +44,8 @@ data class MessageSummary(
     val subject: String? = null,
     @SerialName("from_addr") val fromAddr: String? = null,
     @SerialName("to_addrs") val toAddrs: AddressList? = null,
+    /** The name of each entry of [toAddrs], in the same order; null where none is known. */
+    @SerialName("to_names") val toNames: List<String?> = emptyList(),
     @SerialName("received_at") val receivedAt: String? = null,
     @SerialName("is_seen") val isSeen: Boolean = false,
     @SerialName("is_flagged") val isFlagged: Boolean = false,
@@ -53,6 +55,8 @@ data class MessageSummary(
     @SerialName("pending_sync") val pendingSync: Boolean = false,
     @SerialName("is_truncated") val isTruncated: Boolean = false,
     @SerialName("thread_count") val threadCount: Int? = null,
+    /** The messages of the whole conversation, in every folder: the number a row shows. */
+    @SerialName("conversation_count") val conversationCount: Int? = null,
     @SerialName("unread_in_thread") val unreadInThread: Int? = null,
     /** In the account's glacier: no longer on the mail server. */
     @SerialName("is_glacier") val isGlacier: Boolean = false,
