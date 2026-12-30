@@ -420,7 +420,8 @@ class MailListStore(
         val readAt = queueSequence()
         val snapshot =
             synchronized(lock) {
-                if (phase != ListPhase.Loaded || base.isEmpty()) return
+                // An empty list is read again too: its first mail arrives like any other.
+                if (phase != ListPhase.Loaded || base.isEmpty() && hasNewer) return
                 // Taken from the queue as it is now, not as this store's collector last saw it.
                 rebuildRows()
                 val preserve = if (identity.unreadOnly) keptWhileUnread else emptySet()

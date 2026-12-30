@@ -346,6 +346,18 @@ class MailListStoreTest {
             assertNull(store.state.value.notice)
         }
 
+    /** A folder opened while empty shows its first mail when it arrives, without being opened again. */
+    @Test
+    fun anEmptyListShowsItsFirstMailWhenItArrives() =
+        eventually {
+            val backend = FakeMailListBackend(emptyList())
+            val store = store(backend)
+            store.start()
+            backend.messages = listOf(message(1))
+            store.refresh()
+            assertEquals(1, store.state.value.rows.size)
+        }
+
     @Test
     fun rowsInTheSentFolderShowRecipients() =
         eventually {
