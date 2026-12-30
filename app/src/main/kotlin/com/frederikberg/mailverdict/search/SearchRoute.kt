@@ -2,6 +2,7 @@ package com.frederikberg.mailverdict.search
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +47,10 @@ fun SearchRoute(
             }
         }
     val state by store.state.collectAsState()
+    DisposableEffect(store) {
+        store.setOnScreen(true)
+        onDispose { store.setOnScreen(false) }
+    }
     val ai by connection.aiProviders.state.collectAsState()
     val meaningRefused = ai.withoutAgreement(AiPurpose.Search).isNotEmpty()
     // Allowed meanwhile: the list that went by the words is asked for by meaning again.
@@ -72,6 +77,7 @@ fun SearchRoute(
                     onOpen = { onOpenMessage(MessageTarget(it.id, it.accountId, it.folderId)) },
                     onLoadMore = store::loadMore,
                     onChangeAi = onOpenSecurity,
+                    onRefresh = store::runSearch,
                 ),
             focusOnOpen = address == null,
         )

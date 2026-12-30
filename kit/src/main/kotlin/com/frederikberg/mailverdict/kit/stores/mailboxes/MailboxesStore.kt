@@ -1,12 +1,10 @@
 package com.frederikberg.mailverdict.kit.stores.mailboxes
 
 import com.frederikberg.mailverdict.contract.AccountResponse
-import com.frederikberg.mailverdict.contract.OutboxResponse
 import com.frederikberg.mailverdict.kit.api.getFolderOrder
 import com.frederikberg.mailverdict.kit.api.getSettings
 import com.frederikberg.mailverdict.kit.api.getSyncStatus
 import com.frederikberg.mailverdict.kit.api.listAccounts
-import com.frederikberg.mailverdict.kit.api.listOutbox
 import com.frederikberg.mailverdict.kit.api.listUnifiedFolders
 import com.frederikberg.mailverdict.kit.cache.NoOfflineCache
 import com.frederikberg.mailverdict.kit.cache.OfflineCache
@@ -31,7 +29,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Everything the overview needs: the unified views and one collapsible section per account with its
- * folders and counts, plus the banner for mail that could not be sent. It reads the whole picture on
+ * folders and counts. It reads the whole picture on
  * [load] and then, as live events arrive, only what each event can have changed. Each full read is
  * saved to [cache]; when the server cannot be reached and nothing is on screen, that copy is shown
  * under the error, so the saved lists stay reachable.
@@ -137,7 +135,6 @@ class MailboxesStore(
     private suspend fun perform(plan: MailboxesReloadPlan) {
         if (plan.everything) return loadEverything()
         val applied = if (plan.counts) reloadCounts(plan) else true
-        if (plan.deadOutbox) reloadDeadOutbox()
         if (plan.settings) reloadFolderTotalsSetting()
         // Counts for a screen not fully loaded yet, or an account it does not show, need the rest.
         if (!applied) loadEverything()
@@ -151,26 +148,16 @@ class MailboxesStore(
             )
         }
         try {
-            val (accounts, unified, dead) =
+            val (accounts, unified) =
                 coroutineScope {
                     val totals = async { reloadFolderTotalsSetting() }
                     val accounts = async { api.listAccounts() }
                     val unified = async { api.listUnifiedFolders() }
-                    // The banner is a courtesy: the overview still loads without it.
-                    val dead =
-                        async {
-                            try {
-                                api.listOutbox(status = "dead")
-                            } catch (_: ApiError) {
-                                null
-                            }
-                        }
                     totals.await()
-                    Triple(accounts.await(), unified.await(), dead.await())
+                    accounts.await() to unified.await()
                 }
             accounts.forEach { hasCustomFolderOrder[it.id] = !it.folderOrder.isNullOrEmpty() }
             val sections = coroutineScope { accounts.map { async { buildSection(it) } }.awaitAll() }
-            val names = accountNames(accounts)
             _state.update {
                 it.copy(
                     hasAnyAccount = accounts.isNotEmpty(),
@@ -186,8 +173,6 @@ class MailboxesStore(
                             )
                         },
                     accountSections = sections,
-                    deadOutboxBanner = dead?.let { rows -> deadBanner(rows, names) },
-                    unsureOutboxBanner = dead?.let(::unsureBanner),
                 )
             }
             if (accounts.isNotEmpty()) cache.saveMailboxes(_state.value.unifiedRows, _state.value.accountSections)
@@ -213,21 +198,6 @@ class MailboxesStore(
             }
         }
     }
-
-    private fun accountNames(accounts: List<AccountResponse>): (String) -> String? =
-        { id -> accounts.firstOrNull { it.id == id }?.name }
-
-    private fun deadBanner(
-        dead: List<OutboxResponse>,
-        nameOf: (String) -> String?,
-    ): String? {
-        val failed = dead.filter { it.headline == null }
-        val names = MailboxesSupport.distinctAccountNames(failed.map { it.accountId }, nameOf)
-        return MailboxesSupport.deadOutboxBannerText(failed.size, names)
-    }
-
-    private fun unsureBanner(dead: List<OutboxResponse>): String? =
-        MailboxesSupport.unsureOutboxBannerText(dead.count { it.headline != null })
 
     /** One account's section: its health, and its folders unless it never connected. A failure here never blocks another account's section. */
     private suspend fun buildSection(account: AccountResponse): MailboxesAccountSection {
@@ -325,13 +295,6 @@ class MailboxesStore(
     private suspend fun reloadFolderTotalsSetting() {
         val settings = optional { api.getSettings("mail") } ?: return
         _state.update { it.copy(showFolderTotals = MailboxesSupport.showFolderTotals(settings)) }
-    }
-
-    private suspend fun reloadDeadOutbox() {
-        val dead = optional { api.listOutbox(status = "dead") } ?: return
-        val sections = _state.value.accountSections
-        val text = deadBanner(dead) { id -> sections.firstOrNull { it.id == id }?.name }
-        _state.update { it.copy(deadOutboxBanner = text, unsureOutboxBanner = unsureBanner(dead)) }
     }
 
     /** A failed poll is dropped rather than trusted: it must never downgrade a healthy section on a transient network hiccup. */

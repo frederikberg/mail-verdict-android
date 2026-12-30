@@ -4,7 +4,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 
 class SearchSupportTest {
     private val berlin = ZoneId.of("Europe/Berlin")
@@ -45,19 +44,6 @@ class SearchSupportTest {
     }
 
     @Test
-    fun aDateShowsTheTimeTodayThenTheDayThenTheFullDate() {
-        val us = Locale.US
-        assertEquals(
-            "9:15 AM",
-            SearchRowFormat.dateLabel("2026-11-14T08:15:00+00:00", now, berlin, us).replace(' ', ' '),
-        )
-        assertEquals("3 Mar", SearchRowFormat.dateLabel("2026-03-03T08:15:00+00:00", now, berlin, us))
-        assertEquals("12/31/25", SearchRowFormat.dateLabel("2025-12-31T08:15:00+00:00", now, berlin, us))
-        assertEquals("", SearchRowFormat.dateLabel("not a date", now, berlin, us))
-        assertEquals("", SearchRowFormat.dateLabel(null, now, berlin, us))
-    }
-
-    @Test
     fun aSnippetCollapsesItsLineBreaks() {
         val hit =
             SearchHit(
@@ -76,7 +62,7 @@ class SearchSupportTest {
                 3,
                 true,
             )
-        val row = SearchRowFormat.row(hit, now, berlin, Locale.US)
+        val row = SearchRowFormat.row(hit, now, berlin)
         assertEquals(listOf(SnippetRun("line one line two", false)), row.snippet)
         assertEquals("Invoice", row.subject)
         assertEquals(3, row.threadCount)

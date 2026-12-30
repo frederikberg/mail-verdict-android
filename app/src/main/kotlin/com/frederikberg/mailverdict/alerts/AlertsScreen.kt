@@ -31,7 +31,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,10 +47,7 @@ import com.frederikberg.mailverdict.contract.NotificationResponse
 import com.frederikberg.mailverdict.kit.alerts.AlertsState
 import com.frederikberg.mailverdict.kit.alerts.stillShownAsApplied
 import com.frederikberg.mailverdict.kit.alerts.subject
-import com.frederikberg.mailverdict.kit.search.SearchRowFormat
-import java.time.Instant
-import java.time.ZoneId
-import java.util.Locale
+import com.frederikberg.mailverdict.kit.format.MailFormat
 
 object AlertsTags {
     const val LIST = "alerts-list"
@@ -108,7 +105,9 @@ fun AlertsScreen(
     showPushBanner: Boolean,
     callbacks: AlertsCallbacks,
 ) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
+    // Until the person picks one, the tab that has something is in front: the bell counts both.
+    var picked by rememberSaveable { mutableStateOf<Int?>(null) }
+    val tab = picked ?: if (state.mailAlerts.isEmpty() && state.systemCount > 0) 1 else 0
     Scaffold(
         topBar = {
             TopAppBar(
@@ -159,13 +158,13 @@ fun AlertsScreen(
             TabRow(selectedTabIndex = tab) {
                 Tab(
                     selected = tab == 0,
-                    onClick = { tab = 0 },
+                    onClick = { picked = 0 },
                     text = { Text(stringResource(R.string.alerts_tab_mail, state.mailAlerts.size)) },
                     modifier = Modifier.testTag(AlertsTags.TAB_MAIL),
                 )
                 Tab(
                     selected = tab == 1,
-                    onClick = { tab = 1 },
+                    onClick = { picked = 1 },
                     text = { Text(stringResource(R.string.alerts_tab_system, state.systemCount)) },
                     modifier = Modifier.testTag(AlertsTags.TAB_SYSTEM),
                 )
@@ -226,7 +225,7 @@ private fun AlertRow(
 ) {
     val date =
         remember(alert.createdAt) {
-            SearchRowFormat.dateLabel(alert.createdAt, Instant.now(), ZoneId.systemDefault(), Locale.getDefault())
+            MailFormat.listDate(alert.createdAt)
         }
     Row(
         Modifier
@@ -279,12 +278,7 @@ private fun NotificationRow(
 ) {
     val date =
         remember(notification.createdAt) {
-            SearchRowFormat.dateLabel(
-                notification.createdAt,
-                Instant.now(),
-                ZoneId.systemDefault(),
-                Locale.getDefault(),
-            )
+            MailFormat.listDate(notification.createdAt)
         }
     Row(
         Modifier

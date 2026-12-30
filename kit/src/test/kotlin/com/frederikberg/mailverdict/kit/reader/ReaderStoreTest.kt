@@ -8,11 +8,13 @@ import com.frederikberg.mailverdict.kit.actions.ActionQueue
 import com.frederikberg.mailverdict.kit.actions.FakeTransport
 import com.frederikberg.mailverdict.kit.actions.InMemoryIntentPersistence
 import com.frederikberg.mailverdict.kit.actions.IntentPhase
+import com.frederikberg.mailverdict.kit.actions.QueueNotice
 import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.cache.FileOfflineCache
 import com.frederikberg.mailverdict.kit.net.ApiError
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -122,7 +124,7 @@ class ReaderStoreTest {
     @Test
     fun theConversationIsNewestFirstWithOnlyTheOpenedMessageExpanded() =
         runBlocking {
-            val store = store(Backend(listOf(detail(1), detail(2), detail(3))))
+            val store = store(Backend(listOf(detail(1, seen = true), detail(2), detail(3, seen = true))))
             store.load()
             val state = store.state.value
             assertEquals(ReaderPhase.Loaded, state.phase)
@@ -147,32 +149,44 @@ class ReaderStoreTest {
             )
         }
 
+    /** Two unread mails with an answer of one's own between them: neither is hidden, and one never seen stays unread. */
     @Test
-    fun readingMarksTheOpenedMessageAndTheRestOfTheConversationInItsFoldersRead() =
+    fun everyUnreadMailIsUnfoldedAndMarkedReadOnlyOnceItWasOnScreen() =
         runBlocking {
-            val backend = Backend(listOf(detail(1), detail(2), detail(3, folder = "f9"), detail(4, seen = true)))
-            store(backend).load()
-            assertEquals(listOf("mark_read:m2", "mark_read:m1"), sentActions())
+            val backend =
+                Backend(listOf(detail(1), detail(2, seen = true, folder = "sent"), detail(3), detail(4, folder = "x")))
+            val store = store(backend, opened = "m3")
+            store.load()
+            val state = store.state.value
+            assertEquals("a mail of another folder is not what the row counted", setOf("m3", "m1"), state.expandedIds)
+            assertTrue("m1" in state.newIds)
+            assertEquals(listOf("mark_read:m3"), sentActions())
+
+            store.wasOnScreen("m1")
+            assertEquals(listOf("mark_read:m3", "mark_read:m1"), sentActions())
+            assertTrue("still told apart from what was read before", "m1" in store.state.value.newIds)
+
+            store.perform(UiAction.MarkUnread, "m1")
+            store.wasOnScreen("m1")
+            assertEquals("mark_unread:m1", sentActions().last())
         }
 
-    /** The pager lays out the page beside the one being read; peeking at it must not mark it read. */
     @Test
-    fun aPageBesideTheOneBeingReadIsMarkedReadOnlyOnceSettledOn() =
+    fun whatWasOnScreenOfAPageBesideCountsOnlyOnceItIsSettledOn() =
         runBlocking {
-            val backend = Backend(listOf(detail(1), detail(2)))
             val store =
                 ReaderStore(
                     "m2",
                     setOf("f1"),
-                    backend,
+                    Backend(listOf(detail(1), detail(2))),
                     FileOfflineCache(dir),
                     actions = queue,
                     scope = scope,
                     settled = false,
                 )
             store.load()
+            store.wasOnScreen("m1")
             assertTrue(sentActions().isEmpty())
-            store.settle()
             store.settle()
             assertEquals(listOf("mark_read:m2", "mark_read:m1"), sentActions())
         }
@@ -245,7 +259,7 @@ class ReaderStoreTest {
     @Test
     fun aCollapsedMessageExpandsAndCollapsesAgain() =
         runBlocking {
-            val store = store(Backend(listOf(detail(1), detail(2))))
+            val store = store(Backend(listOf(detail(1, seen = true), detail(2))))
             store.load()
             store.toggleExpanded("m1")
             assertEquals(setOf("m2", "m1"), store.state.value.expandedIds)
@@ -374,8 +388,9 @@ class ReaderStoreTest {
             assertTrue(store.actionContext("m2")!!.isInJunk)
         }
 
+    /** Calling a mail spam files it like Move to Junk, Undo included; a ruling that moves nothing only says it was made. */
     @Test
-    fun aVerdictIsConfirmedOrCorrectedThroughTheFeedbackRoute() =
+    fun aRulingThatMovesTheMailOffersUndoAndOneThatDoesNotStays() =
         runBlocking {
             val verdict =
                 com.frederikberg.mailverdict.contract.VerdictResponse(
@@ -385,12 +400,43 @@ class ReaderStoreTest {
                     source = "model",
                     createdAt = "2026-11-01T00:00:00+00:00",
                 )
-            val backend = Backend(listOf(detail(2).copy(verdict = verdict)))
+            val backend = Backend(listOf(detail(2, seen = true).copy(verdict = verdict)))
             val store = store(backend)
+            val notices = mutableListOf<QueueNotice>()
+            val job = scope.launch(start = CoroutineStart.UNDISPATCHED) { queue.notices.collect { notices += it } }
             store.load()
-            store.sendVerdictFeedback("m2", confirming = true)
-            store.sendVerdictFeedback("m2", confirming = false)
-            assertEquals(listOf(true, false), backend.feedback.map { it.third })
+            assertFalse("not spam, and not in Junk", store.rule("m2", confirming = false) {})
+            assertEquals(listOf(false), backend.feedback.map { it.third })
+            assertEquals("Marked as not spam", store.state.value.notice)
+
+            assertTrue(store.rule("m2", confirming = true) {})
+            assertEquals(listOf("spam:m2"), sentActions())
+            withTimeout(5_000) { while (notices.isEmpty()) kotlinx.coroutines.delay(5) }
+            assertEquals("Moved to Junk", (notices.single() as QueueNotice.Undo).message)
+            job.cancel()
+        }
+
+    /** One mail of several, or all of them: the request differs, and what is said afterwards names which it was. */
+    @Test
+    fun anActionOnTheConversationTakesAllOfItInThatFolderAndSaysSo() =
+        runBlocking {
+            val store =
+                store(Backend(listOf(detail(1, seen = true), detail(2, seen = true), detail(3, folder = "sent"))))
+            val notices = mutableListOf<QueueNotice>()
+            val job = scope.launch(start = CoroutineStart.UNDISPATCHED) { queue.notices.collect { notices += it } }
+            store.load()
+            assertEquals(2, store.actionContext("m2")!!.conversationMails)
+            store.perform(UiAction.Archive, "m2")
+            sentActions()
+            store.perform(UiAction.DeleteConversation, "m2")
+            sentActions()
+            withTimeout(5_000) { while (notices.size < 2) kotlinx.coroutines.delay(5) }
+            assertEquals(
+                listOf("This mail moved to Archive", "Conversation moved to Trash"),
+                notices.map { it.message },
+            )
+            assertEquals(listOf(false, true), transport.sent.map { it.expandThreads })
+            job.cancel()
         }
 
     /** An invitation's calendar part comes without a file name: its row says what it is. */

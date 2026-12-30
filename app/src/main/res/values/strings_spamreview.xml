@@ -34,4 +34,5 @@
     </plurals>
     <string name="spamreview_bulk_spam_failed">%1$d of %2$d could not be marked as spam</string>
     <string name="spamreview_bulk_not_spam_failed">%1$d of %2$d could not be marked as not spam</string>
+    <string name="spamreview_off">Spam detection is off for all your accounts, so nothing comes here.</string>
 </resources>

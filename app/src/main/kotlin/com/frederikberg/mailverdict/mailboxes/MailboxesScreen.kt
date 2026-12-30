@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -58,6 +60,7 @@ import com.frederikberg.mailverdict.ai.AiProviderTags
 import com.frederikberg.mailverdict.ai.AiProvidersUi
 import com.frederikberg.mailverdict.alerts.AlertBell
 import com.frederikberg.mailverdict.contract.FolderKind
+import com.frederikberg.mailverdict.kit.accounts.AccountProblem
 import com.frederikberg.mailverdict.kit.actions.FolderActions
 import com.frederikberg.mailverdict.kit.compose.UnsentMail
 import com.frederikberg.mailverdict.kit.format.MailFormat
@@ -72,7 +75,7 @@ import com.frederikberg.mailverdict.security.WaysInCard
 import com.frederikberg.mailverdict.security.WaysInCardState
 import com.frederikberg.mailverdict.security.WaysInCardTags
 import com.frederikberg.mailverdict.ui.NavigationRow
-import com.frederikberg.mailverdict.ui.OfflineCapsule
+import com.frederikberg.mailverdict.ui.OfflineLine
 import java.time.Instant
 
 /** What a long press on a folder row or an account header offers; null where the screen offers none. */
@@ -135,6 +138,8 @@ fun MailboxesScreen(
     unsent: List<UnsentMail> = emptyList(),
     onOpenUnsent: (UnsentMail) -> Unit = {},
     onRemoveUnsent: (UnsentMail) -> Unit = {},
+    /** What is said above everything: mail that was not sent. */
+    notices: @Composable () -> Unit = {},
     /** The card about ways back in; null while it does not show. */
     waysInCard: WaysInCardState? = null,
     /** The question about AI providers; nothing shows while none is open. */
@@ -168,18 +173,25 @@ fun MailboxesScreen(
     }
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
-                title = { Text(stringResource(R.string.mailboxes_title)) },
-                actions = {
-                    IconButton(onClick = onOpenSearch, modifier = Modifier.testTag(MailboxesTags.SEARCH)) {
-                        Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_title))
-                    }
-                    AlertBell(alertBadge, onOpenAlerts)
-                    IconButton(onClick = onOpenSettings, modifier = Modifier.testTag(MailboxesTags.SETTINGS)) {
-                        Icon(Icons.Default.Settings, contentDescription = stringResource(R.string.mailboxes_settings))
-                    }
-                },
-            )
+            Column {
+                CenterAlignedTopAppBar(
+                    title = { Text(stringResource(R.string.mailboxes_title)) },
+                    actions = {
+                        IconButton(onClick = onOpenSearch, modifier = Modifier.testTag(MailboxesTags.SEARCH)) {
+                            Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_title))
+                        }
+                        AlertBell(alertBadge, onOpenAlerts)
+                        IconButton(onClick = onOpenSettings, modifier = Modifier.testTag(MailboxesTags.SETTINGS)) {
+                            Icon(
+                                Icons.Default.Settings,
+                                contentDescription = stringResource(R.string.mailboxes_settings),
+                            )
+                        }
+                    },
+                )
+                OfflineLine(offline)
+                notices()
+            }
         },
         floatingActionButton = floatingActionButton,
         snackbarHost = snackbarHost,
@@ -201,7 +213,7 @@ fun MailboxesScreen(
                         }
                     }
                     unsentSection(unsent, onOpenUnsent) { removing = it }
-                    unifiedSection(state, onToggleCollapsed, onOpenUnified)
+                    if (state.isLoading) loadingRow() else unifiedSection(state, onToggleCollapsed, onOpenUnified)
                     state.accountSections.forEach {
                         accountSection(
                             it,
@@ -223,9 +235,6 @@ fun MailboxesScreen(
                     }
                 }
             }
-            if (offline != null) {
-                OfflineCapsule(offline, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
-            }
         }
     }
 }
@@ -234,25 +243,6 @@ private fun LazyListScope.banner(
     state: MailboxesState,
     onRetry: () -> Unit,
 ) {
-    state.deadOutboxBanner?.let { text ->
-        item(key = "dead-outbox") {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(16.dp),
-                )
-            }
-        }
-    }
-    state.unsureOutboxBanner?.let { text ->
-        item(key = "unsure-outbox") {
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
-                Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(16.dp))
-            }
-        }
-    }
     state.loadError?.let { error ->
         item(key = "load-error") {
             Row(
@@ -270,6 +260,23 @@ private fun LazyListScope.banner(
         }
     }
 }
+
+/** Neither the server nor a saved copy has said yet what there is. */
+private fun LazyListScope.loadingRow() =
+    item(key = "loading") {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 16.dp),
+        ) {
+            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Text(
+                stringResource(R.string.mailboxes_loading),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 
 private fun LazyListScope.unsentSection(
     mails: List<UnsentMail>,
@@ -400,7 +407,7 @@ private fun LazyListScope.accountSection(
     if (section.connectionState == AccountConnectionState.NeverConnected) {
         item(key = "never-connected:${section.id}") {
             Text(
-                section.stateError ?: stringResource(R.string.mailboxes_account_error),
+                section.stateError?.let(AccountProblem::sentence) ?: stringResource(R.string.mailboxes_account_error),
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -472,6 +479,13 @@ private fun FolderMenu(
         modifier = Modifier.testTag(MailboxesTags.folderMenu(tag)),
     )
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
+        Text(
+            folder.displayName,
+            style = MaterialTheme.typography.titleSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        )
         item("mark-all-read", R.string.maillist_mark_all_read, action = commands.markAllRead)
         if (FolderActions.canEmpty(folder.isGlacier)) {
             item("empty", R.string.maillist_empty_folder, destructive = true, action = commands.empty)

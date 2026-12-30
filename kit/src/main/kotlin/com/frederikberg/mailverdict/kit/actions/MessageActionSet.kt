@@ -30,9 +30,17 @@ enum class UiAction(
     CorrectVerdict("Against the verdict"),
     Delete("Delete"),
     DeleteForever("Delete forever"),
+
+    /** The same on every mail of the open conversation that lies in the open mail's folder. */
+    ArchiveConversation("Archive conversation"),
+    MoveConversationTo("Move conversation to…"),
+    DeleteConversation("Delete conversation"),
     ;
 
-    val isDestructive: Boolean get() = this == Delete || this == DeleteForever
+    val isDestructive: Boolean get() = this == Delete || this == DeleteForever || this == DeleteConversation
+
+    val ofConversation: Boolean
+        get() = this == ArchiveConversation || this == MoveConversationTo || this == DeleteConversation
 
     /** The queue action this sends, or null for the ones that are not a queued mail action. */
     val action: TriageAction?
@@ -42,12 +50,12 @@ enum class UiAction(
                 MarkUnread -> TriageAction.MarkUnread
                 Star -> TriageAction.Flag
                 Unstar -> TriageAction.Unflag
-                Archive -> TriageAction.Archive
+                Archive, ArchiveConversation -> TriageAction.Archive
                 MoveToJunk -> TriageAction.Spam
                 NotJunk -> TriageAction.NotSpam
-                Delete -> TriageAction.Trash
+                Delete, DeleteConversation -> TriageAction.Trash
                 DeleteForever -> TriageAction.Expunge
-                MoveTo -> TriageAction.Move
+                MoveTo, MoveConversationTo -> TriageAction.Move
                 ConfirmVerdict, CorrectVerdict, Reply, ReplyAll, Forward, EditDraft -> null
             }
 
@@ -67,6 +75,10 @@ data class ActionContext(
     val verdictIsSpam: Boolean? = null,
     /** A saved draft: it is edited, not answered. */
     val isDraft: Boolean = false,
+    /** Already in the archive, where archiving does nothing. */
+    val isInArchive: Boolean = false,
+    /** Mails of the open conversation in this mail's folder; past one, each entry says what it acts on. */
+    val conversationMails: Int = 1,
 )
 
 data class ActionGroup(
@@ -74,16 +86,33 @@ data class ActionGroup(
     val actions: List<UiAction>,
     /** For the verdict group: whether the filter called the message spam, which decides what each button rules. */
     val verdictIsSpam: Boolean? = null,
+    /** Above one, the group acts on one mail of several, and its entries say so. */
+    val conversationMails: Int = 1,
 ) {
-    enum class Kind { Compose, Verdict, State, Destructive }
+    enum class Kind { Compose, Verdict, State, Destructive, Conversation }
+
+    /** What the group acts on, where that is not the open mail. */
+    val header: String? get() = "All $conversationMails mails of this conversation".takeIf { kind == Kind.Conversation }
 
     /** What [action] reads as in this group. A verdict is ruled in the words "Not spam" and "Spam", whichever the filter said. */
     fun title(action: UiAction): String =
         when {
-            verdictIsSpam == null -> action.title
+            verdictIsSpam == null ->
+                if (conversationMails > 1) ofOneMail[action] ?: action.title else action.title
             (action == UiAction.ConfirmVerdict) == verdictIsSpam -> "Spam"
             else -> "Not spam"
         }
+
+    private companion object {
+        val ofOneMail =
+            mapOf(
+                UiAction.Archive to "Archive this mail",
+                UiAction.MoveTo to "Move this mail to…",
+                UiAction.MoveToJunk to "Move this mail to Junk",
+                UiAction.Delete to "Delete this mail",
+                UiAction.DeleteForever to "Delete this mail forever",
+            )
+    }
 }
 
 /** The one list every surface renders from, so the selection bar, the swipes and the reader's menu never drift into different sets for the same message. */
@@ -113,9 +142,17 @@ object MessageActionSet {
         ) {
             state += if (context.isInJunk) UiAction.NotJunk else UiAction.MoveToJunk
         }
-        state += UiAction.Archive
-        groups += ActionGroup(ActionGroup.Kind.State, state)
-        groups += ActionGroup(ActionGroup.Kind.Destructive, listOf(destructive(context)))
+        if (!context.isInArchive) state += UiAction.Archive
+        val mails = context.conversationMails
+        groups += ActionGroup(ActionGroup.Kind.State, state, conversationMails = mails)
+        groups += ActionGroup(ActionGroup.Kind.Destructive, listOf(destructive(context)), conversationMails = mails)
+        if (mails > 1) {
+            val whole = mutableListOf(UiAction.MoveConversationTo)
+            if (!context.isInArchive) whole.add(0, UiAction.ArchiveConversation)
+            // Deleting for good is asked for mail by mail: the server takes no conversation for it.
+            if (destructive(context) == UiAction.Delete) whole += UiAction.DeleteConversation
+            groups += ActionGroup(ActionGroup.Kind.Conversation, whole, conversationMails = mails)
+        }
         return groups
     }
 
@@ -193,25 +230,63 @@ object TriageRequests {
         )
     }
 
-    /** What the Undo offer says; null for the one action that cannot be undone. */
+    /**
+     * What the Undo offer says; null for the one action that cannot be undone. A move names its target: "Moved to
+     * Projects", "3 conversations moved to Junk", and with [subject] "This mail moved to Trash".
+     */
     fun undoNotice(
         action: TriageAction,
-        count: Int,
+        count: Int = 1,
+        targetName: String? = null,
+        subject: String? = null,
+        noun: String = "messages",
     ): String? {
+        val target =
+            when (action) {
+                TriageAction.Archive -> "Archive"
+                TriageAction.Trash -> "Trash"
+                TriageAction.Spam -> "Junk"
+                TriageAction.NotSpam -> "Inbox"
+                TriageAction.Move -> targetName ?: "another folder"
+                else -> null
+            }
+        if (target != null) {
+            val moved = if (count > 1) "$count $noun" else subject
+            return if (moved == null) "Moved to $target" else "$moved moved to $target"
+        }
         val base =
             when (action) {
-                TriageAction.Archive -> "Archived"
-                TriageAction.Trash -> "Moved to Trash"
-                TriageAction.Spam -> "Moved to Junk"
-                TriageAction.NotSpam -> "Moved out of Junk"
-                TriageAction.Move -> "Moved"
                 TriageAction.MarkRead -> "Marked as read"
                 TriageAction.MarkUnread -> "Marked as unread"
                 TriageAction.Flag -> "Starred"
                 TriageAction.Unflag -> "Unstarred"
-                TriageAction.Expunge -> return null
+                else -> return null
             }
-        return if (count > 1) "$base · $count messages" else base
+        return if (count > 1) "$base · $count $noun" else base
+    }
+
+    /**
+     * Every mail of the open conversation in one folder, [members], as the conversation's own row in a grouped list does
+     * it; its replies filed elsewhere stay where they are. [anchor] is the member the request names.
+     */
+    fun forConversation(
+        anchor: MessageDetail,
+        members: List<MessageDetail>,
+        action: UiAction,
+        targetFolderId: String? = null,
+    ): IntentRequest? {
+        val kind = action.action ?: return null
+        if (kind == TriageAction.Move && targetFolderId == null) return null
+        return IntentRequest(
+            accountId = anchor.accountId,
+            action = kind,
+            messageIds = listOf(anchor.id),
+            targetFolderId = targetFolderId.takeIf { kind == TriageAction.Move },
+            delivery = Delivery.Bulk(expandThreads = true),
+            originFolderIds = mapOf(anchor.id to anchor.folderId),
+            // A mail that arrives before this is sent was never seen.
+            seenThrough = members.maxOfOrNull { it.createdAt },
+        )
     }
 }
 

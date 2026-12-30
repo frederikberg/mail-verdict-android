@@ -2,12 +2,7 @@ package com.frederikberg.mailverdict.kit.search
 
 import com.frederikberg.mailverdict.kit.format.MailFormat
 import java.time.Instant
-import java.time.OffsetDateTime
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.DateTimeParseException
-import java.time.format.FormatStyle
-import java.util.Locale
 
 /** A hit prepared for one list row, so the composable only draws. */
 data class SearchRowData(
@@ -42,11 +37,10 @@ object SearchRowFormat {
         hit: SearchHit,
         now: Instant,
         zone: ZoneId,
-        locale: Locale,
     ) = SearchRowData(
         id = hit.id,
         sender = senderLabel(hit.fromAddr),
-        date = dateLabel(hit.receivedAt, now, zone, locale),
+        date = MailFormat.listDate(hit.receivedAt, now, zone),
         subject =
             hit.subject
                 ?.trim()
@@ -96,30 +90,6 @@ object SearchRowFormat {
                 .trim('"')
                 .trim()
         return name.ifEmpty { raw.removePrefix("<").removeSuffix(">") }
-    }
-
-    /** The time today, the day and month this year, the full date before that, in the device's zone. */
-    fun dateLabel(
-        receivedAt: String?,
-        now: Instant,
-        zone: ZoneId,
-        locale: Locale,
-    ): String {
-        val instant =
-            try {
-                OffsetDateTime.parse(receivedAt ?: return "").toInstant()
-            } catch (_: DateTimeParseException) {
-                return ""
-            }
-        val day = instant.atZone(zone).toLocalDate()
-        val today = now.atZone(zone).toLocalDate()
-        val formatter =
-            when {
-                day == today -> DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
-                day.year == today.year -> DateTimeFormatter.ofPattern("d MMM")
-                else -> DateTimeFormatter.ofLocalizedDate(FormatStyle.SHORT)
-            }
-        return formatter.withLocale(locale).withZone(zone).format(instant)
     }
 
     private const val MARK = "**"

@@ -56,15 +56,14 @@ import androidx.compose.ui.unit.dp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.contract.SpamReviewItem
 import com.frederikberg.mailverdict.kit.format.MailFormat
-import com.frederikberg.mailverdict.kit.search.SearchRowFormat
 import com.frederikberg.mailverdict.kit.spamreview.SpamReviewState
 import com.frederikberg.mailverdict.maillist.PageAhead
-import java.time.Instant
-import java.time.ZoneId
+import com.frederikberg.mailverdict.ui.FeatureOff
 
 object SpamReviewTags {
     const val LIST = "spamreview-list"
     const val EMPTY = "spamreview-empty"
+    const val OFF = "spamreview-off"
     const val ERROR = "spamreview-error"
     const val MENU = "spamreview-menu"
     const val ALL_GOOD = "spamreview-all-good"
@@ -86,6 +85,7 @@ class SpamReviewCallbacks(
     val onDecide: (SpamReviewItem, isSpam: Boolean) -> Unit,
     val onDecideAll: (isSpam: Boolean) -> Unit,
     val onLoadMore: () -> Unit,
+    val onOpenRules: () -> Unit = {},
 )
 
 /**
@@ -102,6 +102,8 @@ fun SpamReviewScreen(
     deciding: Set<String>,
     snackbar: SnackbarHostState,
     callbacks: SpamReviewCallbacks,
+    /** Spam detection is off for every account, so nothing will ever stand here. */
+    switchedOff: Boolean = false,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     var pendingBulk by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -182,6 +184,13 @@ fun SpamReviewScreen(
             when {
                 state.isLoading && state.items.isEmpty() ->
                     CircularProgressIndicator(Modifier.padding(24.dp).align(Alignment.CenterHorizontally))
+                state.hasLoaded && state.items.isEmpty() && switchedOff ->
+                    FeatureOff(
+                        stringResource(R.string.spamreview_off),
+                        stringResource(R.string.feature_off_open_rules),
+                        callbacks.onOpenRules,
+                        Modifier.testTag(SpamReviewTags.OFF),
+                    )
                 state.hasLoaded && state.items.isEmpty() ->
                     Text(
                         stringResource(R.string.spamreview_empty),
@@ -356,7 +365,7 @@ private fun ReviewRow(
                 accountName?.let { Chip(it, colors.secondaryContainer, colors.onSecondaryContainer) }
             }
             Text(
-                SearchRowFormat.dateLabel(item.receivedAt, Instant.now(), ZoneId.systemDefault(), locale),
+                MailFormat.listDate(item.receivedAt),
                 style = MaterialTheme.typography.labelSmall,
                 color = colors.onSurfaceVariant,
             )

@@ -17,7 +17,6 @@ data class MailboxesReloadPlan(
     val counts: Boolean = false,
     val countAccountIds: Set<String> = emptySet(),
     val countsForAllAccounts: Boolean = false,
-    val deadOutbox: Boolean = false,
     /** The `mail` settings, which say whether rows show their totals. */
     val settings: Boolean = false,
 ) {
@@ -29,7 +28,6 @@ data class MailboxesReloadPlan(
             counts || other.counts,
             countAccountIds + other.countAccountIds,
             countsForAllAccounts || other.countsForAllAccounts,
-            deadOutbox || other.deadOutbox,
             settings || other.settings,
         )
 }
@@ -111,32 +109,6 @@ object MailboxesSupport {
             .distinct()
             .mapNotNull { id -> accounts.firstOrNull { it.id == id } }
 
-    fun distinctAccountNames(
-        accountIds: List<String>,
-        nameOf: (String) -> String?,
-    ): List<String> = accountIds.distinct().mapNotNull(nameOf)
-
-    /** The banner about messages that may have gone out: nobody is told to send them again unasked. */
-    fun unsureOutboxBannerText(messageCount: Int): String? =
-        when {
-            messageCount <= 0 -> null
-            messageCount == 1 ->
-                "A message may have been sent. Check with the recipient before sending it again."
-            else ->
-                "$messageCount messages may have been sent. Check with the recipients before sending them again."
-        }
-
-    /** The banner naming messages that could not be sent, or null when there are none. */
-    fun deadOutboxBannerText(
-        messageCount: Int,
-        accountNames: List<String>,
-    ): String? {
-        if (messageCount <= 0) return null
-        val plural = if (messageCount > 1) "s" else ""
-        val target = if (accountNames.isEmpty()) "this account" else accountNames.joinToString(", ")
-        return "$messageCount message$plural could not be sent — check SMTP settings on $target."
-    }
-
     /**
      * What a batch of live invalidations makes stale on this screen, and nothing more. A mail event
      * moves counts only: the folder rows of its account and the unified rows. [accountOfFolder] names
@@ -174,7 +146,6 @@ object MailboxesSupport {
                     if (LiveInvalidation.messageUpdateMovesCounts(invalidation.changed)) {
                         countsChanged(invalidation.accountId, invalidation.folderId)
                     }
-                is LiveInvalidation.OutboxUpdated -> plan = plan.copy(deadOutbox = true)
                 is LiveInvalidation.SettingsChanged ->
                     if (invalidation.category == null || invalidation.category == "mail") {
                         plan = plan.copy(settings = true)

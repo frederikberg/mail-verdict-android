@@ -6,7 +6,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -79,33 +78,6 @@ class MailboxesSupportTest {
         assertEquals(7, MailboxesSupport.folderBadgeCount("drafts", unreadCount = 0, totalCount = 7))
         assertEquals(2, MailboxesSupport.folderBadgeCount("inbox", unreadCount = 2, totalCount = 900))
         assertEquals(0, MailboxesSupport.folderBadgeCount(null, unreadCount = 0, totalCount = 40))
-    }
-
-    @Test
-    fun theDeadOutboxBannerNamesWhatFailedAndWhere() {
-        assertNull(MailboxesSupport.deadOutboxBannerText(0, listOf("Work")))
-        assertEquals(
-            "1 message could not be sent — check SMTP settings on Work.",
-            MailboxesSupport.deadOutboxBannerText(1, listOf("Work")),
-        )
-        assertEquals(
-            "3 messages could not be sent — check SMTP settings on Work, Home.",
-            MailboxesSupport.deadOutboxBannerText(3, listOf("Work", "Home")),
-        )
-        assertEquals(
-            "2 messages could not be sent — check SMTP settings on this account.",
-            MailboxesSupport.deadOutboxBannerText(2, emptyList()),
-        )
-    }
-
-    @Test
-    fun accountNamesAreDistinctInFirstSeenOrderAndAnUnknownIdIsSkipped() {
-        val names = mapOf("a" to "Work", "b" to "Home")
-
-        assertEquals(
-            listOf("Home", "Work"),
-            MailboxesSupport.distinctAccountNames(listOf("b", "x", "a", "b"), names::get),
-        )
     }
 
     @Test
@@ -183,19 +155,6 @@ class MailboxesSupportTest {
     }
 
     @Test
-    fun anOutboxEventRefreshesOnlyTheBanner() {
-        assertEquals(
-            MailboxesReloadPlan(deadOutbox = true),
-            plan(
-                LiveInvalidation.OutboxUpdated(
-                    com.frederikberg.mailverdict.kit.live
-                        .OutboxEventPayload("o"),
-                ),
-            ),
-        )
-    }
-
-    @Test
     fun eventsThisScreenDoesNotShowChangeNothing() {
         assertTrue(plan(LiveInvalidation.AlertsChanged, LiveInvalidation.SettingsChanged("x")).isEmpty)
     }
@@ -213,15 +172,12 @@ class MailboxesSupportTest {
                 .merged(plan(LiveInvalidation.MailNew("b", "f", "m")))
                 .merged(
                     plan(
-                        LiveInvalidation.OutboxUpdated(
-                            com.frederikberg.mailverdict.kit.live
-                                .OutboxEventPayload("o"),
-                        ),
+                        LiveInvalidation.SettingsChanged("mail"),
                     ),
                 )
 
         assertEquals(
-            MailboxesReloadPlan(counts = true, countAccountIds = setOf("a", "b"), deadOutbox = true),
+            MailboxesReloadPlan(counts = true, countAccountIds = setOf("a", "b"), settings = true),
             merged,
         )
     }

@@ -59,6 +59,7 @@ import androidx.navigation.toRoute
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.alerts.AlertsRoute
+import com.frederikberg.mailverdict.alerts.UnsentNotices
 import com.frederikberg.mailverdict.alerts.alertsStore
 import com.frederikberg.mailverdict.calendar.QuickEventSheetHost
 import com.frederikberg.mailverdict.calendar.SHORT_WINDOW_DP
@@ -69,6 +70,7 @@ import com.frederikberg.mailverdict.compose.ComposeRoute
 import com.frederikberg.mailverdict.compose.composeArea
 import com.frederikberg.mailverdict.compose.toIntent
 import com.frederikberg.mailverdict.compose.toRoute
+import com.frederikberg.mailverdict.kit.alerts.UnsentNotice
 import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
 import com.frederikberg.mailverdict.kit.maillist.ListScope
@@ -209,7 +211,9 @@ fun AppNavigation(
     remember(connection) { graph.mailArea(connection) }
     val alerts = remember(connection) { graph.alertsStore(connection) }
     val alertBadge by alerts.badge.collectAsState()
-    LaunchedEffect(alerts) { alerts.refreshBadge() }
+    LaunchedEffect(alerts) { alerts.start() }
+    val alertsState by alerts.state.collectAsState()
+    val unsentNotices = remember(alertsState.notifications) { UnsentNotice.of(alertsState.notifications) }
 
     // Whether the graph holds Calendar and Contacts at all is the build's decision, fixed for the process: with the
     // switch off, the graph below is the mail app's alone, no calendar server is asked for and no bar is drawn.
@@ -361,6 +365,14 @@ fun AppNavigation(
             null
         }
 
+    val notices: @Composable () -> Unit = {
+        UnsentNotices(
+            unsentNotices,
+            onOpenAccounts = { navController.navigate(Route.Accounts) },
+            onPutAway = { scope.launch { alerts.putAway(it) } },
+        )
+    }
+
     // The mail app's destinations; with the areas mounted they are the Mail area's graph.
     val mailDestinations: androidx.navigation.NavGraphBuilder.() -> Unit = {
         composable<Route.Mailboxes> {
@@ -389,6 +401,7 @@ fun AppNavigation(
                 entries = mailboxesEntries,
                 onSetupChat = { navController.navigate(AssistantRoutes.Chat(chatId = it)) },
                 onAddByHand = { navController.navigate(Route.AddAccount) },
+                notices = notices,
                 unsent = compose.unsent,
                 onOpenUnsent = { openComposer(ComposeIntent(ComposeIntent.Kind.Unsent, it.id)) },
                 listState = listState,
@@ -519,6 +532,12 @@ fun AppNavigation(
                 onBack = { navController.popBackStack() },
                 onOpenMessage = { row, folders -> navController.navigate(route.readerRoute(row.id, folders)) },
                 onCompose = openComposer,
+                notices = notices,
+                onSearch = {
+                    navController.navigate(
+                        Route.Search(route.accountId, route.folderId, route.title.takeIf { route.folderId != null }),
+                    )
+                },
             )
         }
         readerDestinations(graph, connection, navController, openComposer)

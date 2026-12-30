@@ -140,7 +140,7 @@ class MailListActionsTest {
             store.perform(UiAction.Archive, setOf(id(10)))
             until { notices.isNotEmpty() }
             val undo = notices.single() as QueueNotice.Undo
-            assertEquals("Archived", undo.message)
+            assertEquals("Moved to Archive", undo.message)
             queue.waitUntilIdle()
             assertFalse(id(10) in store.ids())
             queue.undo(undo.ids)
@@ -163,11 +163,13 @@ class MailListActionsTest {
             store.start()
             store.perform(UiAction.MoveTo, setOf(id(10)), "glacier", toGlacier = true)
             queue.waitUntilIdle()
-            assertEquals(emptyList<QueueNotice>(), notices)
-            assertEquals("glacier", transport.sent.last().target)
-            store.perform(UiAction.MoveTo, setOf(id(9)), "f2")
             until { notices.isNotEmpty() }
-            assertEquals("Moved", (notices.single() as QueueNotice.Undo).message)
+            assertTrue(notices.none { it is QueueNotice.Undo })
+            notices.clear()
+            assertEquals("glacier", transport.sent.last().target)
+            store.perform(UiAction.MoveTo, setOf(id(9)), "f2", "Projects")
+            until { notices.isNotEmpty() }
+            assertEquals("Moved to Projects", (notices.single() as QueueNotice.Undo).message)
             job.cancel()
         }
 

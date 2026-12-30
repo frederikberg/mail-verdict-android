@@ -65,9 +65,6 @@ data class MailboxesUnifiedRow(
 data class MailboxesState(
     val unifiedRows: List<MailboxesUnifiedRow> = emptyList(),
     val accountSections: List<MailboxesAccountSection> = emptyList(),
-    val deadOutboxBanner: String? = null,
-    /** About messages that may have gone out although no answer came back. */
-    val unsureOutboxBanner: String? = null,
     val isLoading: Boolean = false,
     val loadError: String? = null,
     /** False only once a load found the person has no account at all. */

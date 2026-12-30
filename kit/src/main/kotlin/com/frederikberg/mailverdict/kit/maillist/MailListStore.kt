@@ -851,6 +851,7 @@ class MailListStore(
     suspend fun performOnWholeSelection(
         action: UiAction,
         targetFolderId: String? = null,
+        targetName: String? = null,
     ) {
         val triage = action.action ?: return
         val (predicate, request, count) =
@@ -870,8 +871,14 @@ class MailListStore(
         publish()
         try {
             val response = backend.bulkAction(predicate.accountId, request)
-            FolderActions.failure(response)?.let { reason ->
-                synchronized(lock) { notice = "Could not ${triage.phrase}: $reason" }
+            val reason = FolderActions.failure(response)
+            synchronized(lock) {
+                notice =
+                    if (reason != null) {
+                        "Could not ${triage.phrase}: $reason"
+                    } else {
+                        TriageRequests.undoNotice(triage, count, targetName)
+                    }
             }
         } catch (e: CancellationException) {
             throw e
@@ -956,11 +963,12 @@ class MailListStore(
     /** The accounts [ids] belong to. */
     fun accountsOf(ids: Set<String>): Set<String> = rowsFor(ids).mapTo(HashSet()) { it.accountId }
 
-    /** Hands [action] on [ids] to the queue, with an Undo offer where the action can be undone, and ends selection. [targetFolderId] names where a move goes; a move into the glacier ([toGlacier]) has no Undo. */
+    /** Hands [action] on [ids] to the queue, with an Undo offer where the action can be undone, and ends selection. [targetFolderId] and [targetName] say where a move goes; a move into the glacier ([toGlacier]) has no Undo. */
     fun perform(
         action: UiAction,
         ids: Set<String>,
         targetFolderId: String? = null,
+        targetName: String? = null,
         toGlacier: Boolean = false,
     ) {
         val queue = actions ?: return
@@ -971,9 +979,22 @@ class MailListStore(
         // The row leaves or changes now, not when the queue's own state next reaches this store's collector.
         synchronized(lock) { rebuildRows() }
         publish()
-        if (!toGlacier) {
+        val conversations = identity.threaded
+        val sentence =
             action.action?.let { kind ->
-                TriageRequests.undoNotice(kind, rows.size)?.let { queue.offerUndo(it, queued) }
+                TriageRequests.undoNotice(
+                    kind,
+                    rows.size,
+                    targetName,
+                    subject = "Conversation".takeIf { conversations && rows.any { (it.threadCount ?: 1) > 1 } },
+                    noun = if (conversations) "conversations" else "messages",
+                )
+            }
+        if (sentence != null) {
+            if (toGlacier) {
+                queue.say(sentence)
+            } else {
+                queue.offerUndo(sentence, queued)
             }
         }
         stopSelecting()

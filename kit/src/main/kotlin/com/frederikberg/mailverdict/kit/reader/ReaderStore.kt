@@ -71,7 +71,7 @@ class ApiReaderBackend(
     }
 }
 
-/** What reading a page marks read. */
+/** What reading a page marks read. A mail nobody saw is never marked read: the opened one counts when its page settles, every other once it was on the screen. */
 object ReaderReadPolicy {
     /**
      * The opened message is marked read when its page settles, except a draft (about to be edited, not
@@ -84,24 +84,26 @@ object ReaderReadPolicy {
     ): Boolean = !message.isDraft && !message.isSeen && message.id != explicitlyUnreadId
 
     /**
-     * A row grouped by conversation counts every unread message of its thread, so reading it marks the
-     * rest of the thread read too, within the row's own folders and leaving out the opened message,
-     * which [shouldMarkRead] already covers.
+     * What a page starts with unfolded beside the opened mail: the unread mails its row counts, which are the ones in
+     * the row's own folders ([folderIds], empty where a row is a single mail). The newest [MAX_UNFOLDED] of them, since each unfolded body is a page of its own; an older
+     * one stays folded and marked. [thread] is oldest first.
      */
-    fun conversationIdsToMarkRead(
+    fun unreadToUnfold(
         thread: List<MessageDetail>,
         openedId: String,
         folderIds: Set<String>,
-    ): List<String> =
+    ): Set<String> =
         thread
-            .filter {
-                it.folderId in folderIds && !it.isSeen && it.id != openedId && !it.isDraft
-            }.map { it.id }
+            .filter { it.folderId in folderIds && !it.isSeen && it.id != openedId && !it.isDraft }
+            .takeLast(MAX_UNFOLDED)
+            .mapTo(LinkedHashSet()) { it.id }
+
+    const val MAX_UNFOLDED = 8
 }
 
 /**
- * One conversation in the reader: newest message first, the opened one expanded and every other
- * collapsed to a fixed header, so nothing above the message being read changes height while it loads.
+ * One conversation in the reader: newest message first, the opened one and what is unread expanded, every other
+ * collapsed to a fixed header.
  * A read the server cannot answer falls back to the conversation saved when it was last opened.
  *
  * Marking read and every action on a message go through the [actions] queue, and what the reader
@@ -113,7 +115,7 @@ object ReaderReadPolicy {
  */
 class ReaderStore(
     private val openedId: String,
-    /** Folders the opened row lives in: reading a grouped row marks the rest of its conversation read within them. */
+    /** Folders the opened row counts its conversation in, whose unread mails unfold; empty where a row is one mail. */
     private val folderIds: Set<String>,
     private val backend: ReaderBackend,
     private val cache: OfflineCache = NoOfflineCache,
@@ -135,6 +137,10 @@ class ReaderStore(
     private var explicitlyUnreadId: String? = null
     private var settled = settled
     private var loadedFromServer: ThreadResponse? = null
+
+    /** Unfolded mails the person had in front of them; marked read once the page is settled and read from the server. */
+    private val onScreen = LinkedHashSet<String>()
+    private val known = HashSet<String>()
 
     private val _invitations = MutableStateFlow<Map<String, InvitationStore>>(emptyMap())
 
@@ -181,6 +187,7 @@ class ReaderStore(
             thread = response.messages
             this.readAt = readAt
         }
+        val arrived = synchronized(lock) { response.messages.filter { known.add(it.id) } }
         startInvitations(response)
         val primary = response.messages.firstOrNull { it.id == openedId } ?: response.messages.lastOrNull()
         _state.update {
@@ -188,6 +195,8 @@ class ReaderStore(
                 phase = ReaderPhase.Loaded,
                 subject = primary?.subject?.takeIf(String::isNotBlank) ?: "(no subject)",
                 savedCopyAtMs = savedAtMs,
+                expandedIds = it.expandedIds + ReaderReadPolicy.unreadToUnfold(arrived, openedId, folderIds),
+                newIds = it.newIds + arrived.filter { m -> !m.isSeen && !m.isDraft }.map { m -> m.id },
             )
         }
         rebuild()
@@ -266,18 +275,21 @@ class ReaderStore(
         if (ReaderReadPolicy.shouldMarkRead(opened, explicitlyUnreadId)) {
             queue.enqueue(IntentRequest(opened.accountId, TriageAction.MarkRead, listOf(opened.id)))
         }
-        val others = ReaderReadPolicy.conversationIdsToMarkRead(response.messages, openedId, folderIds)
-        if (others.isNotEmpty()) {
-            queue.enqueue(
-                IntentRequest(
-                    opened.accountId,
-                    TriageAction.MarkRead,
-                    others,
-                    delivery =
-                        com.frederikberg.mailverdict.kit.actions.Delivery
-                            .Bulk(expandThreads = false),
-                ),
-            )
+        synchronized(lock) { onScreen.toList() }.forEach(::markSeen)
+    }
+
+    /** The person had the unfolded [messageId] in front of them. Counts once: marked unread afterwards, it stays unread. */
+    fun wasOnScreen(messageId: String) {
+        val counts =
+            synchronized(lock) { onScreen.add(messageId) && settled && loadedFromServer != null }
+        if (counts) markSeen(messageId)
+    }
+
+    private fun markSeen(messageId: String) {
+        val queue = actions ?: return
+        val message = synchronized(lock) { thread.firstOrNull { it.id == messageId } } ?: return
+        if (message.id != openedId && ReaderReadPolicy.shouldMarkRead(message, explicitlyUnreadId)) {
+            queue.enqueue(IntentRequest(message.accountId, TriageAction.MarkRead, listOf(message.id)))
         }
     }
 
@@ -295,8 +307,14 @@ class ReaderStore(
             isInGlacier = message.isGlacier,
             verdictIsSpam = message.isSpam,
             isDraft = message.isDraft,
+            isInArchive = roles[message.folderId] == "archive",
+            conversationMails = members(message.folderId).size.coerceAtLeast(1),
         )
     }
+
+    /** The mails of the conversation in one folder, which is what an action on the conversation takes. */
+    private fun members(folderId: String): List<MessageDetail> =
+        synchronized(lock) { thread.filter { it.folderId == folderId && !it.isGlacier && !it.isDraft } }
 
     /** The folder [messageId] is in, where a move does nothing. */
     fun folderOf(messageId: String): String? =
@@ -309,34 +327,75 @@ class ReaderStore(
             lock,
         ) { thread.firstOrNull { it.id == messageId }?.accountId }
 
-    /** Hands [action] on [messageId] to the queue with an Undo offer where one applies. True when the message leaves its folder, so the reader has nothing left to show. */
+    /**
+     * Hands [action] on [messageId], or on its whole conversation, to the queue, and says what it did with an Undo where
+     * one applies. True when the message leaves its folder, so the reader has nothing left to show.
+     */
     fun perform(
         action: UiAction,
         messageId: String,
         targetFolderId: String? = null,
+        targetName: String? = null,
+        toGlacier: Boolean = false,
     ): Boolean {
         val queue = actions ?: return false
         val detail = synchronized(lock) { thread.firstOrNull { it.id == messageId } } ?: return false
-        val request = TriageRequests.forMessage(detail, action, targetFolderId) ?: return false
+        val request =
+            if (action.ofConversation) {
+                TriageRequests.forConversation(detail, members(detail.folderId), action, targetFolderId)
+            } else {
+                TriageRequests.forMessage(detail, action, targetFolderId)
+            } ?: return false
         // The one message someone marked unread while looking at it is not marked read again by the reader.
         if (action == UiAction.MarkUnread) explicitlyUnreadId = messageId
-        if (action == UiAction.MarkRead && explicitlyUnreadId == messageId) explicitlyUnreadId = null
+        if (action == UiAction.MarkRead) {
+            if (explicitlyUnreadId == messageId) explicitlyUnreadId = null
+            _state.update { it.copy(newIds = it.newIds - messageId) }
+        }
         val id = queue.enqueue(request)
-        TriageRequests.undoNotice(request.action, 1)?.let { queue.offerUndo(it, listOf(id)) }
+        val several = synchronized(lock) { thread.count { !it.isDraft } } > 1
+        val subject =
+            when {
+                action.ofConversation -> "Conversation"
+                several -> "This mail"
+                else -> null
+            }
+        TriageRequests.undoNotice(request.action, targetName = targetName, subject = subject)?.let {
+            if (toGlacier) queue.say(it) else queue.offerUndo(it, listOf(id))
+        }
         return request.action.removesFromList
     }
 
-    /** Confirms the spam filter's verdict on [messageId], or corrects it. Returns whether the server took the ruling. */
-    suspend fun sendVerdictFeedback(
+    /**
+     * Rules [messageId] spam or not. Spam files it in Junk and not spam takes it out of there, like Move to Junk and
+     * back, Undo included; a ruling that moves nothing only says that it was made. [ruled] hears of a ruling taken, and
+     * the answer is whether the message leaves its folder.
+     */
+    suspend fun rule(
         messageId: String,
         confirming: Boolean,
+        ruled: () -> Unit,
     ): Boolean {
         val message = _state.value.messages.firstOrNull { it.id == messageId } ?: return false
-        val verdict = message.isSpam ?: return false
+        val spam = (message.isSpam ?: return false) == confirming
+        val inJunk = _state.value.folderRoles[message.folderId] == "junk"
+        if (spam != inJunk) {
+            ruled()
+            return perform(if (spam) UiAction.MoveToJunk else UiAction.NotJunk, messageId)
+        }
+        if (sendVerdictFeedback(messageId, spam)) ruled()
+        return false
+    }
+
+    /** Returns whether the server took the ruling. */
+    private suspend fun sendVerdictFeedback(
+        messageId: String,
+        isSpam: Boolean,
+    ): Boolean {
         val accountId = accountOf(messageId) ?: return false
         return try {
-            backend.sendFeedback(accountId, messageId, if (confirming) verdict else !verdict)
-            _state.update { it.copy(notice = if (confirming) "Verdict confirmed" else "Verdict corrected") }
+            backend.sendFeedback(accountId, messageId, isSpam)
+            _state.update { it.copy(notice = if (isSpam) "Marked as spam" else "Marked as not spam") }
             true
         } catch (e: CancellationException) {
             throw e

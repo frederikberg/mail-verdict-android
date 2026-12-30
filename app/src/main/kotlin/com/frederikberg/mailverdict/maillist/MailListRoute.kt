@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
@@ -58,6 +59,8 @@ fun MailListRoute(
     onBack: () -> Unit,
     onOpenMessage: (row: MailRowData, folderIds: Set<String>) -> Unit,
     onCompose: (ComposeIntent) -> Unit = {},
+    onSearch: () -> Unit = {},
+    notices: @Composable () -> Unit = {},
 ) {
     val area = remember(connection) { graph.mailArea(connection) }
     val store = remember(area, scope, aroundMessageId) { area.list(scope, aroundMessageId) }
@@ -184,6 +187,8 @@ fun MailListRoute(
                     onUndo = area.actions::undo,
                     onRetryAction = { area.actions.retry(listOf(it)) },
                 ),
+            onSearch = onSearch,
+            notices = notices,
             onCompose = { onCompose(ComposeIntent(ComposeIntent.Kind.New((scope as? ListScope.Folder)?.accountId))) },
             moreMenu = { close ->
                 if (scope is ListScope.Folder) {
@@ -192,7 +197,7 @@ fun MailListRoute(
                         text = { Text(stringResource(R.string.maillist_mark_all_read)) },
                         onClick = {
                             close()
-                            folderActions.markAllAsRead(target)
+                            folderActions.askMarkAllRead(target)
                         },
                         modifier = Modifier.testTag(MailListTags.MARK_ALL_READ),
                     )
@@ -230,10 +235,16 @@ fun MailListRoute(
                 when {
                     // The picker already asked about the glacier, with the count; any other target asks here.
                     store.state.value.wholeSelection == null ->
-                        store.perform(UiAction.MoveTo, ids, target.folderId, toGlacier = target.isGlacier)
+                        store.perform(UiAction.MoveTo, ids, target.folderId, target.name, target.isGlacier)
                     target.isGlacier ->
-                        coroutines.launch { store.performOnWholeSelection(UiAction.MoveTo, target.folderId) }
-                    else -> confirmWhole = WholeAction(UiAction.MoveTo, target.folderId)
+                        coroutines.launch {
+                            store.performOnWholeSelection(
+                                UiAction.MoveTo,
+                                target.folderId,
+                                target.name,
+                            )
+                        }
+                    else -> confirmWhole = WholeAction(UiAction.MoveTo, target.folderId, target.name)
                 }
                 moving = null
             },
@@ -246,7 +257,13 @@ fun MailListRoute(
             count = state.selectionCount,
             onConfirm = {
                 confirmWhole = null
-                coroutines.launch { store.performOnWholeSelection(pending.action, pending.targetFolderId) }
+                coroutines.launch {
+                    store.performOnWholeSelection(
+                        pending.action,
+                        pending.targetFolderId,
+                        pending.targetName,
+                    )
+                }
             },
             onDismiss = { confirmWhole = null },
         )
@@ -267,9 +284,10 @@ fun MailListRoute(
 private data class WholeAction(
     val action: UiAction,
     val targetFolderId: String? = null,
+    val targetName: String? = null,
 )
 
-/** Delete at hand, the rest of what the selection allows behind a menu. */
+/** Archive and Delete at hand, the rest of what the selection allows behind a menu. */
 @Composable
 fun RowScope.SelectionActions(
     groups: List<ActionGroup>,
@@ -278,6 +296,15 @@ fun RowScope.SelectionActions(
 ) {
     var open by remember { mutableStateOf(false) }
     val destructive = groups.firstOrNull { it.kind == ActionGroup.Kind.Destructive }?.actions?.firstOrNull()
+    val archives = groups.any { UiAction.Archive in it.actions }
+    if (archives) {
+        IconButton(
+            onClick = { onAction(UiAction.Archive) },
+            modifier = Modifier.testTag(ActionTags.menu(UiAction.Archive)),
+        ) {
+            Icon(painterResource(R.drawable.ic_mail_archive), contentDescription = UiAction.Archive.title)
+        }
+    }
     if (destructive != null) {
         IconButton(onClick = { onAction(destructive) }, modifier = Modifier.testTag(ActionTags.menu(destructive))) {
             Icon(Icons.Default.Delete, contentDescription = destructive.title)
@@ -290,7 +317,7 @@ fun RowScope.SelectionActions(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ActionMenuItems(
                 groups = groups.filter { it.kind != ActionGroup.Kind.Destructive },
-                skip = skip,
+                skip = skip + UiAction.Archive,
                 onAction = {
                     open = false
                     onAction(it)

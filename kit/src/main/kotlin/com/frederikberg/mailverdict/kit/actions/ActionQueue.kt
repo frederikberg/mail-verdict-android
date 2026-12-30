@@ -297,6 +297,11 @@ class ActionQueue(
         _notices.tryEmit(QueueNotice.Undo(message, ids))
     }
 
+    /** Tells the person [message] and offers nothing. */
+    fun say(message: String) {
+        _notices.tryEmit(QueueNotice.Info(message))
+    }
+
     /** Failed intents given up on: undone, including whatever of them may have landed. */
     fun discard(ids: List<String>) = undo(ids)
 

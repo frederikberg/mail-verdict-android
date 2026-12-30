@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   remove it. A reply you began is there again when you press Reply. It belongs to you, not to the phone: nobody else
   who signs in here sees it, and signing out leaves it for your next sign-in.
 - A mail can be written, and a mail answered, without a connection, and stays on the phone.
+- A conversation can be archived, moved or deleted as a whole from an open mail; where it has several mails, *Archive*
+  and *Delete* in the bar ask which is meant.
+- An invitation can be accepted from the mail before it is in a calendar: the calendar is asked for on the way.
+- Search is on every mail list, and what was not sent is said above the mail until it is put away.
 - A Mail Key counts as kept once you fill it in, wherever you put it, and the field shows what is typed if you want it to.
   A key you saved is your key, also when the app is closed before *Continue*; where a new one is shown, it is said that the
   one before opens nothing.
@@ -43,6 +47,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - In a new mail *Next* leads from field to field, a tap on a field's name writes in it, and a draft opened again has the
   cursor after its text. The keyboard goes with *Send*, so *Undo* is in sight.
 - A sign-in that ran out keeps what waits for a connection and what is half written.
+- Every move of a mail says where it went and can be undone: "Moved to Projects", "This mail moved to Trash".
+- An open conversation shows all its unread mails unfolded and marked, and a mail counts as read once it was on screen.
+- Settings, notes, a half-filled account form and the note to an organizer are saved, or asked about, when you go back.
+- *Mark all as read* asks first. That a list is offline or still catching up stands under its title, not on the first
+  mail. Sent and Drafts show the recipient, and a long subject is shown whole at a tap.
+- Refusing notifications when the calendar asks about reminders is noticed, and an answered device request leaves Alerts.
+- Titles in the calendar's grids never break inside a word, and a calendar left open over midnight goes to the new day.
+- A mail server that cannot be reached is described in words: "The server imap.example.com was not found."
 
 ## [0.12.7] - 2026-12-26
 

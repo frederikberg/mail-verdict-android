@@ -47,6 +47,10 @@ private sealed interface FolderDialog {
         val snapshot: SelectionSnapshotResponse,
     ) : FolderDialog
 
+    data class ConfirmMarkRead(
+        val target: FolderTarget,
+    ) : FolderDialog
+
     data class ConfirmDelete(
         val target: FolderTarget,
     ) : FolderDialog
@@ -73,7 +77,10 @@ class FolderActionsHost(
 ) {
     private var dialog by mutableStateOf<FolderDialog?>(null)
 
-    fun markAllAsRead(target: FolderTarget) = launchAction { actions.markAllAsRead(target.accountId, target.folderId) }
+    /** Which mails were unread is not remembered, so it cannot be undone and is asked about. */
+    fun askMarkAllRead(target: FolderTarget) {
+        dialog = FolderDialog.ConfirmMarkRead(target)
+    }
 
     fun askEmpty(target: FolderTarget) =
         scope.launch {
@@ -144,6 +151,16 @@ class FolderActionsHost(
                         )
                     }
                 }
+            is FolderDialog.ConfirmMarkRead ->
+                ConfirmDialog(
+                    title = stringResource(R.string.folder_mark_read_title),
+                    text = stringResource(R.string.folder_mark_read_text, current.target.name),
+                    confirm = stringResource(R.string.maillist_mark_all_read),
+                    destructive = false,
+                ) {
+                    dialog = null
+                    launchAction { actions.markAllAsRead(current.target.accountId, current.target.folderId) }
+                }
             is FolderDialog.ConfirmDelete ->
                 ConfirmDialog(
                     title = stringResource(R.string.folder_delete_title),
@@ -171,6 +188,7 @@ class FolderActionsHost(
         title: String,
         text: String,
         confirm: String?,
+        destructive: Boolean = true,
         onConfirm: () -> Unit = {},
     ) {
         AlertDialog(
@@ -180,7 +198,15 @@ class FolderActionsHost(
             confirmButton = {
                 if (confirm != null) {
                     TextButton(onClick = onConfirm, modifier = Modifier.testTag(FolderActionTags.CONFIRM)) {
-                        Text(confirm, color = MaterialTheme.colorScheme.error)
+                        Text(
+                            confirm,
+                            color =
+                                if (destructive) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                },
+                        )
                     }
                 } else {
                     TextButton(onClick = { dialog = null }, modifier = Modifier.testTag(FolderActionTags.MESSAGE_OK)) {

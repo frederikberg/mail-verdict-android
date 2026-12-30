@@ -50,6 +50,7 @@ fun MailboxesRoute(
     onAddByHand: () -> Unit = {},
     unsent: UnsentMailStore? = null,
     onOpenUnsent: (UnsentMail) -> Unit = {},
+    notices: @Composable () -> Unit = {},
     listState: LazyListState = rememberLazyListState(),
     floatingActionButton: @Composable () -> Unit = {},
     snackbarHost: @Composable () -> Unit = {},
@@ -112,6 +113,7 @@ fun MailboxesRoute(
         onOpenAccounts = onOpenAccounts,
         entries = entries,
         unsent = unsentMails,
+        notices = notices,
         onOpenUnsent = onOpenUnsent,
         onRemoveUnsent = { unsent?.remove(it) },
         waysInCard =
@@ -124,7 +126,7 @@ fun MailboxesRoute(
         ai = rememberAiProviders(graph, connection),
         folderCommands =
             FolderCommands(
-                markAllRead = { folders.markAllAsRead(it.target()) },
+                markAllRead = { folders.askMarkAllRead(it.target()) },
                 empty = { folders.askEmpty(it.target()) },
                 newInside = { folders.askNew(it.accountId, it.id) },
                 delete = { folders.askDelete(it.target()) },

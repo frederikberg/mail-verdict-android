@@ -26,6 +26,8 @@ data class SearchState(
     val semanticState: SemanticState = SemanticState.Settled,
     /** The server is still reading the person's mail for the search; it is asked again until that is through. */
     val catchingUp: Boolean = false,
+    /** Mail changed while the person had read past the first page: the list stays, and a fresh one is offered. */
+    val hasNewResults: Boolean = false,
 ) {
     val resultsState: SearchResultsState get() = SearchSupport.resultsState(this)
 
@@ -117,6 +119,7 @@ class SearchStore(
             if (generation != currentGeneration) return@launch
             if (outcome is SearchOutcome.Page) {
                 nextCursor = outcome.nextCursor
+                hasReadOn = true
                 _state.update {
                     it.copy(
                         results = it.results + outcome.hits.filter { hit -> it.results.none { r -> r.id == hit.id } },
@@ -147,12 +150,41 @@ class SearchStore(
                         }
                     }
                 if (stale && _state.value.hasSearched) {
-                    // The list on screen stays put: a semantic list is not swapped for the text one on every mail.
-                    start(includeFullText = _state.value.context.mode != SearchMode.Semantic)
+                    if (onScreen) {
+                        askAgain()
+                    } else {
+                        staleOffScreen = true
+                    }
                 }
             }
         }
     }
+
+    /** Off screen nothing is asked: a search by meaning costs the server's owner money each time. */
+    fun setOnScreen(shown: Boolean) {
+        onScreen = shown
+        if (shown && staleOffScreen) askAgain()
+        if (shown) staleOffScreen = false
+    }
+
+    private fun askAgain() {
+        if (hasReadOn) {
+            _state.update { it.copy(hasNewResults = true) }
+        } else {
+            // The list on screen stays put: a semantic list is not swapped for the text one on every mail.
+            start(includeFullText = _state.value.context.mode != SearchMode.Semantic)
+        }
+    }
+
+    @Volatile
+    private var onScreen = true
+
+    @Volatile
+    private var staleOffScreen = false
+
+    /** Further pages were loaded, which a fresh first page would throw away. */
+    @Volatile
+    private var hasReadOn = false
 
     @Volatile
     private var nextCursor: String? = null
@@ -169,6 +201,10 @@ class SearchStore(
                     perform(_state.value.context, includeFullText)
                     if (!_state.value.catchingUp) return@launch
                     delay(CATCHING_UP_MS)
+                    if (!onScreen) {
+                        staleOffScreen = true
+                        return@launch
+                    }
                     start(includeFullText = _state.value.context.mode != SearchMode.Semantic)
                 }
         }
@@ -179,6 +215,8 @@ class SearchStore(
         includeFullText: Boolean,
     ) {
         nextCursor = null
+        hasReadOn = false
+        _state.update { it.copy(hasNewResults = false) }
         if (!context.isSearchable) {
             _state.update {
                 it.copy(

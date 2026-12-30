@@ -1,19 +1,24 @@
 package com.frederikberg.mailverdict.reader
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -23,6 +28,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
@@ -48,8 +54,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,8 +65,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -70,7 +85,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.ActionMenuItems
 import com.frederikberg.mailverdict.actions.CollectQueueNotices
@@ -92,7 +109,8 @@ import com.frederikberg.mailverdict.kit.reader.ReaderMessage
 import com.frederikberg.mailverdict.kit.reader.ReaderPhase
 import com.frederikberg.mailverdict.kit.reader.ReaderState
 import com.frederikberg.mailverdict.kit.reader.TextFind
-import com.frederikberg.mailverdict.ui.OfflineCapsule
+import com.frederikberg.mailverdict.ui.OfflineLine
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -117,6 +135,13 @@ object ReaderTags {
     const val FIND_PREVIOUS = "reader-find-previous"
     const val FIND_CLOSE = "reader-find-close"
     const val SCHEME = "reader-scheme"
+
+    const val ARCHIVE = "reader-archive"
+    const val DELETE = "reader-delete"
+    const val SUBJECT = "reader-subject"
+    const val COUNT = "reader-count"
+
+    fun new(id: String) = "reader-new:$id"
 
     fun message(id: String) = "reader-message:$id"
 
@@ -182,26 +207,33 @@ fun ReaderScreen(
     Scaffold(
         topBar = {
             val find = tools.find
-            TopAppBar(
-                title = { if (find != null) FindField(find) },
-                actions = {
-                    if (find != null) {
-                        FindControls(find)
-                    } else {
-                        tools.paging?.let { PagingButtons(it) }
-                        if (state.phase == ReaderPhase.Loaded &&
-                            (actions.groups.isNotEmpty() || tools.hasMenuEntries)
-                        ) {
-                            ReaderMenu(actions, tools)
+            Column {
+                TopAppBar(
+                    title = { if (find != null) FindField(find) },
+                    actions = {
+                        if (find != null) {
+                            FindControls(find)
+                        } else {
+                            tools.paging?.let { PagingButtons(it) }
+                            if (state.phase == ReaderPhase.Loaded) FilingButtons(actions)
+                            if (state.phase == ReaderPhase.Loaded &&
+                                (actions.groups.isNotEmpty() || tools.hasMenuEntries)
+                            ) {
+                                ReaderMenu(actions, tools)
+                            }
                         }
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
-                    }
-                },
-            )
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.back),
+                            )
+                        }
+                    },
+                )
+                OfflineLine(offline)
+            }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -222,7 +254,6 @@ fun ReaderScreen(
                     extras,
                 )
             }
-            if (offline != null) OfflineCapsule(offline, Modifier.align(Alignment.TopCenter).padding(top = 8.dp))
         }
     }
 }
@@ -236,6 +267,63 @@ private fun PagingButtons(paging: ReaderPaging) {
         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = stringResource(R.string.reader_next))
     }
 }
+
+/** Archive and Delete at hand. Where the conversation has several mails each asks first which of the two is meant. */
+@Composable
+private fun FilingButtons(actions: ReaderActions) {
+    val one = actions.groups.filter { it.kind != ActionGroup.Kind.Conversation }
+
+    @Composable
+    fun button(
+        action: UiAction?,
+        whole: UiAction,
+        tag: String,
+        icon: @Composable (String) -> Unit,
+    ) {
+        val group = one.firstOrNull { action != null && action in it.actions } ?: return
+        val label = group.title(action!!)
+        val conversation = actions.groups.firstOrNull { whole in it.actions }
+        var open by remember { mutableStateOf(false) }
+        Box {
+            IconButton(
+                onClick = { if (conversation == null) actions.onAction(action) else open = true },
+                modifier = Modifier.testTag(tag),
+            ) { icon(if (conversation == null) label else action.title) }
+            if (conversation != null) {
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    Entry(label, "$tag:one") {
+                        open = false
+                        actions.onAction(action)
+                    }
+                    Entry(
+                        stringResource(R.string.reader_whole, whole.title, conversation.conversationMails),
+                        "$tag:all",
+                    ) {
+                        open = false
+                        actions.onAction(whole)
+                    }
+                }
+            }
+        }
+    }
+    button(UiAction.Archive, UiAction.ArchiveConversation, ReaderTags.ARCHIVE) {
+        Icon(painterResource(R.drawable.ic_mail_archive), contentDescription = it)
+    }
+    val destructive = one.firstOrNull { it.kind == ActionGroup.Kind.Destructive }?.actions?.firstOrNull()
+    button(destructive, UiAction.DeleteConversation, ReaderTags.DELETE) {
+        Icon(Icons.Default.Delete, contentDescription = it)
+    }
+}
+
+/** What the bar's own buttons do is not said twice. */
+private val IN_THE_BAR =
+    setOf(
+        UiAction.Archive,
+        UiAction.ArchiveConversation,
+        UiAction.Delete,
+        UiAction.DeleteForever,
+        UiAction.DeleteConversation,
+    )
 
 /** The shared message actions, then what only the reader offers: find, the assistant and the scheme. */
 @Composable
@@ -251,6 +339,7 @@ private fun ReaderMenu(
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             ActionMenuItems(
                 groups = actions.groups,
+                skip = IN_THE_BAR,
                 onAction = {
                     open = false
                     actions.onAction(it)
@@ -400,7 +489,8 @@ fun ReaderPage(
     extras: PageExtras = PageExtras(),
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize()) {
+    var height by remember { mutableIntStateOf(0) }
+    Box(modifier.fillMaxSize().onSizeChanged { height = it.height }) {
         when (val phase = state.phase) {
             ReaderPhase.Loading ->
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
@@ -421,18 +511,26 @@ fun ReaderPage(
                 }
             ReaderPhase.Loaded ->
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).testTag(ReaderTags.LIST)) {
-                    Text(
-                        state.subject.ifEmpty { stringResource(R.string.reader_no_subject) },
-                        style = MaterialTheme.typography.titleLarge,
-                        maxLines = SUBJECT_LINES,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    )
+                    Subject(state.subject.ifEmpty { stringResource(R.string.reader_no_subject) })
+                    extras.countLine?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier =
+                                Modifier
+                                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                    .testTag(ReaderTags.COUNT),
+                        )
+                    }
                     state.messages.forEach { message ->
                         MessageCard(
                             message = message,
                             expanded = message.id in state.expandedIds,
                             fullBody = message.id in state.fullBodyIds,
+                            isNew = message.id in state.newIds || message.isUnread,
+                            pageHeight = height,
+                            onSeen = { extras.onSeen(message.id) },
                             web = web,
                             onToggle = { onToggle(message.id) },
                             onShowImages = { onShowImages(message.id) },
@@ -461,7 +559,33 @@ fun ReaderPage(
 }
 
 private const val SUBJECT_LINES = 4
-private val COLLAPSED_HEIGHT = 64.dp
+
+/** A folded mail's two lines with their margins, at the person's text size. */
+private val collapsedHeight: Dp
+    @Composable get() = with(LocalDensity.current) { 20.dp + 44.sp.toDp() }
+
+/** How long a mail is in front of somebody before it counts as read. */
+private const val SEEN_MS = 800L
+
+/** Cut after a few lines, and whole at a tap. */
+@Composable
+private fun Subject(subject: String) {
+    var whole by rememberSaveable(subject) { mutableStateOf(false) }
+    var cut by remember(subject) { mutableStateOf(false) }
+    val label = stringResource(R.string.reader_subject_whole)
+    Text(
+        subject,
+        style = MaterialTheme.typography.titleLarge,
+        maxLines = if (whole) Int.MAX_VALUE else SUBJECT_LINES,
+        overflow = TextOverflow.Ellipsis,
+        onTextLayout = { if (!whole) cut = it.hasVisualOverflow },
+        modifier =
+            Modifier
+                .then(if (cut) Modifier.clickable(onClickLabel = label) { whole = !whole } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .testTag(ReaderTags.SUBJECT),
+    )
+}
 
 @Composable
 private fun MessageCard(
@@ -473,6 +597,11 @@ private fun MessageCard(
     onShowImages: () -> Unit,
     onShowFullBody: () -> Unit,
     onOpenAttachment: (ReaderAttachment) -> Unit,
+    /** Unread when the conversation was opened. */
+    isNew: Boolean = false,
+    /** What the page shows at once, for telling whether an unfolded mail is in front of the person. */
+    pageHeight: Int = 0,
+    onSeen: () -> Unit = {},
     answers: ActionGroup? = null,
     onAnswer: (UiAction) -> Unit = {},
     invitation: InvitationCard? = null,
@@ -488,24 +617,59 @@ private fun MessageCard(
     val colors = MaterialTheme.colorScheme
     // Only an expanded header names the addresses; a collapsed one is the toggle as a whole.
     val tapAddress = onAddress?.takeIf { expanded }
-    Column(Modifier.fillMaxWidth().testTag(ReaderTags.message(message.id))) {
+    // All of the mail, or as much of a long one as fills half the page. A header at the bottom edge is no mail read.
+    var inFront by remember(message.id) { mutableStateOf(false) }
+    if (expanded) {
+        LaunchedEffect(message.id, inFront) {
+            if (inFront) {
+                delay(SEEN_MS)
+                onSeen()
+            }
+        }
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .onGloballyPositioned {
+                val shown = it.boundsInRoot().height
+                inFront = shown > 0 && shown >= minOf(it.size.height - 1, pageHeight / 2)
+            }.testTag(ReaderTags.message(message.id)),
+    ) {
         HorizontalDivider()
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .then(if (expanded) Modifier else Modifier.height(COLLAPSED_HEIGHT))
+                    .then(if (expanded) Modifier else Modifier.height(collapsedHeight))
                     .clickable(onClick = onToggle)
                     .padding(horizontal = 16.dp, vertical = 10.dp)
                     .testTag(ReaderTags.toggle(message.id)),
         ) {
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isNew) {
+                        val unread = stringResource(R.string.reader_new)
+                        Box(
+                            Modifier
+                                .padding(end = 8.dp)
+                                .size(10.dp)
+                                .background(colors.primary, CircleShape)
+                                .semantics { contentDescription = unread }
+                                .testTag(ReaderTags.new(message.id)),
+                        )
+                    }
+                    if (message.isDraft) {
+                        Text(
+                            stringResource(R.string.reader_draft) + " · ",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.error,
+                        )
+                    }
                     Text(
                         message.senderName,
                         style = MaterialTheme.typography.titleSmall,
-                        fontWeight = if (message.isUnread) FontWeight.Bold else FontWeight.Medium,
+                        fontWeight = if (isNew) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier =
@@ -513,13 +677,15 @@ private fun MessageCard(
                                 .weight(1f)
                                 .addressTap(tapAddress, AddressRole.From, message.fromWritten, message.id),
                     )
-                    Text(
-                        if (expanded) message.fullDate else message.date,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.onSurfaceVariant,
-                        maxLines = 1,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
+                    if (!expanded) {
+                        Text(
+                            message.date,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onSurfaceVariant,
+                            maxLines = 1,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                    }
                 }
                 if (expanded) {
                     Text(
@@ -529,6 +695,12 @@ private fun MessageCard(
                         maxLines = 1,
                         // The same tap as the name's, so the tag stays on the name alone.
                         modifier = Modifier.addressTap(tapAddress, AddressRole.From, message.fromWritten, null),
+                    )
+                    // On a line of its own: beside a name in large text it would leave the name no room.
+                    Text(
+                        message.fullDate,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
                     )
                     if (message.recipients.isNotEmpty()) {
                         if (tapAddress != null && message.toWritten.isNotEmpty()) {
@@ -630,13 +802,14 @@ private fun tappableAddresses(
     }
 
 /** Reply, Reply all and Forward under a message, or Edit draft under a draft: the same entries as the menu. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Answers(
     group: ActionGroup,
     messageId: String,
     onAnswer: (UiAction) -> Unit,
 ) {
-    Row(
+    FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
@@ -703,7 +876,8 @@ private fun AttachmentRow(
             attachment.filename,
             style = MaterialTheme.typography.bodyMedium,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+            // The end of a name says what kind of file it is.
+            overflow = TextOverflow.MiddleEllipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
         Text(
@@ -935,4 +1109,8 @@ class PageExtras(
     val onFindCount: (Int) -> Unit = {},
     /** A sender or recipient tapped in an expanded header; null where addresses lead nowhere. */
     val onAddress: ((ReaderMessage, AddressRole, String) -> Unit)? = null,
+    /** How many mails the conversation has, under its subject; null for a single one. */
+    val countLine: String? = null,
+    /** An unfolded mail was in front of the person, by its id. */
+    val onSeen: (String) -> Unit = {},
 )

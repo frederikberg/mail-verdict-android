@@ -178,8 +178,9 @@ class MessageActionSetTest {
 
     @Test
     fun theUndoOfferSaysWhatHappenedAndCountsMoreThanOne() {
-        assertEquals("Archived", TriageRequests.undoNotice(TriageAction.Archive, 1))
-        assertEquals("Moved to Trash · 3 messages", TriageRequests.undoNotice(TriageAction.Trash, 3))
+        assertEquals("Moved to Archive", TriageRequests.undoNotice(TriageAction.Archive))
+        assertEquals("3 messages moved to Trash", TriageRequests.undoNotice(TriageAction.Trash, 3))
+        assertEquals("Moved to Inbox", TriageRequests.undoNotice(TriageAction.NotSpam))
         assertNull("permanent deletion has no undo", TriageRequests.undoNotice(TriageAction.Expunge, 1))
     }
 

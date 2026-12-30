@@ -10,6 +10,7 @@ import com.frederikberg.mailverdict.kit.api.getAlertBadge
 import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.api.listAlerts
 import com.frederikberg.mailverdict.kit.api.listNotifications
+import com.frederikberg.mailverdict.kit.api.listWaitingDevices
 import com.frederikberg.mailverdict.kit.live.LiveEvent
 import com.frederikberg.mailverdict.kit.live.LiveInvalidation
 import com.frederikberg.mailverdict.kit.net.ApiClient
@@ -96,7 +97,7 @@ class AlertsStore(
     suspend fun load() {
         _state.update { it.copy(isLoading = !it.hasLoaded, errorMessage = null) }
         try {
-            val alerts = api.listAlerts(limit = LIST_LIMIT, unseenOnly = true)
+            val alerts = withoutAnsweredDevices(api.listAlerts(limit = LIST_LIMIT, unseenOnly = true))
             _state.update {
                 it.copy(
                     mailAlerts = alerts.filter { a -> AlertKinds.isMail(a.kind) },
@@ -112,6 +113,22 @@ class AlertsStore(
         }
         loadNotifications()
         refreshBadge()
+    }
+
+    /**
+     * A device let in, refused or gone by itself asks no longer, so its line goes everywhere. The server raises one per
+     * device and names none in it: while one still waits all of them stay.
+     */
+    private suspend fun withoutAnsweredDevices(alerts: List<AlertResponse>): List<AlertResponse> {
+        val asking = alerts.filter { it.kind == AlertKinds.DEVICE_APPROVAL }
+        if (asking.isEmpty()) return alerts
+        return try {
+            if (api.listWaitingDevices().isNotEmpty()) return alerts
+            asking.forEach { api.dismissAlert(it.id) }
+            alerts - asking.toSet()
+        } catch (_: ApiError) {
+            alerts
+        }
     }
 
     /**
@@ -143,6 +160,15 @@ class AlertsStore(
         } catch (_: ApiError) {
             _state.value.accountNames
         }
+
+    /** What the bell and the notices above the mail show, read without opening the list. */
+    suspend fun start() {
+        refreshBadge()
+        loadNotifications()
+    }
+
+    /** Takes a notice about unsent mail away on every device. */
+    suspend fun putAway(notice: UnsentNotice) = notice.entries.forEach { acknowledge(it) }
 
     suspend fun refreshBadge() {
         val id = subscriptionId()
@@ -277,10 +303,12 @@ class AlertsStore(
                     batch.any {
                         it.invalidation is LiveInvalidation.AlertsChanged ||
                             it.invalidation is LiveInvalidation.NotificationsChanged ||
+                            it.invalidation is LiveInvalidation.DevicesChanged ||
                             it.invalidation is LiveInvalidation.Resync
                     }
                 if (!stale) return@collect
-                if (_state.value.hasLoaded) load() else refreshBadge()
+                val answered = batch.any { it.invalidation is LiveInvalidation.DevicesChanged }
+                if (_state.value.hasLoaded || answered) load() else start()
             }
         }
     }

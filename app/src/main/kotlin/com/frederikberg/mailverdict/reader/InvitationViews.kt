@@ -6,6 +6,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -102,7 +106,6 @@ object InvitationTags {
 class InvitationCallbacks(
     val onAnswer: (Reply) -> Unit = {},
     val onAdd: () -> Unit = {},
-    val onToggleAlwaysUse: () -> Unit = {},
     val onDetails: () -> Unit = {},
     val onNote: () -> Unit = {},
     val onRetry: () -> Unit = {},
@@ -157,9 +160,10 @@ fun InvitationCardView(
 @Composable
 private fun Secondary(
     text: String,
+    modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
 ) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, color = color)
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = color, modifier = modifier)
 }
 
 @Composable
@@ -183,33 +187,17 @@ private fun CardSection(
         is Section.Line ->
             Secondary(
                 section.text,
-                if (section.tone ==
-                    InvitationCard.Tone.Danger
-                ) {
-                    danger
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
+                color =
+                    if (section.tone ==
+                        InvitationCard.Tone.Danger
+                    ) {
+                        danger
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
         is Section.Details -> SmallLink(section.label, InvitationTags.DETAILS, on.onDetails)
         is Section.AddToCalendar -> CardAction(section.button, Icons.Default.DateRange, InvitationTags.ADD, on.onAdd)
-        is Section.AlwaysUse ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = section.enabled, onClick = on.onToggleAlwaysUse)
-                        .testTag(InvitationTags.ALWAYS_USE),
-            ) {
-                Text(
-                    section.label,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(checked = section.on, onCheckedChange = { on.onToggleAlwaysUse() }, enabled = section.enabled)
-            }
         is Section.Retry -> CardAction(section.button, Icons.Default.Refresh, InvitationTags.RETRY, on.onRetry)
         is Section.Review -> Review(section, on)
         is Section.Attendees ->
@@ -224,12 +212,14 @@ private fun CardSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Answers(
     section: Section.Answers,
     on: InvitationCallbacks,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+    // In large text they take a second line rather than losing their last letters.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         section.buttons.forEach { (reply, button) ->
             val icon =
                 when (reply) {
@@ -364,18 +354,19 @@ private fun SmallLink(
 }
 
 /** What an answer mails, shown before it goes out; "Don't send" records the answer without telling the organizer. */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReplyConfirmationSheet(
     initialNote: String,
     confirmation: (String) -> ReplyConfirmation?,
     onAnswer: (note: String, sendReply: Boolean) -> Unit,
-    onDismiss: () -> Unit,
+    /** Closed without answering, by whichever way; the note stays for the next time. */
+    onDismiss: (note: String) -> Unit,
 ) {
     var note by rememberSaveable { mutableStateOf(initialNote) }
     val shown = confirmation(note) ?: return
     ModalBottomSheet(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onDismiss(note) },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
         Column(
@@ -400,9 +391,11 @@ fun ReplyConfirmationSheet(
                 maxLines = 6,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.invitation_cancel)) }
-                Spacer(Modifier.weight(1f))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                TextButton(onClick = { onDismiss(note) }) { Text(stringResource(R.string.invitation_cancel)) }
                 TextButton(onClick = { onAnswer(note, false) }, modifier = Modifier.testTag(InvitationTags.DONT_SEND)) {
                     Text(stringResource(R.string.invitation_dont_send))
                 }
@@ -416,7 +409,7 @@ fun ReplyConfirmationSheet(
     }
 }
 
-/** The note sent with the next answer, edited on its own. */
+/** The note sent with the next answer, edited on its own. A tap beside it or Back keeps what was typed; only Cancel drops it. */
 @Composable
 fun InvitationNoteDialog(
     initial: String,
@@ -425,7 +418,7 @@ fun InvitationNoteDialog(
 ) {
     var text by rememberSaveable { mutableStateOf(initial) }
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { onSave(text) },
         title = { Text(stringResource(R.string.invitation_note_title)) },
         text = {
             Column {
@@ -450,6 +443,10 @@ fun CalendarPickerDialog(
     calendars: List<CalendarResponse>,
     onPick: (CalendarResponse) -> Unit,
     onDismiss: () -> Unit,
+    /** The organizer whose later invitations can go to the same calendar; null where that is not offered. */
+    alwaysUseFor: String? = null,
+    alwaysUse: Boolean = false,
+    onToggleAlwaysUse: () -> Unit = {},
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -464,6 +461,20 @@ fun CalendarPickerDialog(
                         Dot(CalendarColor.resolve(calendar))
                         Spacer(Modifier.width(12.dp))
                         Text(calendar.displayName, style = MaterialTheme.typography.bodyLarge)
+                    }
+                }
+                if (alwaysUseFor != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .toggleable(alwaysUse, role = Role.Switch) { onToggleAlwaysUse() }
+                                .padding(vertical = 8.dp)
+                                .testTag(InvitationTags.ALWAYS_USE),
+                    ) {
+                        Secondary(stringResource(R.string.invitation_always, alwaysUseFor), Modifier.weight(1f))
+                        Switch(checked = alwaysUse, onCheckedChange = null)
                     }
                 }
             }

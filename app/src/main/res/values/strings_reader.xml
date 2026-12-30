@@ -2,6 +2,10 @@
 <resources>
     <string name="reader_previous">Previous message</string>
     <string name="reader_next">Next message</string>
+    <string name="reader_new">New</string>
+    <string name="reader_subject_whole">Show the whole subject</string>
+    <string name="reader_whole">%1$s · %2$d mails</string>
+    <string name="invitation_always">Always use the one I pick for %1$s</string>
     <string name="reader_loading_more">Loading more messages…</string>
     <string name="reader_ask_assistant">Ask about this mail</string>
     <string name="reader_summarise">Summarise this mail</string>

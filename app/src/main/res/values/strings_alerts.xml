@@ -19,4 +19,6 @@
     <string name="alerts_action_draft">Saving a draft</string>
     <string name="alerts_push_banner">Notifications are off on this phone.</string>
     <string name="alerts_push_banner_action">Set up</string>
+    <string name="unsent_open_accounts">Open account settings</string>
+    <string name="unsent_put_away">Put away on every device</string>
 </resources>

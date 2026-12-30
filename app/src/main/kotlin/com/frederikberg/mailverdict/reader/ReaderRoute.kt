@@ -40,6 +40,7 @@ import com.frederikberg.mailverdict.R
 import com.frederikberg.mailverdict.actions.ConfirmDeleteForeverDialog
 import com.frederikberg.mailverdict.actions.MovePickerSheet
 import com.frederikberg.mailverdict.contacts.contactStore
+import com.frederikberg.mailverdict.contract.CalendarResponse
 import com.frederikberg.mailverdict.contract.ChatStarterIntent
 import com.frederikberg.mailverdict.kit.actions.MessageActionSet
 import com.frederikberg.mailverdict.kit.actions.MoveTarget
@@ -47,6 +48,7 @@ import com.frederikberg.mailverdict.kit.actions.UiAction
 import com.frederikberg.mailverdict.kit.api.getAttachment
 import com.frederikberg.mailverdict.kit.api.getEvent
 import com.frederikberg.mailverdict.kit.calendar.InvitationCard
+import com.frederikberg.mailverdict.kit.calendar.InvitationCardModel
 import com.frederikberg.mailverdict.kit.calendar.InvitationStore
 import com.frederikberg.mailverdict.kit.calendar.Reply
 import com.frederikberg.mailverdict.kit.compose.ComposeIntent
@@ -71,6 +73,7 @@ import com.frederikberg.mailverdict.kit.reader.ReaderPagingStore
 import com.frederikberg.mailverdict.kit.reader.ReaderRemoval
 import com.frederikberg.mailverdict.kit.reader.ReaderSlot
 import com.frederikberg.mailverdict.kit.reader.ReaderStore
+import com.frederikberg.mailverdict.kit.reader.countLine
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.mailArea
 import kotlinx.coroutines.Dispatchers
@@ -119,12 +122,11 @@ fun ReaderRoute(
     fun storeOf(id: String): ReaderStore =
         reader.page(
             id,
-            if (id ==
-                messageId
-            ) {
-                folderIds
-            } else {
-                source?.folderIds(id) ?: folderIds
+            when {
+                // Its other mails have rows of their own: what is unread there stays folded, and marked.
+                source != null && !source.groupsConversations -> emptySet()
+                id == messageId -> folderIds
+                else -> source?.folderIds(id) ?: folderIds
             },
         )
 
@@ -150,7 +152,7 @@ fun ReaderRoute(
     }
     LaunchedEffect(pagingState.older, pagingState.newer) { paging.loadMoreIfNeeded() }
 
-    var moving by remember { mutableStateOf(false) }
+    var moving by remember { mutableStateOf<UiAction?>(null) }
     var moveTargets by remember { mutableStateOf<List<MoveTarget>?>(null) }
     var confirmForever by remember { mutableStateOf(false) }
     // A search belongs to the message it was opened over: moving to another page closes it.
@@ -163,7 +165,7 @@ fun ReaderRoute(
     var linkMenu by remember { mutableStateOf<LinkMenu?>(null) }
 
     LaunchedEffect(moving) {
-        if (!moving) return@LaunchedEffect
+        if (moving == null) return@LaunchedEffect
         moveTargets = null
         moveTargets =
             current
@@ -184,9 +186,10 @@ fun ReaderRoute(
     fun perform(
         action: UiAction,
         id: String,
-        target: String? = null,
+        target: MoveTarget? = null,
     ) {
-        if (storeOf(pagingState.currentId).perform(action, id, target)) leave(id)
+        val store = storeOf(pagingState.currentId)
+        if (store.perform(action, id, target?.folderId, target?.name, target?.isGlacier == true)) leave(id)
     }
 
     fun run(
@@ -198,13 +201,12 @@ fun ReaderRoute(
             return
         }
         when (action) {
-            UiAction.MoveTo -> moving = true
+            UiAction.MoveTo, UiAction.MoveConversationTo -> moving = action
             UiAction.DeleteForever -> confirmForever = true
             UiAction.ConfirmVerdict, UiAction.CorrectVerdict ->
                 scope.launch {
-                    if (current.sendVerdictFeedback(target, confirming = action == UiAction.ConfirmVerdict)) {
-                        source?.didRule(target)
-                    }
+                    val confirming = action == UiAction.ConfirmVerdict
+                    if (current.rule(target, confirming) { source?.didRule(target) }) leave(target)
                 }
             else -> perform(action, target)
         }
@@ -247,6 +249,22 @@ fun ReaderRoute(
         }
     }
 
+    /** The answer of an invitation in no calendar yet: into [calendar] with it, once the person saw what is mailed. */
+    fun answerFrom(
+        card: InvitationStore,
+        reply: Reply,
+        calendar: CalendarResponse,
+    ) {
+        val model = card.model.value ?: return
+        when {
+            model.confirmationFrom(calendar, reply) != null ->
+                invitationDialog = InvitationDialog.Confirm(card, reply, calendar)
+            model.invitation.organizer != null -> current.reportNotice(InvitationCardModel.NO_IDENTITY)
+            else ->
+                scope.launch { card.addAndRespond(calendar.id, reply, sendReply = false)?.let(current::reportNotice) }
+        }
+    }
+
     fun invitationCallbacks(
         store: ReaderStore,
         id: String,
@@ -258,7 +276,15 @@ fun ReaderRoute(
         }
         return InvitationCallbacks(
             onAnswer = { reply ->
-                if (card.model.value?.confirmation(reply) != null) {
+                val model = card.model.value
+                if (model?.answersOnAdding == true) {
+                    val calendar = model.writableCalendars.singleOrNull()
+                    if (calendar == null) {
+                        invitationDialog = InvitationDialog.Pick(card, reply)
+                    } else {
+                        answerFrom(card, reply, calendar)
+                    }
+                } else if (model?.confirmation(reply) != null) {
                     invitationDialog = InvitationDialog.Confirm(card, reply)
                 } else {
                     request { respond(reply, sendReply = false) }
@@ -277,7 +303,6 @@ fun ReaderRoute(
                     invitationDialog = InvitationDialog.Pick(card)
                 }
             },
-            onToggleAlwaysUse = card::toggleAlwaysUse,
             onDetails = {
                 val page =
                     card.model.value
@@ -339,6 +364,8 @@ fun ReaderRoute(
                     schemes = schemeChoices,
                     themeScheme = themeScheme,
                     requested = reader.appearance,
+                    countLine = pageState.countLine(folderIds),
+                    onSeen = store::wasOnScreen,
                     find = if (isCurrent && findOpen) FindQuery(findQuery, findIndex) else null,
                     onFindCount = { findCount = it },
                     onAddress =
@@ -499,7 +526,7 @@ fun ReaderRoute(
         )
     }
 
-    if (moving) {
+    moving?.let { action ->
         val id = pagingState.currentId
         val account = current.accountOf(id)
         MovePickerSheet(
@@ -508,10 +535,16 @@ fun ReaderRoute(
             recentIds = account?.let(area.recentMoves::recentIds).orEmpty(),
             onPick = { target ->
                 area.recentMoves.record(target.accountId, target.folderId)
-                moving = false
-                perform(UiAction.MoveTo, id, target.folderId)
+                moving = null
+                perform(action, id, target)
             },
-            onDismiss = { moving = false },
+            count =
+                if (action.ofConversation) {
+                    current.actionContext(id)?.conversationMails ?: 1
+                } else {
+                    1
+                },
+            onDismiss = { moving = null },
         )
     }
     if (confirmForever) {
@@ -540,6 +573,7 @@ fun ReaderRoute(
         dialog = invitationDialog,
         onClose = { invitationDialog = null },
         onFailure = current::reportNotice,
+        onPicked = { card, reply, calendar -> answerFrom(card, reply, calendar) },
         loadEvent = { objectId -> runCatching { connection.api.getEvent(objectId) } },
     )
 }
@@ -695,10 +729,14 @@ private sealed interface InvitationDialog {
     class Confirm(
         override val card: InvitationStore,
         val reply: Reply,
+        /** Where the event goes with the answer; null for one that is in a calendar already. */
+        val calendar: CalendarResponse? = null,
     ) : InvitationDialog
 
     class Pick(
         override val card: InvitationStore,
+        /** The answer to give from the calendar picked; null to add the event alone. */
+        val reply: Reply? = null,
     ) : InvitationDialog
 
     class Note(
@@ -715,6 +753,7 @@ private fun InvitationDialogs(
     dialog: InvitationDialog?,
     onClose: () -> Unit,
     onFailure: (String) -> Unit,
+    onPicked: (InvitationStore, Reply, CalendarResponse) -> Unit,
     loadEvent: suspend (String) -> Result<com.frederikberg.mailverdict.contract.EventInstanceOut>,
 ) {
     val scope = rememberCoroutineScope()
@@ -732,21 +771,45 @@ private fun InvitationDialogs(
         is InvitationDialog.Confirm ->
             ReplyConfirmationSheet(
                 initialNote = model.comment,
-                confirmation = { note -> model.confirmation(dialog.reply, note) },
+                confirmation = { note ->
+                    val calendar = dialog.calendar
+                    if (calendar == null) {
+                        model.confirmation(dialog.reply, note)
+                    } else {
+                        model.confirmationFrom(calendar, dialog.reply, note)
+                    }
+                },
                 onAnswer = { note, sendReply ->
                     onClose()
                     dialog.card.setComment(note)
-                    request { dialog.card.respond(dialog.reply, sendReply) }
+                    val calendar = dialog.calendar
+                    request {
+                        if (calendar == null) {
+                            dialog.card.respond(dialog.reply, sendReply)
+                        } else {
+                            dialog.card.addAndRespond(calendar.id, dialog.reply, sendReply)
+                        }
+                    }
                 },
-                onDismiss = onClose,
+                onDismiss = { note ->
+                    dialog.card.setComment(note)
+                    onClose()
+                },
             )
         is InvitationDialog.Pick ->
             CalendarPickerDialog(
                 calendars = model.writableCalendars,
                 onPick = {
                     onClose()
-                    request { dialog.card.add(it.id) }
+                    val reply = dialog.reply
+                    if (reply == null) request { dialog.card.add(it.id) } else onPicked(dialog.card, reply, it)
                 },
+                alwaysUseFor =
+                    model.invitation.organizer
+                        ?.email
+                        .takeIf { !model.isForwarded },
+                alwaysUse = model.alwaysUseCalendar,
+                onToggleAlwaysUse = dialog.card::toggleAlwaysUse,
                 onDismiss = onClose,
             )
         is InvitationDialog.Note ->
