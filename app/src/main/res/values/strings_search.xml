@@ -22,7 +22,7 @@
     <string name="search_error">Search failed: %1$s</string>
     <string name="search_no_results">Nothing matches.</string>
     <string name="search_less_likely">Less likely matches</string>
-    <string name="search_semantic_unavailable">This server cannot search by meaning right now, so these are text matches.</string>
+    <string name="search_semantic_unavailable">Search by meaning is not answering right now. These results go by the words.</string>
     <string name="search_new_results">New results</string>
     <string name="search_catching_up">Search is still catching up. Some mail may be missing.</string>
     <string name="search_catching_up_empty">Search is still catching up. What matches shows here by itself.</string>

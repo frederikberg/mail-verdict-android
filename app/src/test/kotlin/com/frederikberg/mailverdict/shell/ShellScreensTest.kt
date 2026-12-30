@@ -220,7 +220,7 @@ class ShellScreensTest {
         everyLook("c8-4-servers")
         compose.onNodeWithText("2 calendars", substring = true).assertDoesNotExist()
         compose.onNodeWithText("7 calendars, 2 address books · synced 2 min ago").assertIsDisplayed()
-        compose.onNodeWithText("The server refused the sign-in: 401 Unauthorized: sign-in refused").assertIsDisplayed()
+        compose.onNodeWithText("The server refused the sign-in.").assertIsDisplayed()
         compose.onNodeWithText("The server cannot be reached. It is tried again by itself.").assertIsDisplayed()
         compose.onNodeWithText("Change password").assertIsDisplayed()
         compose.onNodeWithTag(CalendarServersTags.action("home")).assertTextEquals("Sync now").performClick()

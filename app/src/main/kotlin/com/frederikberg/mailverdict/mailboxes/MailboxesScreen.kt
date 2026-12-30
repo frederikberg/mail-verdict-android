@@ -290,11 +290,6 @@ private fun LazyListScope.unsentSection(
     item(key = "unsent-header") {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp)) {
             Text(stringResource(R.string.unsent_title), style = MaterialTheme.typography.titleSmall)
-            Text(
-                stringResource(R.string.unsent_footer),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
     }
     items(mails, key = { MailboxesTags.unsent(it.id) }) { mail ->

@@ -38,8 +38,7 @@
     <string name="compose_kept_not_now">Not now</string>
     <string name="compose_keep_on_phone">Keep on this phone</string>
     <string name="compose_owed_quote">The quoted original cannot be shown without a connection. It is added when you send.</string>
-    <string name="unsent_title">Not sent</string>
-    <string name="unsent_footer">Kept on this phone</string>
+    <string name="unsent_title">Kept on this phone</string>
     <string name="unsent_remove">Remove</string>
     <string name="unsent_remove_title">Delete this message?</string>
     <string name="unsent_remove_text">“%1$s” was never sent and is only on this phone. This cannot be undone.</string>

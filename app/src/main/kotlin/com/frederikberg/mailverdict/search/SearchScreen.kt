@@ -183,7 +183,11 @@ fun SearchScreen(
             Chips(state.context, scopeLabel, callbacks.onContext)
             HorizontalDivider()
             // Above whatever the list shows, an empty one included.
-            if (state.semanticState == SemanticState.Unavailable) MeaningNote(meaningRefused, callbacks.onChangeAi)
+            // One sentence at a time: what the whole search says (away, catching up, failed) comes before this.
+            val saidAlready = state.isAway || state.catchingUp || state.errorMessage != null
+            if (state.semanticState == SemanticState.Unavailable && (meaningRefused || !saidAlready)) {
+                MeaningNote(meaningRefused, callbacks.onChangeAi)
+            }
             Box(Modifier.fillMaxSize()) { Results(state, photos, callbacks) }
         }
     }

@@ -15,6 +15,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
@@ -106,7 +107,7 @@ fun ContactsRoute(
         scope.launch { snackbar.showSnackbar(said, withDismissAction = true) }
     }
     val readOnly = stringResource(R.string.contacts_group_read_only)
-    val selectedAll = stringResource(R.string.contacts_selected_all)
+    val resources = LocalResources.current
     val messages = remember(connection) { graph.contactMessages(connection) }
     ContactMessages(messages, snackbar, stringResource(R.string.contact_form_undo))
 
@@ -183,7 +184,15 @@ fun ContactsRoute(
                                             state.filter,
                                         ).mapNotNull { (it as? ContactListItem.Row)?.contact?.id }
                                 selected = shown
-                                scope.launch { snackbar.showSnackbar(selectedAll.format(shown.size)) }
+                                scope.launch {
+                                    snackbar.showSnackbar(
+                                        resources.getQuantityString(
+                                            R.plurals.contacts_selected_all,
+                                            shown.size,
+                                            shown.size,
+                                        ),
+                                    )
+                                }
                             },
                             onDone = { selected = null },
                             onMail = {

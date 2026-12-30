@@ -150,15 +150,14 @@ private fun AreaIcon(
     }
 }
 
-/** The envelope, and Material's dot without a number in the Calendar badge's amber while something waits. */
+/** The envelope, and Material's dot without a number while the bell has something: in its red, as it is the same news. */
 @Composable
 private fun MailTabIcon(
     isSelected: Boolean,
     dot: Boolean,
 ) {
-    val waits = rememberCalendarColors().waits
     BadgedBox(
-        badge = { if (dot) Badge(containerColor = waits, modifier = Modifier.testTag(ShellTags.MAIL_DOT)) },
+        badge = { if (dot) Badge(modifier = Modifier.testTag(ShellTags.MAIL_DOT)) },
     ) {
         Icon(if (isSelected) Icons.Filled.Email else Icons.Outlined.Email, contentDescription = null)
     }

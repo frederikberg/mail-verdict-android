@@ -145,7 +145,7 @@ data class CalendarServerRow(
                 DavAccountState.Error ->
                     when (problem(account)) {
                         Problem.SignInRefused ->
-                            row(failing, "The server refused the sign-in: $error", Action.ChangePassword)
+                            row(failing, "The server refused the sign-in.", Action.ChangePassword)
                         Problem.AccountNotFound ->
                             row(
                                 failing,
@@ -153,7 +153,14 @@ data class CalendarServerRow(
                                 Action.ChangePassword,
                             )
                         Problem.Unreachable ->
-                            row(failing, "The server cannot be reached. It is tried again by itself.", Action.SyncNow)
+                            {
+                                val never = if (syncedBefore) "" else " It never connected so far."
+                                row(
+                                    failing,
+                                    "The server cannot be reached. It is tried again by itself.$never",
+                                    Action.SyncNow,
+                                )
+                            }
                         Problem.Unknown ->
                             if (syncedBefore) {
                                 row(failing, "Reconnecting after: ${error ?: "an error"}", Action.SyncNow)

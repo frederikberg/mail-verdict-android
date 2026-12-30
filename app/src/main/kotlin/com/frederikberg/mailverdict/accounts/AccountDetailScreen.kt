@@ -34,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -318,7 +319,11 @@ private fun Facts(account: AccountResponse) {
             when {
                 !account.glacierEnabled -> stringResource(R.string.account_detail_off)
                 account.glacierAutoDays != null ->
-                    stringResource(R.string.account_detail_glacier_auto, account.glacierAutoDays!!)
+                    pluralStringResource(
+                        R.plurals.account_detail_glacier_auto,
+                        account.glacierAutoDays!!,
+                        account.glacierAutoDays!!,
+                    )
                 else -> stringResource(R.string.account_detail_glacier_manual)
             },
         )
@@ -337,7 +342,7 @@ private fun Facts(account: AccountResponse) {
 @Composable
 private fun days(value: Int?): String =
     if (value != null && value > 0) {
-        stringResource(R.string.account_detail_days, value)
+        pluralStringResource(R.plurals.account_detail_days, value, value)
     } else {
         stringResource(R.string.account_detail_off)
     }
