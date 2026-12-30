@@ -141,13 +141,13 @@ fun AssistantSettingsRoute(
                 if (outcome.isDone) chats.refreshState() else report(outcome)
             }
         },
-        onSaveNotes = { body, assistantBody, onRefused ->
+        onSaveNotes = { body, assistantBody, onAnswer ->
             scope.launch {
                 val outcome = store.saveNotes(body, assistantBody)
+                onAnswer(outcome.isDone)
                 if (outcome.isDone) {
                     snackbar.showSnackbar(saved)
                 } else {
-                    onRefused()
                     report(outcome)
                 }
             }
@@ -173,7 +173,7 @@ fun AssistantSettingsScreen(
     onDismissKeyError: () -> Unit,
     onRemoveKey: () -> Unit,
     /** Each part of the notes only when it was edited here (null keeps the server's). */
-    onSaveNotes: (String?, String?, onRefused: () -> Unit) -> Unit,
+    onSaveNotes: (String?, String?, onAnswer: (saved: Boolean) -> Unit) -> Unit,
 ) {
     // Each field is the person's while they edit; a change from elsewhere replaces it only when nothing in it is unsaved.
     var notes by rememberSaveable { mutableStateOf<String?>(null) }
@@ -185,18 +185,22 @@ fun AssistantSettingsScreen(
         if (!notedEdited) noted = state.notes?.assistantBody
     }
 
-    fun saveNotes() {
+    fun saveNotes(onSaved: () -> Unit = {}) {
         val assistantPart = noted.takeIf { notedEdited }
         val personPart = notes.takeIf { edited }
         edited = false
         notedEdited = false
-        onSaveNotes(personPart, assistantPart) {
+        onSaveNotes(personPart, assistantPart) { taken ->
+            if (taken) {
+                onSaved()
+                return@onSaveNotes
+            }
             // Refused: still unsaved, and the text is still here.
             if (personPart != null) edited = true
             if (assistantPart != null) notedEdited = true
         }
     }
-    val leave = rememberLeaveQuestion(edited || notedEdited, onBack, ::saveNotes)
+    val leave = rememberLeaveQuestion(edited || notedEdited, onBack) { saveNotes(it) }
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         topBar = {
@@ -211,7 +215,7 @@ fun AssistantSettingsScreen(
                 actions = {
                     if (edited || notedEdited) {
                         TextButton(
-                            onClick = ::saveNotes,
+                            onClick = { saveNotes() },
                             modifier = Modifier.testTag(AssistantSettingsTags.NOTES_SAVE_TOP),
                         ) { Text(stringResource(R.string.assistant_save)) }
                     }
@@ -281,7 +285,7 @@ fun AssistantSettingsScreen(
                             .testTag(AssistantSettingsTags.ASSISTANT_NOTES),
                 )
                 Button(
-                    onClick = ::saveNotes,
+                    onClick = { saveNotes() },
                     enabled = edited || notedEdited,
                     modifier = Modifier.align(Alignment.End).testTag(AssistantSettingsTags.NOTES_SAVE),
                 ) { Text(stringResource(R.string.assistant_save)) }
