@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -87,7 +88,7 @@ import com.frederikberg.mailverdict.kit.maillist.MailListState
 import com.frederikberg.mailverdict.kit.maillist.MailRowData
 import com.frederikberg.mailverdict.kit.maillist.ViewportAnchor
 import com.frederikberg.mailverdict.ui.Avatar
-import com.frederikberg.mailverdict.ui.OfflineCapsule
+import com.frederikberg.mailverdict.ui.OfflineLine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
@@ -98,6 +99,7 @@ object MailListTags {
     const val LIST = "maillist-list"
     const val UNREAD_FILTER = "maillist-unread-filter"
     const val MORE = "maillist-more"
+    const val SEARCH = "maillist-search"
     const val THREADED = "maillist-threaded"
     const val NEW_CAPSULE = "maillist-new-capsule"
     const val ARRIVALS_CAPSULE = "maillist-arrivals-capsule"
@@ -202,6 +204,9 @@ fun MailListScreen(
     actions: ListActions = ListActions.None,
     /** A new message, written from this list; null where the list offers none. */
     onCompose: (() -> Unit)? = null,
+    onSearch: (() -> Unit)? = null,
+    /** What is said above the rows: mail that was not sent. */
+    notices: @Composable () -> Unit = {},
     /** Entries below the grouping toggle in the More menu; [close] closes the menu. */
     moreMenu: @Composable (close: () -> Unit) -> Unit = {},
     ai: AiProvidersUi? = null,
@@ -226,7 +231,10 @@ fun MailListScreen(
     Scaffold(
         topBar = {
             if (state.isSelecting) {
-                SelectionBar(state, onSelectAll, onDeselectAll, onSelectLoaded, onStopSelecting, selectionActions)
+                Column {
+                    SelectionBar(state, onSelectAll, onDeselectAll, onSelectLoaded, onStopSelecting, selectionActions)
+                    OfflineLine(offline)
+                }
             } else {
                 Column {
                     ListBar(
@@ -237,8 +245,11 @@ fun MailListScreen(
                         onUnreadOnly,
                         onThreaded,
                         onStartSelecting,
+                        onSearch,
                         moreMenu,
                     )
+                    OfflineLine(offline)
+                    notices()
                     ai?.let { AiProviderQuestion(it) }
                 }
             }
@@ -317,7 +328,6 @@ fun MailListScreen(
                 Modifier.align(Alignment.TopCenter).padding(top = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                if (offline != null) OfflineCapsule(offline)
                 if (state.hasNewer && state.pendingArrivals > 0) {
                     Capsule(
                         stringResource(R.string.maillist_new_messages, state.pendingArrivals),
@@ -375,6 +385,7 @@ private fun ListBar(
     onUnreadOnly: (Boolean) -> Unit,
     onThreaded: (Boolean) -> Unit,
     onStartSelecting: (() -> Unit)?,
+    onSearch: (() -> Unit)?,
     moreMenu: @Composable (close: () -> Unit) -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -407,6 +418,11 @@ private fun ListBar(
             }
         },
         actions = {
+            if (onSearch != null) {
+                IconButton(onClick = onSearch, modifier = Modifier.testTag(MailListTags.SEARCH)) {
+                    Icon(Icons.Default.Search, contentDescription = stringResource(R.string.search_title))
+                }
+            }
             IconToggleButton(
                 checked = state.unreadOnly,
                 onCheckedChange = onUnreadOnly,
@@ -640,7 +656,7 @@ private fun Badges(row: MailRowData) {
     val colors = MaterialTheme.colorScheme
     val style = MaterialTheme.typography.labelSmall
     if (row.isSpam) Text(" SPAM", style = style, color = colors.error, maxLines = 1)
-    if (row.isFlagged) Text(" ⚑", style = style, color = colors.tertiary, maxLines = 1)
+    if (row.isFlagged) Text(" ★", style = style, color = colors.tertiary, maxLines = 1)
     if (row.hasAttachments) Text(" 📎", style = style, maxLines = 1)
     if (row.threadCount > 1) {
         Text(

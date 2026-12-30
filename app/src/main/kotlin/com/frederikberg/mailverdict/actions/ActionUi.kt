@@ -64,6 +64,14 @@ fun ActionMenuItems(
     val shown = groups.map { group -> group to group.actions.filter { it !in skip } }.filter { it.second.isNotEmpty() }
     shown.forEachIndexed { index, (group, actions) ->
         if (index > 0) HorizontalDivider()
+        group.header?.let {
+            Text(
+                it,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 4.dp),
+            )
+        }
         actions.forEach { action ->
             DropdownMenuItem(
                 text = {

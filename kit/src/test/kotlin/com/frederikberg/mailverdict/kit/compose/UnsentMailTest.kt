@@ -137,6 +137,21 @@ class UnsentMailTest {
             assertTrue(request.bodyHtml!!.contains("Which one?"))
         }
 
+    /** Undo after Send, then straight out of the composer: what was pulled back is as safe as what is typed. */
+    @Test
+    fun aSendTakenBackIsOnThePhoneAtOnceAndKeptOnLeaving() =
+        runTest {
+            val row = FakeComposerBackend.pending(sendAfter = "2026-11-14T09:00:10Z")
+            val intent = ComposeIntent(ComposeIntent.Kind.UndoRestore("p1"))
+            val restored = UndoRestoration(row.copy(bodyHtml = "<p>Taken back</p>"), emptyList(), emptyList())
+            val store = ComposerStore(intent, backend, backgroundScope, recovery, restored, ZoneOffset.UTC)
+            store.load()
+            assertEquals(listOf("Taken back"), kept())
+            backend.offline = true
+            assertEquals(LeaveOutcome.Close(ComposerStore.KEPT_ON_PHONE), store.leave())
+            assertEquals(listOf("Taken back"), kept())
+        }
+
     /** The answer to the first save was lost, so the server may already hold that text under the same key. */
     @Test
     fun aDraftChangedAfterAFailedSaveIsNotAnsweredWithTheOldText() =

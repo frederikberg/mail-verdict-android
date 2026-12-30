@@ -12,10 +12,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalResources
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.R
+import com.frederikberg.mailverdict.actions.CollectQueueNotices
+import com.frederikberg.mailverdict.contract.AccountResponse
 import com.frederikberg.mailverdict.contract.SpamReviewItem
+import com.frederikberg.mailverdict.kit.actions.IntentRequest
+import com.frederikberg.mailverdict.kit.actions.TriageAction
+import com.frederikberg.mailverdict.kit.actions.TriageRequests
 import com.frederikberg.mailverdict.kit.api.listAccounts
 import com.frederikberg.mailverdict.kit.net.WriteOutcome
 import com.frederikberg.mailverdict.kit.session.Connection
+import com.frederikberg.mailverdict.maillist.mailArea
 import kotlinx.coroutines.launch
 
 /** The spam review queue wired to its store; a row opens the reader paging through the queue. */
@@ -25,6 +31,7 @@ fun SpamReviewRoute(
     connection: Connection,
     onBack: () -> Unit,
     onOpen: (SpamReviewItem) -> Unit,
+    onOpenRules: () -> Unit = {},
 ) {
     val resources = LocalResources.current
     val store = remember(connection) { graph.spamReviewStore(connection) }
@@ -32,11 +39,14 @@ fun SpamReviewRoute(
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var deciding by remember { mutableStateOf(emptySet<String>()) }
-    var accountNames by remember(connection) { mutableStateOf(emptyMap<String, String>()) }
+    var accounts by remember(connection) { mutableStateOf(emptyList<AccountResponse>()) }
+    val accountNames = remember(accounts) { accounts.associate { it.id to it.name } }
+    // A ruling that moves the mail is one of the app's mail actions: it is undone, and refused, like any other.
+    val actions = remember(connection) { graph.mailArea(connection).actions }
+    CollectQueueNotices(actions.notices, snackbar, actions::undo) { actions.retry(listOf(it)) }
     LaunchedEffect(store) { store.load() }
     LaunchedEffect(connection) {
-        accountNames =
-            runCatching { connection.api.listAccounts().associate { it.id to it.name } }.getOrDefault(emptyMap())
+        accounts = runCatching { connection.api.listAccounts() }.getOrDefault(emptyList())
     }
 
     SpamReviewScreen(
@@ -44,13 +54,27 @@ fun SpamReviewRoute(
         accountNames = accountNames,
         deciding = deciding,
         snackbar = snackbar,
+        switchedOff = accounts.isNotEmpty() && accounts.none { it.spamEnabled },
         callbacks =
             SpamReviewCallbacks(
                 onBack = onBack,
                 onRetry = { scope.launch { store.load() } },
                 onOpen = onOpen,
+                onOpenRules = onOpenRules,
                 onDecide = { item, isSpam ->
-                    if (item.messageId !in deciding) {
+                    if (isSpam != item.isJunk) {
+                        val action = if (isSpam) TriageAction.Spam else TriageAction.NotSpam
+                        actions.enqueue(
+                            IntentRequest(
+                                item.accountId,
+                                action,
+                                listOf(item.messageId),
+                                originFolderIds = mapOf(item.messageId to item.folderId),
+                            ),
+                            undoNotice = TriageRequests.undoNotice(action),
+                        )
+                        store.ruled(item.messageId)
+                    } else if (item.messageId !in deciding) {
                         deciding = deciding + item.messageId
                         scope.launch {
                             val outcome = store.decide(item, isSpam)

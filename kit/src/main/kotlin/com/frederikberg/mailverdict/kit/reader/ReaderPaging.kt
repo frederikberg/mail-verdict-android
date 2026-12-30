@@ -18,6 +18,9 @@ interface ReaderListSource {
 
     suspend fun loadNewer()
 
+    /** Whether a row stands for its whole conversation; otherwise the other mails have rows of their own. */
+    val groupsConversations: Boolean get() = false
+
     /** The folders a row's conversation is read within when the reader settles on it. */
     fun folderIds(messageId: String): Set<String>
 
@@ -40,6 +43,7 @@ class MailListSource(
             .map { it.id }
     override val hasOlder: Boolean get() = store.state.value.hasOlder
     override val hasNewer: Boolean get() = store.state.value.hasNewer
+    override val groupsConversations: Boolean get() = store.state.value.identity.threaded
     override val changes: Flow<*> get() = store.state
 
     override suspend fun loadOlder() = store.loadOlder()

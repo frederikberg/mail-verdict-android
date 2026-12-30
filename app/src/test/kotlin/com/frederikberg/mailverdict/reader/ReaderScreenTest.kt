@@ -24,6 +24,7 @@ import com.frederikberg.mailverdict.kit.reader.ApiReaderBackend
 import com.frederikberg.mailverdict.kit.reader.ReaderPhase
 import com.frederikberg.mailverdict.kit.reader.ReaderState
 import com.frederikberg.mailverdict.kit.reader.ReaderStore
+import com.frederikberg.mailverdict.kit.reader.countLine
 import com.frederikberg.mailverdict.ui.clickOnText
 import com.frederikberg.mailverdict.ui.theme.MailVerdictTheme
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -205,6 +206,49 @@ class ReaderScreenTest {
         assertEquals(listOf("retry"), events)
     }
 
+    /** Several mails here: the bar asks which is meant, and unread ones are marked and unfolded. */
+    @Test
+    fun inAConversationTheBarOffersThisMailAndAllOfIt() {
+        val state = loaded(conversation)
+        val second = state.messages[1].id
+        val chosen = mutableListOf<UiAction>()
+        val context =
+            ActionContext(
+                isRead = true,
+                isStarred = false,
+                isInTrash = false,
+                isInJunk = false,
+                conversationMails = 3,
+            )
+        compose.setContent {
+            MailVerdictTheme(dynamicColor = false) {
+                ReaderScreen(
+                    state = state.copy(newIds = setOf(second), expandedIds = state.expandedIds + second),
+                    offline = OfflineNotice("Mail since 03:02 is still arriving"),
+                    web = MessageWebContext("https://fixture.invalid", { null }, {}),
+                    onBack = {},
+                    onRetry = {},
+                    onToggle = {},
+                    onShowImages = {},
+                    onShowFullBody = {},
+                    onOpenAttachment = { _, _ -> },
+                    onDismissNotice = {},
+                    actions = ReaderActions(emptyFlow(), MessageActionSet.groups(context), { chosen += it }, {}, {}),
+                    tools = ReaderTools(paging = ReaderPaging(true, true, {}, {}), onFind = {}),
+                    extras = PageExtras(countLine = state.countLine(emptySet())),
+                )
+            }
+        }
+        compose.onNodeWithTag(ReaderTags.new(second), useUnmergedTree = true).assertIsDisplayed()
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/reader-conversation-new.png")
+        compose.onNodeWithTag(ReaderTags.ARCHIVE).performClick()
+        compose.onNodeWithText("Archive this mail").assertIsDisplayed()
+        compose.onNodeWithText("Archive conversation · 3 mails").performClick()
+        compose.onNodeWithTag(ReaderTags.DELETE).performClick()
+        compose.onNodeWithText("Delete this mail").performClick()
+        assertEquals(listOf(UiAction.ArchiveConversation, UiAction.Delete), chosen)
+    }
+
     @Test
     fun theMenuOffersTheSameActionsAsTheListAndReportsTheOneChosen() {
         val state = loaded(conversation)
@@ -243,9 +287,10 @@ class ReaderScreenTest {
         }
         compose.onNodeWithTag(ReaderTags.MENU).performClick()
         compose.onNodeWithText("Mark as unread").assertIsDisplayed()
-        compose.onNodeWithText("Delete").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/reader-menu.png")
-        compose.onNodeWithTag(ActionTags.menu(UiAction.Archive)).performClick()
-        assertEquals(listOf(UiAction.Archive), chosen)
+        compose.onNodeWithTag(ActionTags.menu(UiAction.MarkUnread)).performClick()
+        compose.onNodeWithTag(ReaderTags.ARCHIVE).performClick()
+        compose.onNodeWithTag(ReaderTags.DELETE).performClick()
+        assertEquals(listOf(UiAction.MarkUnread, UiAction.Archive, UiAction.Delete), chosen)
     }
 }

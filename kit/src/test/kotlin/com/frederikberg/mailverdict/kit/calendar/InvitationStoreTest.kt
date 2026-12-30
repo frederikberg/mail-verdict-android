@@ -24,6 +24,7 @@ class InvitationStoreTest {
     ) : InvitationBackend {
         val responses = mutableListOf<RespondRequest>()
         val imports = mutableListOf<ImportInvitationRequest>()
+        var importsToCalendar = false
         var failInvitation = false
         var calendarReadOnly = false
         var failRespond: Exception? = null
@@ -46,6 +47,9 @@ class InvitationStoreTest {
             request: ImportInvitationRequest,
         ): InvitationResponse {
             imports += request
+            if (importsToCalendar) {
+                invitation = CalendarFixtures.invitation(InvitationStatus.Imported, calendarId = request.calendarId)
+            }
             return invitation
         }
 
@@ -60,6 +64,23 @@ class InvitationStoreTest {
             return event
         }
     }
+
+    /** Accept on an invitation in no calendar yet: the event goes in first, then the answer goes out from there. */
+    @Test
+    fun anAnswerPutsTheEventIntoTheCalendarOnTheWay() =
+        runBlocking {
+            val backend =
+                Backend(invitation = CalendarFixtures.invitation(InvitationStatus.Unlinked)).apply {
+                    importsToCalendar = true
+                }
+            val store = InvitationStore(CalendarFixtures.MESSAGE, backend)
+            store.load()
+            store.setComment("Gladly")
+            assertNull(store.addAndRespond(CalendarFixtures.CALENDAR, Reply.Accepted, sendReply = true))
+            assertEquals(CalendarFixtures.CALENDAR, backend.imports.single().calendarId)
+            assertEquals(Partstat.Accepted, backend.responses.single().partstat)
+            assertEquals("Gladly", backend.responses.single().comment)
+        }
 
     @Test
     fun aMessageWhoseInvitationCannotBeReadShowsNoCard() =

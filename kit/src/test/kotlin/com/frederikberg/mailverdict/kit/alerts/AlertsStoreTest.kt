@@ -509,7 +509,7 @@ class AlertsStoreTest {
         }
 
     @Test
-    fun aNotificationEventRefreshesTheBell() =
+    fun aNotificationEventRefreshesTheBellAndWhatIsSaidAboveTheMail() =
         runBlocking {
             serve(alert("1", "mail", "m1"))
             val store = store()
@@ -518,13 +518,23 @@ class AlertsStoreTest {
             delay(100)
             events.emit(listOf(LiveEvent(LiveInvalidation.NotificationsChanged, 0)))
             withTimeout(5_000) { while (server.requestsTo("/api/alerts/badge").isEmpty()) delay(20) }
-            assertTrue(
-                "the list was never opened, so it is not read",
-                server.requestsTo("/api/notifications").isEmpty(),
-            )
-            serveNotifications(notification(7))
+            withTimeout(5_000) { while (server.requestsTo("/api/notifications").isEmpty()) delay(20) }
+            assertTrue("the list was never opened, so it is not read", server.requestsTo("/api/alerts").isEmpty())
+        }
+
+    /** Let in, refused or gone by itself: nobody waits any more, so the line goes here and everywhere. */
+    @Test
+    fun aDeviceThatNoLongerAsksIsNotListed() =
+        runBlocking {
+            serve(alert("1", "device_approval"), alert("2", "outbox_stalled"))
+            server.script("/api/unlock/approvals", TestServer.json("[]"))
+            server.script("/api/alerts/1/dismiss", noContent())
+            val store = store()
             store.load()
-            events.emit(listOf(LiveEvent(LiveInvalidation.NotificationsChanged, 0)))
-            withTimeout(5_000) { while (server.requestsTo("/api/notifications").size < 2) delay(20) }
+            assertEquals(
+                listOf("2"),
+                store.state.value.systemAlerts
+                    .map { it.id },
+            )
         }
 }

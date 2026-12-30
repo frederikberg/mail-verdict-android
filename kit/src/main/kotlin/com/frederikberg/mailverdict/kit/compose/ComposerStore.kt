@@ -291,6 +291,8 @@ class ComposerStore(
                 recipientRevision++
                 phase = ComposerPhase.Editing
             }
+            // A cancelled send exists nowhere else from here on.
+            saveRecoverySnapshot()
         } catch (e: ApiError) {
             update { phase = ComposerPhase.LoadFailed(e.userMessage) }
         } catch (e: ComposerError) {
@@ -336,7 +338,8 @@ class ComposerStore(
         return try {
             freshAddresses().also { owesAddresses = false }
         } catch (e: ApiError) {
-            if (!e.isServerUnreachable) throw e
+            // Without its addresses a cancelled send opens all the same: this composer holds the only copy.
+            if (!e.isServerUnreachable && intent.kind !is ComposeIntent.Kind.UndoRestore) throw e
             savedAddresses()
         }
     }

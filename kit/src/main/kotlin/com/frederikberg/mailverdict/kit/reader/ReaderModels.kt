@@ -85,6 +85,8 @@ data class ReaderState(
     val messages: List<ReaderMessage> = emptyList(),
     val openedId: String,
     val expandedIds: Set<String> = emptySet(),
+    /** Unread when the conversation was opened: marked as new for as long as the page stands, also once read here. */
+    val newIds: Set<String> = emptySet(),
     /** Bodies shown in full although they were cut for drawing. */
     val fullBodyIds: Set<String> = emptySet(),
     /** Set while the conversation on screen comes from the offline cache. */
@@ -94,6 +96,16 @@ data class ReaderState(
     /** Special-use role by folder id; part of the state so a menu built from it follows when the roles arrive after the page. */
     val folderRoles: Map<String, String?> = emptyMap(),
 )
+
+/** "Open: Bob Keller · 12 mails", which mail the bar acts on, and how many lie in the folder the conversation was opened from; null for a single mail. */
+fun ReaderState.countLine(folderIds: Set<String>): String? {
+    if (messages.size < 2) return null
+    val here = messages.count { it.folderId in folderIds }
+    val all = "${messages.size} mails"
+    val counted = if (folderIds.isEmpty() || here == 0 || here == messages.size) all else "$all, $here in this folder"
+    val open = messages.firstOrNull { it.id == openedId } ?: return counted
+    return "Open: ${open.senderName} · $counted"
+}
 
 object ReaderMessages {
     private const val PREVIEW_MAX = 160

@@ -52,6 +52,9 @@
     <string name="reader_attachment_failed">Could not download the attachment: %1$s</string>
     <string name="reader_no_subject">(no subject)</string>
     <string name="maillist_mark_all_read">Mark all as read</string>
+    <string name="mailboxes_loading">Loading your mailboxes…</string>
+    <string name="folder_mark_read_title">Mark all as read?</string>
+    <string name="folder_mark_read_text">Every message in %1$s. This cannot be undone.</string>
     <string name="maillist_empty_folder">Empty folder…</string>
     <string name="folder_new">New folder…</string>
     <string name="folder_new_inside">New folder inside…</string>

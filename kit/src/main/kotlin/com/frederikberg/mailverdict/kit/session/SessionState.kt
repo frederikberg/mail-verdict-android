@@ -89,7 +89,7 @@ class Connection(
     val waysIn: WaysInStore,
     /** Where the person's mail may go for AI features. */
     val aiProviders: AiProvidersStore,
-    /** The "Catching up since" line. */
+    /** The line about mail still arriving after a restart of the server. */
     val catchingUp: CatchingUpWatch,
     scope: CoroutineScope,
 ) {

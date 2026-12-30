@@ -332,8 +332,9 @@ fun CalendarReminderQuestionHost(
     var answered by remember { mutableStateOf(false) }
     val asks =
         !dismissedThisLaunch && !answered && currentArea == RootArea.Calendar && shell.reachable && state.asksQuestion
-    if (!asks) return
+    // Before the way out below: the system's dialog is answered when the sheet is long gone, and a no has to be heard.
     val ask = rememberPermissionAsk(current)
+    if (!asks) return
     val scope = rememberCoroutineScope()
     ReminderQuestionSheet(
         onAnswer = { remind ->

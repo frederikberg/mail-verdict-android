@@ -55,6 +55,12 @@ class MailRowFactory(
         val clock = now()
         val unread = !message.isSeen
         val threadCount = message.threadCount ?: 1
+        // Whom it went to tells one's own mails apart; the sender is always oneself.
+        val shownPerson =
+            message.toAddrs
+                ?.addresses
+                ?.firstOrNull()
+                ?.takeIf { showRecipients } ?: message.fromAddr
         return MailRowData(
             id = message.id,
             threadId = message.threadId,
@@ -84,10 +90,10 @@ class MailRowFactory(
             isGlacier = message.isGlacier,
             threadCount = threadCount,
             unreadInThread = message.unreadInThread ?: if (unread) 1 else 0,
-            avatarName = bounded(MailFormat.senderName(message.fromAddr), SENDER_MAX),
+            avatarName = bounded(MailFormat.senderName(shownPerson), SENDER_MAX),
             avatarEmail =
                 MailFormat
-                    .email(message.fromAddr)
+                    .email(shownPerson)
                     .trim()
                     .lowercase()
                     .take(ADDRESS_MAX),
@@ -101,7 +107,11 @@ class MailRowFactory(
                 ?.addresses
                 .orEmpty()
                 .map(MailFormat::senderName)
-        return if (names.isEmpty()) "To: unknown" else "To: " + names.joinToString(", ")
+        return when (names.size) {
+            0 -> if (message.isDraft) "No recipient yet" else "Hidden recipients"
+            1, 2 -> "To: " + names.joinToString(", ")
+            else -> "To: " + names.take(2).joinToString(", ") + " +${names.size - 2}"
+        }
     }
 
     companion object {

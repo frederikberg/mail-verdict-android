@@ -35,6 +35,7 @@ fun NavGraphBuilder.spamReviewDestinations(
             connection = connection,
             onBack = { navController.popBackStack() },
             onOpen = { navController.navigate(Route.Reader(it.messageId, listOf(it.folderId), fromSpamReview = true)) },
+            onOpenRules = { navController.navigate(Route.Rules) },
         )
     }
 }

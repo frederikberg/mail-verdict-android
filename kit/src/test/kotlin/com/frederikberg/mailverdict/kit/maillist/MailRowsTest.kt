@@ -50,12 +50,14 @@ class MailRowsTest {
     }
 
     @Test
-    fun aRowCarriesWhatItsAvatarNeedsWhateverTheSenderLineShows() {
+    fun theAvatarIsThePersonTheRowNames() {
         val sent = factory.make(message(1, from = "Ada Lovelace <Ada@Example.COM>"), showRecipients = true)
         assertEquals("To: me", sent.sender)
-        assertEquals("Ada Lovelace", sent.avatarName)
-        assertEquals("ada@example.com", sent.avatarEmail)
-        assertEquals("ada@example.com", sent.avatarIdentity)
+        assertEquals("me", sent.avatarName)
+        val received = factory.make(message(1, from = "Ada Lovelace <Ada@Example.COM>"))
+        assertEquals("Ada Lovelace", received.avatarName)
+        assertEquals("ada@example.com", received.avatarEmail)
+        assertEquals("ada@example.com", received.avatarIdentity)
     }
 
     @Test

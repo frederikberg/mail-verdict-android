@@ -83,7 +83,7 @@ class CatchingUpWatchTest {
     fun theLineIsTheSameWordsEverywhereAndOnlyALockedServerRefusesChanges() {
         val now = Instant.parse("2026-12-29T09:00:00Z")
         val locked = Reachability.CatchingUp(null, locked = true)
-        assertEquals("Catching up", locked.catchingUpText(now))
+        assertEquals("Mail is still arriving", locked.catchingUpText(now))
         assertTrue(!locked.acceptsChanges && Reachability.CatchingUp(null, locked = false).acceptsChanges)
         assertEquals(
             Reachability.CatchingUp(null, true),

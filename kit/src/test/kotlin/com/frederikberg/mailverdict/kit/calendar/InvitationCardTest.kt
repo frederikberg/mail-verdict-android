@@ -115,7 +115,7 @@ class InvitationCardTest {
     private fun lines(card: InvitationCard) = card.sections.filterIsInstance<Section.Line>().map { it.text }
 
     @Test
-    fun aForwardedInvitationOffersAddingButNoAlwaysUse() {
+    fun aForwardedInvitationOffersAddingButNoAnswer() {
         val card =
             card(
                 InvitationCardModel(
@@ -124,12 +124,12 @@ class InvitationCardTest {
                 ),
             )
         assertTrue("You were not invited directly, so a reply cannot be sent." in lines(card))
-        assertNull(card.section<Section.AlwaysUse>())
+        assertNull(card.section<Section.Answers>())
         assertTrue(card.section<Section.AddToCalendar>()!!.button.enabled)
     }
 
     @Test
-    fun aDirectInvitationOffersAlwaysUseForItsOrganizer() {
+    fun aDirectInvitationCanBeAnsweredBeforeItIsInACalendar() {
         val card =
             card(
                 InvitationCardModel(
@@ -137,7 +137,8 @@ class InvitationCardTest {
                     calendars = listOf(CalendarFixtures.calendar(null)),
                 ),
             )
-        assertEquals("Always use this calendar for org@example.org", card.section<Section.AlwaysUse>()!!.label)
+        assertTrue(card.section<Section.Answers>()!!.buttons.all { (_, button) -> button.enabled })
+        assertTrue(card.section<Section.AddToCalendar>()!!.button.enabled)
     }
 
     @Test

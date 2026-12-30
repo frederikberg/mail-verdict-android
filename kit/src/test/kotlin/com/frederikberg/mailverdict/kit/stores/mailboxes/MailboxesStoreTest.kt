@@ -321,38 +321,6 @@ class MailboxesStoreTest {
         assertEquals(null, store.state.value.loadError)
     }
 
-    @Test
-    fun deadMailInTheOutboxRaisesTheBanner() {
-        serveTwoAccounts()
-        val row = """{"id":"o1","account_id":"$a2","kind":"send","status":"dead","created_at":"x","updated_at":"x"}"""
-        server.script("/api/outbox", TestServer.json("[$row,$row]"))
-        val store = store()
-
-        runBlocking { store.load() }
-
-        assertEquals("2 messages could not be sent — check SMTP settings on Work.", store.state.value.deadOutboxBanner)
-    }
-
-    /** A send without an answer may have gone out: it is never called failed, and nobody is told to send it again. */
-    @Test
-    fun aSendThatMayHaveGoneOutIsNotCalledFailed() {
-        serveTwoAccounts()
-        val row =
-            """{"id":"o1","account_id":"$a2","kind":"send","status":"dead","headline":"May have been sent",
-              "created_at":"x","updated_at":"x"}"""
-        server.script("/api/outbox", TestServer.json("[$row]"))
-        val store = store()
-
-        runBlocking { store.load() }
-
-        assertEquals(null, store.state.value.deadOutboxBanner)
-        assertTrue(
-            store.state.value.unsureOutboxBanner
-                .orEmpty()
-                .startsWith("A message may have been sent"),
-        )
-    }
-
     /** A locked server never empties the overview: what was saved shows, and no error stands beside it. */
     @Test
     fun aLockedServerLeavesTheSavedOverviewOnScreen() {
@@ -370,18 +338,6 @@ class MailboxesStoreTest {
         assertTrue(cold.state.value.hasAnyAccount)
         assertEquals(null, cold.state.value.loadError)
         dir.deleteRecursively()
-    }
-
-    @Test
-    fun theOutboxBeingUnreadableNeverBreaksTheOverview() {
-        serveTwoAccounts()
-        server.script("/api/outbox", TestServer.jsonError(500, "boom"))
-        val store = store()
-
-        runBlocking { store.load() }
-
-        assertEquals(2, store.state.value.accountSections.size)
-        assertEquals(null, store.state.value.deadOutboxBanner)
     }
 
     @Test

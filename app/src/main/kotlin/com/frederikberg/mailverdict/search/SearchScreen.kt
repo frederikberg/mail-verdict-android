@@ -42,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -52,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -74,7 +76,6 @@ import com.frederikberg.mailverdict.kit.search.TimeWindow
 import com.frederikberg.mailverdict.ui.Avatar
 import java.time.Instant
 import java.time.ZoneId
-import java.util.Locale
 
 object SearchTags {
     const val FIELD = "search-field"
@@ -85,6 +86,7 @@ object SearchTags {
     const val SCOPE = "search-scope"
     const val STATE = "search-state"
     const val DIVIDER = "search-divider"
+    const val NEW_RESULTS = "search-new-results"
     const val CATCHING_UP = "search-catching-up"
     const val SEMANTIC_NOTE = "search-semantic-note"
     const val CHANGE_AI = "search-change-ai"
@@ -104,6 +106,8 @@ class SearchCallbacks(
     val onLoadMore: () -> Unit,
     /** Opens Security, where the person can allow the provider after all. */
     val onChangeAi: () -> Unit = {},
+    /** Asks again and starts at the top. */
+    val onRefresh: () -> Unit = {},
 )
 
 /**
@@ -125,8 +129,14 @@ fun SearchScreen(
 ) {
     val focus = remember { FocusRequester() }
     // The field is authoritative while typing: it writes out on every change and never reads back.
-    var field by remember { mutableStateOf(TextFieldValue(initialQuery)) }
-    LaunchedEffect(Unit) { if (focusOnOpen) focus.requestFocus() }
+    // An old word is selected as the search opens, so a new one replaces it.
+    var field by remember { mutableStateOf(TextFieldValue(initialQuery, TextRange(0, initialQuery.length))) }
+    // Once per visit: coming back from a mail it is the results the person wants to see, not the keyboard over them.
+    var opened by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        if (focusOnOpen && !opened) focus.requestFocus()
+        opened = true
+    }
 
     Scaffold(
         topBar = {
@@ -367,6 +377,11 @@ private fun ResultList(
                     modifier = Modifier.padding(16.dp, 8.dp).testTag(SearchTags.CATCHING_UP),
                 )
             }
+            if (state.hasNewResults) {
+                TextButton(onClick = callbacks.onRefresh, modifier = Modifier.testTag(SearchTags.NEW_RESULTS)) {
+                    Text(stringResource(R.string.search_new_results))
+                }
+            }
             if (state.semanticState == SemanticState.Pending) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().testTag(SearchTags.SEMANTIC_NOTE))
             }
@@ -416,7 +431,7 @@ private fun HitRow(
     onClick: () -> Unit,
 ) {
     val data: SearchRowData =
-        remember(hit) { SearchRowFormat.row(hit, Instant.now(), ZoneId.systemDefault(), Locale.getDefault()) }
+        remember(hit) { SearchRowFormat.row(hit, Instant.now(), ZoneId.systemDefault()) }
     Row(
         Modifier
             .fillMaxWidth()
@@ -448,6 +463,7 @@ private fun HitRow(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
+                if (data.hasAttachments) Text("📎 ", style = MaterialTheme.typography.labelSmall)
                 if (data.isFlagged) Icon(Icons.Default.Star, contentDescription = null, modifier = Modifier.size(14.dp))
                 Text(
                     data.date,

@@ -33,14 +33,14 @@ sealed interface Reachability {
     /** Whether a change can go to the server now. */
     val acceptsChanges: Boolean get() = this == Online || (this is CatchingUp && !locked)
 
-    /** "Catching up since 03:02", the same line on every screen. */
+    /** "Mail since 03:02 is still arriving", the same line on every screen. */
     fun catchingUpText(now: Instant = Instant.now()): String? {
         if (this !is CatchingUp) return null
-        if (since == null) return "Catching up"
+        if (since == null) return "Mail is still arriving"
         val zone = ZoneId.systemDefault()
         val yesterday = since.atZone(zone).toLocalDate() == now.atZone(zone).toLocalDate().minusDays(1)
         val moment = MailFormat.moment(since, now, zone)
-        return "Catching up since ${if (yesterday) "yesterday ${moment.substringAfter(", ")}" else moment}"
+        return "Mail since ${if (yesterday) "yesterday ${moment.substringAfter(", ")}" else moment} is still arriving"
     }
 
     companion object {

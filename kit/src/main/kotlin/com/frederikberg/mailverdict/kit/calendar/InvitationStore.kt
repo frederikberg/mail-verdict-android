@@ -113,6 +113,21 @@ class InvitationStore(
         return import(ImportInvitationRequest(calendarId, link), CardBusy.Adding)
     }
 
+    /** Puts the event into [calendarId] and answers it there. The event stays in the calendar when only the answer fails. */
+    suspend fun addAndRespond(
+        calendarId: String,
+        reply: Reply,
+        sendReply: Boolean,
+    ): String? {
+        val model = _model.value ?: return null
+        val link = model.alwaysUseCalendar && !model.isForwarded
+        import(ImportInvitationRequest(calendarId, link), CardBusy.Responding(reply))?.let { return it }
+        val added = _model.value ?: return null
+        if (added.event == null) return "The event is in your calendar, but the answer was not sent. Answer it again."
+        if (added.replyIdentity == null) return InvitationCardModel.NO_IDENTITY
+        return respond(reply, sendReply)?.let { "The event is in your calendar, but the answer was not sent: $it" }
+    }
+
     /** Confirm Cancellation or Accept Change on a card awaiting review. */
     suspend fun confirmChange(): String? = import(ImportInvitationRequest(), CardBusy.Confirming)
 

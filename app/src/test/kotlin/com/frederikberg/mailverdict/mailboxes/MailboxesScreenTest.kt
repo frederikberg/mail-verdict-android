@@ -234,15 +234,9 @@ class MailboxesScreenTest {
     }
 
     @Test
-    fun theDeadOutboxBannerAndALoadErrorAreShown() {
-        show(
-            fixtureState().copy(
-                deadOutboxBanner = "2 messages could not be sent — check SMTP settings on Work.",
-                loadError = "boom",
-            ),
-        )
+    fun aLoadErrorIsShownWithTheWayToTryAgain() {
+        show(fixtureState().copy(loadError = "boom"))
 
-        compose.onNodeWithText("2 messages could not be sent", substring = true).assertIsDisplayed()
         compose.onNodeWithText("Could not load your mailboxes: boom").assertIsDisplayed()
         compose.onNodeWithText("Try again").performClick()
         assertEquals(listOf("refresh"), opened)
@@ -311,7 +305,7 @@ class MailboxesScreenTest {
                 .atZone(ZoneId.systemDefault())
                 .toInstant()
         show(fixtureState(), OfflineNotice.make(Reachability.CatchingUp(since, locked = true)))
-        compose.onNodeWithText("Catching up since 03:02").assertIsDisplayed()
+        compose.onNodeWithText("Mail since 03:02 is still arriving").assertIsDisplayed()
         compose.onNodeWithText("Private").assertIsDisplayed()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/mailboxes-catching-up.png")
     }

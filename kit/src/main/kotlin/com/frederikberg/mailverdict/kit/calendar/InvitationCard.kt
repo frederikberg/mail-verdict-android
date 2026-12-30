@@ -82,6 +82,32 @@ data class InvitationCardModel(
 
     val showsAnswers: Boolean get() = isInCalendar && event?.partstat != null
 
+    /** An invitation to this person that is in no calendar yet: answering puts it in one on the way. */
+    val answersOnAdding: Boolean
+        get() = invitation.status == InvitationStatus.Unlinked && !isForwarded && writableCalendars.isNotEmpty()
+
+    private fun identityOf(calendar: CalendarResponse): IdentityResponse? =
+        identities.firstOrNull { it.id == calendar.identityId }
+
+    /** What answering [reply] from [calendar], which the event goes into first, would mail; null when nothing would be. */
+    fun confirmationFrom(
+        calendar: CalendarResponse,
+        reply: Reply,
+        comment: String = this.comment,
+    ): ReplyConfirmation? {
+        val organizer = invitation.organizer ?: return null
+        val identity = identityOf(calendar) ?: return null
+        return ReplyConfirmation(
+            reply,
+            invitation.summary,
+            organizer,
+            identity.address,
+            answersSeries = false,
+            comment,
+            addsTo = calendar.displayName,
+        )
+    }
+
     /** The last mailed reply speaks for the answer shown only while it carries that answer. */
     val ownReply: OwnReplyOut?
         get() = event?.ownReply?.takeIf { it.partstat == event.partstat }
@@ -104,6 +130,10 @@ data class InvitationCardModel(
         val identity = replyIdentity ?: return null
         return ReplyConfirmation(reply, event.summary, organizer, identity.address, event.isRecurring, comment)
     }
+
+    companion object {
+        const val NO_IDENTITY = "This calendar has no identity to reply from."
+    }
 }
 
 /** What an answer mails, shown before it goes out: to whom, from which address, the subject and the exact text. */
@@ -114,6 +144,8 @@ data class ReplyConfirmation(
     val fromAddress: String,
     val answersSeries: Boolean,
     val comment: String,
+    /** The calendar the event is put into with the answer. */
+    val addsTo: String? = null,
 ) {
     val title: String
         get() {
@@ -144,7 +176,8 @@ data class ReplyConfirmation(
     val routing: String
         get() =
             "Your answer is mailed to $recipient from $fromAddress" +
-                if (answersSeries) ", and answers every occurrence of the series." else "."
+                (if (answersSeries) ", and answers every occurrence of the series." else ".") +
+                addsTo?.let { " The event goes into $it." }.orEmpty()
 }
 
 /** One control of the card that sends a request. */
@@ -201,12 +234,6 @@ data class InvitationCard(
 
         data class AddToCalendar(
             val button: CardButton,
-        ) : Section
-
-        data class AlwaysUse(
-            val label: String,
-            val on: Boolean,
-            val enabled: Boolean,
         ) : Section
 
         data class Retry(
@@ -312,11 +339,12 @@ data class InvitationCard(
                         sections += Section.Line("You were not invited directly, so a reply cannot be sent.")
                         sections += addToCalendar(model)
                     } else {
-                        sections += Section.Line("Not in a calendar yet")
+                        if (model.answersOnAdding) {
+                            sections += answers(model)
+                        } else {
+                            sections += Section.Line("Not in a calendar yet")
+                        }
                         sections += addToCalendar(model)
-                        val who = invitation.organizer?.email ?: "this sender"
-                        sections +=
-                            Section.AlwaysUse("Always use this calendar for $who", model.alwaysUseCalendar, idle)
                     }
                 InvitationStatus.Cancelled ->
                     sections += Section.Line("This event was cancelled by the organizer.", Tone.Danger)
@@ -407,6 +435,7 @@ data class InvitationCard(
         }
 
         private fun answers(model: InvitationCardModel): Section.Answers {
+            val adding = model.answersOnAdding
             val identity = model.replyIdentity
             val idle = model.busy == null
             val buttons =
@@ -414,14 +443,14 @@ data class InvitationCard(
                     reply to
                         CardButton(
                             reply.label,
-                            enabled = idle && identity != null && !model.isReadOnly,
+                            enabled = idle && (adding || (identity != null && !model.isReadOnly)),
                             busy = model.busy == CardBusy.Responding(reply),
                             prominent = model.displayedPartstat == reply.partstat,
                         )
                 }
             val notes = mutableListOf<String>()
             if (model.isReadOnly) notes += READ_ONLY_NOTE
-            if (identity == null) notes += "This calendar has no identity to reply from."
+            if (identity == null && !adding) notes += InvitationCardModel.NO_IDENTITY
             if (model.answeredSilently) notes += "Not sent to the organizer"
             var sending: String? = null
             var dead: Pair<String, CardButton>? = null
