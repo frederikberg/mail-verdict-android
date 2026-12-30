@@ -18,6 +18,9 @@ sealed interface SearchResultsState {
     /** Nothing to show, and the server is still reading the mail: a match may be missing, so nobody is told there is none. */
     data object CatchingUp : SearchResultsState
 
+    /** Nothing to show, and the server's search does not answer: it is asked again by itself. */
+    data object Away : SearchResultsState
+
     data object NoResults : SearchResultsState
 
     data object Results : SearchResultsState
@@ -62,7 +65,8 @@ object SearchSupport {
                 .length < SearchContext.MIN_QUERY_LENGTH -> SearchResultsState.EnterQuery
             state.isLoading && !state.hasSearched -> SearchResultsState.Loading
             state.catchingUp && state.results.isEmpty() -> SearchResultsState.CatchingUp
-            state.errorMessage != null -> SearchResultsState.Error(state.errorMessage)
+            state.isAway && state.results.isEmpty() -> SearchResultsState.Away
+            state.errorMessage != null && state.results.isEmpty() -> SearchResultsState.Error(state.errorMessage)
             state.semanticState == SemanticState.Pending && state.results.isEmpty() ->
                 SearchResultsState.SearchingByMeaning
             state.hasSearched && state.results.isEmpty() -> SearchResultsState.NoResults

@@ -238,6 +238,10 @@ class ReaderStore(
                 settled = true
                 loadedFromServer
             }
+        // The page was read before the person came to it: what they have read since, on the page before, is not new here.
+        _state.update { state ->
+            state.copy(newIds = state.messages.filter { it.isUnread && !it.isDraft }.mapTo(LinkedHashSet()) { it.id })
+        }
         thread?.let(::markRead)
     }
 
@@ -315,6 +319,10 @@ class ReaderStore(
     /** The mails of the conversation in one folder, which is what an action on the conversation takes. */
     private fun members(folderId: String): List<MessageDetail> =
         synchronized(lock) { thread.filter { it.folderId == folderId && !it.isGlacier && !it.isDraft } }
+
+    /** Every mail an action on the conversation of [messageId] takes along. */
+    fun takenWith(messageId: String): Set<String> =
+        folderOf(messageId)?.let { folder -> members(folder).mapTo(HashSet()) { it.id } }.orEmpty()
 
     /** The folder [messageId] is in, where a move does nothing. */
     fun folderOf(messageId: String): String? =

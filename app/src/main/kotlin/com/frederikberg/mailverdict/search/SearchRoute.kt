@@ -12,7 +12,6 @@ import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.contract.AiPurpose
 import com.frederikberg.mailverdict.kit.search.MessageTarget
 import com.frederikberg.mailverdict.kit.search.SearchRow
-import com.frederikberg.mailverdict.kit.search.SemanticState
 import com.frederikberg.mailverdict.kit.session.Connection
 import com.frederikberg.mailverdict.maillist.avatarPhotos
 import com.frederikberg.mailverdict.maillist.mailArea
@@ -53,10 +52,7 @@ fun SearchRoute(
     }
     val ai by connection.aiProviders.state.collectAsState()
     val meaningRefused = ai.withoutAgreement(AiPurpose.Search).isNotEmpty()
-    // Allowed meanwhile: the list that went by the words is asked for by meaning again.
-    LaunchedEffect(store, meaningRefused) {
-        if (!meaningRefused && store.state.value.semanticState == SemanticState.Unavailable) store.runSearch()
-    }
+    LaunchedEffect(store, meaningRefused) { store.setMeaningOff(meaningRefused) }
     val area = remember(connection) { graph.mailArea(connection) }
     val photos by area.avatars.photos.collectAsState()
     val accountIds = state.rows.filterIsInstance<SearchRow.Hit>().mapTo(HashSet()) { it.hit.accountId }

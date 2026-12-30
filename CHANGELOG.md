@@ -50,6 +50,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Every move of a mail says where it went and can be undone: "Moved to Projects", "This mail moved to Trash".
 - An open conversation shows all its unread mails unfolded and marked, and a mail counts as read once it was on screen.
 - Settings, notes, a half-filled account form and the note to an organizer are saved, or asked about, when you go back.
+- A search nobody answers is asked again every few seconds and keeps what it had found.
 - *Mark all as read* asks first. That a list is offline or still catching up stands under its title, not on the first
   mail. Sent and Drafts show the recipient, and a long subject is shown whole at a tap.
 - Refusing notifications when the calendar asks about reminders is noticed, and an answered device request leaves Alerts.

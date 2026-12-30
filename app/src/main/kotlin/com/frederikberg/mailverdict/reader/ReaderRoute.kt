@@ -176,8 +176,11 @@ fun ReaderRoute(
     }
 
     /** The current message left its folder through an action taken here: on to the next one, or back to the list when none is left. */
-    fun leave(id: String) {
-        when (paging.remove(id)) {
+    fun leave(
+        id: String,
+        along: Set<String> = emptySet(),
+    ) {
+        when (paging.remove(id, along)) {
             ReaderRemoval.Exhausted -> onBack()
             else -> Unit
         }
@@ -189,7 +192,8 @@ fun ReaderRoute(
         target: MoveTarget? = null,
     ) {
         val store = storeOf(pagingState.currentId)
-        if (store.perform(action, id, target?.folderId, target?.name, target?.isGlacier == true)) leave(id)
+        val along = if (action.ofConversation) store.takenWith(id) else emptySet()
+        if (store.perform(action, id, target?.folderId, target?.name, target?.isGlacier == true)) leave(id, along)
     }
 
     fun run(

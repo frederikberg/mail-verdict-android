@@ -180,12 +180,20 @@ class ReaderPagingStore(
     }
 
     /**
-     * The reader took [id] out of its folder (archive, delete, junk, move). Removing the current row
-     * moves on in the direction last paged, falling back to the other side.
+     * The reader took [id] out of its folder (archive, delete, junk, move), and with it [along], the other mails of a
+     * conversation taken as a whole. Removing the current row moves on in the direction last paged, falling back to
+     * the other side.
      */
     @Synchronized
-    fun remove(id: String): ReaderRemoval? {
+    fun remove(
+        id: String,
+        along: Set<String> = emptySet(),
+    ): ReaderRemoval? {
         removedByReader += id
+        if (along.isNotEmpty()) {
+            removedByReader += along
+            _state.value = neighbours(_state.value, knownRows)
+        }
         if (id != _state.value.currentId) {
             _state.value = neighbours(_state.value, knownRows)
             return null

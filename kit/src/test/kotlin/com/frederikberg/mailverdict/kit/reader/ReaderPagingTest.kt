@@ -60,6 +60,15 @@ class ReaderPagingTest {
         assertEquals(ReaderRemoval.Exhausted, ReaderPagingStore("a", Source(listOf("a"))).remove("a"))
     }
 
+    /** In search every mail has a row of its own: the mails of the conversation just archived are not gone through. */
+    @Test
+    fun aConversationTakenAsAWholeIsLeftBehindWithAllItsMails() {
+        val store = ReaderPagingStore("b", Source(listOf("a", "b", "c", "d", "e")))
+        assertEquals(ReaderRemoval.Advance("e", PageDirection.Older), store.remove("b", along = setOf("b", "c", "d")))
+        val alone = ReaderPagingStore("b", Source(listOf("a", "b", "c")))
+        assertEquals(ReaderRemoval.Exhausted, alone.remove("b", along = setOf("a", "b", "c")))
+    }
+
     /** The list drops an archived row only once the queue's change reaches it; until then the pager must not page back to it. */
     @Test
     fun aRowTheReaderRemovedIsSkippedBeforeTheListCatchesUpAndBackAfterAnUndo() {

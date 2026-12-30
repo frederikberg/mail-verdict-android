@@ -24,11 +24,13 @@ sealed interface SearchOutcome {
     /**
      * [semanticUnavailable]: a semantic query the server could not embed, the one failure that has a fallback.
      * [catchingUp]: the server is locked and this phone is unlocking it, which is no failure to a person.
+     * [away]: the server's search does not answer at the moment, which passes by itself.
      */
     data class Failure(
         val message: String,
         val semanticUnavailable: Boolean,
         val catchingUp: Boolean = false,
+        val away: Boolean = false,
     ) : SearchOutcome
 }
 
@@ -101,9 +103,10 @@ class ApiSearchBackend(
         } catch (e: ApiError) {
             val detail = (e as? ApiError.Detail)?.detail
             SearchOutcome.Failure(
-                if (detail == SEARCH_UNAVAILABLE) SEARCH_AWAY else e.userMessage,
+                e.userMessage,
                 semanticUnavailable = detail == SEMANTIC_UNAVAILABLE,
                 catchingUp = e.isLocked,
+                away = detail == SEARCH_UNAVAILABLE,
             )
         }
     }
@@ -111,6 +114,5 @@ class ApiSearchBackend(
     private companion object {
         const val SEMANTIC_UNAVAILABLE = "semantic_unavailable"
         const val SEARCH_UNAVAILABLE = "search_unavailable"
-        const val SEARCH_AWAY = "The search does not answer right now. Try again in a moment."
     }
 }
