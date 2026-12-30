@@ -583,5 +583,6 @@ class ComposeScreenTest {
 
         compose.onNodeWithText("Send second message").performClick()
         compose.waitUntil(10_000) { server.requests.any { it == "POST /api/outbox" } }
+        compose.waitUntil(10_000) { closings.isNotEmpty() }
     }
 }
