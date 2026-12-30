@@ -29,13 +29,14 @@ object UnsavedTags {
 
 /**
  * The way out of a screen whose text is written only by its own Save: asks while something is [unsaved], for the arrow
- * (the answer, called on its tap) and the system's Back alike. [onSave] is offered where saving is one step.
+ * (the answer, called on its tap) and the system's Back alike. [onSave] is offered where saving is one step, and leaves
+ * once what it is handed says that it was saved.
  */
 @Composable
 fun rememberLeaveQuestion(
     unsaved: Boolean,
     onLeave: () -> Unit,
-    onSave: (() -> Unit)? = null,
+    onSave: ((onSaved: () -> Unit) -> Unit)? = null,
 ): () -> Unit {
     var asking by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = unsaved) { asking = true }
@@ -49,7 +50,7 @@ fun rememberLeaveQuestion(
                     TextButton(
                         onClick = {
                             asking = false
-                            onSave()
+                            onSave(onLeave)
                         },
                         modifier = Modifier.testTag(UnsavedTags.SAVE),
                     ) { Text(stringResource(R.string.unsaved_save)) }

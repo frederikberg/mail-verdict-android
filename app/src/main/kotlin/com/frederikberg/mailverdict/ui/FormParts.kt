@@ -100,6 +100,8 @@ fun FormTextField(
     keyboardType: KeyboardType = KeyboardType.Text,
     secret: Boolean = false,
     enabled: Boolean = true,
+    /** The keyboard's action goes on to the field below instead of ending the typing. */
+    hasNext: Boolean = false,
     onDone: (() -> Unit)? = null,
 ) {
     OutlinedTextField(
@@ -115,7 +117,7 @@ fun FormTextField(
             KeyboardOptions(
                 keyboardType = if (secret) KeyboardType.Password else keyboardType,
                 autoCorrectEnabled = !secret && keyboardType == KeyboardType.Text,
-                imeAction = ImeAction.Done,
+                imeAction = if (hasNext) ImeAction.Next else ImeAction.Done,
             ),
         keyboardActions = KeyboardActions(onDone = { onDone?.invoke() }),
         modifier = modifier.fillMaxWidth().testTag(tag),

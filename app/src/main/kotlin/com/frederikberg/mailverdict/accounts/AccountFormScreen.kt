@@ -208,6 +208,7 @@ fun AccountFormScreen(
                 { input = input.copy(name = it) },
                 stringResource(R.string.account_form_name),
                 AccountFormTags.NAME,
+                hasNext = true,
                 error = problemText(AccountFormField.Name),
             )
             if (!editing) {
@@ -220,6 +221,7 @@ fun AccountFormScreen(
                     { input = input.copy(email = it) },
                     stringResource(R.string.account_form_email),
                     AccountFormTags.EMAIL,
+                    hasNext = true,
                     error = problemText(AccountFormField.Email),
                     keyboardType = KeyboardType.Email,
                 )
@@ -245,6 +247,7 @@ fun AccountFormScreen(
                 { input = input.copy(trashRetentionDays = it) },
                 stringResource(R.string.account_form_trash_retention),
                 AccountFormTags.TRASH,
+                hasNext = true,
                 error = problemText(AccountFormField.TrashRetention),
                 supporting = stringResource(R.string.account_form_retention_off),
                 keyboardType = KeyboardType.Number,
@@ -374,6 +377,7 @@ private fun ServerFields(
         { onChange(input.copy(imapHost = it)) },
         stringResource(R.string.account_form_imap_host),
         AccountFormTags.IMAP_HOST,
+        hasNext = true,
         error = problem(AccountFormField.ImapHost),
         enabled = !editing,
         keyboardType = KeyboardType.Uri,
@@ -383,6 +387,7 @@ private fun ServerFields(
         { onChange(input.copy(imapPort = it)) },
         stringResource(R.string.account_form_imap_port),
         AccountFormTags.IMAP_PORT,
+        hasNext = true,
         error = problem(AccountFormField.ImapPort),
         enabled = !editing,
         keyboardType = KeyboardType.Number,
@@ -392,6 +397,7 @@ private fun ServerFields(
         { onChange(input.copy(imapUser = it)) },
         stringResource(R.string.account_form_imap_user),
         AccountFormTags.IMAP_USER,
+        hasNext = true,
         error = problem(AccountFormField.ImapUser),
         enabled = !editing,
         keyboardType = KeyboardType.Email,
@@ -401,6 +407,7 @@ private fun ServerFields(
         { onChange(input.copy(imapPassword = it)) },
         stringResource(R.string.account_form_imap_password),
         AccountFormTags.IMAP_PASSWORD,
+        hasNext = true,
         supporting = if (editing) stringResource(R.string.account_form_unchanged) else null,
         secret = true,
     )
@@ -409,6 +416,7 @@ private fun ServerFields(
         { onChange(input.copy(smtpHost = it)) },
         stringResource(R.string.account_form_smtp_host),
         AccountFormTags.SMTP_HOST,
+        hasNext = true,
         keyboardType = KeyboardType.Uri,
     )
     FormTextField(
@@ -416,6 +424,7 @@ private fun ServerFields(
         { onChange(input.copy(smtpPort = it)) },
         stringResource(R.string.account_form_smtp_port),
         AccountFormTags.SMTP_PORT,
+        hasNext = true,
         error = problem(AccountFormField.SmtpPort),
         supporting = stringResource(R.string.account_form_smtp_port_default, AccountForm.DEFAULT_SMTP_PORT),
         keyboardType = KeyboardType.Number,
@@ -425,6 +434,7 @@ private fun ServerFields(
         { onChange(input.copy(smtpUser = it)) },
         stringResource(R.string.account_form_smtp_user),
         AccountFormTags.SMTP_USER,
+        hasNext = true,
         keyboardType = KeyboardType.Email,
     )
     FormTextField(

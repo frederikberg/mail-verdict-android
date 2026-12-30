@@ -74,17 +74,22 @@ class AssistantSettingsScreenTest {
                     },
                     onDismissKeyError = {},
                     onRemoveKey = { keys += "removed" },
-                    onSaveNotes = { body, assistantBody, _ -> saved += body to assistantBody },
+                    onSaveNotes = { body, assistantBody, onAnswer ->
+                        saved += body to assistantBody
+                        onAnswer(taken)
+                    },
                 )
             }
         }
     }
 
     private var left = 0
+    private var taken = true
 
-    /** Back with a sentence typed: asked, and saved in one tap, never dropped without a word. */
+    /** Back with a sentence typed: asked, saved in one tap and gone, but never gone while the server refuses it. */
     @Test
     fun leavingWithNotesTypedAsksAndCanSaveThem() {
+        taken = false
         show()
         compose.onNodeWithTag(AssistantSettingsTags.NOTES).performScrollTo().performTextInput("Tea, not coffee. ")
         compose.onNodeWithTag(AssistantSettingsTags.NOTES_SAVE_TOP).assertExists()
@@ -93,6 +98,14 @@ class AssistantSettingsScreenTest {
         assertEquals(0, left)
         compose.onNodeWithTag(UnsavedTags.SAVE).performClick()
         assertEquals("Tea, not coffee. Family is shared with Sam." to null, saved.last())
+        assertEquals("refused, so the text is still here", 0, left)
+
+        taken = true
+        compose.waitForIdle()
+        Espresso.pressBack()
+        compose.waitForIdle()
+        compose.onNodeWithTag(UnsavedTags.SAVE).performClick()
+        assertEquals(1, left)
     }
 
     @Test
