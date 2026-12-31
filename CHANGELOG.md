@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Security says what is so: a Mail Key nobody checked is "Made, not checked yet", a device that was never let in may
   still get notifications until it is removed, a lost device changes the locks only when removed as "Lost or
   stolen", and the notification services are said to have no key for a message rather than the phone alone having it.
+- A message marked unread while it is open no longer shows as read again by itself.
 
 ## [0.12.7] - 2026-12-26
 
