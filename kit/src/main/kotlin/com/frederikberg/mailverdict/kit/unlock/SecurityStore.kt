@@ -264,7 +264,7 @@ object SecurityWords {
     fun mailKey(state: UnlockState?): String =
         when (state?.waysIn?.mailKey) {
             MailKeyStanding.Proven -> "Saved and checked"
-            MailKeyStanding.Unproven -> "Saved, not tried yet"
+            MailKeyStanding.Unproven -> "Made, not checked yet"
             else -> "None yet"
         }
 
@@ -276,8 +276,8 @@ object SecurityWords {
                 "Not protected yet. Whoever runs this server can still open your mailbox, until you have two ways " +
                     "in of your own: this phone, and your Mail Key or a second device."
             waysIn.proven < 2 && waysIn.mailKey == MailKeyStanding.Unproven ->
-                "Your Mail Key is saved, but was not tried yet. Try it once, so that you can rely on it if this " +
-                    "phone is lost, or set up a second device."
+                "Your Mail Key was made, but you have not checked it yet. Check it once, so that you can rely on it " +
+                    "if this phone is lost, or set up a second device."
             waysIn.proven < 2 ->
                 "If this phone is lost, there is no sure way back into this mailbox. " +
                     "Check your Mail Key, or set up a second device."
@@ -294,7 +294,9 @@ object SecurityWords {
         val until = MailFormat.parseInstant(device.expiresAt)
         return when {
             device.visit && until != null -> "Just this visit, until ${MailFormat.moment(until, now)}"
-            !device.setUp -> "${used ?: "Not used yet"}. Signed in, not let in: it reads nothing"
+            !device.setUp ->
+                "${used ?: "Not used yet"}. Signed in, not let in: it opens nothing. " +
+                    "Remove it to end its notifications too."
             !device.signedIn && !device.current -> "${used ?: "Not used yet"}. Signed out"
             else -> used ?: "Not used yet"
         }

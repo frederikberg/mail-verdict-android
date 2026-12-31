@@ -96,7 +96,7 @@
     <string name="security_title">Security</string>
     <string name="security_ways_back">Ways back in</string>
     <string name="security_check_key">Try your Mail Key</string>
-    <string name="security_check_key_text">Fill in the Mail Key you saved. From then on it is a way back in you can count on.</string>
+    <string name="security_check_key_text">Fill in your Mail Key from wherever you kept it. From then on it is a way back in you can count on.</string>
     <string name="security_check_key_lost">Not to be found? Make a new one; you do not need the old one for it.</string>
     <string name="security_new_key">Make a new one</string>
     <string name="security_new_key_text">The one you have stops working at that moment. Have the place at hand where you keep the new one. You do not need the old one for it.</string>
@@ -133,7 +133,7 @@
     <string name="security_restarts_text">When everything restarts at once, the server waits for one of your devices. No mail is lost meanwhile.</string>
     <string name="security_restarts_none">It has not happened yet.</string>
     <string name="security_locks">Change all locks</string>
-    <string name="security_locks_text">For when somebody may have got hold of a copy of the server or of a key. Everything is encrypted with new keys; your devices and your Mail Key go on working. A lost device is removed in the list above, which changes the locks too.</string>
+    <string name="security_locks_text">For when somebody may have got hold of a copy of the server or of a key. Everything is encrypted with new keys; your devices and your Mail Key go on working. For a lost device, choose “Lost or stolen” when you remove it in the list above; that changes the locks too.</string>
     <string name="security_locks_confirm">Change all locks?</string>
     <string name="security_locks_confirm_text">Your mail is encrypted anew in the background, which takes a while and which you do not notice. Copies of the server made before still open with the ways in of that time.</string>
 

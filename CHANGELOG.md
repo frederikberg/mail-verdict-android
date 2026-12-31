@@ -81,6 +81,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - A phone that already has its way into your mailbox keeps using it while the server still holds a key for you,
   instead of setting itself up again.
+- Security says what is so: a Mail Key nobody checked is "Made, not checked yet", a device that was never let in may
+  still get notifications until it is removed, a lost device changes the locks only when removed as "Lost or
+  stolen", and the notification services are said to have no key for a message rather than the phone alone having it.
 
 ## [0.12.7] - 2026-12-26
 
