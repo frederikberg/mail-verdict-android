@@ -192,6 +192,57 @@ class DeviceSetupStoreTest {
             assertEquals(listOf(false), finished)
         }
 
+    /** While the server still holds the person's key, a phone with a way in of its own uses it, also after a wait. */
+    @Test
+    fun aPersonTheServerHoldsAKeyForComesInWithTheKeyThePhoneHolds(): Unit =
+        runBlocking {
+            fake.stateFields = """"person":"custody""""
+            takesDevices("/api/unlock/setup", first)
+            val held = phone.hold()
+
+            fake.insteadOfUnlocking = TestServer.jsonError(503, "unreachable")
+            setup.start()
+            assertTrue(state.step is SetupStep.Failed)
+            assertEquals(held.openerId, phone.ring.current?.openerId)
+
+            fake.insteadOfUnlocking = null
+            setup.start()
+
+            assertEquals(SetupStep.Done, state.step)
+            assertEquals(held.openerId, phone.ring.current?.openerId)
+            assertEquals(held.secret, phone.ring.current?.secret)
+            assertTrue(server.requestsTo("/api/unlock/setup").isEmpty())
+        }
+
+    @Test
+    fun aRefusedKeyOfAPersonTheServerHoldsAKeyForIsReplacedBySetUp(): Unit =
+        runBlocking {
+            fake.stateFields = """"person":"custody""""
+            takesDevices("/api/unlock/setup", first)
+            val removed = phone.hold(known = false)
+
+            setup.start()
+
+            assertEquals(first, (state.step as SetupStep.ShowingMailKey).mailKey.text)
+            assertNotEquals(removed.openerId, phone.ring.current?.openerId)
+        }
+
+    /** The Mail Key screen asks about the AI providers, also when the phone came in with the key it held. */
+    @Test
+    fun aMailKeyNobodyKeptInCustodyStillAsksAboutAiProviders(): Unit =
+        runBlocking {
+            fake.stateFields =
+                """"person":"custody","ai_providers":[{"address":"ai.example.org","name":null,""" +
+                """"purposes":["spam"],"agreed":null}]"""
+            phone.hold(DeviceKey.Stage.ShowingMailKey)
+            fake.guarded("/api/unlock/mail-key", """{"mail_key":"$second"}""")
+
+            setup.start()
+
+            assertEquals(second, (state.step as SetupStep.ShowingMailKey).mailKey.text)
+            assertEquals(listOf("ai.example.org"), state.providers.map { it.address })
+        }
+
     @Test
     fun aRemovedPhoneIsANewOneAndAnUnreachableServerChangesNothing(): Unit =
         runBlocking {

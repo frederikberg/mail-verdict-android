@@ -77,6 +77,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Titles in the calendar's grids never break inside a word, and a calendar left open over midnight goes to the new day.
 - A mail server that cannot be reached is described in words: "The server imap.example.com was not found."
 
+### Fixed
+
+- A phone that already has its way into your mailbox keeps using it while the server still holds a key for you,
+  instead of setting itself up again.
+
 ## [0.12.7] - 2026-12-26
 
 ### Changed

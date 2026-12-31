@@ -171,16 +171,15 @@ class DeviceSetupStore(
         val ring = keys.ring(serverOrigin)
         val own = ring.keyOf(answer.userId)
         val earlier = answer.parked.firstOrNull { ring.keyOf(it.id) != null }
+        _state.update { it.copy(providers = answer.aiProviders.orEmpty()) }
         when {
-            answer.person == PersonStanding.SetUp && own != null -> comeIn(own, answer)
+            // Also while the server holds a key of its own for the person: a way in that opens is never replaced.
+            answer.person != PersonStanding.New && own != null -> comeIn(own, answer)
             // Started over somewhere else, and this phone still opens what was set aside.
             offeringEarlier && earlier != null -> show(SetupStep.Reopening(earlier))
             answer.person == PersonStanding.SetUp -> show(withoutWayIn(answer))
             // A request without its answer is repeated with the same way in, which the server recognises.
-            else -> {
-                _state.update { it.copy(providers = answer.aiProviders.orEmpty()) }
-                setUp(answer.userId, own)
-            }
+            else -> setUp(answer.userId, own)
         }
     }
 
@@ -220,7 +219,12 @@ class DeviceSetupStore(
                 }
             UnlockOutcome.Refused -> {
                 store { it.forgetting(key.openerId) }
-                show(withoutWayIn(answer))
+                // A person the server still holds a key for is set up from here, with nobody else to ask.
+                if (answer.person == PersonStanding.SetUp) {
+                    show(withoutWayIn(answer))
+                } else {
+                    setUp(answer.userId, own = null)
+                }
             }
             UnlockOutcome.Unavailable -> throw ApiError.catchingUp()
         }
