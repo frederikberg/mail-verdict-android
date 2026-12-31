@@ -345,6 +345,46 @@ class ReaderStoreTest {
             assertTrue("and is not marked read again", sentActions().isEmpty())
         }
 
+    /** A conversation that lets the test act between the store reading it and publishing what it read. */
+    private class Interrupted(
+        private val messages: List<MessageDetail>,
+    ) : List<MessageDetail> by messages {
+        var meanwhile: (() -> Unit)? = null
+
+        // The store walks the conversation newest first only while it builds what it publishes.
+        override fun listIterator(index: Int): ListIterator<MessageDetail> {
+            meanwhile?.also { meanwhile = null }?.invoke()
+            return messages.listIterator(index)
+        }
+    }
+
+    @Test
+    fun whatWasBuiltBeforeAMessageWasMarkedUnreadIsNotPublishedOverIt() =
+        runBlocking {
+            val never = CompletableDeferred<Unit>()
+            transport.onMessage = {
+                never.await()
+                transport.ok(it)
+            }
+            val thread = Interrupted(listOf(detail(2, seen = true)))
+            // No scope: nothing but the calls below publishes, in the order written here.
+            val store = ReaderStore("m2", emptySet(), Backend(thread), actions = queue)
+            store.load()
+            thread.meanwhile = {
+                store.perform(UiAction.MarkUnread, "m2")
+                runBlocking { store.load() }
+            }
+
+            store.load()
+
+            assertNull("the interruption happened", thread.meanwhile)
+            assertTrue(
+                store.state.value.messages
+                    .single()
+                    .isUnread,
+            )
+        }
+
     @Test
     fun actionsOnTheOpenedMessageGoThroughTheQueueGuardedByItsFolder() =
         runBlocking {

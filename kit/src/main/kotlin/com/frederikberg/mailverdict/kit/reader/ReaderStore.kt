@@ -204,20 +204,22 @@ class ReaderStore(
 
     /** The messages as the person sees them: the server's, with the queue's outstanding intents applied. */
     private fun rebuild() {
-        val (messages, intents, sequence) =
-            synchronized(lock) {
-                Triple(
-                    thread,
-                    actions
-                        ?.state
-                        ?.value
-                        ?.intents
-                        .orEmpty(),
-                    readAt,
-                )
-            }
-        if (messages.isEmpty()) return
+        // Read inside the update: it runs again when something else was published meanwhile, and must not put
+        // what it read before over that.
         _state.update { state ->
+            val (messages, intents, sequence) =
+                synchronized(lock) {
+                    Triple(
+                        thread,
+                        actions
+                            ?.state
+                            ?.value
+                            ?.intents
+                            .orEmpty(),
+                        readAt,
+                    )
+                }
+            if (messages.isEmpty()) return@update state
             state.copy(
                 messages =
                     messages.asReversed().map {
