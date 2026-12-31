@@ -244,13 +244,13 @@ class SecurityStoresTest {
         )
         assertTrue(line(1, true).startsWith("Not protected yet. Whoever runs this server can still open"))
         assertTrue(line(1, false, MailKeyStanding.None).startsWith("If this phone is lost"))
-        assertTrue("saved a minute ago is no alarm", line(1, false).startsWith("Your Mail Key is saved"))
+        assertTrue("made a minute ago is no alarm", line(1, false).startsWith("Your Mail Key was made"))
         assertEquals("You have 3 ways in. Losing one of them loses nothing.", line(3, false))
     }
 
     @Test
-    fun aDeviceThatWasNeverLetInIsSaidToReadNothing() {
+    fun aDeviceThatWasNeverLetInIsSaidToOpenNothing() {
         val device = PersonDevice("1", "phone", "Old phone", setUp = false, createdAt = "2026-01-01T00:00:00Z")
-        assertEquals("Not used yet. Signed in, not let in: it reads nothing", SecurityWords.activity(device))
+        assertTrue(SecurityWords.activity(device).startsWith("Not used yet. Signed in, not let in: it opens nothing."))
     }
 }

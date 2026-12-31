@@ -180,7 +180,7 @@ data class PersonDevice(
     /** `phone` or `browser`. */
     val kind: String,
     val label: String? = null,
-    /** False for a phone or browser that is signed in and was never set up: it reads nothing. */
+    /** False for a phone or browser that is signed in and was never set up: it opens nothing. */
     @SerialName("set_up") val setUp: Boolean = true,
     /** False for a set-up device whose person signed out there; it opens the mailbox again at the next sign-in. */
     @SerialName("signed_in") val signedIn: Boolean = true,
