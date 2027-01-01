@@ -223,8 +223,8 @@ class AppGraph private constructor(
             fixtureMode: Boolean,
             calendarContactsSwitch: Boolean = CalendarContactsSwitch.ON || fixtureMode,
             freshRun: Boolean = true,
+            fixtureClock: FixtureClock? = if (fixtureMode) FixtureClock() else null,
         ): AppGraph {
-            val fixtureClock = if (fixtureMode) FixtureClock() else null
             val fixtures = fixtureClock?.let { FixtureInterceptor(Fixtures.routes(it)) }
             val client =
                 OkHttpClient
