@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.13.1] - 2027-01-02
+
+### Changed
+
+- Built with AndroidX Core 1.20 and Fragment 1.9.
+
 ## [0.13.0] - 2026-12-31
 
 ### Added
