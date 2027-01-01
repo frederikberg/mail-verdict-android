@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.frederikberg.mailverdict.AppGraph
 import com.frederikberg.mailverdict.MailVerdictApp
 import com.frederikberg.mailverdict.kit.calendar.EventKey
+import com.frederikberg.mailverdict.kit.fixtures.FixtureClock
 import com.frederikberg.mailverdict.kit.push.NativeAlert
 import com.frederikberg.mailverdict.kit.push.PushPayload
 import com.frederikberg.mailverdict.kit.push.PushTarget
@@ -27,6 +28,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.Instant
 import java.time.LocalDate
 import java.util.TimeZone
 
@@ -50,8 +52,9 @@ class CalendarNotifierTest {
     private val mail get() = vector("push_envelope_v1")
 
     /** A fixture run whose person said yes to reminders on this phone, as the server's sending assumes. */
-    private fun calendarOn(): Pair<AppGraph, PushNotifier> {
-        val graph = AppGraph.create(app, fixtureMode = true, calendarContactsSwitch = true)
+    private fun calendarOn(clock: FixtureClock = FixtureClock()): Pair<AppGraph, PushNotifier> {
+        val graph =
+            AppGraph.create(app, fixtureMode = true, calendarContactsSwitch = true, fixtureClock = clock)
         val settings =
             runBlocking {
                 withTimeout(10_000) {
@@ -146,7 +149,8 @@ class CalendarNotifierTest {
 
     @Test
     fun anInvitationStandsInForItsMailWithAcceptAndDecline() {
-        val (_, notifier) = calendarOn()
+        // A few days before the event: its day is written without the year only within the same year.
+        val (_, notifier) = calendarOn(FixtureClock(real = { Instant.parse("2026-12-18T09:00:00Z") }))
         notifier.show(invitation)
 
         val posted = shown.single()
